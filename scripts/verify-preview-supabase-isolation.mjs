@@ -8,6 +8,8 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8');
 const render = readFileSync(resolve(root, '.github/workflows/render-preview.yml'), 'utf8');
 const guard = readFileSync(resolve(root, 'scripts/offline-browser.cjs'), 'utf8');
+const supabaseClient = readFileSync(resolve(root, 'src/lib/supabase.ts'), 'utf8');
+const runner = readFileSync(resolve(root, 'scripts/run-all-verifications.mjs'), 'utf8');
 
 for (const [name, workflow] of [['CI', ci], ['Render Preview', render]]) {
   assert.doesNotMatch(workflow, /\$\{\{\s*vars\.VITE_SUPABASE_(?:URL|ANON_KEY|PUBLISHABLE_KEY)\s*\}\}/,
@@ -24,6 +26,12 @@ assert.match(guard, /PRODUCTION_SUPABASE_HOST = 'zilwgiuiygqqardzutxi\.supabase\
 assert.match(guard, /guardedPreviewFetch/);
 assert.match(guard, /playwright-route/);
 assert.match(guard, /process\.exit\(1\)/);
+
+assert.match(supabaseClient, /STUDIOFLOW_NODE_TEST_FIXTURE/);
+assert.match(supabaseClient, /STUDIOFLOW_PREVIEW_ISOLATION/);
+assert.match(supabaseClient, /https:\/\/studioflow-preview\.invalid/);
+assert.match(runner, /STUDIOFLOW_NODE_TEST_FIXTURE = '1'/);
+assert.match(runner, /HOSTED_BROWSER_AUDITS\.has\(suite\)/);
 
 const preload = resolve(root, 'scripts/offline-browser.cjs');
 const child = spawnSync(process.execPath, [
