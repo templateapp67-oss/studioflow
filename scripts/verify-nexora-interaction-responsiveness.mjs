@@ -397,7 +397,7 @@ await page.route('**/*', async (route) => {
 
   const isPreviewApiMutation = requestUrl.origin === origin.origin
     && /^\/api(?:\/|$)/i.test(requestUrl.pathname);
-  const isSupabaseMutation = /\\.supabase\\.co$/i.test(requestUrl.hostname)
+  const isSupabaseMutation = /\.supabase\.co$/i.test(requestUrl.hostname)
     && /^\/(?:rest\/v1|functions\/v1|storage\/v1|auth\/v1)(?:\/|$)/i.test(requestUrl.pathname);
   if (!isPreviewApiMutation && !isSupabaseMutation) return route.fallback();
   if (isSupabaseMutation && requestUrl.hostname.toLowerCase() === supabaseHost && readOnlyRequestReason(request, requestUrl)) return route.fallback();
@@ -469,7 +469,7 @@ page.on('request', (request) => {
     // never capture query strings, tokens, or request bodies.
     const isPreviewApiMutation = requestUrl.origin === origin.origin
       && (requestUrl.pathname === '/api' || requestUrl.pathname.startsWith('/api/'));
-    const isSupabaseMutation = /\\.supabase\\.co$/i.test(requestUrl.hostname)
+    const isSupabaseMutation = /\.supabase\.co$/i.test(requestUrl.hostname)
       && /^\/(?:rest\/v1|functions\/v1|storage\/v1|auth\/v1)(?:\/|$)/i.test(requestUrl.pathname);
     if (isPreviewApiMutation || isSupabaseMutation) {
       const readOnlyReason = isSupabaseMutation && requestUrl.hostname.toLowerCase() === supabaseHost ? readOnlyRequestReason(request, requestUrl) : '';
@@ -663,7 +663,7 @@ try {
   const templateBookingRequests = [];
   const observeTemplateBookingRequest = (request) => {
     const url = new URL(request.url());
-    if (/\\.supabase\\.co$/i.test(url.hostname) && [
+    if (/\.supabase\.co$/i.test(url.hostname) && [
       '/functions/v1/studioflow-payments',
       '/rest/v1/rpc/studioflow_booking_specialists',
       '/rest/v1/rpc/studioflow_available_slots',
