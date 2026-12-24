@@ -21,8 +21,8 @@ const url = (process.env.SUPABASE_DB_URL || '').trim();
 const expectedProjectRef = (process.env.SUPABASE_EXPECTED_PROJECT_REF || 'zilwgiuiygqqardzutxi').trim();
 if (!url) {
   console.error(
-    'FAIL: SUPABASE_DB_URL is not set.\\n'
-    + 'This check compares the repository against a live Supabase project; it cannot run offline.\\n'
+    'FAIL: SUPABASE_DB_URL is not set.\n'
+    + 'This check compares the repository against a live Supabase project; it cannot run offline.\n'
     + 'Set the protected direct Postgres connection string for the expected project.',
   );
   process.exit(2);
