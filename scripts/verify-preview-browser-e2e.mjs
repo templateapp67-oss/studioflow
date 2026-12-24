@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const previewUrl = (process.env.PREVIEW_URL || '').trim().replace(/\/+$/, '');
+const supabaseOrigin = new URL(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://zilwgiuiygqqardzutxi.supabase.co').origin;
+const supabaseHost = new URL(supabaseOrigin).hostname;
 const vercelBypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const offlineOriginOnly = process.env.E2E_OFFLINE_ORIGIN_ONLY === '1';
 const strictAudits = process.env.STUDIOFLOW_REQUIRE_BROWSER_AUDITS === '1';
@@ -170,7 +172,7 @@ try {
     // Keep Supabase Realtime on the same offline boundary as its HTTP fixtures.
     // Without connectToServer(), Playwright handles this socket entirely in-browser.
     await context.routeWebSocket(
-      url => url.hostname.endsWith('.supabase.co') && url.pathname === '/realtime/v1/websocket',
+      url => url.hostname === supabaseHost && url.pathname === '/realtime/v1/websocket',
       () => {},
     );
     // A saved language preference must be applied after hydration, not while
@@ -213,7 +215,7 @@ try {
       if (response.status() !== 409 || response.request().method().toUpperCase() !== 'POST') return;
       try {
         const source = new URL(response.url());
-        if (source.origin !== 'https://zilwgiuiygqqardzutxi.supabase.co'
+        if (source.origin !== supabaseOrigin
           || source.pathname !== '/functions/v1/studioflow-subscriptions'
           || response.headers()['x-studioflow-preview-fixture'] !== 'subscription-order-conflict') return;
         const key = source.origin + source.pathname;
@@ -228,7 +230,7 @@ try {
       let isSubscriptionEndpoint = false;
       try {
         const source = new URL(location.url);
-        isSubscriptionEndpoint = source.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        isSubscriptionEndpoint = source.hostname === supabaseHost
           && source.pathname === '/functions/v1/studioflow-subscriptions';
       } catch {
         isSubscriptionEndpoint = false;
@@ -275,7 +277,7 @@ try {
       if (method === 'GET'
         && requestUrl.origin === previewOrigin
         && requestUrl.pathname === '/app-version.json') {
-        const previewCommit = String(process.env.GITHUB_SHA || process.env.RENDER_GIT_COMMIT || '').trim();
+        const previewCommit = String(process.env.GITHUB_SHA || process.env.STUDIOFLOW_GIT_COMMIT || '').trim();
         const version = `local-${previewCommit ? previewCommit.slice(0, 16) : 'preview-fixture'}`;
         report.stubbedAppVersionRequests.push({ endpoint: safeEndpoint(req.url()), version, width: viewport.width });
         await route.fulfill({
@@ -311,7 +313,7 @@ try {
         });
         return;
       }
-      if (requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+      if (requestUrl.origin === supabaseOrigin
         && requestUrl.pathname === '/functions/v1/studioflow-subscriptions') {
         if (method === 'OPTIONS') {
           const requestedHeaders = req.headers()['access-control-request-headers']
@@ -431,7 +433,7 @@ try {
         }
       }
       if (method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === supabaseHost
         && requestUrl.pathname === '/rest/v1/rpc/get_subscription_payment_receipt_context') {
         report.allowedReadOnlyRpcRequests.push({ method, endpoint: safeEndpoint(req.url()) });
         const requestedPaymentId = req.postDataJSON()?.p_provider_payment_id;
@@ -471,7 +473,7 @@ try {
         return;
       }
       if (method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === supabaseHost
         && requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_billing') {
         report.ownerBillingSnapshotRequests.push(safeEndpoint(req.url()));
         // The checkout lifecycle uses a no-active snapshot first. The mode
@@ -534,7 +536,7 @@ try {
         });
         return;
       }
-      if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
+      if (method === 'POST' && requestUrl.hostname === supabaseHost) {
         const auraFixtures = {
           '/rest/v1/rpc/get_aura_template_sections': {},
           '/rest/v1/rpc/studioflow_aura_public_offers': { found: true, templateId: 'unisex_salon', offers: [] },
@@ -548,7 +550,7 @@ try {
         }
       }
       const reviewedReadOnlyRpc = method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === supabaseHost
         && [
           '/rest/v1/rpc/studioflow_list_reviews',
           '/rest/v1/rpc/studioflow_tawk_public_config',
@@ -578,7 +580,7 @@ try {
         });
         return;
       }
-      const isProjectRequest = requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co';
+      const isProjectRequest = requestUrl.origin === supabaseOrigin;
       if (isProjectRequest && method === 'OPTIONS') {
         // Answer every Supabase preflight locally. The subsequent request is
         // fulfilled by a fixture or rejected as unexpected; no project is contacted.
