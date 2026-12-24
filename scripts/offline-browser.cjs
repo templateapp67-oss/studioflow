@@ -55,27 +55,31 @@ if (previewIsolation) {
   }
 }
 
-const connect = net.Socket.prototype.connect;
-net.Socket.prototype.connect = function (...args) {
-  const options = Array.isArray(args[0]) ? args[0][0] : args[0];
-  const host = options && typeof options === 'object'
-    ? (options.hostname || options.host)
-    : typeof args[1] === 'string' ? args[1] : null;
-  const normalizedHost = typeof host === 'string'
-    ? host.toLowerCase().replace(/\.$/, '').replace(/:\d+$/, '')
-    : '';
-  if (previewIsolation && normalizedHost === PRODUCTION_SUPABASE_HOST) {
-    failProductionSupabaseAccess('net.connect');
-  }
-  if (previewIsolation && host && !local.has(normalizedHost)) {
-    process.nextTick(() => this.destroy(Object.assign(
-      new Error('Offline preview: external TCP denied'),
-      { code: 'ENETUNREACH' },
-    )));
-    return this;
-  }
-  return connect.apply(this, args);
-};
+// Do not patch Node's TCP implementation in ordinary unit verifiers.
+// Only strict preview/browser processes need the outbound socket firewall.
+if (previewIsolation) {
+  const connect = net.Socket.prototype.connect;
+  net.Socket.prototype.connect = function (...args) {
+    const options = Array.isArray(args[0]) ? args[0][0] : args[0];
+    const host = options && typeof options === 'object'
+      ? (options.hostname || options.host)
+      : typeof args[1] === 'string' ? args[1] : null;
+    const normalizedHost = typeof host === 'string'
+      ? host.toLowerCase().replace(/\.$/, '').replace(/:\d+$/, '')
+      : '';
+    if (normalizedHost === PRODUCTION_SUPABASE_HOST) {
+      failProductionSupabaseAccess('net.connect');
+    }
+    if (host && !local.has(normalizedHost)) {
+      process.nextTick(() => this.destroy(Object.assign(
+        new Error('Offline preview: external TCP denied'),
+        { code: 'ENETUNREACH' },
+      )));
+      return this;
+    }
+    return connect.apply(this, args);
+  };
+}
 
 const root = process.env.PLAYWRIGHT_PACKAGE_ROOT;
 if (previewIsolation && root && existsSync(resolve(root, 'node_modules/playwright'))) {
