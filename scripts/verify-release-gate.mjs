@@ -666,13 +666,13 @@ check('Cloudflare exact-commit browser evidence starts independently of regressi
   assert.ok(localBrowserStart >= 0 && nextJobStart > localBrowserStart, 'the local_browser job block exists');
   const localBrowserBlock = source.slice(localBrowserStart, nextJobStart);
   assert.ok(localBrowserBlock, 'the local_browser job block exists');
-  assert.doesNotMatch(localBrowserBlock, /^\\s+needs:/m,
+  assert.ok(!localBrowserBlock.includes('needs:'),
     'the exact-commit browser check is not hidden behind the regression job');
 
   const entry = REQUIRED_CHECKS.find((item) => item.name === 'Cloudflare exact-commit local browser and health');
   assert.ok(entry, 'the primary local-browser check is present in the required manifest');
   assert.equal(entry.workflow, 'Cloudflare Preview CI');
-  assert.equal(entry.workflowFile, '.github/workflows/render-preview.yml');
+  assert.equal(entry.workflowFile, '.github/workflows/cloudflare-preview.yml');
   assert.equal(entry.job, 'local_browser');
   assert.equal(entry.classification, 'required');
   assert.deepEqual(entry.events, ['pull_request']);
