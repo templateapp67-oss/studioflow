@@ -30,6 +30,8 @@ assert.match(render, /NODE_OPTIONS: --require=\$\{\{ github\.workspace \}\}\/scr
 assert.match(guard, /PRODUCTION_SUPABASE_HOST = 'zilwgiuiygqqardzutxi\.supabase\.co'/);
 assert.match(guard, /guardedPreviewFetch/);
 assert.match(guard, /playwright-route/);
+assert.match(guard, /if \(previewIsolation && host && !local\.has\(normalizedHost\)\)/,
+  'only strict preview processes deny outbound TCP; ordinary unit verifiers may use their mocked transports');
 assert.match(guard, /process\.exit\(1\)/);
 
 assert.match(supabaseClient, /STUDIOFLOW_NODE_TEST_FIXTURE/);
