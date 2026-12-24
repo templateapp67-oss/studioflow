@@ -30,7 +30,7 @@ jobs:
           VITE_SUPABASE_URL: https://studioflow-preview.invalid
           VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
-          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
         run: npm test
       - name: Build and validate Cloudflare Worker bundle without deployment
         env:
@@ -163,7 +163,7 @@ jobs:
           # production Supabase host from its Node transport layer.
           STUDIOFLOW_LOCAL_AUDIT: '1'
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
-          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
         run: |
           STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
           server_pid=$!
@@ -197,7 +197,7 @@ jobs:
       - name: Verify preview cannot contact production Supabase
         env:
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
-          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
         run: node scripts/verify-preview-supabase-isolation.mjs
 
       # One step per engine: the same coverage as a loop, but a failure names the
@@ -206,7 +206,7 @@ jobs:
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
-          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
           QA_BROWSER: chromium
         run: node scripts/verify-booking-preview-browser.mjs
 
@@ -215,7 +215,7 @@ jobs:
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
-          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
           QA_BROWSER: firefox
         run: node scripts/verify-booking-preview-browser.mjs
 
@@ -224,7 +224,7 @@ jobs:
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
-          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
           QA_BROWSER: webkit
         run: node scripts/verify-booking-preview-browser.mjs
 
@@ -237,7 +237,7 @@ jobs:
           QA_REQUIRE_ALL_BROWSERS: '1'
           QA_CROSS_BROWSER_REPORT_PATH: test-results/qa/cross-browser.json
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
-          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
         run: node scripts/verify-qa-cross-browser.mjs
 
       - name: Provider webhook concurrency and QA plan coverage gate
@@ -246,7 +246,7 @@ jobs:
           QA_AGGREGATE_REPORT_PATH: test-results/qa/regression-targeted.json
           QA_WEBHOOK_CONCURRENCY_REPORT_PATH: test-results/qa/provider-webhook-concurrency.json
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
-          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
         run: >-
           node scripts/run-qa.mjs --mode=targeted --strict
           --only=qa-plan-coverage,contract-webhook-security,provider-webhook-concurrency
