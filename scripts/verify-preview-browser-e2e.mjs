@@ -213,7 +213,7 @@ try {
       if (response.status() !== 409 || response.request().method().toUpperCase() !== 'POST') return;
       try {
         const source = new URL(response.url());
-        if (source.origin !== 'https://zilwgiuiygqqardzutxi.supabase.co'
+        if (source.origin !== 'https://studioflow-preview.invalid'
           || source.pathname !== '/functions/v1/studioflow-subscriptions'
           || response.headers()['x-studioflow-preview-fixture'] !== 'subscription-order-conflict') return;
         const key = source.origin + source.pathname;
@@ -228,7 +228,7 @@ try {
       let isSubscriptionEndpoint = false;
       try {
         const source = new URL(location.url);
-        isSubscriptionEndpoint = source.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        isSubscriptionEndpoint = source.hostname === 'studioflow-preview.invalid'
           && source.pathname === '/functions/v1/studioflow-subscriptions';
       } catch {
         isSubscriptionEndpoint = false;
@@ -311,7 +311,7 @@ try {
         });
         return;
       }
-      if (requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+      if (requestUrl.origin === 'https://studioflow-preview.invalid'
         && requestUrl.pathname === '/functions/v1/studioflow-subscriptions') {
         if (method === 'OPTIONS') {
           const requestedHeaders = req.headers()['access-control-request-headers']
@@ -431,7 +431,7 @@ try {
         }
       }
       if (method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === 'studioflow-preview.invalid'
         && requestUrl.pathname === '/rest/v1/rpc/get_subscription_payment_receipt_context') {
         report.allowedReadOnlyRpcRequests.push({ method, endpoint: safeEndpoint(req.url()) });
         const requestedPaymentId = req.postDataJSON()?.p_provider_payment_id;
@@ -471,7 +471,7 @@ try {
         return;
       }
       if (method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === 'studioflow-preview.invalid'
         && requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_billing') {
         report.ownerBillingSnapshotRequests.push(safeEndpoint(req.url()));
         // The checkout lifecycle uses a no-active snapshot first. The mode
@@ -534,7 +534,7 @@ try {
         });
         return;
       }
-      if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
+      if (method === 'POST' && requestUrl.hostname === 'studioflow-preview.invalid') {
         const auraFixtures = {
           '/rest/v1/rpc/get_aura_template_sections': {},
           '/rest/v1/rpc/studioflow_aura_public_offers': { found: true, templateId: 'unisex_salon', offers: [] },
@@ -548,7 +548,7 @@ try {
         }
       }
       const reviewedReadOnlyRpc = method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === 'studioflow-preview.invalid'
         && [
           '/rest/v1/rpc/studioflow_list_reviews',
           '/rest/v1/rpc/studioflow_tawk_public_config',
@@ -578,7 +578,7 @@ try {
         });
         return;
       }
-      const isProjectRequest = requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co';
+      const isProjectRequest = requestUrl.origin === 'https://studioflow-preview.invalid';
       if (isProjectRequest && method === 'OPTIONS') {
         // Answer every Supabase preflight locally. The subsequent request is
         // fulfilled by a fixture or rejected as unexpected; no project is contacted.
