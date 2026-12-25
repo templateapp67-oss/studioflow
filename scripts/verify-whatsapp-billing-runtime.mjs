@@ -16,7 +16,7 @@ const pay={id:'pay_fixture',status:'captured',currency:'INR',amount:500,captured
 const state={
   credits:0,fetches:[],receipts:[],member:true,refund:0,authorized:true,
   verifiedLinkStatus:'paid',claimedJobs:[],jobUpdates:[],providerStatus:200,
-  senderConnected:true,reservations:[],
+  senderConnected:true,reservations:[],wallet:null,
 };
 const db={
   auth:{getUser:async()=>({data:{user:state.authorized?{id:owner}:null}})},
@@ -27,7 +27,7 @@ const db={
       eq:(k,v)=>{filters[k]=v;return q},
       match:(v)=>{Object.assign(filters,v);return q},
       in:()=>q,
-      upsert:()=>q,
+      upsert:(v,options)=>{op='upsert';values=v;assert.equal(options.onConflict,'owner_id');assert.equal(options.ignoreDuplicates,true);return q},
       update:(v)=>{op='update';values=v;return q},
       maybeSingle:async()=>run(),
       then:(resolve,reject)=>Promise.resolve(run()).then(resolve,reject),
@@ -37,6 +37,11 @@ const db={
         return {data:Object.entries(filters).every(([k,v])=>row[k]===v)?row:null};
       if(table==='wa_topups'&&op==='update'){
         if(Object.entries(filters).every(([k,v])=>row[k]===v))Object.assign(row,values);
+        return {data:null,error:null};
+      }
+      if(table==='whatsapp_wallets'&&op==='upsert'){
+        assert.equal(values.owner_id,owner);
+        state.wallet??={owner_id:owner,balance:0};
         return {data:null,error:null};
       }
       if(table==='wa_settings')return {data:{flags:{automation:true},rules:{confirmed:true},provider:'cloud'}};
@@ -53,7 +58,13 @@ const db={
   async rpc(name,args){
     if(name==='wa_credit'){
       assert.deepEqual([args.i,args.ref,args.pay,args.paise],[row.id,row.reference,pay.id,row.amount]);
-      if(!state.credits)state.credits++;
+      assert.ok(state.wallet,'the wallet is initialized before crediting');
+      if(row.status==='paid'&&row.payment_id===args.pay)return {data:false};
+      assert.equal(row.status,'pending');
+      row.status='paid';
+      row.payment_id=args.pay;
+      state.wallet.balance+=args.paise;
+      state.credits++;
       return {data:true};
     }
     if(name==='wa_access')return {data:true};
@@ -110,6 +121,21 @@ const signed=(path,body,header='x-razorpay-signature',good=true,eventId='evt_fix
   return new Request('https://test.invalid/salon-wa-hub/'+path,{method:'POST',body:raw,
     headers:{[header]:good?sig:'0'.repeat(64),'x-razorpay-event-id':eventId}});
 };
+const api=(body)=>new Request('https://test.invalid/salon-wa-hub',{method:'POST',body:JSON.stringify(body),headers:{authorization:'Bearer fixture'}});
+// Reuse is permitted only while the top-up is pending. Mirror the wallet
+// initialization and paid transition performed by the actual billing RPC.
+assert.equal((await handler(api({action:'billing_topup',owner:'other-owner',request,amount:500}))).status,403);
+assert.equal(state.wallet,null);
+const replay=await handler(api({action:'billing_topup',owner,request,amount:500}));
+assert.equal(replay.status,200);
+assert.equal((await replay.json()).url,row.checkout_url);
+assert.equal(state.wallet.balance,0);
+const amountConflict=await handler(api({action:'billing_topup',owner,request,amount:600}));
+assert.equal(amountConflict.status,409);
+assert.equal((await amountConflict.json()).error,'Existing top-up request. Check payment history.');
+const autoPay=await handler(api({action:'billing_preferences',owner,auto:true,threshold:100,amount:500}));
+assert.equal(autoPay.status,409);
+assert.equal((await autoPay.json()).action,'mandate_required');
 const event={event:'payment_link.paid',payload:{payment_link:{entity:link},payment:{entity:pay}}};
 assert.equal((await handler(signed('billing-webhook',event,'x-razorpay-signature',false))).status,401);
 assert.equal(state.fetches.length,0);
@@ -125,19 +151,20 @@ state.refund=0;
 assert.equal((await handler(signed('billing-webhook',event))).status,200);
 assert.equal((await handler(signed('billing-webhook',event))).status,200);
 assert.equal(state.credits,1,'SQL credits are idempotent (real constraint tested in PGlite fixture)');
-const api=(body)=>new Request('https://test.invalid/salon-wa-hub',{method:'POST',body:JSON.stringify(body),headers:{authorization:'Bearer fixture'}});
-assert.equal((await handler(api({action:'billing_topup',owner:'other-owner',request,amount:500}))).status,403);
-const replay=await handler(api({action:'billing_topup',owner,request,amount:500}));
-assert.equal(replay.status,200);
-assert.equal((await replay.json()).url,row.checkout_url);
-assert.equal((await handler(api({action:'billing_topup',owner,request,amount:600}))).status,409);
-assert.equal((await handler(api({action:'billing_preferences',owner,auto:true,threshold:100,amount:500}))).status,409);
+assert.equal(row.status,'paid');
+assert.equal(state.wallet.balance,500);
+const paidReplay=await handler(api({action:'billing_topup',owner,request,amount:500}));
+assert.equal(paidReplay.status,409);
+assert.equal((await paidReplay.json()).error,'Existing top-up request. Check payment history.');
+assert.equal(state.wallet.balance,500);
 const callback={owner,id:'early-message',status:'read',timestamp:Date.now()};
 assert.equal((await handler(signed('aisensy',callback,'x-hub-signature',false))).status,401);
 assert.equal((await handler(signed('aisensy',{...callback,timestamp:0},'x-hub-signature'))).status,401);
 assert.equal((await handler(signed('aisensy',callback,'x-hub-signature'))).status,200);
 assert.equal(state.receipts[0].external,'early-message');
 
+// Separate lifecycle scenarios use a pending fixture, not the credited one.
+row.status='pending';
 const expiredLink={...link,status:'expired'};
 state.verifiedLinkStatus='expired';
 assert.equal((await handler(signed('billing-webhook',{event:'payment_link.expired',payload:{payment_link:{entity:expiredLink}}},'x-razorpay-signature',true,'evt_expired'))).status,200);
