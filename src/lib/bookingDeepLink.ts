@@ -32,3 +32,13 @@ export function customerBookingReturnPath(search: string): string {
   if (home !== '/') params.set('site', new URLSearchParams(home.slice(2)).get('site')!);
   return '/customer-app?' + params.toString();
 }
+
+/** Build a same-origin password recovery callback for a validated booking. */
+export function customerBookingRecoveryPath(path: string): string {
+  let url: URL;
+  try { url = new URL(path, 'https://nexora.invalid'); } catch { return ''; }
+  if (url.origin !== 'https://nexora.invalid' || url.pathname !== '/customer-app') return '';
+  const target = customerBookingReturnPath(url.search);
+  if (!target) return '';
+  return target + '&role=customer&recovery=1';
+}
