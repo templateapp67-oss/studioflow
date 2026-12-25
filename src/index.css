@@ -1,32 +1,5 @@
-@import "tailwindcss" source(none);
+@import "tailwindcss";
 
-/* Only the public entry and its initially visible/shared UI are scanned here.
-   The full application utility set is emitted in the lazy-loaded app.css. */
-@source "../index.html";
-@source "../login.html";
-@source "./components/PublicHomepage.tsx";
-@source "./components/nexora/*.tsx";
-@source "./components/nexora-landing/NexoraGrowthPartnerRewardsPage.tsx";
-@source "./components/nexora-landing/growth-rewards/*.tsx";
-@source "./components/AppUpdateManager.tsx";
-@source "./components/UpdateNotificationSettings.tsx";
-@source "./components/nexora-landing/NexoraEcosystemPage.tsx";
-@source "./components/nexora-landing/NexoraAboutContent.tsx";
-
-@font-face {
-  font-family: "Hanken Grotesk";
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Hanken Grotesk";
-  font-style: italic;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/fonts/hanken-grotesk-latin-wght-italic.woff2") format("woff2");
-}
 @font-face {
   font-family: "Manrope";
   font-style: normal;
@@ -35,232 +8,60 @@
   src: url("/fonts/manrope-latin-wght-normal.woff2") format("woff2");
 }
 
-@theme {
-  --color-surface-tint: #bc004f;
-  --color-on-surface: #151c27;
-  --color-on-secondary-fixed-variant: #474649;
-  --color-error: #ba1a1a;
-  --color-secondary-container: #e2dfe1;
-  --color-background: #f9f9ff;
-  --color-on-tertiary-fixed-variant: #454748;
-  --color-secondary-fixed-dim: #c8c6c8;
-  --color-on-primary-fixed-variant: #90003b;
-  --color-primary: #b0004a;
-  --color-on-primary: #ffffff;
-  --color-surface-container-lowest: #ffffff;
-  --color-surface-container-highest: #dce2f3;
-  --color-on-secondary-fixed: #1b1b1d;
-  --color-on-tertiary-container: #f4f5f6;
-  --color-tertiary-fixed: #e1e3e4;
-  --color-outline-variant: #e3bdc3;
-  --color-outline: #8e6f74;
-  --color-on-secondary: #ffffff;
-  --color-surface-dim: #d3daea;
-  --color-inverse-surface: #2a313d;
-  --color-on-primary-container: #fff2f3;
-  --color-error-container: #ffdad6;
-  --color-primary-fixed: #ffd9de;
-  --color-surface-container: #e7eefe;
-  --color-on-secondary-container: #636264;
-  --color-on-tertiary: #ffffff;
-  --color-surface-variant: #dce2f3;
-  --color-on-surface-variant: #5a4044;
-  --color-primary-container: #d81b60;
-  --color-surface-container-high: #e2e8f8;
-  --color-tertiary: #555859;
-  --color-on-tertiary-fixed: #191c1d;
-  --color-on-error-container: #93000a;
-  --color-tertiary-fixed-dim: #c5c7c8;
-  --color-surface-bright: #f9f9ff;
-  --color-on-background: #151c27;
-  --color-primary-fixed-dim: #ffb2bf;
-  --color-inverse-on-surface: #ebf1ff;
-  --color-on-primary-fixed: #3f0016;
-  --color-secondary: #5f5e60;
-  --color-on-error: #ffffff;
-  --color-surface: #f9f9ff;
-  --color-tertiary-container: #6e7071;
-  --color-surface-container-low: #f0f3ff;
-  --color-inverse-primary: #ffb2bf;
-  --color-secondary-fixed: #e4e2e4;
-
-  --radius-DEFAULT: 0.25rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-full: 9999px;
-
-  --font-display-lg-mobile: Manrope, sans-serif;
-  --font-headline-lg: Manrope, sans-serif;
-  --font-body-sm: Hanken Grotesk, sans-serif;
-  --font-display-lg: Manrope, sans-serif;
-  --font-body-md: Hanken Grotesk, sans-serif;
-  --font-headline-md: Manrope, sans-serif;
-  --font-body-lg: Hanken Grotesk, sans-serif;
-  --font-label-caps: JetBrains Mono, monospace;
-
-  --text-display-lg-mobile: 36px;
-  --text-display-lg-mobile--line-height: 44px;
-  --text-display-lg-mobile--letter-spacing: -0.02em;
-  --text-display-lg-mobile--font-weight: 800;
-
-  --text-headline-lg: 32px;
-  --text-headline-lg--line-height: 40px;
-  --text-headline-lg--font-weight: 700;
-
-  --text-body-sm: 14px;
-  --text-body-sm--line-height: 20px;
-  --text-body-sm--font-weight: 400;
-
-  --text-display-lg: 48px;
-  --text-display-lg--line-height: 56px;
-  --text-display-lg--letter-spacing: -0.02em;
-  --text-display-lg--font-weight: 800;
-
-  --text-body-md: 16px;
-  --text-body-md--line-height: 24px;
-  --text-body-md--font-weight: 400;
-
-  --text-headline-md: 24px;
-  --text-headline-md--line-height: 32px;
-  --text-headline-md--font-weight: 600;
-
-  --text-body-lg: 18px;
-  --text-body-lg--line-height: 28px;
-  --text-body-lg--font-weight: 400;
-
-  --text-label-caps: 12px;
-  --text-label-caps--line-height: 16px;
-  --text-label-caps--letter-spacing: 0.05em;
-  --text-label-caps--font-weight: 500;
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
 }
 
-@layer base {
-  :root {
-    --primary-accent: #9f1239;
-    --theme-primary: #9f1239;
-    --theme-secondary: #e11d48;
-    --accent-luminance: 0.15;
-    --accent-text-color: #ffffff;
-    --accent-contrast-text: #ffffff;
-    --color-on-primary: #ffffff;
-    --theme-on-accent: #ffffff;
-    --color-charcoal: #1e293b;
-    --color-white: #ffffff;
-    --heading-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-    --font-display: 'Manrope', sans-serif;
-    --font-body: 'Hanken Grotesk', sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
-  }
-
-  body {
-    font-family: var(--font-body);
-  }
-
-  h1, h2, h3, h4, h5, h6, .font-display {
-    font-family: var(--font-display);
-    text-shadow: var(--heading-text-shadow, 0 1px 3px rgba(0, 0, 0, 0.45));
-  }
-
-  .font-mono-caps {
-    font-family: var(--font-mono);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/poppins/poppins-latin-400-normal.woff2") format("woff2");
 }
 
-/* ------------------------------------------------------------------------- */
-/* NEXORA public design tokens (2026-12-01)                                   */
-/*                                                                            */
-/* One vocabulary for the marketing surface, used by PublicHomepage, the       */
-/* template library and the shared site header. It replaces the ad-hoc hex     */
-/* values, the twelve font sizes and the extra button families that the Floto  */
-/* usability review counted.                                                   */
-/*                                                                            */
-/*   Typography — 7 steps, minimum 12px, body copy 16px                       */
-/*   Colour    — 11 text tokens + 5 surface tokens                            */
-/*   Radius    — 5 steps                                                       */
-/*   Actions   — exactly 3 variants (primary / secondary / quiet), one size    */
-/* ------------------------------------------------------------------------- */
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/poppins/poppins-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/poppins/poppins-latin-700-normal.woff2") format("woff2");
+}
+
 :root {
-  --nx-font-display: 'Hanken Grotesk', 'Manrope', ui-sans-serif, system-ui, sans-serif;
-  --nx-font-body: 'Manrope', 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
-
-  --nx-text-caption: 12px;
-  --nx-text-small: 14px;
-  --nx-text-body: 16px;
-  --nx-text-lead: 20px;
-  --nx-text-heading: 28px;
-  --nx-text-title: 36px;
-  --nx-text-display: 44px;
-
-  --nx-ink: #1b1630;
-  --nx-ink-body: #3d3345;
-  --nx-ink-muted: #5c5266;
-  --nx-accent: #7a4e8f;
-  --nx-accent-strong: #8c4d67;
-  --nx-gold: #7a5c2e;
-  --nx-on-dark: #ffffff;
-  --nx-on-dark-muted: #ded6e6;
-  --nx-gold-on-dark: #e9c98e;
-  --nx-success: #0f6b45;
-  --nx-danger: #a81717;
-
-  --nx-surface: #ffffff;
-  --nx-surface-alt: #fbf7f3;
-  --nx-surface-deep: #1b1630;
-  --nx-surface-tint: #f6f1e6;
-  --nx-border: #e4dccb;
-  --nx-border-strong: #c9a66b;
-
-  --nx-radius-xs: 6px;
-  --nx-radius-sm: 12px;
-  --nx-radius-md: 16px;
-  --nx-radius-lg: 24px;
-  --nx-radius-full: 9999px;
-
-  --nx-action-height: 44px;
-  --nx-action-radius: var(--nx-radius-sm);
-  --nx-action-primary-bg: #302033;
-  --nx-action-primary-bg-hover: #48304a;
-  --nx-action-border: #a96a7e;
-  --nx-focus-ring: var(--nx-accent);
-  --nx-space-section: 48px;
+  --nx-bg: #f9f9ff;
+  --nx-ink: #151c27;
+  --nx-muted: #525b6c;
+  --nx-accent: #b8004d;
+  --nx-accent-hover: #99003f;
+  --nx-dark: #15182b;
+  --nx-border: #e5e7f0;
+  font-family: "Manrope", "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  color: var(--nx-ink);
+  background-color: var(--nx-bg);
 }
 
-@media (min-width: 768px) {
-  :root { --nx-space-section: 56px; }
+html {
+  scroll-behavior: smooth;
 }
 
-/* Typography utilities. Nothing below 12px exists on the public surface. */
-.nx-t-caption { font-size: var(--nx-text-caption); line-height: 1.45; }
-.nx-t-small { font-size: var(--nx-text-small); line-height: 1.55; }
-.nx-t-body { font-size: var(--nx-text-body); line-height: 1.65; }
-.nx-t-lead { font-size: var(--nx-text-lead); line-height: 1.5; }
-.nx-t-heading { font-size: var(--nx-text-heading); line-height: 1.2; }
-.nx-t-title { font-size: var(--nx-text-title); line-height: 1.12; }
-.nx-t-display { font-size: var(--nx-text-display); line-height: 1.05; }
-
-@media (max-width: 767px) {
-  .nx-t-display { font-size: var(--nx-text-title); }
-  .nx-t-title { font-size: var(--nx-text-heading); }
+.nx-ink-body {
+  color: #151c27;
 }
 
-/* Colour utilities. These are the only text colours the public surface uses. */
-.nx-ink { color: var(--nx-ink); }
-.nx-body-ink { color: var(--nx-ink-body); }
-.nx-muted { color: var(--nx-ink-muted); }
-.nx-accent { color: var(--nx-accent); }
-.nx-accent-strong { color: var(--nx-accent-strong); }
-.nx-gold { color: var(--nx-gold); }
-.nx-on-dark { color: var(--nx-on-dark); }
-.nx-on-dark-muted { color: var(--nx-on-dark-muted); }
-.nx-gold-on-dark { color: var(--nx-gold-on-dark); }
-.nx-success { color: var(--nx-success); }
-.nx-danger { color: var(--nx-danger); }
-
-.nx-surface { background: var(--nx-surface); }
-.nx-surface-alt { background: var(--nx-surface-alt); }
-.nx-surface-deep { background: var(--nx-surface-deep); }
-.nx-surface-tint { background: var(--nx-surface-tint); }
-.nx-border { border-color: var(--nx-border); }
-.nx-border-strong { border-color: var(--nx-border-strong); }
+.nx-heading {
+  font-family: "Hanken Grotesk", "Manrope", system-ui, sans-serif;
+  letter-spacing: -0.025em;
+}

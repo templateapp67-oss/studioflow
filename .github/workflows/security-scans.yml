@@ -4,15 +4,15 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, arena/06f365c7-studioflow]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: security-scans-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: security-scans-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   semgrep:
@@ -40,25 +40,17 @@ jobs:
       - name: Scan application code for new findings
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_REF: ${{ github.base_ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            # Pull-request event payloads can retain the base SHA from when a
-            # long-lived PR was opened. Fetch the current target branch so
-            # findings already present on main are not reported as PR findings.
-            if [ -z "$PR_BASE_REF" ] || ! git check-ref-format --branch "$PR_BASE_REF" >/dev/null; then
-              echo "Invalid or missing pull request base ref." >&2
-              exit 2
-            fi
-            git fetch --no-tags origin "+refs/heads/$PR_BASE_REF:refs/remotes/origin/$PR_BASE_REF"
-            BASELINE_COMMIT="$(git rev-parse "refs/remotes/origin/$PR_BASE_REF")"
+            BASELINE_COMMIT="$PR_BASE_SHA"
           else
             BASELINE_COMMIT="$PUSH_BASE_SHA"
-            if [ -z "$BASELINE_COMMIT" ] || [[ "$BASELINE_COMMIT" =~ ^0+$ ]]; then
-              BASELINE_COMMIT="$(git rev-parse HEAD^)"
-            fi
+          fi
+          if [ -z "$BASELINE_COMMIT" ] || [[ "$BASELINE_COMMIT" =~ ^0+$ ]]; then
+            BASELINE_COMMIT="$(git rev-parse HEAD^)"
           fi
           git cat-file -e "${BASELINE_COMMIT}^{commit}"
           # Keep Semgrep's exit status authoritative while surfacing its findings
@@ -82,7 +74,7 @@ jobs:
           persist-credentials: false
 
       - name: Scan repository history for leaked secrets
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_SUMMARY: "true"

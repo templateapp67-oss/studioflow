@@ -8,17 +8,3 @@ d8be31172ead5305bb64f3776a3d8a1b54f66754:scripts/generate-sitemap.mjs:generic-ap
 
 # Static marketplace application idempotency label (a database value, not a credential).
 960ac6c6deeb8c71691f72e543cf36bdef71b181:supabase/migrations/20261204120000_marketplace_partner_applications.sql:generic-api-key:56
-
-# Synthetic UUID request_key values in subscription invoice-context and endpoint fixtures.
-# These exact historical findings are not credentials; current tests construct request keys at runtime.
-976f46b58082a07cbc64a724afbeec3ffd920951:scripts/verify-subscription-invoice-context.mjs:generic-api-key:41
-976f46b58082a07cbc64a724afbeec3ffd920951:tests/subscriptionWebhookEndpoint.test.mjs:generic-api-key:281
-976f46b58082a07cbc64a724afbeec3ffd920951:tests/subscriptionWebhookEndpoint.test.mjs:generic-api-key:325
-
-# Public agreement version identifier. This value is stored as a review request key.
-a37805e7c9d3d82561cd5795e2f25a54380ac186:supabase/migrations/20261219193000_marketplace_partner_review_consent.sql:generic-api-key:17
-
-# Historical Cloudflare configuration contained only a browser-safe Supabase publishable key
-# in both public client/anon variables. These exact findings are not privileged secrets.
-5a4b62bd41d78a71bab89d00b2f3a54a43521ea0:wrangler.jsonc:generic-api-key:33
-5a4b62bd41d78a71bab89d00b2f3a54a43521ea0:wrangler.jsonc:generic-api-key:34
