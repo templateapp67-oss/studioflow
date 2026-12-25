@@ -38,6 +38,12 @@ const one = async (
   );
 const provider = (owner: string) =>
   JSON.parse(env("WA_HUB_TENANTS") || "{}")[owner] || {};
+class ProviderRejectedError extends Error {
+  constructor() {
+    super("Provider rejected the message request.");
+    this.name = "ProviderRejectedError";
+  }
+}
 async function post(endpoint: string, data: unknown, auth = "") {
   const r = await fetch(endpoint, {
     method: "POST",
@@ -49,9 +55,16 @@ async function post(endpoint: string, data: unknown, auth = "") {
     },
     body: JSON.stringify(data),
   });
-  const body = await r.json();
-  if (!r.ok || body.error || body.success === false)
-    throw Error("Provider declined request");
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    // A 4xx response confirms that the provider rejected the send. A 5xx,
+    // timeout or transport error may have happened after acceptance.
+    if (r.status >= 400 && r.status < 500)
+      throw new ProviderRejectedError();
+    throw Error("Provider outcome could not be confirmed.");
+  }
+  if (body.error || body.success === false)
+    throw new ProviderRejectedError();
   return body;
 }
 async function signed(raw: string, signature: string, secret: string) {
@@ -71,11 +84,11 @@ async function signed(raw: string, signature: string, secret: string) {
     enc.encode(raw),
   );
 }
-async function cloud(owner: string, to: string, payload: object) {
+async function cloud(owner: string, to: string, payload: object, connection?: any) {
   const c = provider(owner);
   if (!c.token || !/^\d+$/.test(c.numberId))
     throw Error("Cloud not configured");
-  const connected = await one("salon_whatsapp_connections", owner, {
+  const connected = connection || await one("salon_whatsapp_connections", owner, {
     phone_number_id: c.numberId,
     connection_status: "connected",
   });
@@ -381,8 +394,21 @@ async function dispatch(j: any) {
     customer_wa_id: j.phone,
   });
   if (conversation?.flow_state?.optOut) return { state: "blocked" };
-  if (s.provider === "aisensy" && !provider(owner).aisensy)
-    return { state: "blocked", detail: "Missing API campaign key" };
+  let cloudConnection: any;
+  if (s.provider === "aisensy") {
+    if (!provider(owner).aisensy)
+      return { state: "blocked", detail: "Missing API campaign key" };
+  } else {
+    const c = provider(owner);
+    if (!c.token || !/^\d+$/.test(c.numberId))
+      return { state: "blocked", detail: "Cloud sender is not configured" };
+    cloudConnection = await one("salon_whatsapp_connections", owner, {
+      phone_number_id: c.numberId,
+      connection_status: "connected",
+    });
+    if (!cloudConnection?.webhook_subscribed)
+      return { state: "blocked", detail: "Cloud sender is not connected" };
+  }
   const quota = await reserve(owner, "job:" + j.id, j.event);
   if (!quota?.ok) return { state: "blocked", detail: JSON.stringify(quota) };
   let result;
@@ -429,9 +455,14 @@ async function run() {
   for (let i = 0; i < jobs.length; i += 5)
     await Promise.all(
       jobs.slice(i, i + 5).map(async (j: any) => {
-        const outcome = await dispatch(j).catch(() => ({
-          state: "check",
-          detail: "Check provider history before retrying",
+        const outcome = await dispatch(j).catch((error) => ({
+          // A provider 4xx is a confirmed rejection: the SQL job trigger
+          // releases any overage debit exactly once. Uncertain outcomes stay
+          // reserved for reconciliation to avoid a duplicate free send.
+          state: error instanceof ProviderRejectedError ? "failed" : "check",
+          detail: error instanceof ProviderRejectedError
+            ? "Provider rejected the request; usage was released."
+            : "Check provider history before retrying",
         }));
         get(
           await db
