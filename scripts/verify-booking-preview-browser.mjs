@@ -86,9 +86,11 @@ const jaipurSalon = {
       { id: jaipurServiceId, name: 'Full Face Organic Threading & Brow Shaping', price: 250, durationMinutes: 25, category: 'Threading & Waxing' },
       { id: jaipurServiceId, name: 'Full Face Organic Threading & Brow Shaping', price: 999, durationMinutes: 60, category: 'Threading & Waxing' },
     ],
-    stylists: [{ id: 'jaipur-stylist', name: 'Jaipur Stylist', role: 'Beauty Stylist' }],
+    stylists: [{ id: 'jaipur-stylist', name: 'Jaipur Stylist', role: 'Beauty Stylist', status: 'Available', assignedServices: [jaipurServiceId] }],
   },
 };
+let failNextJaipurSpecialistFetch = false;
+let failNextJaipurSlotFetch = false;
 const jaipurSlots = [
   ['17:30', '05:30 PM'], ['18:00', '06:00 PM'], ['18:30', '06:30 PM'],
   ['19:00', '07:00 PM'], ['19:30', '07:30 PM'],
@@ -186,12 +188,20 @@ try {
         }
         if (url.pathname === '/rest/v1/rpc/studioflow_booking_specialists'
           && Object.keys(body).sort().join(',') === 'p_service_id,p_slug' && body.p_service_id === serviceId) {
+          if (jaipur && failNextJaipurSpecialistFetch) {
+            failNextJaipurSpecialistFetch = false;
+            return route.fulfill({ status: 503, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: '57014', message: 'Temporary specialist service failure', details: null, hint: null }) });
+          }
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ published: true, specialistIds: [stylistId] }) });
         }
         if (url.pathname === '/rest/v1/rpc/studioflow_android_slots'
           && Object.keys(body).sort().join(',') === 'p_date,p_services,p_slug,p_stylist'
           && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date) && body.p_stylist === 'any'
           && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === serviceId) {
+          if (jaipur && failNextJaipurSlotFetch) {
+            failNextJaipurSlotFetch = false;
+            return route.fulfill({ status: 503, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: '57014', message: 'Temporary availability service failure', details: null, hint: null }) });
+          }
           const rows = jaipur ? jaipurSlots : [{ time: '11:00', label: '11:00 AM', available: true, stylistId }];
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(rows) });
         }
@@ -512,6 +522,8 @@ try {
     const serviceCard = page.locator('.cr-service').filter({ hasText: 'Full Face Organic Threading & Brow Shaping' });
     assert.equal(await serviceCard.count(), 1, 'duplicate service IDs render one canonical service card');
     await serviceCard.getByRole('button', { name: '+ Add' }).click();
+    if (viewport.width === 1440) failNextJaipurSpecialistFetch = true;
+    else failNextJaipurSlotFetch = true;
     await page.getByRole('button', { name: 'Book Appointment', exact: true }).click();
 
     const modal = page.locator('.cr-booking-dialog[aria-modal="true"]');
@@ -521,6 +533,15 @@ try {
     await modal.getByText('₹250', { exact: true }).first().waitFor({ state: 'visible' });
     await modal.getByRole('button', { name: /Any Available/ }).waitFor({ state: 'visible' });
     await modal.getByText('Jaipur Stylist', { exact: true }).waitFor({ state: 'visible' });
+    if (viewport.width === 1440) {
+      await modal.getByText(/Temporary specialist service failure/).waitFor({ state: 'visible' });
+      await modal.getByRole('button', { name: 'Retry professionals' }).click();
+      await modal.getByText(/Temporary specialist service failure/).waitFor({ state: 'hidden' });
+    } else {
+      await modal.getByText(/Temporary availability service failure/).waitFor({ state: 'visible' });
+      await modal.getByRole('button', { name: 'Retry availability' }).click();
+      await modal.getByText(/Temporary availability service failure/).waitFor({ state: 'hidden' });
+    }
     assert.equal(await modal.locator('.cr-fast-date-strip button').count(), 9, 'nine selectable near-term dates render');
     for (const label of ['05:30 PM', '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM']) {
       await modal.getByRole('button', { name: `Select ${label}` }).waitFor({ state: 'visible' });
