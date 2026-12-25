@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+
+const configureWorkflowPath = ".github/workflows/dograh-configure-agent.yml";
+assert.equal(
+  existsSync(configureWorkflowPath),
+  false,
+  "External Dograh publishing must stay outside repository CI; configure the private workflow in the Dograh dashboard.",
+);
 
 const configPath = "scripts/configure-dograh-agent.mjs";
 const config = readFileSync(configPath, "utf8");
