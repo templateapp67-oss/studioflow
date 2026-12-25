@@ -14,3 +14,21 @@ export function resolveOwnedBooking<T extends {id: string; payload?: {demo?: boo
   if (!signedIn || !id) return undefined;
   return bookings.find(booking => booking.id.toLowerCase() === id && !booking.payload?.demo);
 }
+
+/** A same-origin storefront destination; query input is never a redirect URL. */
+export function customerHomePath(search: string): string {
+  const sites = new URLSearchParams(search).getAll('site');
+  const slug = sites.length === 1 ? sites[0].trim() : '';
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(slug)
+    ? '/?site=' + encodeURIComponent(slug) : '/';
+}
+
+/** Preserve only validated navigation hints when sending an authentication link. */
+export function customerBookingReturnPath(search: string): string {
+  const booking = requestedBookingId(search);
+  if (!booking) return '';
+  const params = new URLSearchParams({tab: 'bookings', booking});
+  const home = customerHomePath(search);
+  if (home !== '/') params.set('site', new URLSearchParams(home.slice(2)).get('site')!);
+  return '/customer-app?' + params.toString();
+}

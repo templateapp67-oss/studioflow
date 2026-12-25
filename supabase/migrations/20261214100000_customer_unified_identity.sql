@@ -273,7 +273,14 @@ begin
   -- one of the old/new contact numbers. Only verified Auth phones are usable
   -- as authentication identities.
   update public.studioflow_android_profiles p
-  set phone_identity_conflict_count = coalesce((
+  -- A quarantined hydration deliberately has no claim rows. Preserve its
+  -- review state across unrelated Auth updates until a contact is supplied
+  -- or an authorized review resolves it.
+  set phone_identity_conflict_count = case
+      when p.verified_phone_e164 is null and p.phone_identity_status = 'ambiguous'
+        and not exists (select 1 from studioflow_android_private.customer_phone_contact_claims own where own.customer_id = p.customer_id)
+      then greatest(p.phone_identity_conflict_count, 1)
+      else coalesce((
         select max(counts.customer_count - 1)
         from (
           select count(distinct claims.customer_id)::integer as customer_count
@@ -285,9 +292,12 @@ begin
           )
           group by claims.phone_e164
         ) counts
-      ), 0),
+      ), 0) end,
       phone_identity_status = case
         when p.verified_phone_e164 is not null then 'verified'
+        when p.phone_identity_status = 'ambiguous'
+          and not exists (select 1 from studioflow_android_private.customer_phone_contact_claims own where own.customer_id = p.customer_id)
+          then 'ambiguous'
         when coalesce((
           select max(counts.customer_count - 1)
           from (
@@ -377,59 +387,81 @@ begin
     else null
   end;
 
-  insert into public.profiles (
-    id,
-    email,
-    full_name,
-    phone_number,
-    phone,
-    whatsapp,
-    whatsapp_number,
-    customer_photo_path,
-    date_of_birth,
-    verified_phone_e164,
-    role,
-    updated_at
-  ) values (
-    p_customer_id,
-    nullif(lower(btrim(auth_user.email)), ''),
-    profile_name,
-    profile_phone,
-    profile_phone,
-    whatsapp_phone,
-    whatsapp_phone,
-    customer_profile.photo_path,
-    customer_profile.date_of_birth,
-    verified_phone,
-    customer_role,
-    now()
-  )
-  on conflict (id) do update set
-    email = coalesce(excluded.email, public.profiles.email),
-    full_name = coalesce(nullif(btrim(excluded.full_name), ''), public.profiles.full_name),
-    phone_number = coalesce(
-      excluded.verified_phone_e164,
-      nullif(btrim(excluded.phone_number), ''),
-      public.profiles.phone_number
-    ),
-    phone = coalesce(
-      excluded.verified_phone_e164,
-      nullif(btrim(excluded.phone), ''),
-      public.profiles.phone
-    ),
-    whatsapp = coalesce(
-      nullif(btrim(excluded.whatsapp), ''),
-      public.profiles.whatsapp
-    ),
-    whatsapp_number = coalesce(
-      nullif(btrim(excluded.whatsapp_number), ''),
-      public.profiles.whatsapp_number
-    ),
-    customer_photo_path = coalesce(excluded.customer_photo_path, public.profiles.customer_photo_path),
-    date_of_birth = coalesce(excluded.date_of_birth, public.profiles.date_of_birth),
-    verified_phone_e164 = excluded.verified_phone_e164,
-    role = coalesce(public.profiles.role, excluded.role),
-    updated_at = now();
+  -- BEFORE INSERT guards also run on upserts. Preserve historical duplicate
+  -- contacts rather than letting a shared-profile mirror abort the backfill or
+  -- an unrelated name/avatar update. Only the known contact guard is handled;
+  -- all other integrity errors still abort the transaction.
+  begin
+    insert into public.profiles (
+      id,
+      email,
+      full_name,
+      phone_number,
+      phone,
+      whatsapp,
+      whatsapp_number,
+      customer_photo_path,
+      date_of_birth,
+      verified_phone_e164,
+      role,
+      updated_at
+    ) values (
+      p_customer_id,
+      nullif(lower(btrim(auth_user.email)), ''),
+      profile_name,
+      profile_phone,
+      profile_phone,
+      whatsapp_phone,
+      whatsapp_phone,
+      customer_profile.photo_path,
+      customer_profile.date_of_birth,
+      verified_phone,
+      customer_role,
+      now()
+    )
+    on conflict (id) do update set
+      email = coalesce(excluded.email, public.profiles.email),
+      full_name = coalesce(nullif(btrim(excluded.full_name), ''), public.profiles.full_name),
+      phone_number = coalesce(
+        excluded.verified_phone_e164,
+        nullif(btrim(excluded.phone_number), ''),
+        public.profiles.phone_number
+      ),
+      phone = coalesce(
+        excluded.verified_phone_e164,
+        nullif(btrim(excluded.phone), ''),
+        public.profiles.phone
+      ),
+      whatsapp = coalesce(
+        nullif(btrim(excluded.whatsapp), ''),
+        public.profiles.whatsapp
+      ),
+      whatsapp_number = coalesce(
+        nullif(btrim(excluded.whatsapp_number), ''),
+        public.profiles.whatsapp_number
+      ),
+      customer_photo_path = coalesce(excluded.customer_photo_path, public.profiles.customer_photo_path),
+      date_of_birth = coalesce(excluded.date_of_birth, public.profiles.date_of_birth),
+      verified_phone_e164 = excluded.verified_phone_e164,
+      role = coalesce(public.profiles.role, excluded.role),
+      updated_at = now();
+  exception when unique_violation then
+    if sqlerrm not like 'This phone or WhatsApp number is already associated with another Nexora account.%' then
+      raise;
+    end if;
+    insert into public.profiles (id, email, full_name, customer_photo_path,
+      date_of_birth, verified_phone_e164, role, updated_at)
+    values (p_customer_id, nullif(lower(btrim(auth_user.email)), ''), profile_name,
+      customer_profile.photo_path, customer_profile.date_of_birth, verified_phone, customer_role, now())
+    on conflict (id) do update set
+      email = coalesce(excluded.email, public.profiles.email),
+      full_name = coalesce(nullif(btrim(excluded.full_name), ''), public.profiles.full_name),
+      customer_photo_path = coalesce(excluded.customer_photo_path, public.profiles.customer_photo_path),
+      date_of_birth = coalesce(excluded.date_of_birth, public.profiles.date_of_birth),
+      verified_phone_e164 = excluded.verified_phone_e164,
+      role = coalesce(public.profiles.role, excluded.role),
+      updated_at = now();
+  end;
 end;
 $$;
 
@@ -489,6 +521,68 @@ create trigger studioflow_customer_auth_identity_update
 after update of email, phone, phone_confirmed_at, raw_user_meta_data
 on auth.users
 for each row execute function studioflow_android_private.sync_customer_auth_trigger();
+
+-- Keep the earlier shared-profile mirror safe for historical collisions.
+create or replace function studioflow_android_private.sync_customer_profile_to_shared()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text;
+begin
+  if tg_op = 'UPDATE' and new.full_name is not distinct from old.full_name
+     and new.phone is not distinct from old.phone and new.whatsapp_number is not distinct from old.whatsapp_number
+     and new.date_of_birth is not distinct from old.date_of_birth and new.photo_path is not distinct from old.photo_path then
+    return new;
+  end if;
+  select u.email into v_email from auth.users u where u.id = new.customer_id;
+
+  begin
+  insert into public.profiles (
+    id, email, full_name, phone_number, phone, whatsapp, whatsapp_number,
+    date_of_birth, customer_avatar_path, role, updated_at
+  ) values (
+    new.customer_id, v_email, nullif(btrim(new.full_name), ''),
+    nullif(btrim(new.phone), ''), nullif(btrim(new.phone), ''),
+    nullif(btrim(new.whatsapp_number), ''), nullif(btrim(new.whatsapp_number), ''),
+    new.date_of_birth, new.photo_path, 'customer', now()
+  )
+  on conflict (id) do update set
+    email = coalesce(excluded.email, public.profiles.email),
+    full_name = coalesce(excluded.full_name, public.profiles.full_name),
+    phone_number = coalesce(excluded.phone_number, public.profiles.phone_number),
+    phone = coalesce(excluded.phone, public.profiles.phone),
+    whatsapp = coalesce(excluded.whatsapp, public.profiles.whatsapp),
+    whatsapp_number = coalesce(excluded.whatsapp_number, public.profiles.whatsapp_number),
+    date_of_birth = coalesce(excluded.date_of_birth, public.profiles.date_of_birth),
+    customer_avatar_path = coalesce(excluded.customer_avatar_path, public.profiles.customer_avatar_path),
+    role = coalesce(public.profiles.role, 'customer'),
+    updated_at = now()
+  where public.profiles.email is distinct from coalesce(excluded.email, public.profiles.email)
+     or public.profiles.full_name is distinct from coalesce(excluded.full_name, public.profiles.full_name)
+     or public.profiles.phone_number is distinct from coalesce(excluded.phone_number, public.profiles.phone_number)
+     or public.profiles.phone is distinct from coalesce(excluded.phone, public.profiles.phone)
+     or public.profiles.whatsapp is distinct from coalesce(excluded.whatsapp, public.profiles.whatsapp)
+     or public.profiles.whatsapp_number is distinct from coalesce(excluded.whatsapp_number, public.profiles.whatsapp_number)
+     or public.profiles.date_of_birth is distinct from coalesce(excluded.date_of_birth, public.profiles.date_of_birth)
+     or public.profiles.customer_avatar_path is distinct from coalesce(excluded.customer_avatar_path, public.profiles.customer_avatar_path)
+     or public.profiles.role is null;
+  exception when unique_violation then
+    if sqlerrm not like 'This phone or WhatsApp number is already associated with another Nexora account.%' then raise; end if;
+    insert into public.profiles (id, email, full_name, date_of_birth, customer_avatar_path, role, updated_at)
+    values (new.customer_id, v_email, nullif(btrim(new.full_name), ''), new.date_of_birth, new.photo_path, 'customer', now())
+    on conflict (id) do update set
+      email = coalesce(excluded.email, public.profiles.email),
+      full_name = coalesce(excluded.full_name, public.profiles.full_name),
+      date_of_birth = coalesce(excluded.date_of_birth, public.profiles.date_of_birth),
+      customer_avatar_path = coalesce(excluded.customer_avatar_path, public.profiles.customer_avatar_path),
+      role = coalesce(public.profiles.role, 'customer'), updated_at = now();
+  end;
+  return new;
+end;
+$$;
 
 -- Backfill customer identity records only. Existing user IDs, bookings, points,
 -- referral ownership and private photos are not merged, reassigned or deleted.
