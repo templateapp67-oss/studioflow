@@ -148,9 +148,38 @@ async function billingWebhook(raw: string, req: Request) {
     return response({}, 401);
   const b = JSON.parse(raw),
     event = req.headers.get("x-razorpay-event-id");
+  const link = b.payload?.payment_link?.entity;
+  if (b.event === "payment_link.expired" || b.event === "payment_link.cancelled") {
+    const terminal = b.event === "payment_link.expired" ? "expired" : "cancelled";
+    if (!event || !link?.id || !link?.reference_id || link.currency !== "INR")
+      return response({}, 409);
+    const row = get(
+      await db.from("wa_topups").select("*").eq("id", link.reference_id).maybeSingle(),
+    );
+    if (!row || row.reference !== link.id || row.amount !== link.amount)
+      return response({}, 409);
+    // Verify the current provider state as well as the signed event. This
+    // prevents a delayed lifecycle event from retiring a link that was paid.
+    const auth = billingAuth();
+    const lookup = await fetch(
+      "https://api.razorpay.com/v1/payment_links/" + encodeURIComponent(link.id),
+      { headers: { Authorization: auth }, redirect: "error", signal: AbortSignal.timeout(12000) },
+    );
+    const verifiedLink = await lookup.json().catch(() => ({}));
+    if (!lookup.ok || verifiedLink.id !== row.reference ||
+        verifiedLink.reference_id !== row.id || verifiedLink.currency !== "INR" ||
+        verifiedLink.amount !== row.amount || verifiedLink.status !== terminal)
+      return response({}, 409);
+    // Only a still-pending request can move to a terminal state. A paid row
+    // is never downgraded by a delayed cancel/expiry webhook.
+    get(
+      await db.from("wa_topups").update({ status: terminal, event_id: event })
+        .eq("id", row.id).eq("owner_id", row.owner_id).eq("status", "pending"),
+    );
+    return response({ ok: true });
+  }
   if (b.event !== "payment_link.paid") return response({ ignored: true });
-  const link = b.payload?.payment_link?.entity,
-    pay = b.payload?.payment?.entity;
+  const pay = b.payload?.payment?.entity;
   if (
     !event ||
     !link ||
