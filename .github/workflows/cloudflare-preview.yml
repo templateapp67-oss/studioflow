@@ -312,7 +312,7 @@ jobs:
   legacy_regression_check:
     name: Render required build and regression
     needs: regression
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ always() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'arena/4c4b1ebb-studioflow')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -324,7 +324,7 @@ jobs:
   legacy_local_browser_check:
     name: Render exact-commit local browser and health
     needs: local_browser
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ always() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'arena/4c4b1ebb-studioflow')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
