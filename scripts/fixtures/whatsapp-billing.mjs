@@ -95,7 +95,7 @@ for(const [i,p] of matrix.rows.entries()){
 const tenantC='33333333-3333-4333-8333-333333333333';
 const staffD='44444444-4444-4444-8444-444444444444';
 const staffE='55555555-5555-4555-8555-555555555555';
-await sql(`insert into auth.users values ('${tenantC}'),('${staffD}'),('${staffE}');
+await sql(`insert into auth.users(id) values ('${tenantC}'),('${staffD}'),('${staffE}');
 insert into studioflow_commercial.plan_versions values ('${tenantC}','grow','days_30',166556);
 insert into studioflow_commercial.workspace_terms values ('${tenantC}','${tenantC}','${tenantC}',now()-interval '1 day',now()+interval '29 days');
 insert into studioflow_commercial.subscription_payment_events values ('${tenantC}','${tenantC}','capture',now(),'INR','razorpay',166556);
