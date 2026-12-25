@@ -197,7 +197,7 @@ await page.route('**/rest/v1/rpc/studioflow_available_slots', async (route) => {
 await page.route('**/*', async (route) => {
   const request = route.request();
   const requestUrl = new URL(request.url());
-  if (!/\.supabase\.co$/i.test(requestUrl.hostname)) return route.fallback();
+  if (!(/\.supabase\.co$/i.test(requestUrl.hostname) || requestUrl.hostname.toLowerCase() === 'studioflow-preview.invalid')) return route.fallback();
 
   const method = request.method().toUpperCase();
   if (method === 'OPTIONS') {
@@ -392,7 +392,7 @@ await page.route('**/*', async (route) => {
 
   const isPreviewApiMutation = requestUrl.origin === origin.origin
     && /^\/api(?:\/|$)/i.test(requestUrl.pathname);
-  const isSupabaseMutation = /\.supabase\.co$/i.test(requestUrl.hostname)
+  const isSupabaseMutation = (/\.supabase\.co$/i.test(requestUrl.hostname) || requestUrl.hostname.toLowerCase() === 'studioflow-preview.invalid')
     && /^\/(?:rest\/v1|functions\/v1|storage\/v1|auth\/v1)(?:\/|$)/i.test(requestUrl.pathname);
   if (!isPreviewApiMutation && !isSupabaseMutation) return route.fallback();
   if (isSupabaseMutation && readOnlyRequestReason(request, requestUrl)) return route.fallback();
@@ -464,7 +464,7 @@ page.on('request', (request) => {
     // never capture query strings, tokens, or request bodies.
     const isPreviewApiMutation = requestUrl.origin === origin.origin
       && (requestUrl.pathname === '/api' || requestUrl.pathname.startsWith('/api/'));
-    const isSupabaseMutation = /\.supabase\.co$/i.test(requestUrl.hostname)
+    const isSupabaseMutation = (/\.supabase\.co$/i.test(requestUrl.hostname) || requestUrl.hostname.toLowerCase() === 'studioflow-preview.invalid')
       && /^\/(?:rest\/v1|functions\/v1|storage\/v1|auth\/v1)(?:\/|$)/i.test(requestUrl.pathname);
     if (isPreviewApiMutation || isSupabaseMutation) {
       const readOnlyReason = isSupabaseMutation ? readOnlyRequestReason(request, requestUrl) : '';
