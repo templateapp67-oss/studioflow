@@ -9,7 +9,7 @@ This migration replaces the retired Render production deployment with one Cloudf
 
 ## Retired hosting and transitional CI identities
 
-Render Blueprints and unused deployment/health/audit scripts have been removed. The GitHub Actions production workflow deploys only to Cloudflare. The existing `Render Preview CI` and `Render Bun verification` check identities must remain for this migration PR: the release gate runs the reviewed base branch's manifest and requires those exact names. Both checks now validate the Cloudflare build or local Node preview, without deploying to Render. Rename those identities and the corresponding required-check manifest together in a reviewed follow-up after this migration has landed; do not bypass the current base gate.
+The production workflow deploys only to Cloudflare. The primary workflows and required-check manifest now use Cloudflare Bun Verification and Cloudflare Preview CI. Three legacy job-name aliases remain temporarily to satisfy the reviewed base gate and any repository rules requiring the previous exact job names; they fail unless the corresponding primary job succeeds. No Render deployment is performed. The repository administrator must update the actual ruleset to the new required-check manifest after reviewing the transition; remove aliases only once the new base and ruleset no longer require them. Historical run names and workflow file paths are unchanged.
 
 The separate Cloudflare Git integration for the older `studioflow` Worker must be disconnected (including preview builds) so it does not try to deploy this repository to the wrong Worker. GitHub Actions remains the only production deployment path.
 

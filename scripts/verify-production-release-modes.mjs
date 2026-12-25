@@ -531,7 +531,7 @@ if(bashRuntime.bin){
   try {
     const TOKEN_SENTINEL='opaque_access_token_test_sentinel_not_a_credential';
     const PASS_SENTINEL='db_secret_password_sentinel_do_not_print';
-    const DB_URL_SENTINEL='postgresql://audit:test@db.example.invalid:5432/postgres';
+    const DB_URL_SENTINEL=`postgresql://postgres.${EXPECTED_REF}:fixture-password@aws-0-us-east-1.pooler.supabase.com:5432/postgres`;
     const WRONG_SECRET_SENTINEL='gsahfgwhhpjwtpmhozkm';
 
     const runCredValidation=(overrides={})=>{
