@@ -22,6 +22,7 @@
       "status": "pending_owner_review"
     }
   ],
+  "migrations": [],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",

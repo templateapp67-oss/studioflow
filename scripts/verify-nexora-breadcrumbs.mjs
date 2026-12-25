@@ -71,6 +71,15 @@ function textContent(node) {
 function assertHeaderCtaPolicy(html, path) {
   if (path.startsWith('/template-pages/')) return;
   const headers = elementsOf(html).filter((node) => hasClass(node, 'nexora-site-header'));
+  if (path === '/') {
+    const laneway = elementsOf(html).find((node) => hasClass(node, 'hd-laneway'));
+    assert.ok(laneway, 'homepage renders the consolidated Laneway navigation');
+    const lanewayHeader = elementsUnder(laneway).find((node) => node.name === 'header' && hasClass(node, 'nav'));
+    assert.ok(lanewayHeader, 'homepage Laneway navigation includes its header element');
+    assert.equal(lanewayHeader.attribs.role, 'banner', 'homepage Laneway header exposes the banner landmark');
+    assert.equal(headers.length, 0, 'homepage does not duplicate the legacy shared header');
+    return;
+  }
   assert.equal(headers.length, 1, `${path} renders one shared NEXORA site header`);
   const headerElements = elementsUnder(headers[0]);
   if (path === '/privacy' || path === '/partner-rewards') {

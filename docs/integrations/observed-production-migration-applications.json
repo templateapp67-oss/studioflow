@@ -584,6 +584,25 @@
       "approved_source_sha256": "17ca584b3f33e2fbfdc5e071011a82c1972b1402c5ee822885434b69f413854f",
       "prior_approval_reason": "Owner-only and repeat-safe. A review request does not enable enrollment, charge a commission or schedule a payout. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
       "purpose": "Record an explicit, versioned Marketplace Partner agreement acceptance and review reference in the commercial audit ledger."
+    },
+    {
+      "version": "20261221170000",
+      "name": "owner_promotions_rewards_enquiries",
+      "file": "20261221170000_owner_promotions_rewards_enquiries.sql",
+      "git_blob_sha": "6880831e26ef78bbfc81708a0c6fe18a8823cb3b",
+      "database_statement_count": 159,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_rls_catalog",
+      "direct_sql_verification": "Owner supplied exact version, name, cardinality(statements)=159 and six table RLS flags. Protected production CLI independently compares live migration history.",
+      "observed_at": "2026-12-24",
+      "schema_rls_tables": [
+        "loyalty_points_ledger",
+        "loyalty_program_settings",
+        "promotion_redemptions",
+        "salon_promotions",
+        "studioflow_enquiries",
+        "studioflow_ziya_loyalty_rewards"
+      ],
+      "validation": "Owner supplied read-only production migration ledger row and six public table RLS flags for project zilwgiuiygqqardzutxi. This establishes recorded history and listed table/RLS presence, not byte-for-byte stored SQL or complete schema parity."
     }
   ]
 }

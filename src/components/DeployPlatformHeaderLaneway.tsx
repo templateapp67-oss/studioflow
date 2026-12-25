@@ -65,11 +65,12 @@ const CSS = String.raw`
   -webkit-mask-image: radial-gradient(ellipse 50% 32% at 50% 28%, #000 35%, transparent 80%);
   mask-image: radial-gradient(ellipse 50% 32% at 50% 28%, #000 35%, transparent 80%);
 }
-.hd-laneway .nav-layer { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+.hd-laneway .nav-layer { position: fixed; top: 0; right: 0; left: 0; height: 0; z-index: 40; pointer-events: none; }
 .hd-laneway .nav {
-  position: sticky; top: 14px; pointer-events: auto;
-  max-width: 1192px; height: 60px; margin: 14px auto 0; padding: 0 9px 0 18px;
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;
+  position: fixed; top: 14px; left: 50%; width: min(1192px, calc(100% - 48px)); max-width: 1192px;
+  margin: 0; transform: translateX(-50%); pointer-events: auto;
+  height: 60px; padding: 0 9px 0 18px;
+  display: grid; grid-template-columns: max-content max-content max-content; justify-content: space-between; align-items: center; gap: 16px;
   border-radius: 16px;
   background: linear-gradient(180deg, rgba(34, 35, 64, 0.58), rgba(18, 19, 40, 0.58));
   backdrop-filter: blur(16px) saturate(1.15); -webkit-backdrop-filter: blur(16px) saturate(1.15);
@@ -103,12 +104,21 @@ const CSS = String.raw`
 }
 @keyframes hd-laneway-laneRun { to { background-position: 12px 0; } }
 .hd-laneway .actions { justify-self: end; display: flex; align-items: center; gap: 8px; }
+.hd-laneway .header-whatsapp { height: 36px; padding: 0 9px; display: inline-flex; align-items: center; border-radius: 9px; color: rgba(255,255,255,0.84); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.hd-laneway .header-whatsapp:hover { color: #fff; background: rgba(255,255,255,0.1); }
+.hd-laneway .header-whatsapp:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
 .hd-laneway .signin { height: 40px; padding: 0 12px; display: inline-flex; align-items: center; font-size: 14.5px; font-weight: 500; color: rgba(255,255,255,0.82); transition: color 0.25s; }
 .hd-laneway .signin:hover { color: #fff; }
-.hd-laneway .burger { display: none; width: 40px; height: 40px; border-radius: 10px; background: rgba(255,255,255,0.1); position: relative; }
-.hd-laneway .burger span { position: absolute; left: 12px; right: 12px; height: 2px; background: #fff; border-radius: 2px; }
-.hd-laneway .burger span:first-child { top: 15px; }
-.hd-laneway .burger span:last-child { top: 23px; }
+.hd-laneway .burger { display: none; width: 44px; height: 44px; border-radius: 10px; background: rgba(255,255,255,0.1); position: relative; }
+.hd-laneway .burger span { position: absolute; left: 12px; right: 12px; height: 2px; background: #fff; border-radius: 2px; transition: top 0.2s, transform 0.2s, opacity 0.2s; }
+.hd-laneway .burger span:nth-child(1) { top: 15px; }
+.hd-laneway .burger span:nth-child(2) { top: 21px; }
+.hd-laneway .burger span:nth-child(3) { top: 27px; }
+.hd-laneway .burger[aria-expanded="true"] span:nth-child(1) { top: 21px; transform: rotate(45deg); }
+.hd-laneway .burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+.hd-laneway .burger[aria-expanded="true"] span:nth-child(3) { top: 21px; transform: rotate(-45deg); }
+.hd-laneway .burger:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+.hd-laneway .mobile-menu--noscript { display: none; }
 .hd-laneway .sbtn {
   --tip: 13px;
   position: relative; display: inline-flex; align-items: center; gap: 10px;
@@ -345,11 +355,13 @@ const CSS = String.raw`
 @media (max-width: 1080px) {
 .hd-laneway .rail a { padding: 0 10px; }
 }
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
 .hd-laneway .rail { display: none; }
-.hd-laneway .nav { grid-template-columns: 1fr auto; }
+.hd-laneway .nav { width: calc(100% - 24px); grid-template-columns: minmax(0, 1fr) auto; }
+.hd-laneway .signin, .hd-laneway .cta { display: none; }
 .hd-laneway .burger { display: block; }
-.hd-laneway .mobile-menu {
+.hd-laneway .mobile-menu,
+.hd-laneway .mobile-menu--noscript {
   position: absolute; top: calc(100% + 10px); right: 0; z-index: 55;
   width: min(320px, calc(100vw - 48px)); padding: 8px;
   display: grid; gap: 4px;
@@ -359,21 +371,27 @@ const CSS = String.raw`
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
 }
 .hd-laneway .mobile-menu[hidden] { display: none; }
+.hd-laneway .mobile-menu--noscript { display: grid; }
 .hd-laneway .mobile-menu a {
   display: flex; align-items: center; min-height: 44px; padding: 0 14px;
   border-radius: 9px; color: rgba(255,255,255,0.88); font-size: 14.5px;
 }
-.hd-laneway .mobile-menu a:hover,
-.hd-laneway .mobile-menu a:focus-visible { color: #fff; background: rgba(255,255,255,0.1); outline: none; }
+.hd-laneway .mobile-menu a:hover { color: #fff; background: rgba(255,255,255,0.1); }
+.hd-laneway .mobile-menu a:focus-visible { color: #fff; background: rgba(255,255,255,0.1); outline: 3px solid var(--amber); outline-offset: 2px; }
+.hd-laneway .mobile-menu .mobile-menu-actions { display: grid; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.16); }
+.hd-laneway .mobile-menu .mobile-login,
+.hd-laneway .mobile-menu .mobile-join { justify-content: center; font-weight: 700; }
+.hd-laneway .mobile-menu .mobile-login { border: 1px solid rgba(255,255,255,0.18); }
+.hd-laneway .mobile-menu .mobile-join { background: linear-gradient(180deg, #ffc566, #ffaa38); color: #181a35; }
+.hd-laneway .mobile-menu .mobile-join:hover { background: linear-gradient(180deg, #ffcd78, #ffb347); color: #181a35; }
 .hd-laneway .panel { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 32px; }
 .hd-laneway .p-btn { margin-top: 22px; }
 .hd-laneway .tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
 .hd-laneway .tab { flex: 0 0 auto; padding: 0 16px; }
 }
 @media (max-width: 760px) {
-.hd-laneway .nav { margin: 10px 12px 0; top: 10px; height: 56px; padding: 0 7px 0 14px; }
-.hd-laneway .signin { display: none; }
-.hd-laneway .cta { height: 38px; font-size: 13.5px; padding-left: 13px; }
+.hd-laneway .nav { width: calc(100% - 24px); margin: 0; top: 10px; height: 56px; padding: 0 7px 0 14px; }
+.hd-laneway .signin, .hd-laneway .cta { display: none; }
 .hd-laneway .burger { display: block; }
 .hd-laneway .hero { padding: 124px 16px 0; }
 .hd-laneway .title { font-size: 44px; line-height: 1.02; }
@@ -414,7 +432,7 @@ const MARKUP = String.raw`
     <div class="focus"></div>
   </div>
   <div class="nav-layer">
-    <header class="nav" id="nav">
+    <header class="nav" id="nav" role="banner">
       <div class="nav-l">
         <a class="logo" href="#laneway" id="logo" aria-label="Nexora SalonOS, replay intro">
           <svg class="logo-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -422,27 +440,47 @@ const MARKUP = String.raw`
             <path class="lr" d="M12.5 27V6.5M12.5 20.5c0-5 7.5-5 7.5-9.5V6.5" />
             <path class="ld" d="M12.5 27V6.5M12.5 20.5c0-5 7.5-5 7.5-9.5V6.5" />
           </svg>
-          <span class="logo-word">Nexora <b>SalonOS</b></span>
+          <span class="logo-word">NEXORA <b>SalonOS</b></span>
         </a>
       </div>
-      <nav class="rail" id="rail">
+      <nav class="rail" id="rail" aria-label="Primary navigation">
         <span class="rail-chip" id="railChip"></span>
         <a href="/salon-os#platform">Platform</a>
         <a href="/#nexora-template-library">Templates</a>
         <a href="/salon-os#platform">Booking &amp; POS</a>
         <a href="/pricing">Pricing</a>
-        <a href="/login">Login</a>
+        <a href="/customer-app">Customer App</a>
       </nav>
       <div class="actions">
+        <a class="header-whatsapp" href="https://wa.me/917852877721?text=Hi%2C%20I%20found%20your%20website%20and%20I%27d%20like%20more%20information%20about%20NEXORA%20Salon%20OS." target="_blank" rel="noopener noreferrer" data-nexora-whatsapp-cta="desktop-header" aria-label="Chat with NEXORA on WhatsApp" title="WhatsApp Support">WhatsApp</a>
         <a class="signin" href="/login">Login</a>
-        <a class="sbtn sbtn-amber cta" href="/login?auth=signup"><span>Join Nexora</span><i class="chev"></i></a>
-        <button type="button" class="burger" disabled aria-label="Open navigation menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span></button>
+        <a class="sbtn sbtn-amber cta" href="/login?auth=signup"><span>Join Nexora</span><i class="chev" aria-hidden="true"></i></a>
+        <button type="button" id="burger" class="burger" aria-label="Open navigation menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span><span></span></button>
       </div>
       <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" hidden>
         <a href="/salon-os#platform">Platform</a>
         <a href="/#nexora-template-library">Templates</a>
+        <a href="/salon-os#platform">Booking &amp; POS</a>
         <a href="/pricing">Pricing</a>
+        <a href="/customer-app">Customer App</a>
+        <div class="mobile-menu-actions">
+          <a class="mobile-login" href="/login">Login</a>
+          <a class="mobile-join" href="/login?auth=signup">Join Nexora <span aria-hidden="true">»</span></a>
+        </div>
       </nav>
+      <noscript>
+        <nav class="mobile-menu mobile-menu--noscript" aria-label="Mobile navigation">
+          <a href="/salon-os#platform">Platform</a>
+          <a href="/#nexora-template-library">Templates</a>
+          <a href="/salon-os#platform">Booking &amp; POS</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/customer-app">Customer App</a>
+          <div class="mobile-menu-actions">
+            <a class="mobile-login" href="/login">Login</a>
+            <a class="mobile-join" href="/login?auth=signup">Join Nexora <span aria-hidden="true">»</span></a>
+          </div>
+        </nav>
+      </noscript>
     </header>
   </div>
   <div class="hero" id="hero">
@@ -783,8 +821,38 @@ function runHero(rootEl, onReplay) {
     if (nextOpen && focusFirst) mobileMenu.querySelector('a[href]')?.focus();
   }
   const onBurgerClick = (event) => setMenuOpen(burger.getAttribute('aria-expanded') !== 'true', event.detail === 0);
+  let pendingMenuHash = null;
+  let menuFocusFrame = 0;
+  const restoreMenuFocus = () => {
+    if (menuFocusFrame) cancelAnimationFrame(menuFocusFrame);
+    menuFocusFrame = requestAnimationFrame(() => {
+      menuFocusFrame = 0;
+      if (burger.isConnected && mobileMenu.hidden && isMobileNavigationViewport()) {
+        burger.focus({ preventScroll: true });
+      }
+    });
+  };
+  const onMenuHashChange = () => {
+    if (pendingMenuHash && window.location.hash === pendingMenuHash) {
+      pendingMenuHash = null;
+      restoreMenuFocus();
+    }
+  };
   const onMobileMenuClick = (event) => {
-    if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false);
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest('a[href]');
+    if (!(link instanceof HTMLAnchorElement)) return;
+    const destination = new URL(link.href, window.location.href);
+    const samePageHash = destination.origin === window.location.origin
+      && destination.pathname === window.location.pathname
+      && destination.search === window.location.search && Boolean(destination.hash);
+    pendingMenuHash = samePageHash ? destination.hash : null;
+    setMenuOpen(false);
+    burger.focus({ preventScroll: true });
+    if (samePageHash && destination.hash === window.location.hash) {
+      pendingMenuHash = null;
+      restoreMenuFocus();
+    }
   };
   const onOutsideMenuPointerDown = (event) => {
     if (event.target instanceof Node && !nav.contains(event.target)) setMenuOpen(false);
@@ -803,12 +871,15 @@ function runHero(rootEl, onReplay) {
   document.addEventListener('pointerdown', onOutsideMenuPointerDown, true);
   document.addEventListener('keydown', onMobileMenuKeyDown, true);
   window.addEventListener('resize', onNavViewportChange);
+  window.addEventListener('hashchange', onMenuHashChange);
   cleanups.push(() => {
     burger.removeEventListener('click', onBurgerClick);
     mobileMenu.removeEventListener('click', onMobileMenuClick);
     document.removeEventListener('pointerdown', onOutsideMenuPointerDown, true);
     document.removeEventListener('keydown', onMobileMenuKeyDown, true);
     window.removeEventListener('resize', onNavViewportChange);
+    window.removeEventListener('hashchange', onMenuHashChange);
+    if (menuFocusFrame) cancelAnimationFrame(menuFocusFrame);
   });
 
   /* ---------- tabs ---------- */
@@ -1744,15 +1815,32 @@ function runHero(rootEl, onReplay) {
           $$('.runs').forEach((r) => { r.innerHTML = [...r.dataset.runs].map((c) => `<i class="${c === '1' ? 'ok' : 'bad'}"></i>`).join(''); });
         })();
 
-        /* ---------- nav rail chip ---------- */
+        /* ---------- nav rail chip + deep-link state ---------- */
         const rail = $('#rail'), chip = $('#railChip');
-        $$('a', rail).forEach((a) => {
+        // Convert the NodeList to an array because the handlers below use forEach.
+        const railLinks = Array.from(rail.querySelectorAll('a')) as HTMLAnchorElement[];
+        const updateRailCurrent = () => {
+          railLinks.forEach((a) => {
+            const target = new URL(a.href, location.href);
+            const current = target.pathname === location.pathname && target.hash === location.hash && Boolean(target.hash);
+            if (current) a.setAttribute('aria-current', 'location');
+            else a.removeAttribute('aria-current');
+          });
+        };
+        railLinks.forEach((a) => {
           a.addEventListener('mouseenter', () => {
-            $$('a', rail).forEach((x) => x.classList.toggle('is-hot', x === a));
+            railLinks.forEach((x) => x.classList.toggle('is-hot', x === a));
             chip.style.left = a.offsetLeft + 'px'; chip.style.width = a.offsetWidth + 'px'; chip.style.opacity = 1;
           });
         });
-        rail.addEventListener('mouseleave', () => { chip.style.opacity = 0; $$('a', rail).forEach((x) => x.classList.remove('is-hot')); });
+        rail.addEventListener('mouseleave', () => { chip.style.opacity = 0; railLinks.forEach((x) => x.classList.remove('is-hot')); });
+        window.addEventListener('hashchange', updateRailCurrent);
+        window.addEventListener('popstate', updateRailCurrent);
+        updateRailCurrent();
+        cleanups.push(() => {
+          window.removeEventListener('hashchange', updateRailCurrent);
+          window.removeEventListener('popstate', updateRailCurrent);
+        });
 
         /* ---------- command box ---------- */
         const cmd = $('#cmd'), input = $('#cmdInput'), ph = $('#ph');
