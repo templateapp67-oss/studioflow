@@ -21,7 +21,8 @@
     "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
     "test:link-reveal": "node --import tsx --test tests/linkReveal.test.tsx",
     "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
-    "test:recurring-subscriptions": "node --import tsx scripts/verify-recurring-plan-catalog.ts"
+    "test:recurring-subscriptions": "node --import tsx scripts/verify-recurring-plan-catalog.ts",
+    "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
