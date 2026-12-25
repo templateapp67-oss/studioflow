@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feat/whatsapp-entitlement-billing]
+    branches: [arena/06f365c7-studioflow, feat/whatsapp-entitlement-billing]
   # Pull requests, manual runs and the schedule execute the full QA matrix
   # in addition to the required per-PR CI gate; see the qa-full job below.
   workflow_dispatch:

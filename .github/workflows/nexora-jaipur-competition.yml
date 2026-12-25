@@ -19,7 +19,7 @@ on:
       - "package-lock.json"
       - ".github/workflows/nexora-jaipur-competition.yml"
   push:
-    branches: [feat/whatsapp-entitlement-billing]
+    branches: [arena/06f365c7-studioflow, feat/whatsapp-entitlement-billing]
   workflow_dispatch:
 
 permissions:

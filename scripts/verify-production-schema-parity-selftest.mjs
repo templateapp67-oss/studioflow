@@ -11,7 +11,7 @@
 // Run: node scripts/verify-production-schema-parity-selftest.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 let checks = 0;
 const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
@@ -41,7 +41,7 @@ function simulatedProduction(overrides = {}) {
     // Relations as pg_class would report them: name -> relkind ('r' table, 'v' view).
     relations: { public_salon_websites: 'v', in_app_notifications: 'r', studioflow_accounts: 'r' },
     // Functions live in this simulated production. The healthy case must satisfy
-    // everything src/ actually calls, so this list is derived from the repo rather
+    // everything app/Edge source actually calls, so this list is derived from the repo rather
     // than hand-listed — otherwise the test would encode the same staleness as the
     // fixture it is meant to police.
     rpcNames: [],
@@ -49,44 +49,52 @@ function simulatedProduction(overrides = {}) {
   return { ...base, ...overrides };
 }
 
-// Everything src/ calls, so a "healthy" production can answer for all of it.
-function requiredRpcNames() {
-  const names = new Set();
+// Every app/Edge reference, so the healthy fixture cannot silently omit a
+// server or Edge Function dependency. The Veda function tree is a separate app.
+const SOURCE_ROOTS = ['src', 'server', 'api', 'supabase/functions'];
+const EXCLUDED_DIRS = new Set(['node_modules', 'dist', '.git', 'veda']);
+function sourceFiles() {
+  const files = [];
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) walk(path);
-      else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
-        for (const m of readFileSync(path, 'utf8').matchAll(/\.rpc\(\s*['"`]([A-Za-z0-9_]+)['"`]/g)) {
-          names.add(m[1]);
-        }
+      if (entry.isDirectory()) {
+        if (!EXCLUDED_DIRS.has(entry.name)) walk(path);
+      } else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
+        files.push(path);
       }
     }
   };
-  walk('src');
+  for (const root of SOURCE_ROOTS) if (existsSync(root)) walk(root);
+  return files;
+}
+
+function requiredRpcNames() {
+  const names = new Set();
+  for (const path of sourceFiles()) {
+    for (const m of readFileSync(path, 'utf8').matchAll(/\.rpc\(\s*['"`]([A-Za-z0-9_]+)['"`]/g)) {
+      names.add(m[1]);
+    }
+  }
   return [...names];
 }
 
 function requiredRelationNames() {
   const names = new Set();
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) walk(path);
-      else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
-        for (const m of readFileSync(path, 'utf8').matchAll(/\.from\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g)) {
-          names.add(m[1]);
-        }
-      }
+  for (const path of sourceFiles()) {
+    for (const m of readFileSync(path, 'utf8').matchAll(/\.from\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g)) {
+      names.add(m[1]);
     }
-  };
-  walk('src');
+  }
   return [...names];
 }
 
-function runParity(production) {
+function runParity(production, requireZeroDebt = false) {
   // Drive the real script with an injected query runner. The script reads the
   // live catalog through this function and nothing else.
+  const env = { ...process.env, SUPABASE_DB_URL: 'postgres://simulated' };
+  if (requireZeroDebt) env.REQUIRE_ZERO_TRACKED_SCHEMA_DEBT = '1';
+  else delete env.REQUIRE_ZERO_TRACKED_SCHEMA_DEBT;
   const runner = `
     globalThis.__PARITY_QUERY__ = (sql) => {
       const s = String(sql);
@@ -129,7 +137,7 @@ function runParity(production) {
   try {
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', runner], {
       encoding: 'utf8',
-      env: { ...process.env, SUPABASE_DB_URL: 'postgres://simulated' },
+      env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     return { code: 0, out };
@@ -138,7 +146,7 @@ function runParity(production) {
   }
 }
 
-// A production that satisfies every src/ requirement, with the tracked-debt
+// A production that satisfies every scanned app/Edge requirement, with the tracked-debt
 // names deliberately absent (so they read as tracked rather than drift).
 function healthyProduction() {
   const allowed = JSON.parse(
@@ -164,11 +172,23 @@ function healthyProduction() {
   ok('a healthy production exits 0');
 }
 
+/* --- tracked absences still block strict release parity ------------------ */
+{
+  const result = runParity(healthyProduction(), true);
+  assert.equal(result.code, 1,
+    `strict release parity must reject tracked missing dependencies, got ${result.code}:\n${result.out}`);
+  assert.match(result.out, /release parity requires zero known-absent production dependencies/);
+  assert.ok(result.out.includes('studioflow_save_booking_message'));
+  assert.ok(result.out.includes('studioflow_accounts_backup'));
+  assert.ok(result.out.includes('studioflow_clinic_service_audit'));
+  ok('strict release parity blocks known-absent RPCs and relations until the inventory shrinks to zero');
+}
+
 /* --- a NEWLY ADDED call to a missing RPC must fail ------------------------ */
 {
   // The whole point of Finding I: the old check consulted a hand-typed list, so a
   // brand-new call to a function production lacks would sail through. Simulate
-  // that by removing a function src/ genuinely calls.
+  // that by removing a function app/Edge source genuinely calls.
   const drifted = healthyProduction();
   const victim = requiredRpcNames().find(
     (n) => !new Set(JSON.parse(
@@ -181,18 +201,44 @@ function healthyProduction() {
     `a newly missing RPC must exit 1, got ${result.code}:\n${result.out}`);
   assert.match(result.out, /do not exist in production and are not tracked/);
   assert.ok(result.out.includes(victim), `must name ${victim}`);
-  ok('a newly missing RPC that src/ calls is caught and named');
+  ok('a newly missing RPC that app/Edge source calls is caught and named');
 }
 
-/* --- a missing relation src/ reads must fail ----------------------------- */
+/* --- an Edge Function RPC must be included in source-derived requirements -- */
+{
+  const edgeRpc = 'studioflow_claim_webhook_event';
+  assert.ok(requiredRpcNames().includes(edgeRpc), 'the webhook Edge Function RPC is part of the source scan');
+  const drifted = healthyProduction();
+  drifted.rpcNames = drifted.rpcNames.filter((name) => name !== edgeRpc);
+  const result = runParity(drifted);
+  assert.equal(result.code, 1,
+    `a missing Edge Function RPC must exit 1, got ${result.code}:\n${result.out}`);
+  assert.ok(result.out.includes(edgeRpc), `must name ${edgeRpc}`);
+  ok('a newly missing primary Edge Function RPC is caught and named');
+}
+
+/* --- a missing relation app/Edge source reads must fail ------------------ */
 {
   const drifted = healthyProduction();
   delete drifted.relations.studioflow_accounts;
   const result = runParity(drifted);
   assert.equal(result.code, 1,
     `a newly missing relation must exit 1, got ${result.code}:\n${result.out}`);
-  assert.match(result.out, /relation\(s\) read from src\/ do not exist/);
-  ok('a newly missing relation that src/ reads is caught');
+  assert.match(result.out, /relation\(s\) read from app\/Edge source do not exist/);
+  ok('a newly missing relation that app/Edge source reads is caught');
+}
+
+/* --- an Edge Function relation must be included in source requirements ---- */
+{
+  const edgeRelation = 'studioflow_transactional_email_outbox';
+  assert.ok(requiredRelationNames().includes(edgeRelation), 'the email Edge Function relation is part of the source scan');
+  const drifted = healthyProduction();
+  delete drifted.relations[edgeRelation];
+  const result = runParity(drifted);
+  assert.equal(result.code, 1,
+    `a missing Edge Function relation must exit 1, got ${result.code}:\n${result.out}`);
+  assert.ok(result.out.includes(edgeRelation), `must name ${edgeRelation}`);
+  ok('a newly missing primary Edge Function relation is caught and named');
 }
 
 /* --- the storefront view regressing to a table must fail ----------------- */

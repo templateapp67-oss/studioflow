@@ -2,7 +2,7 @@ name: StudioFlow dependency audit
 
 on:
   push:
-    branches: [main, feat/whatsapp-entitlement-billing]
+    branches: [main, arena/06f365c7-studioflow, feat/whatsapp-entitlement-billing]
   pull_request:
     branches: [main]
   workflow_dispatch:
