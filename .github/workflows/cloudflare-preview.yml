@@ -3,7 +3,7 @@ name: Cloudflare Preview CI
 # below preserve the exact check names emitted by the trusted base branch.
 on:
   push:
-    branches: [main]
+    branches: [main, arena/4c4b1ebb-studioflow]
   pull_request:
     branches: [main]
 permissions:

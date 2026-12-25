@@ -714,6 +714,7 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   const gate = parsed.get('release-gate.yml');
   assert.ok(gate, '.github/workflows/release-gate.yml exists');
   const triggers = gate.triggers;
+  assert.ok(triggers.includes('push'), 'the recovery branch produces the gate on GitHub App-authored pushes');
   assert.ok(triggers.includes('pull_request'), 'runs on pull_request so the check attaches to the head SHA');
   assert.ok(!triggers.includes('pull_request_target'), 'does not use pull_request_target');
   assert.ok(!triggers.includes('workflow_run'),
@@ -774,6 +775,10 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
     'the preflight is pinned to the exact PR head or explicitly supplied SHA');
   assert.match(text, /GATE_SOURCE_EVENT: \$\{\{ github\.event_name == 'pull_request_review' && 'pull_request' \|\| github\.event_name \}\}/,
     'review events retain pull_request conditional-check applicability');
+  assert.match(text, /GATE_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| inputs\.sha \|\| github\.sha \}\}/,
+    'push-triggered gate runs stay pinned to the exact pushed SHA');
+  assert.match(text, /github\.event_name == 'push' && github\.ref_name == 'arena\/4c4b1ebb-studioflow'/,
+    'push-triggered gate waits for terminal evidence before evaluating the PR');
   assert.match(text, /if \(!repo \|\| !sha \|\| !token\)/,
     'the preflight fails closed without repository, exact SHA or API credentials');
   assert.match(text, /associatedPulls\.find/,

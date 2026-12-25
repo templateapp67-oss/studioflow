@@ -4,6 +4,8 @@ name: Cloudflare Bun Verification
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [arena/4c4b1ebb-studioflow]
 permissions:
   contents: read
 jobs:

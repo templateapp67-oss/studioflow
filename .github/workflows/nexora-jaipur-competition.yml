@@ -1,6 +1,9 @@
 name: NEXORA Jaipur Competition CI
 
 on:
+  push:
+    branches:
+      - arena/4c4b1ebb-studioflow
   pull_request:
     branches:
       - main
