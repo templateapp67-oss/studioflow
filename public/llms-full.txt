@@ -12,7 +12,7 @@
 - Help centre: https://nexorasalonos.tawk.help/
 - Organisation profile: https://nexorasalon.online/nexora-directory-profile.json
 - Editorial profile: https://nexorasalon.online/about#editorial-team
-- Publisher / author identity: NEXORA Editorial Team (organisation, not an individual person).
+- Publisher / author identity: Rogentara Editorial Team (organisation, not an individual person).
 
 ## Main public pages
 - https://nexorasalon.online/
@@ -45,7 +45,7 @@
 - https://nexorasalon.online/template-pages/aurelia-beauty-parlour.html
 
 ## Editorial scope
-The NEXORA Editorial Team reviews product explanations, setup guidance and published documentation against the product catalogue and current workflows. Plan-dependent, configuration-dependent and third-party integrations are described with their limitations. No individual credentials, professional licences, review scores or unverified claims are attributed to the team.
+The Rogentara Editorial Team reviews product explanations, setup guidance and published documentation against the product catalogue and current workflows. Plan-dependent, configuration-dependent and third-party integrations are described with their limitations. No individual credentials, professional licences, review scores or unverified claims are attributed to the team.
 
 ## Crawl and index handling
 Public product, about and template pages are intended to be crawlable. Auth, owner, staff, admin and app/session routes must remain noindex. API routes are disallowed in robots.txt. See https://nexorasalon.online/robots.txt for current bot-specific rules.

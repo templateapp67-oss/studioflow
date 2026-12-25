@@ -19,14 +19,15 @@ import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
 import ScrollStack, { ScrollStackItem } from './scroll-stack/ScrollStack';
 import './scroll-stack/nexoraPlatformScroll.css';
 import { StarBorderWrap } from './StarBorderWrap';
-import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
+import { RogentaraSocialLinks } from './nexora-landing/sections/RogentaraSocialLinks';
 import { HoverCard } from './nexora-pricing/table/FeatureInfoTooltip';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
 import { LUXURY_EDITORIAL_IMAGES } from '../lib/luxuryEditorial';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../lib/customerApp';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME, ROGENTARA_SHORT_DESCRIPTION } from '../lib/companyIdentity';
 import './publicHomepage.css';
 
 const TemplatePreviewModal = lazy(() => import('./TemplatePreviewModal').then((module) => ({ default: module.TemplatePreviewModal })));
@@ -108,18 +109,6 @@ const HERO_IMAGE = LUXURY_EDITORIAL_IMAGES.hero;
 const PRIMARY_CTA_LABEL = 'Explore 16 Templates';
 const PRIMARY_CTA_HREF = '#nexora-template-library';
 
-function PublicBrand() {
-  return (
-    <span className="inline-flex items-center gap-2.5">
-      <NexoraBrandMark size="md" />
-      <span className="flex flex-col leading-none">
-        <span className="nx-t-lead font-black uppercase tracking-[0.18em] nx-ink">NEXORA</span>
-        <span className="mt-1 nx-t-caption font-bold uppercase tracking-[0.18em] nx-accent">Salon OS</span>
-      </span>
-    </span>
-  );
-}
-
 function SectionHeading({
   id,
   eyebrow,
@@ -158,7 +147,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   const templates = sortTemplatesByPriority(NEXORA_PUBLIC_TEMPLATES);
   const [activeCategory, setActiveCategory] = useState('all');
   const [previewId, setPreviewId] = useState<BusinessTypeId | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const closePreview = useCallback(() => setPreviewId(null), []);
 
   useEffect(() => {
@@ -172,7 +160,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
 
   const previewTemplate = useCallback((templateId: BusinessTypeId) => {
     trackNexoraFunnel('cta_click', { cta_id: 'preview_salon_template', placement: 'template_library', template_id: templateId });
-    setMenuOpen(false);
     setPreviewId(templateId);
   }, []);
 
@@ -183,28 +170,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   return (
     <div className="public-homepage min-h-screen antialiased nx-surface">
       <a className="public-skip-link" href="#public-main-content">Skip to main content</a>
-      <SiteHeader
-        appearance="homepage"
-        brand={<PublicBrand />}
-        links={navigation}
-        mobileLinks={navigation}
-        overflowLinks={moreLinks}
-        overflowLabel="More"
-        secondaryAction={homepageWhatsAppAction}
-        currentPath="/"
-        /* A signed-in owner gets the workspace action in the header; the hero
-           keeps the library action underneath it. */
-        primaryAction={authenticated
-          ? { label: 'Open Workspace', href: '/login' }
-          : { label: PRIMARY_CTA_LABEL, href: PRIMARY_CTA_HREF }}
-        showLogin
-        loginHref="/login"
-        loginLabel={authenticated ? 'Owner Workspace' : 'Sign In'}
-        authenticated={authenticated}
-        menuOpen={menuOpen}
-        onMenuOpenChange={setMenuOpen}
-      />
-
       <main id="public-main-content">
         <DeployPlatformHeaderLaneway />
         {/* 1 · Hero — one H1, one primary action, the LCP image. */}
@@ -446,7 +411,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             <div>
               <SectionHeading
                 id="home-faq-title"
-                eyebrow="Questions salon owners ask"
+                eyebrow="FAQ · Questions salon owners ask"
                 title="Frequently asked questions"
                 description="Answers about templates, pricing, customisation and what you can manage after publishing."
               />
@@ -541,12 +506,16 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               Salon websites and salon management software for Indian beauty and wellness businesses.
             </p>
             <p className="mt-3 nx-t-small nx-gold-on-dark">16 templates · 15 salon categories</p>
+            <p className="mt-4 nx-t-small font-bold">{ROGENTARA_COMPANY_NAME}</p>
+            <p className="mt-1 nx-t-small">{ROGENTARA_SHORT_DESCRIPTION}</p>
+            <p className="mt-2 nx-t-caption">{NEXORA_BRAND_RELATIONSHIP}</p>
           </div>
           <nav aria-label="Footer product navigation">
             <h2 className="nx-t-small font-bold nx-on-dark">Product</h2>
             <ul className="mt-3 grid gap-2 nx-t-small">
               {navigation.map((item) => <li key={item.href}><a href={item.href} className="hover:underline">{item.label}</a></li>)}
               <li><a href={CUSTOMER_APP_PUBLIC_PATH} className="hover:underline">Customer App</a></li>
+              <li><a href="/about" className="hover:underline">About Rogentara</a></li>
               <li><a href="/why-nexora" className="hover:underline">Compare Nexora</a></li>
               <li><a href="/privacy" className="hover:underline">Privacy</a></li>
             </ul>
@@ -579,10 +548,11 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               </a>
               <a href={signupHref} className="nx-home-btn nx-home-btn--secondary">{signupLabel} <ArrowRight size={15} aria-hidden="true" /></a>
             </div>
+            <RogentaraSocialLinks className="mt-4" />
           </div>
         </div>
         <div className="mx-auto flex max-w-[1280px] flex-col gap-2 border-t border-white/10 px-4 py-5 nx-t-caption sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p>© 2026 NEXORA Salon OS. Your brand, your business.</p>
+          <p>© 2026 Rogentara Technologies Private Limited. All rights reserved.</p>
           <p>Made in Jaipur for salons, spas and beauty professionals.</p>
         </div>
       </footer>

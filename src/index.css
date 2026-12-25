@@ -7,6 +7,7 @@
 @source "./components/PublicHomepage.tsx";
 @source "./components/nexora/*.tsx";
 @source "./components/nexora-landing/NexoraGrowthPartnerRewardsPage.tsx";
+@source "./components/nexora-landing/growth-rewards/*.tsx";
 @source "./components/AppUpdateManager.tsx";
 @source "./components/UpdateNotificationSettings.tsx";
 @source "./components/nexora-landing/NexoraEcosystemPage.tsx";

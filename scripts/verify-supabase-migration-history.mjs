@@ -70,6 +70,13 @@ for(const record of observedApplications){
       record.evidence_kind === 'direct_read_only_schema_migrations_query' &&
       record.direct_sql_verification === 'The exact version row was returned by a read-only query of supabase_migrations.schema_migrations; statement count and full schema state were not queried.'),
     'Observed production migration requires a verified statement count or narrowly documented exact-version history evidence: '+record.file);
+  if(record.evidence_kind==='owner_supplied_read_only_migration_table_and_rls_catalog'){
+    assert(Number.isInteger(record.database_statement_count) && record.database_statement_count>0,'Owner-supplied migration ledger requires a positive statement count.');
+    assert(Array.isArray(record.schema_rls_tables) && record.schema_rls_tables.length>0,'Owner-supplied RLS evidence requires table names.');
+    assert.equal(new Set(record.schema_rls_tables).size,record.schema_rls_tables.length,'Duplicate RLS evidence table names.');
+    for(const table of record.schema_rls_tables){assert.match(table,/^[a-z][a-z0-9_]*$/,'Invalid RLS evidence table name.');}
+    assert.match(record.direct_sql_verification||'',/RLS/i,'RLS evidence must document the read-only verification.');
+  }
   assert(record.validation && record.validation.length>=20,
     'Observed production migration requires concrete validation evidence: '+record.file);
   const source=readFileSync('supabase/migrations/'+record.file,'utf8').replace(/\r\n?/g,'\n');

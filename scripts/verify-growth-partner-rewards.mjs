@@ -88,6 +88,8 @@ for (const match of page.matchAll(/\sclass="([^"]*)"/g)) {
   for (const name of match[1].split(/\s+/)) if (name) classes.add(name.replace(/&amp;/g, '&'));
 }
 assert.ok(classes.has('ngr-page'), 'The document is the Growth Partner Rewards page');
+assert.ok(page.includes('Rogentara Technologies Private Limited'), 'Growth Partner Rewards footer names the parent company');
+assert.ok(page.includes('NEXORA SalonOS is a product brand of Rogentara Technologies Private Limited.'), 'Growth Partner Rewards footer distinguishes the product brand');
 /* lucide-react labels its icons with classes of its own; the page never styles them. */
 const unstyled = [...classes].filter((name) => !name.startsWith('lucide') && !hasRule(name));
 assert.deepEqual(

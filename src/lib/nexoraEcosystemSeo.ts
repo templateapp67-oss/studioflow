@@ -4,6 +4,7 @@ import { nexoraOrganizationSchema, nexoraEditorialTeamSchema } from './nexoraOrg
 import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData.js';
 import { NEXORA_ABOUT_FAQS } from './nexoraAboutFaqs.js';
 import { GROWTH_PARTNER_FAQS } from './nexoraGrowthPartnerFaqs.js';
+import { ROGENTARA_COMPANY_NAME } from './companyIdentity.js';
 
 /**
  * Public metadata for NEXORA SALONOS marketing routes. This is the single
@@ -40,10 +41,14 @@ export interface NexoraEcosystemSeo {
 
 export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEcosystemSeo>> = {
   '/about': {
-    path: '/about', label: 'About NEXORA', title: 'About NEXORA SalonOS | Salon Software & Website Builder',
-    description: 'Learn about NEXORA SalonOS, the team behind the salon website builder and management software, plus 16 templates and the Android booking app.',
-    ogImagePath: '/nexora-homepage-og.jpg', ogImageAlt: 'NEXORA Salon OS platform and salon website templates',
-    themeColor: '#312347', contentMarker: 'NEXORA Editorial Team',
+    path: '/about',
+    label: 'About Rogentara',
+    title: `${ROGENTARA_COMPANY_NAME} | NEXORA SalonOS`,
+    description: 'Discover Rogentara Technologies Private Limited, an India-based technology company building software, AI-powered tools and automation for businesses.',
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'Rogentara Technologies and the NEXORA SalonOS product brand',
+    themeColor: '#312347',
+    contentMarker: 'Engineering intelligent technology for enterprises worldwide.',
   },
   '/salon-onboarding': {
     path: '/salon-onboarding',
@@ -148,7 +153,7 @@ export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
           name: 'NEXORA SalonOS',
           url: `${NEXORA_PUBLIC_ORIGIN}/`,
         },
-        about: { '@id': `${url}#software` },
+        about: about ? { '@id': `${NEXORA_PUBLIC_ORIGIN}/#organization` } : { '@id': `${url}#software` },
         primaryImageOfPage: {
           '@type': 'ImageObject',
           contentUrl: `${NEXORA_PUBLIC_ORIGIN}${seo.ogImagePath}`,
