@@ -18,7 +18,10 @@
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:customer-identity": "node scripts/verify-customer-unified-identity.mjs",
     "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
-    "test:recurring-subscriptions": "node --import tsx scripts/verify-recurring-plan-catalog.ts"
+    "test:recurring-subscriptions": "node --import tsx scripts/verify-recurring-plan-catalog.ts",
+    "qa:full": "node scripts/run-qa.mjs --mode=full",
+    "qa:targeted": "node scripts/run-qa.mjs --mode=targeted",
+    "qa:regression": "node scripts/run-qa.mjs --mode=regression"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -26,16 +29,19 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "framer-motion": "^14.7.1",
+    "gsap": "3.15.0",
     "idb": "^8.0.4",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
+    "pg": "8.16.3",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "zod": "^4.6.7",
-    "pg": "8.16.3"
+    "three": "0.182.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",
+    "@electric-sql/pglite-postgis": "0.2.8",
     "@tailwindcss/vite": "^4.1.14",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
@@ -55,8 +61,7 @@
     "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
     "typescript": "~5.8.2",
-    "vite": "^6.2.3",
-    "@electric-sql/pglite-postgis": "0.2.8"
+    "vite": "^6.2.3"
   },
   "overrides": {
     "ws": "8.23.1"

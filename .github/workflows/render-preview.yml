@@ -182,6 +182,9 @@ jobs:
           # GStreamer and other shared libraries. Fail if provisioning fails.
           /tmp/pw-render/node_modules/.bin/playwright install --with-deps chromium firefox webkit
 
+      - name: Verify built customer route and deep-link context
+        run: node scripts/customer-built-entry-smoke.mjs
+
       # One step per engine: the same coverage as a loop, but a failure names the
       # engine in the checks UI. Run the remaining audits even if an engine fails.
       - name: Verify 16 templates and synthetic booking (chromium)

@@ -10,5 +10,12 @@
       "purpose": "Preserve verified Auth status and hydrate missing customer fields without bypassing contact guards.",
       "reason": "New forward-only migration pending owner review and exact-chain staging validation."
     }
+  ],
+  "deferred_owner_review": [
+    {
+      "file": "20261205090000_harden_public_trigger_function_acls.sql",
+      "path": "supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql",
+      "reason": "Quarantined draft: do not apply without owner review and a forward-only migration plan."
+    }
   ]
 }

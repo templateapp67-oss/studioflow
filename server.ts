@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { GoogleGenAI } from '@google/genai';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// The production CJS bundle lives in dist/, while tsx runs this source from
+// the repository root. Do not evaluate import.meta.url in the CJS bundle.
+const appRoot = typeof __dirname === 'string' ? path.resolve(__dirname, '..') : path.dirname(fileURLToPath(import.meta.url));
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
@@ -254,7 +255,7 @@ async function createAppServer() {
   });
 
   // Serve static assets from public/
-  const publicDir = path.resolve(__dirname, 'public');
+  const publicDir = path.resolve(appRoot, 'public');
   if (fs.existsSync(publicDir)) {
     app.use(express.static(publicDir, { index: false }));
   }
@@ -276,7 +277,7 @@ async function createAppServer() {
         const htmlFile = url.startsWith('/login') || url.startsWith('/sign-in') || url.startsWith('/sign-up')
           ? 'login.html'
           : 'index.html';
-        const templatePath = path.resolve(__dirname, htmlFile);
+        const templatePath = path.resolve(appRoot, htmlFile);
         const rawHtml = fs.readFileSync(templatePath, 'utf-8');
         const html = await vite.transformIndexHtml(url, rawHtml);
         res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
@@ -286,7 +287,7 @@ async function createAppServer() {
       }
     });
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = path.resolve(appRoot, 'dist');
     app.use(express.static(distDir, { index: false }));
     app.get('*', (req: Request, res: Response) => {
       const loginPath = path.join(distDir, 'login.html');

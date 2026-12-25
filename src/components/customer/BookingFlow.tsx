@@ -51,7 +51,7 @@ async function qrRequest(action:string,id:string){const {data,error}=await supab
 export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',initialDate,initialSlot,initialBranchId='',initialNotes='',initialStage,session,customerProfile,close,onCreated,onConfirmed,existing,demo=false,marketplace=false}:{key?:React.Key;salon:Salon;initialIds?:string[];initialStylist?:string;initialDate?:string;initialSlot?:Slot;initialBranchId?:string;initialNotes?:string;initialStage?:'select'|'summary';session:Session|null;demo?:boolean;marketplace?:boolean;customerProfile?:{full_name:string;phone:string};close:()=>void;onCreated:()=>void;onConfirmed:()=>void;existing?:Booking}){
  const services=menu(salon),stylists=staff(salon);const valid=initialIds.filter(id=>services.some(s=>s.id===id));
  const [ids,setIds]=useState(initialIds.length?valid:[]),[stylist,setStylist]=useState(initialStylist),[date,setDate]=useState(initialDate||istDate()),[slots,setSlots]=useState<Slot[]>([]),[slot,setSlot]=useState<Slot|null>(initialSlot||null),[slotLoading,setSlotLoading]=useState(false),[retry,setRetry]=useState(0),[slotError,setSlotError]=useState(''),[name,setName]=useState(customerProfile?.full_name||(typeof session?.user.user_metadata?.full_name==='string'?session.user.user_metadata.full_name:'')),[phone,setPhone]=useState(customerProfile?.phone||''),[notes,setNotes]=useState(initialNotes||''),[stage,setStage]=useState<'select'|'summary'|'payment'|'confirmed'>(existing?'payment':initialStage==='summary'&&initialSlot?'summary':'select'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[auth,setAuth]=useState(false),[reserved,setReserved]=useState<Booking|null>(existing||null),[qr,setQr]=useState<any>(null),[now,setNow]=useState(Date.now());
- const [email,setEmail]=useState(existing?.payload?.clientEmail||session?.user.email||'');
+ const [email,setEmail]=useState<string>(String(existing?.payload?.clientEmail||session?.user.email||''));
  const [method,setMethod]=useState<WebPaymentMethod>('online');
  const [whatsappConsent,setWhatsappConsent]=useState(false);
  const [checkout,setCheckout]=useState<{online:boolean;venue:boolean;mode:string;onlineReason?:string;onlineMessage?:string}|null>(null);
@@ -66,7 +66,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  const balanceAtSalon=bookingRemainingAmount(total,advanceNow);
  const validCheckoutAmount=Number.isFinite(total)&&total>0&&advanceNow>=1;
  const zeroCouponFree=Boolean(coupon.quote||Number(reserved?.payload?.discountAmount)>0)&&total===0;
- const publishedBranches=salon.content.profile.branches||[];
+ const publishedBranches: Array<{id:string;name:string;city?:string;address?:string;phone?:string;isActive?:boolean}> = Array.isArray(salon.content.profile.branches) ? salon.content.profile.branches : [];
  const initialActiveBranches=publishedBranches.filter(branch=>branch.isActive!==false);
  const [branchChoices,setBranchChoices]=useState(publishedBranches);
  const [branchId,setBranchId]=useState(initialBranchId||(initialActiveBranches.length===1?initialActiveBranches[0].id:''));
