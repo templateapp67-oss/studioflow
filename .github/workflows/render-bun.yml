@@ -1,5 +1,5 @@
-name: Render Bun verification
-# Legacy check identity required by the reviewed base release gate during cutover.
+name: Cloudflare Bun Verification
+# Primary Cloudflare check; compatibility job below serves the reviewed base gate.
 # This is a Cloudflare build, not a Render deployment.
 on:
   pull_request:
@@ -10,6 +10,7 @@ permissions:
   contents: read
 jobs:
   render-bun:
+    name: Cloudflare Bun Verification
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -33,3 +34,15 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+
+  legacy_bun_check:
+    name: render-bun
+    needs: render-bun
+    if: ${{ always() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'feat/whatsapp-entitlement-billing')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require primary Cloudflare check success
+        env:
+          RESULT: ${{ needs.render-bun.result }}
+        run: test "$RESULT" = success

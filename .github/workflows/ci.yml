@@ -3,6 +3,9 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 1-5'
   workflow_call:
 
 concurrency:
@@ -18,14 +21,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
+
+      - name: Verify Release gate implementation and workflow inventory
+        run: node scripts/verify-release-gate.mjs
 
       - name: Install locked dependencies
         run: npm ci
@@ -37,6 +43,142 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+
+  qa-full:
+    name: Full QA matrix (PR, scheduled or manual)
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PREVIEW_URL: http://127.0.0.1:4179
+      LIVE_SEO_URL: http://127.0.0.1:4179
+      PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-qa
+      BROWSER_TOOLS_ROOT: /tmp/pw-qa
+      NEXORA_BROWSER_E2E: '1'
+      NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/owner-browser.json
+      QA_BROWSERS: chromium,firefox,webkit
+      QA_REQUIRE_ALL_BROWSERS: '1'
+      STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
+      STUDIOFLOW_LOCAL_AUDIT: '1'
+      STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+      E2E_OFFLINE_ORIGIN_ONLY: '1'
+      QA_REPORT_PATH: test-results/qa-verifications.json
+      QA_AGGREGATE_REPORT_PATH: test-results/qa/full.json
+      QA_CROSS_BROWSER_REPORT_PATH: test-results/qa/cross-browser.json
+      SEO_REPORT_PATH: test-results/qa/live-seo.json
+      RESPONSIVE_REPORT_PATH: test-results/qa/responsive.json
+      LIGHTHOUSE_REPORT_DIR: test-results/qa/lighthouse
+      E2E_ARTIFACTS_DIR: test-results/qa/preview-browser
+      STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
+      STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      # Resolve the exact local Worker CLI while setup still has registry access.
+      # QA deliberately blocks external TCP, so it must never fetch tools at runtime.
+      - name: Precache pinned Wrangler for isolated Worker smoke
+        run: npx --yes wrangler@4.153.0 --version
+
+      # The real PostgreSQL concurrency suites create/drop unique databases and
+      # synthetic roles. Host networking keeps the server-side address loopback,
+      # which the destructive harness explicitly requires.
+      - name: Start disposable PostgreSQL 17 for full QA
+        run: |
+          docker run --detach --name studioflow-full-qa-test-pg --network host \
+            -e POSTGRES_PASSWORD=disposable-test-only postgres:17 \
+            -c listen_addresses=127.0.0.1 -c port=55432
+          timeout 90s bash -c 'until docker exec studioflow-full-qa-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55432; do sleep 1; done'
+
+      # Firefox and WebKit are required here: QA_REQUIRE_ALL_BROWSERS=1 turns a
+      # missing engine into a failure instead of a silent downgrade to Chromium.
+      - name: Install pinned browsers and Lighthouse tooling
+        run: |
+          mkdir -p /tmp/pw-qa
+          echo '{"private":true}' > /tmp/pw-qa/package.json
+          npm install --prefix /tmp/pw-qa --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1 lighthouse chrome-launcher
+          /tmp/pw-qa/node_modules/.bin/playwright install chromium firefox webkit --with-deps
+
+      - name: Build production SSR bundle for the full matrix
+        run: npm run build
+
+      - name: Run full QA matrix against this exact commit
+        run: |
+          set -euo pipefail
+          mkdir -p test-results/qa
+          export npm_config_offline=true
+          export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
+          # Fail early if the exact cached CLI cannot start without network access.
+          npx --yes wrangler@4.153.0 --version
+          nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
+            >/tmp/studioflow-qa-preview-server.log 2>&1 </dev/null &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4179/api/health >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat /tmp/studioflow-qa-preview-server.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/studioflow-qa-preview-server.log
+            echo "Full QA preview server failed to become healthy." >&2
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const response = await fetch('http://127.0.0.1:4179/api/health');
+          assert.equal(response.status, 200);
+          const health = await response.json();
+          assert.equal(health.status, 'ok');
+          assert.equal(health.commit, process.env.GITHUB_SHA,
+            'full QA matrix must audit the exact commit under test');
+          console.log('PASS: full QA preview identifies exact commit ' + health.commit);
+          NODE
+          # `--skip=build` reuses the bundle built in the previous step so the
+          # running server and the audited assets are the same bytes.
+          node scripts/run-qa.mjs --mode=full --skip=build --strict
+
+      - name: Remove disposable PostgreSQL for full QA
+        if: always()
+        run: docker rm -f studioflow-full-qa-test-pg || true
+
+      - name: Upload full QA evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-qa-full
+          path: |
+            test-results/qa/
+            test-results/qa-verifications.json
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload full QA browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-qa-full-failure-details
+          path: test-results/qa/preview-browser/
+          retention-days: 14
+          if-no-files-found: warn
 
   postgres-booking-concurrency:
     name: PostgreSQL booking concurrency
@@ -75,11 +217,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
@@ -107,11 +249,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm

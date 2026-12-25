@@ -51,9 +51,9 @@ job appears.
 | `PostgreSQL booking concurrency` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `postgres-booking-concurrency` | disposable PostgreSQL 17 |
 | `Production release-mode and deploy contract (Windows PowerShell)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `windows-powershell-release-mode` | Windows runner |
 | `Supabase Free Plan migration validation` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `supabase-free-plan` | offline PGlite |
-| `render-bun` | [render-bun.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-bun.yml) | `render-bun` | Render runtime parity |
-| `Render required build and regression` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-preview.yml) | `regression` | Render build contract |
-| `Render exact-commit local browser and health` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-preview.yml) | `local_browser` | exact-commit SSR + 16-template booking journey |
+| `Cloudflare Bun Verification` | [render-bun.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-bun.yml) | `render-bun` | Cloudflare frozen Bun build |
+| `Cloudflare required build and regression` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-preview.yml) | `regression` | Cloudflare Worker build contract |
+| `Cloudflare exact-commit local browser and health` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-preview.yml) | `local_browser` | exact-commit SSR + 16-template booking journey |
 | `Semgrep SAST` | [security-scans.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/security-scans.yml) | `semgrep` | static analysis |
 | `Gitleaks secret detection` | [security-scans.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/security-scans.yml) | `gitleaks` | secret scanning |
 | `High and critical dependency audit` | [studioflow-production-quality.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/studioflow-production-quality.yml) | `dependency-audit` | advisory gate |
@@ -71,7 +71,7 @@ job appears.
 ### 2.3 Post-merge only — explicitly excluded from the pre-merge gate (8)
 
 `Required CI` (production.yml), `Detect Supabase migration changes`, `Supabase v3 migration
-dry-run / approved apply`, `Check studioflow-subscriptions Edge Function release`, `Deploy to Cloudflare Workers`,
+dry-run / approved apply`, `Deploy studioflow-subscriptions Edge Function`, `Deploy to Cloudflare Workers`,
 `Required CI` (phase08-production-verification.yml), `Reviewed Phase 08 production gate`,
 `Cloudflare Worker exact-commit live browser and health`
 ([render-production-audit.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-production-audit.yml)).
@@ -88,8 +88,8 @@ The suite asserts that no post-merge entry is triggerable by `pull_request`.
 | --- | --- | --- |
 | `Convert remaining template heroes and verify PR` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Workflow state `disabled_manually`; the job is a leftover template-conversion task. Dead configuration to delete or revive. |
 | `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel access unavailable; never merge evidence. P05-03 resolved. Workflow safety checks guard against duplicate YAML keys. |
-| `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel Preview is disabled. Render Preview CI supplies required build and browser coverage. |
-| `Preview Browser E2E (Playwright)` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Disabled with its workflow; equivalent coverage is required through `Render exact-commit local browser and health` and CI `qa:regression`. |
+| `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel Preview is disabled. Cloudflare Preview CI supplies required build and browser coverage. |
+| `Preview Browser E2E (Playwright)` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Disabled with its workflow; equivalent coverage is required through `Cloudflare exact-commit local browser and health` and CI `qa:regression`. |
 
 ### 2.5 Third-party observed (1)
 
@@ -335,9 +335,9 @@ Required contexts (12):
 2. `PostgreSQL booking concurrency`
 3. `Production release-mode and deploy contract (Windows PowerShell)`
 4. `Supabase Free Plan migration validation`
-5. `render-bun`
-6. `Render required build and regression`
-7. `Render exact-commit local browser and health`
+5. `Cloudflare Bun Verification`
+6. `Cloudflare required build and regression`
+7. `Cloudflare exact-commit local browser and health`
 8. `Semgrep SAST`
 9. `Gitleaks secret detection`
 10. `High and critical dependency audit`

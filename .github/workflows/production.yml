@@ -480,13 +480,16 @@ jobs:
         (github.event_name == 'push' &&
           needs.changes.outputs.migrations_changed == 'false' &&
           needs.migrate.result == 'success' &&
+          needs.migrate.outputs.supabase_configured == 'true' &&
           needs.migrate.outputs.pending_migrations == '0') ||
         (github.event_name == 'workflow_dispatch' &&
           inputs.release_mode == 'apply_and_deploy' &&
-          needs.migrate.result == 'success') ||
+          needs.migrate.result == 'success' &&
+          needs.migrate.outputs.supabase_configured == 'true') ||
         (github.event_name == 'workflow_dispatch' &&
           inputs.release_mode == 'deploy_only' &&
           needs.migrate.result == 'success' &&
+          needs.migrate.outputs.supabase_configured == 'true' &&
           needs.migrate.outputs.pending_migrations == '0')
       )
     runs-on: windows-latest

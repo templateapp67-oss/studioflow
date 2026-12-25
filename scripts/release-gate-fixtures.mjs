@@ -83,11 +83,21 @@ export const SCENARIOS = [
       assert.ok(report.blockers.some((blocker) => blocker.name === 'Full QA matrix (PR, scheduled or manual)'));
     },
   }),
-  scenario('a required check failed', fixture({ conclusions: { 'Render exact-commit local browser and health': 'failure' } }), {
+  scenario('a required check failed', fixture({ conclusions: { 'Cloudflare exact-commit local browser and health': 'failure' } }), {
     verdict: 'BLOCK', expect: (report) => {
-      assert.equal(statusOf(report, 'Render exact-commit local browser and health'), 'FAILED');
-      assert.equal(report.blockers[0].name, 'Render exact-commit local browser and health');
+      assert.equal(statusOf(report, 'Cloudflare exact-commit local browser and health'), 'FAILED');
+      assert.equal(report.blockers[0].name, 'Cloudflare exact-commit local browser and health');
     },
+  }),
+  scenario('a failed compatibility check cannot satisfy the gate', fixture({
+    conclusions: { 'render-bun': 'failure' },
+  }), {
+    verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'render-bun'), 'FAILED'),
+  }),
+  scenario('a successful compatibility check cannot replace the renamed primary check', fixture({
+    omit: ['Cloudflare Bun Verification'],
+  }), {
+    verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'Cloudflare Bun Verification'), 'MISSING'),
   }),
   scenario('a required check is missing', fixture({ omit: ['Gitleaks secret detection'] }), {
     verdict: 'BLOCK', expect: (report) => {
@@ -110,11 +120,11 @@ export const SCENARIOS = [
     verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'Supabase Preview'), 'SKIPPED_UNEXPECTED'),
   }),
   scenario('a fork pull request that skipped the browser journey blocks until a maintainer re-runs it', fixture({
-    conclusions: { 'Render exact-commit local browser and health': 'skipped' },
+    conclusions: { 'Cloudflare exact-commit local browser and health': 'skipped' },
     pr: { fromFork: true },
   }), {
     verdict: 'BLOCK', expect: (report) => {
-      const check = report.checks.find((entry) => entry.name === 'Render exact-commit local browser and health');
+      const check = report.checks.find((entry) => entry.name === 'Cloudflare exact-commit local browser and health');
       assert.equal(check.status, 'SKIPPED_FORK_UNVERIFIED');
       assert.equal(check.blocking, true);
       assert.match(check.detail, /browser-revalidated/);
@@ -122,11 +132,11 @@ export const SCENARIOS = [
     },
   }),
   scenario('a fork pull request is accepted once a maintainer acknowledges the re-run', fixture({
-    conclusions: { 'Render exact-commit local browser and health': 'skipped' },
+    conclusions: { 'Cloudflare exact-commit local browser and health': 'skipped' },
     pr: { fromFork: true, labels: ['browser-revalidated'] },
   }), {
     verdict: 'PASS', expect: (report) => {
-      assert.equal(statusOf(report, 'Render exact-commit local browser and health'), 'SKIPPED_ALLOWED_FORK');
+      assert.equal(statusOf(report, 'Cloudflare exact-commit local browser and health'), 'SKIPPED_ALLOWED_FORK');
       assert.ok(report.warnings.some((warning) => warning.kind === 'skip'));
     },
   }),
@@ -137,9 +147,9 @@ export const SCENARIOS = [
     verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'Semgrep SAST'), 'SKIPPED_UNEXPECTED'),
   }),
   scenario('a check belongs to an older revision', fixture({
-    conclusions: { 'render-bun': { head_sha: OLD_SHA, conclusion: 'success' } },
+    conclusions: { 'Cloudflare Bun Verification': { head_sha: OLD_SHA, conclusion: 'success' } },
   }), {
-    verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'render-bun'), 'STALE_REVISION'),
+    verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'Cloudflare Bun Verification'), 'STALE_REVISION'),
   }),
   scenario('a success is reported by an untrusted app', fixture({ apps: { 'Semgrep SAST': 'some-random-app' } }), {
     verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'Semgrep SAST'), 'UNTRUSTED_PRODUCER'),
@@ -147,7 +157,7 @@ export const SCENARIOS = [
   scenario('an older success cannot mask a newer failure', fixture({
     extraRuns: [{
       id: 999_999,
-      name: 'Render required build and regression',
+      name: 'Cloudflare required build and regression',
       status: 'completed',
       conclusion: 'failure',
       head_sha: SHA,
@@ -156,7 +166,7 @@ export const SCENARIOS = [
       app: { slug: 'github-actions' },
     }],
   }), {
-    verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'Render required build and regression'), 'FAILED'),
+    verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'Cloudflare required build and regression'), 'FAILED'),
   }),
   scenario('the pull request edits the gate definition', fixture({ changedFiles: ['.github/workflows/ci.yml'] }), {
     verdict: 'BLOCK', expect: (report) => {

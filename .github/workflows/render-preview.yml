@@ -1,5 +1,5 @@
-name: Render Preview CI
-# Transitional check identity required by the trusted base release gate.
+name: Cloudflare Preview CI
+# Primary Cloudflare checks; compatibility jobs below serve the reviewed base gate.
 # All build and smoke validation below runs locally or in Cloudflare Workers.
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   regression:
-    name: Render required build and regression
+    name: Cloudflare required build and regression
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -105,7 +105,7 @@ jobs:
         run: node scripts/verify-render-live-contract.mjs
 
   local_browser:
-    name: Render exact-commit local browser and health
+    name: Cloudflare exact-commit local browser and health
     # This job builds and audits the exact PR commit independently; it does
     # not need the separate regression job to start or finish.
     # Keep all three engines on a supported, stable Playwright Linux image.
@@ -236,3 +236,27 @@ jobs:
         if: always()
         run: |
           if [ -f /tmp/render-pr-server.pid ]; then kill "$(cat /tmp/render-pr-server.pid)" 2>/dev/null || true; fi
+
+  legacy_regression_check:
+    name: Render required build and regression
+    needs: regression
+    if: ${{ always() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'feat/whatsapp-entitlement-billing')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require primary Cloudflare check success
+        env:
+          RESULT: ${{ needs.regression.result }}
+        run: test "$RESULT" = success
+
+  legacy_local_browser_check:
+    name: Render exact-commit local browser and health
+    needs: local_browser
+    if: ${{ always() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'feat/whatsapp-entitlement-billing')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require primary Cloudflare check success
+        env:
+          RESULT: ${{ needs.local_browser.result }}
+        run: test "$RESULT" = success

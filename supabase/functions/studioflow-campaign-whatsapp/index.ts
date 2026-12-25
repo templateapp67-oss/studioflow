@@ -75,9 +75,15 @@ Deno.serve(async (req: Request) => {
         p_claim: job.claim,
       });
       if (allowed.error) return json({ error: 'Permission could not be checked. Refresh status before retrying.' }, 500);
-      const result = allowed.data
+      const quota=allowed.data?await db.rpc('wa_reserve',{o:owner,k:'legacy-campaign:'+job.id,f:'campaign'}):null;
+      if(quota?.error)return json({error:'Quota unavailable'},503);
+      const result = allowed.data && quota?.data?.ok
         ? await sendCampaign(job, provider)
-        : { status: 'skipped', message: '', error: 'Customer opted out before sending' };
+        : { status: 'skipped', message: '', error: quota?.data?.action || 'Customer opted out before sending' };
+      if(quota?.data?.ok){
+        const audit=await db.rpc('wa_receipt',{o:owner,k:'legacy-campaign:'+job.id,external:result.message||null,stage:result.status==='accepted'?'accepted':result.status==='failed'?'failed':'check'});
+        if(audit.error)return json({error:'Billing reconciliation failed'},500);
+      }
       const finish = await db.rpc('studioflow_campaign_finish', {
         p_owner: owner,
         p_recipient: job.id,

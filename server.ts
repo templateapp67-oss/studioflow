@@ -6,8 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
 import { GoogleGenAI } from '@google/genai';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// The bundled CommonJS preview has no import.meta.url. Resolve the app root from
+// the repository working directory there; keep the native ESM path for `tsx server.ts`.
+const serverModulePath = typeof require === 'function'
+  ? path.resolve(process.cwd(), 'server.ts')
+  : fileURLToPath(import.meta.url);
+const __dirname = path.dirname(serverModulePath);
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
