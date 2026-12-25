@@ -53,6 +53,17 @@ const eligible={...offer,id:'eligible',title:'Eligible offer',applicableServices
 const missing={...eligible,id:'missing',title:'Missing offer',applicableServices:['not-in-this-menu']};
 const archived={...lash[2],id:'archived-service',status:'archived'};
 const salon:any={slug:'directory-test',content:{profile:{...INITIAL_SALON_PROFILE,businessType:'lash_brow',businessName:'Directory Test',promoOffers:[eligible,missing]},services:[lash[0],lash[1],archived],stylists:[{id:'artist',name:'Test Artist',status:'Available',assignedServices:[lash[0].id]}],gallery:[]}};
+const duplicateServiceSalon:any={...salon,content:{...salon.content,services:[
+ {...lash[0]},
+ {...lash[0],price:999,durationMinutes:60},
+ lash[1],
+]}};
+const canonicalServices=menu(duplicateServiceSalon);
+assert.deepEqual(canonicalServices.map((service:any)=>service.id),[lash[0].id,lash[1].id],'customer menu deduplicates by stable service ID');
+assert.equal(canonicalServices[0].price,lash[0].price,'first published duplicate remains the canonical price');
+assert.equal(canonicalServices.reduce((sum:number,service:any)=>sum+service.price,0),lash[0].price+lash[1].price,'duplicate IDs cannot inflate the booking total');
+assert.equal(canonicalServices.reduce((sum:number,service:any)=>sum+service.durationMinutes,0),lash[0].durationMinutes+lash[1].durationMinutes,'duplicate IDs cannot inflate the booking duration');
+
 assert.deepEqual(menu(salon).map((service:any)=>service.id),[lash[0].id,lash[1].id]);
 const bookings:any[]=[];let directory:any;
 await act(async()=>{directory=create(<CustomerSalon salon={salon} salons={[salon]} saved={false} savedSlugs={[]} back={()=>{}} save={()=>{}} open={()=>{}} book={(_salon,ids)=>bookings.push(ids)} signedIn={false} onSignIn={()=>{}}/>)});
