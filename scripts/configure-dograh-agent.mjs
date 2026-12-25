@@ -1,5 +1,14 @@
 import { readFile } from "node:fs/promises";
 
+// Publishing changes a real, external voice agent. Keep it out of CI and
+// require an explicit local operator action before credentials or network I/O.
+if (process.env.CI || process.env.GITHUB_ACTIONS) {
+  throw new Error("Dograh publishing is disabled in CI; use the private Dograh dashboard.");
+}
+if (!process.argv.includes("--apply")) {
+  throw new Error("Dograh publishing requires explicit --apply from a trusted local operator.");
+}
+
 const API_BASE = `${(process.env.DOGRAH_API_URL || "https://api.dograh.com").replace(/\/$/, "")}/api/v1`;
 const WORKFLOW_ID = 16972;
 const EMBED_HOST = "nexorasalon.online";
@@ -11,8 +20,8 @@ const KNOWLEDGE_MARKER = "This document is a verified-information boundary, not 
 const googleApiKey = process.env.GOOGLE_AI_STUDIO_API_KEY?.trim();
 const dograhApiToken = process.env.DOGRAH_API_TOKEN?.trim();
 
-if (!dograhApiToken) throw new Error("DOGRAH_API_TOKEN is missing from the Actions environment.");
-if (!googleApiKey) throw new Error("GOOGLE_AI_STUDIO_API_KEY is missing from the Actions environment.");
+if (!dograhApiToken) throw new Error("DOGRAH_API_TOKEN is missing from the trusted local environment.");
+if (!googleApiKey) throw new Error("GOOGLE_AI_STUDIO_API_KEY is missing from the trusted local environment.");
 if (!/^dgr_/.test(dograhApiToken)) {
   throw new Error("DOGRAH_API_TOKEN does not have the expected Dograh API-key prefix. Value was not logged.");
 }
@@ -21,6 +30,54 @@ if (googleApiKey.length < 20) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function verifyGoogleModelAccess() {
+  const headers = { "x-goog-api-key": googleApiKey };
+  let realtimeModelResponse;
+  try {
+    realtimeModelResponse = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-live",
+      { headers },
+    );
+  } catch {
+    throw new Error("Could not reach Google AI Studio to verify Gemini 3.8 Live access. No key or request details were logged.");
+  }
+  if (!realtimeModelResponse.ok) {
+    throw new Error(`Google AI Studio did not confirm Gemini 3.8 Live access (HTTP ${realtimeModelResponse.status}). Check the key, project access and model availability; response body omitted.`);
+  }
+  const realtimeModel = await realtimeModelResponse.json();
+  must(
+    String(realtimeModel.name || "").endsWith("gemini-3.8-live"),
+    "Google AI Studio returned unexpected metadata for the Gemini Realtime model.",
+  );
+
+  let textModelResponse;
+  try {
+    textModelResponse = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
+      {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Reply with exactly READY." }] }],
+          generationConfig: { temperature: 0, maxOutputTokens: 8 },
+        }),
+      },
+    );
+  } catch {
+    throw new Error("Could not reach Google AI Studio to verify the Gemini text model. No key or request details were logged.");
+  }
+  if (!textModelResponse.ok) {
+    throw new Error(`Google AI Studio rejected the Gemini Flash test request (HTTP ${textModelResponse.status}). Response body omitted.`);
+  }
+  const generated = await textModelResponse.json();
+  const reply = (generated.candidates?.[0]?.content?.parts || [])
+    .map((part) => part.text || "")
+    .join("")
+    .trim();
+  must(reply.length > 0, "Gemini Flash test call returned no text.");
+  console.log("PASS: Google AI Studio accepted the key and returned a Gemini Flash response; Gemini 3.8 Live model metadata is accessible.");
+}
 
 async function api(path, { method = "GET", body, label = path } = {}) {
   let response;
@@ -57,6 +114,36 @@ function responseArray(value, key, label) {
   const result = Array.isArray(value) ? value : value?.[key];
   must(Array.isArray(result), `Unexpected ${label} response shape.`);
   return result;
+}
+
+async function preflightDograhState() {
+  const loader = await readFile("public/dograh-widget-loader.js", "utf8");
+  const tokenMatch = loader.match(/[?&]token=([^&'"\\s]+)/);
+  must(tokenMatch?.[1], "Could not find the current Dograh embed token in the public loader.");
+  const expectedToken = tokenMatch[1];
+
+  const existingEmbed = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
+    label: "preflight current Dograh website embed",
+  });
+  must(existingEmbed?.is_active === true, "The current Dograh website embed is not active; refusing to rotate or recreate its token automatically.");
+  must(existingEmbed.token === expectedToken, "The active Dograh embed token does not match the PR loader; no configuration writes were made.");
+
+  const workflow = await api(`/workflow/fetch/${WORKFLOW_ID}`, {
+    label: "preflight existing Nexora Salon workflow",
+  });
+  must(workflow.id === WORKFLOW_ID, "Dograh returned a different workflow ID.");
+  must(String(workflow.name || "").toLowerCase().includes("nexora salon"),
+    "Workflow 16972 is not named for Nexora Salon; no configuration writes were made.");
+  must(workflow.workflow_definition && Array.isArray(workflow.workflow_definition.nodes),
+    "Dograh workflow definition was missing nodes; no configuration writes were made.");
+
+  const nodes = workflow.workflow_definition.nodes;
+  pickNode(nodes, "globalNode", (data) => /receptionist rules/i.test(data.name || ""), "Receptionist Rules");
+  pickNode(nodes, "startCall", (data) => /greeting/i.test(data.name || ""), "Greeting");
+  pickNode(nodes, "agentNode", (data) => /appointment enquiry/i.test(data.name || ""), "Appointment Enquiry");
+  pickNode(nodes, "endCall", (data) => /closing/i.test(data.name || ""), "Closing");
+
+  return { expectedToken };
 }
 
 async function ensureGoogleProviderConnection() {
@@ -292,7 +379,7 @@ async function ensureKnowledgeDocument() {
 }
 
 const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
-- You are the friendly, professional Indian receptionist for Nexora Salon. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
+- You are a friendly, professional Indian woman receptionist for Nexora Salon. In Hindi, use natural feminine self-reference where appropriate. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
 - Keep spoken replies short and conversational. Ask one question at a time and allow interruptions.
 - Use only verified facts from the knowledge document attached to this workflow. The current document explicitly says the owner-approved service catalogue, prices, hours, address, holiday rules, policies, and official contact details have not been supplied. Never guess or invent them.
 - Do not substitute the subscription prices of SalonOS software for salon service prices.
@@ -315,7 +402,7 @@ If they still want to discuss it, ask one question at a time:
 1. Which service are they interested in?
 2. What date do they prefer?
 3. What time do they prefer?
-4. Their name is optional; do not pressure them to share it.
+Do not ask for their name or phone number because this agent cannot submit or store an enquiry.
 Never state or imply availability, price, service duration, or confirmation unless the attached verified knowledge contains the fact. When finished, read back the preferences as part of this conversation only and say clearly:
 “Yeh sirf is conversation mein discuss hua hai. Maine request save ya salon ko send nahi ki hai, aur appointment book nahi hui hai. Please salon ki website par officially published contact details se directly confirm karein.”
 Do not say that the salon team was notified or will contact them. If the visitor asks about an unknown salon fact, say it is not verified. Match their language and keep replies concise.`;
@@ -394,18 +481,7 @@ async function updateAndPublishWorkflow(modelConfigurationUuid, documentUuid) {
   return published;
 }
 
-async function enableAndVerifyWidget() {
-  const loader = await readFile("public/dograh-widget-loader.js", "utf8");
-  const tokenMatch = loader.match(/[?&]token=([^&'"\s]+)/);
-  must(tokenMatch?.[1], "Could not find the currently approved Dograh embed token in the public loader.");
-  const expectedToken = tokenMatch[1];
-
-  const existing = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
-    label: "read existing Dograh website embed configuration",
-  });
-  must(existing?.is_active === true, "The existing Dograh website embed is not active; refusing token rotation in this automated run.");
-  must(existing.token === expectedToken, "The active Dograh embed token does not match the token in the PR's website loader. No new token was created; reconcile the embed token first.");
-
+async function enableAndVerifyWidget(expectedToken) {
   const saved = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
     method: "POST",
     label: "enable and save Nexora Salon floating voice widget",
@@ -453,13 +529,16 @@ async function enableAndVerifyWidget() {
 
 async function main() {
   console.log("Dograh configuration started for workflow 16972. Credentials are not printed.");
+  const preflight = await preflightDograhState();
+  console.log("PASS: existing workflow graph and embed token match this PR; preflight completed without writes.");
+  await verifyGoogleModelAccess();
   const provider = await ensureGoogleProviderConnection();
   const model = await ensureRealtimeModelConfiguration(provider.uuid);
   const knowledge = await ensureKnowledgeDocument();
   const published = await updateAndPublishWorkflow(model.uuid, knowledge.document_uuid);
-  const widget = await enableAndVerifyWidget();
+  const widget = await enableAndVerifyWidget(preflight.expectedToken);
 
-  console.log("PASS: Google AI Studio provider connected; api_key presence confirmed without revealing its value.");
+  console.log("PASS: Google AI Studio provider connection is saved; the key was verified against the live Gemini Flash API without revealing it.");
   console.log("PASS: Gemini 3.8 Live Realtime and Gemini Flash background LLM validated by Dograh.");
   console.log(`PASS: verified-information document is processed (retrieval=full_document, status=${knowledge.processing_status}).`);
   console.log(`PASS: workflow 16972 published (version ${published.version_number}).`);

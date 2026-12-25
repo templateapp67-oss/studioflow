@@ -78,13 +78,14 @@ export function contentSecurityPolicy(options = {}) {
   const allowSameOriginFraming = options.allowSameOriginFraming === true;
   const allowOpenAIRealtime = options.allowOpenAIRealtime === true;
   const allowSarvamRealtime = options.allowSarvamRealtime === true;
+  const allowDograhWidget = options.allowDograhWidget === true;
   const directives = [
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
     allowSameOriginFraming ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     "form-action 'self' https://*.supabase.co https://*.razorpay.com",
-    "script-src 'self' https://checkout.razorpay.com https://unpkg.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms https://c.bing.com https://embed.tawk.to https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js",
+    `script-src 'self' https://checkout.razorpay.com https://unpkg.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms https://c.bing.com https://embed.tawk.to https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js${allowDograhWidget ? ' https://app.dograh.com' : ''}`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://embed.tawk.to/_s/v4/app/",
     "style-src-attr 'unsafe-inline'",
@@ -100,6 +101,7 @@ export function contentSecurityPolicy(options = {}) {
   ];
   if (allowOpenAIRealtime) connectSrc.push('https://api.openai.com');
   if (allowSarvamRealtime) connectSrc.push('wss://apps.sarvam.ai');
+  if (allowDograhWidget) connectSrc.push('https://api.dograh.com', 'wss://api.dograh.com');
   const frameSrcIndex = directives.findIndex((directive) => directive.startsWith('frame-src '));
   if (frameSrcIndex >= 0) directives.splice(frameSrcIndex, 0, connectSrc.join(' '));
   else directives.push(connectSrc.join(' '));
@@ -110,7 +112,7 @@ export function contentSecurityPolicy(options = {}) {
 /** Header values enforced by Express and the Vercel root middleware. */
 export function securityHeaders(options = {}) {
   const allowSameOriginFraming = options.allowSameOriginFraming === true;
-  const allowMicrophone = options.allowMicrophone === true;
+  const allowMicrophone = options.allowMicrophone === true || options.allowDograhWidget === true;
   return {
     'Strict-Transport-Security': HSTS_VALUE,
     'X-Content-Type-Options': 'nosniff',
