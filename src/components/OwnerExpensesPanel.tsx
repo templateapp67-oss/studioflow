@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { isMissingRelation, isMissingRpc } from '../lib/missingRpc';
 import {
   EXPENSE_CATEGORIES,
   formatExpenseAmount,
@@ -32,6 +33,8 @@ export function OwnerExpensesPanel() {
   const [rows, setRows] = useState<ExpenseRow[]>([]);
   const [ownerId, setOwnerId] = useState('');
   const [hasAccess, setHasAccess] = useState(false);
+  const [dataReady, setDataReady] = useState(false);
+  const [dependencyUnavailable, setDependencyUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,6 +50,8 @@ export function OwnerExpensesPanel() {
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
+    setDataReady(false);
+    setDependencyUnavailable(false);
     try {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
@@ -82,8 +87,17 @@ export function OwnerExpensesPanel() {
       if (rowsResult.error) throw rowsResult.error;
       setHasAccess(accessResult.data === true);
       setRows(rowsResult.data || []);
+      setDataReady(true);
     } catch (caught) {
-      setError(errorText(caught));
+      setHasAccess(false);
+      setRows([]);
+      setDataReady(false);
+      const dependencyMissing = isMissingRpc(caught, 'studioflow_owner_has_expense_access')
+        || isMissingRelation(caught, 'studioflow_owner_expenses');
+      setDependencyUnavailable(dependencyMissing);
+      setError(dependencyMissing
+        ? 'Expense management is not enabled on this database. No records were loaded or changed; this is not a plan-entitlement decision.'
+        : errorText(caught));
     } finally {
       setLoading(false);
     }
@@ -104,7 +118,7 @@ export function OwnerExpensesPanel() {
   }
 
   function beginEdit(row: ExpenseRow) {
-    if (!hasAccess) return;
+    if (!hasAccess || !dataReady || dependencyUnavailable) return;
     setEditingId(row.id);
     setDate(row.expense_date);
     setCategory(row.category);
@@ -116,7 +130,7 @@ export function OwnerExpensesPanel() {
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!hasAccess || !ownerId) return;
+    if (!hasAccess || !ownerId || !dataReady || dependencyUnavailable) return;
     setError('');
     setNotice('');
     const amountPaise = parseExpenseAmountToPaise(amount);
@@ -152,7 +166,7 @@ export function OwnerExpensesPanel() {
   }
 
   async function remove(row: ExpenseRow) {
-    if (!hasAccess || !ownerId || !window.confirm(`Delete this ${formatExpenseAmount(row.amount_paise)} expense record?`)) return;
+    if (!hasAccess || !ownerId || !dataReady || dependencyUnavailable || !window.confirm(`Delete this ${formatExpenseAmount(row.amount_paise)} expense record?`)) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -177,18 +191,18 @@ export function OwnerExpensesPanel() {
       <p className="muted text-sm">Record salon expenses and review the monthly total. This is an internal record log, not a tax calculation, GST claim, or accounting statement. No receipts are uploaded.</p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="block"><span className="field-label">Summary month</span><input className="workspace-input" type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2"><span className="field-label">Recorded total</span><strong className="block text-lg">{formatExpenseAmount(monthTotal)}</strong></div>
-        <span className="muted text-sm">{monthRows.length} record{monthRows.length === 1 ? '' : 's'}</span>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2"><span className="field-label">Recorded total</span><strong className="block text-lg">{dataReady ? formatExpenseAmount(monthTotal) : '—'}</strong></div>
+        <span className="muted text-sm">{dataReady ? `${monthRows.length} record${monthRows.length === 1 ? '' : 's'}` : 'Records unavailable'}</span>
         <button type="button" className="secondary-action" disabled={loading || busy} onClick={() => void load()}>Refresh</button>
       </div>
     </section>
 
-    {!hasAccess && !loading && <section className="workspace-card border-amber-200 bg-amber-50" role="status">
+    {dataReady && !hasAccess && !loading && <section className="workspace-card border-amber-200 bg-amber-50" role="status">
       <h3 className="font-bold">Expense entry requires an eligible plan</h3>
       <p className="muted text-sm">Existing records remain available for review. New entries and edits are enabled for plans that include Expense Management.</p>
     </section>}
 
-    {hasAccess && <form className="workspace-card space-y-3" onSubmit={(event) => void save(event)}>
+    {dataReady && hasAccess && !dependencyUnavailable && <form className="workspace-card space-y-3" onSubmit={(event) => void save(event)}>
       <h3 className="font-bold">{editingId ? 'Edit expense' : 'Add expense'}</h3>
       <div className="form-grid">
         <label>Date<input className="workspace-input" type="date" max={todayInIndia()} value={date} onChange={(event) => setDate(event.target.value)} required /></label>
@@ -202,7 +216,7 @@ export function OwnerExpensesPanel() {
 
     {error && <p role="alert" className="text-sm text-red-700">{error}<button type="button" className="ml-2 underline" onClick={() => void load()}>Retry</button></p>}
     {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
-    {loading ? <p role="status" className="muted">Loading expense records…</p> : <section className="workspace-card space-y-3">
+    {loading ? <p role="status" className="muted">Loading expense records…</p> : !dataReady ? <section className="workspace-card" role="status"><h3 className="font-bold">Expense records unavailable</h3><p className="muted text-sm">{dependencyUnavailable ? 'The expense table or access contract is not installed on this database. No records are being treated as an empty inbox.' : error || 'Refresh to retry the expense query.'}</p></section> : <section className="workspace-card space-y-3">
       <h3 className="font-bold">Expense records</h3>
       {!monthRows.length ? <p className="muted text-sm">No expense records for this month.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Date</th><th className="text-left p-2">Category</th><th className="text-left p-2">Merchant / notes</th><th className="text-right p-2">Amount</th>{hasAccess && <th className="text-right p-2">Actions</th>}</tr></thead><tbody>{monthRows.map((row) => <tr key={row.id} className="border-t border-slate-100"><td className="p-2 whitespace-nowrap">{new Date(`${row.expense_date}T00:00:00`).toLocaleDateString('en-IN')}</td><td className="p-2">{row.category}</td><td className="p-2"><strong>{row.merchant || '—'}</strong>{row.description && <span className="block text-xs text-slate-500">{row.description}</span>}</td><td className="p-2 text-right whitespace-nowrap">{formatExpenseAmount(row.amount_paise)}</td>{hasAccess && <td className="p-2 text-right whitespace-nowrap"><button type="button" className="secondary-action mr-2" disabled={busy} onClick={() => beginEdit(row)}>Edit</button><button type="button" className="text-sm text-red-700 underline" disabled={busy} onClick={() => void remove(row)}>Delete</button></td>}</tr>)}</tbody></table></div>}
     </section>}

@@ -920,5 +920,22 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   const reminderFile='supabase/migrations/20261210120200_studioflow_booking_reminder_schedule.sql';
   await applySqlText(readFileSync(reminderFile,'utf8'),reminderFile);
   await applySqlText(readFileSync(reminderFile,'utf8'),reminderFile+' (second application)');
+  // The optional transactional WhatsApp reminder is part of the canonical
+  // offline replay, after the underlying booking and WhatsApp tenant schemas.
+  // Reapplying it proves the additive consent, queue, cron and RPC changes are
+  // idempotent without creating any Vault secret or sending a message.
+  const whatsappBookingReminderFile='supabase/migrations/20261217140000_studioflow_whatsapp_booking_reminders.sql';
+  const whatsappBookingReminderSql=readFileSync(whatsappBookingReminderFile,'utf8');
+  await applySqlText(whatsappBookingReminderSql,whatsappBookingReminderFile);
+  await applySqlText(whatsappBookingReminderSql,whatsappBookingReminderFile+' (second application)');
+  const whatsappReminderAcl=(await db.query(`select
+    to_regprocedure('public.studioflow_save_booking_whatsapp_reminder_preference(uuid,boolean)') is not null preference_rpc,
+    has_function_privilege('anon','public.studioflow_save_booking_whatsapp_reminder_preference(uuid,boolean)','execute') anon_preference,
+    has_function_privilege('authenticated','public.studioflow_save_booking_whatsapp_reminder_preference(uuid,boolean)','execute') customer_preference,
+    has_function_privilege('service_role','public.studioflow_claim_booking_whatsapp_reminders(integer)','execute') service_claim,
+    has_table_privilege('authenticated','public.studioflow_booking_whatsapp_reminders','select') browser_queue_read,
+    exists(select 1 from vault.secrets where name='studioflow_booking_whatsapp_reminder_worker') worker_secret`)).rows[0];
+  assert.deepEqual(whatsappReminderAcl,{preference_rpc:true,anon_preference:false,customer_preference:true,service_claim:true,browser_queue_read:false,worker_secret:false},
+    'WhatsApp booking reminder SQL replays idempotently, with customer consent and service-only queue access; no secret is provisioned');
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }

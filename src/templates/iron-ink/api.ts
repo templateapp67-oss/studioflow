@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { supabase } from '../../lib/supabase';
+import { isMissingRpc } from '../../lib/missingRpc';
 import { buildStorageFileName, validateUploadFile } from '../../utils/fileSignature';
 import { IRON_INK_CATEGORIES, ironInkDurationMinutes } from '../../lib/ironInk';
 import type { SalonProfile,SalonService,Stylist } from '../../types';
@@ -34,7 +35,12 @@ export async function getInkAvailableSlots(siteId:string,artistId:string,date:st
   const {data,error}=await (branchId
     ? supabase.rpc('get_branch_available_slots',{p_site_id:siteId,p_artist_id:artistId,p_date:date,p_duration_min:durationMin,p_branch_id:branchId})
     : supabase.rpc('get_available_slots',{p_site_id:siteId,p_artist_id:artistId,p_date:date,p_duration_min:durationMin}));
-  if(error)throw error;
+  if(error){
+    if(branchId&&isMissingRpc(error,'get_branch_available_slots')){
+      throw new Error('Branch availability is not enabled for this studio yet. No slot was reserved; contact the studio to confirm availability.');
+    }
+    throw error;
+  }
   if(!Array.isArray(data))throw new Error('Available times could not load. Please retry.');
   const time=/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
   return data.filter((slot):slot is InkAvailableSlot=>Boolean(slot&&typeof slot.start_time==='string'&&typeof slot.end_time==='string'&&time.test(slot.start_time)&&time.test(slot.end_time)));
@@ -50,7 +56,12 @@ export async function createInkBooking(input:InkBookingInput){
     p_category_id:value.categoryId,p_artist_id:value.artistId,p_booking_date:value.bookingDate,p_start_time:value.startTime,
     p_customer_birth_date:value.birthDate,p_size_cm:value.sizeCm??null,p_placement:value.placement,p_description:value.description,p_reference_images:value.referenceImages,
   }));
-  if(error)throw error;
+  if(error){
+    if(value.branchId&&isMissingRpc(error,'create_branch_booking')){
+      throw new Error('Branch booking is not enabled for this studio yet. No booking was created and no payment was requested.');
+    }
+    throw error;
+  }
   return data;
 }
 export async function submitInkEnquiry(input:InkEnquiryInput){

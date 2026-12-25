@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { LoyaltyConfig, SalonProfile, SalonService } from '../../types';
 import { supabase } from '../../lib/supabase';
+import { isMissingRpc } from '../../lib/missingRpc';
 import { loyaltyTheme } from '../../lib/loyaltyTheme';
 import { promotionActive, usePromotionClock } from '../../lib/promotionStatus';
 import { InlineEditable } from '../InlineEditable';
@@ -33,33 +34,58 @@ import {
   type ZiyaPublicPayload,
 } from '../../lib/ziyaPromotionsLoyalty';
 
+export type ZiyaPublicStorefrontStatus = 'idle' | 'loading' | 'ready' | 'not_found' | 'missing_rpc' | 'unavailable';
+
 export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: boolean, enabled = true) {
   const [payload, setPayload] = useState<ZiyaPublicPayload | null>(null);
   const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<ZiyaPublicStorefrontStatus>('idle');
+  const requestVersion = useRef(0);
 
   const reload = useCallback(async () => {
+    const request = ++requestVersion.current;
     const cleanSlug = (slug || '').trim().toLowerCase();
     if (!cleanSlug) {
       setPayload(null);
+      setLoading(false);
+      setStatus('idle');
       return;
     }
+    setPayload(null);
     setLoading(true);
+    setStatus('loading');
     try {
       const { data, error } = await supabase.rpc('studioflow_ziya_public_offers_and_loyalty', {
         p_slug: cleanSlug,
       });
-      if (!error && data && typeof data === 'object' && (data as ZiyaPublicPayload).found) {
-        setPayload(data as ZiyaPublicPayload);
+      if (request !== requestVersion.current) return;
+      if (error) {
+        setStatus(isMissingRpc(error, 'studioflow_ziya_public_offers_and_loyalty') ? 'missing_rpc' : 'unavailable');
+        return;
       }
-    } catch {
-      // Keep graceful preview fallback if offline or unpublished
+      if (data && typeof data === 'object' && (data as ZiyaPublicPayload).found) {
+        setPayload(data as ZiyaPublicPayload);
+        setStatus('ready');
+      } else {
+        setStatus('not_found');
+      }
+    } catch (error) {
+      if (request !== requestVersion.current) return;
+      // No client-side rewards/points fallback: the backend is authoritative.
+      setStatus(isMissingRpc(error, 'studioflow_ziya_public_offers_and_loyalty') ? 'missing_rpc' : 'unavailable');
     } finally {
-      setLoading(false);
+      if (request === requestVersion.current) setLoading(false);
     }
   }, [slug]);
 
   useEffect(() => {
-    if (!slug || !enabled) return;
+    if (!slug || !enabled) {
+      requestVersion.current += 1;
+      setPayload(null);
+      setLoading(false);
+      setStatus('idle');
+      return;
+    }
     let active = true;
     let started = false;
     let observer: IntersectionObserver | null = null;
@@ -96,12 +122,13 @@ export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: bool
 
     return () => {
       active = false;
+      requestVersion.current += 1;
       observer?.disconnect();
       if (fallbackTimer) clearTimeout(fallbackTimer);
     };
   }, [reload, customerSignedIn, slug, enabled]);
 
-  return { payload, loading, reload };
+  return { payload, loading, status, reload };
 }
 
 interface ZiyaPromotionsSectionProps {
@@ -136,8 +163,11 @@ export const ZiyaPromotionsSection: React.FC<ZiyaPromotionsSectionProps> = ({
     if (publicData && publicData.found) {
       return Array.isArray(publicData.promotions) ? publicData.promotions : [];
     }
+    // Public live sites must never present sample coupons as redeemable offers.
+    // Keep demo cards only in the owner/editor preview with no live payload.
+    if (readOnly && profile.subdomain) return [];
     return ZIYA_DEMO_PROMOTIONS;
-  }, [publicData]);
+  }, [publicData, profile.subdomain, readOnly]);
 
   const hasDemoOffers = promotions.some((offer) => offer.isDemo);
   const usageMap = publicData?.customer?.promoUsage || {};
@@ -359,6 +389,7 @@ interface ZiyaLoyaltySectionProps {
   services: SalonService[];
   loyaltyConfig?: LoyaltyConfig;
   publicData: ZiyaPublicPayload | null;
+  publicDataStatus?: ZiyaPublicStorefrontStatus;
   onRefreshPublicData: () => Promise<void>;
   customerSignedIn?: boolean;
   onCustomerAccount?: (mode?: 'signin' | 'signup') => void;
@@ -374,6 +405,7 @@ export const ZiyaLoyaltySection: React.FC<ZiyaLoyaltySectionProps> = ({
   services,
   loyaltyConfig,
   publicData,
+  publicDataStatus,
   onRefreshPublicData,
   customerSignedIn = false,
   onCustomerAccount,
@@ -391,44 +423,56 @@ export const ZiyaLoyaltySection: React.FC<ZiyaLoyaltySectionProps> = ({
   const canManage = !readOnly && !!onManage;
   const rewardTheme = loyaltyTheme(profile);
 
-  const settings: ZiyaLoyaltySettings | null = useMemo(() => {
-    if (publicData && publicData.found) {
-      return publicData.loyalty?.settings || null;
-    }
-    return ZIYA_DEMO_LOYALTY_SETTINGS;
-  }, [publicData]);
-
-  // Support custom owner-configured loyaltyConfig overrides while keeping Ziya's haircut-only rewards as default
-  const customPropRewards = useMemo(() => {
+  // loyalty_rewards remains quarantined in the published backend. Draft sites
+  // without a slug may show clearly marked sample tiers, but the preview has no
+  // points balance, voucher, or redemption path.
+  const dataStatus = publicDataStatus ?? (publicData?.found ? 'ready' : 'idle');
+  const liveProgramReady = dataStatus === 'ready' && Boolean(publicData?.found && publicData.loyalty);
+  const previewMode = !profile.subdomain && dataStatus === 'idle';
+  const customPreviewRewards = useMemo(() => {
     if (!loyaltyConfig?.programEnabled || !Array.isArray(loyaltyConfig.rewards)) return [];
-    const active = loyaltyConfig.rewards.filter((r) => r.isActive);
-    const isUntouchedGlobalDefault =
-      active.length > 0 && active.every((r) => String(r.id).startsWith('rew-'));
-    return isUntouchedGlobalDefault ? [] : active;
+    const active = loyaltyConfig.rewards.filter((reward) => reward.isActive);
+    const isUntouchedGlobalDefault = active.length > 0 && active.every((reward) => String(reward.id).startsWith('rew-'));
+    if (isUntouchedGlobalDefault) return [];
+    return active.map((reward, index): ZiyaLoyaltyReward => ({
+      id: reward.id,
+      title: reward.title,
+      description: reward.description,
+      pointsCost: reward.requiredPoints,
+      rewardType: reward.rewardType === 'percentage_discount' ? 'percentage_discount' : 'flat_discount',
+      discountValue: Number(reward.discountValue || 50),
+      minBookingAmount: 0,
+      applicableServiceIds: [],
+      validityDays: 90,
+      displayOrder: index + 1,
+      isActive: true,
+      isDemo: true,
+    }));
   }, [loyaltyConfig]);
-
+  const previewSettings: ZiyaLoyaltySettings = useMemo(() => ({
+    ...ZIYA_DEMO_LOYALTY_SETTINGS,
+    isEnabled: loyaltyConfig?.programEnabled !== false,
+    isDemo: true,
+  }), [loyaltyConfig]);
+  const unavailableProgramMessage = dataStatus === 'loading'
+    ? 'Checking live rewards availability. Points and redemptions remain unavailable until the backend confirms them.'
+    : dataStatus === 'missing_rpc'
+      ? 'Ziya Style Rewards are not enabled on this database. The loyalty_rewards feature remains quarantined; no points or vouchers are available.'
+      : dataStatus === 'unavailable'
+        ? 'Ziya Style Rewards could not be verified right now. No points were deducted and no vouchers were created.'
+        : dataStatus === 'not_found'
+          ? 'No live rewards program is published for this studio. No points or vouchers are available.'
+          : dataStatus === 'ready'
+            ? 'Ziya Style Rewards are not enabled for this studio. No points or vouchers are available.'
+            : 'Points and redemptions remain unavailable until the live backend confirms them; loyalty_rewards is quarantined.';
+  const settings: ZiyaLoyaltySettings | null = liveProgramReady
+    ? publicData?.loyalty?.settings || null
+    : previewMode ? previewSettings : null;
   const rewards: ZiyaLoyaltyReward[] = useMemo(() => {
-    if (publicData && publicData.found && Array.isArray(publicData.loyalty?.rewards)) {
-      return publicData.loyalty.rewards;
-    }
-    if (customPropRewards.length > 0) {
-      return customPropRewards.map((r, idx) => ({
-        id: r.id,
-        title: r.title,
-        description: r.description,
-        pointsCost: r.requiredPoints,
-        rewardType: r.rewardType === 'percentage_discount' ? 'percentage_discount' : 'flat_discount',
-        discountValue: Number(r.discountValue || 50),
-        minBookingAmount: 0,
-        applicableServiceIds: [],
-        validityDays: 90,
-        displayOrder: idx + 1,
-        isActive: true,
-        isDemo: false,
-      }));
-    }
-    return ZIYA_DEMO_LOYALTY_REWARDS;
-  }, [publicData, customPropRewards]);
+    if (liveProgramReady && Array.isArray(publicData?.loyalty?.rewards)) return publicData.loyalty.rewards;
+    if (!previewMode || !previewSettings.isEnabled) return [];
+    return customPreviewRewards.length ? customPreviewRewards : ZIYA_DEMO_LOYALTY_REWARDS;
+  }, [liveProgramReady, publicData, previewMode, previewSettings.isEnabled, customPreviewRewards]);
 
   const customerState: ZiyaCustomerLoyaltyState | null = publicData?.customer || null;
   const currentBalance = customerState?.balance || 0;
@@ -462,6 +506,13 @@ export const ZiyaLoyaltySection: React.FC<ZiyaLoyaltySectionProps> = ({
       });
       return;
     }
+    if (!liveProgramReady) {
+      setStatusNotice({
+        tone: 'err',
+        text: 'Ziya Style Rewards are not available from the live backend. No points were deducted and no voucher was created.',
+      });
+      return;
+    }
     setRedeemingId(reward.id);
     try {
       const requestId =
@@ -483,7 +534,9 @@ export const ZiyaLoyaltySection: React.FC<ZiyaLoyaltySectionProps> = ({
     } catch (err) {
       setStatusNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Unable to redeem reward right now.',
+        text: isMissingRpc(err, 'studioflow_ziya_redeem_loyalty_reward')
+          ? 'Ziya Style Rewards are not enabled on this database. No points were deducted and no voucher was created.'
+          : err instanceof Error ? err.message : 'Unable to redeem reward right now.',
       });
     } finally {
       setRedeemingId(null);
@@ -500,7 +553,7 @@ export const ZiyaLoyaltySection: React.FC<ZiyaLoyaltySectionProps> = ({
     window.setTimeout(() => setCopiedVoucher((prev) => (prev === code ? null : prev)), 2500);
   };
 
-  const programEnabled = settings ? settings.isEnabled !== false : true;
+  const programEnabled = (liveProgramReady || previewMode) && settings?.isEnabled !== false;
   const headingFallback = settings?.programName || 'Ziya Style Rewards';
 
   return (
@@ -534,8 +587,9 @@ export const ZiyaLoyaltySection: React.FC<ZiyaLoyaltySectionProps> = ({
               />
             </div>
             <p className="le-lead">
-              {settings?.rulesSummary ||
-                'Earn 1 Ziya Style Point for every ₹100 spent on eligible completed women’s haircut appointments.'}
+              {settings?.rulesSummary || (liveProgramReady
+                ? 'Earn 1 Ziya Style Point for every ₹100 spent on eligible completed women’s haircut appointments.'
+                : 'Points and redemptions are unavailable until the reviewed Ziya rewards backend is enabled.')}
             </p>
           </div>
 
@@ -559,12 +613,16 @@ export const ZiyaLoyaltySection: React.FC<ZiyaLoyaltySectionProps> = ({
         </div>
 
         {!programEnabled ? (
-          <div className="le-ziya-empty-card">
+          <div className="le-ziya-empty-card" role={liveProgramReady || previewMode ? undefined : 'status'}>
             <Gift size={22} aria-hidden="true" />
             <p>
-              {canManage
-                ? 'Ziya Style Rewards is currently paused. Open Manage Ziya Style Rewards to re-enable customer point earning.'
-                : 'Ziya Style Rewards enrollment is temporarily paused by the salon.'}
+              {previewMode && settings?.isEnabled === false
+                ? 'The sample Ziya Style Rewards preview is paused.'
+                : liveProgramReady
+                  ? canManage
+                    ? 'Ziya Style Rewards is currently paused. Open Manage Ziya Style Rewards to re-enable customer point earning.'
+                    : 'Ziya Style Rewards enrollment is temporarily paused by the salon.'
+                  : unavailableProgramMessage}
             </p>
           </div>
         ) : (
@@ -893,7 +951,9 @@ export const ZiyaContactForm: React.FC<ZiyaContactFormProps> = ({ profile, servi
     } catch (err) {
       setFeedback({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not send your enquiry right now. Please call or WhatsApp our studio.',
+        text: isMissingRpc(err, 'studioflow_ziya_submit_enquiry')
+          ? 'Ziya haircut enquiries are not enabled on this database. Your message was not saved; please call or WhatsApp the studio.'
+          : err instanceof Error ? err.message : 'Could not send your enquiry right now. Please call or WhatsApp our studio.',
       });
     } finally {
       setSubmitting(false);

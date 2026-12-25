@@ -10,11 +10,12 @@ import type { ConsultationDetails } from "./dermacure/consultation";
 import {BookingCoupon,useBookingCoupon} from './BookingCoupon';
 import {useWebsiteLanguage} from './WebsiteLanguage';
 import type {DirectBookingSlot} from './SpecialistWeek';
-import { bookingAdvanceAmount, bookingEmailValid, bookingRemainingAmount, payBookingDeposit, prepareWebCheckout, reconcileBookingPayment, webCheckoutStatus, type WebPaymentMethod } from '../lib/platformPayments';
+import { bookingAdvanceAmount, bookingEmailValid, bookingRemainingAmount, payBookingDeposit, prepareWebCheckout, reconcileBookingPayment, saveBookingWhatsAppReminderPreference, webCheckoutStatus, type WebPaymentMethod } from '../lib/platformPayments';
 import { BookingPaymentOptions, BookingReceiptActions } from './customer/BookingReceiptActions';
 import { supabase } from '../lib/supabase';
 import { sendBookingConfirmationEmail, sendBookingReminderEmail } from '../lib/emailService';
 import { bookingEmailFeedback } from '../lib/emailFeedback';
+import { isMissingRpc } from '../lib/missingRpc';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import {getContrastTextColor} from '../themeAccents';
 import { ServiceTerms } from './ServiceMerchandising';
@@ -376,6 +377,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Step 5: Payment Method
   const [submitError, setSubmitError] = useState('');
+  const [consultationNoteWarning, setConsultationNoteWarning] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paidAmount,setPaidAmount]=useState(0);
   const [gatewayError,setGatewayError]=useState('');
@@ -388,6 +390,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [serverStatus, setServerStatus] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<WebPaymentMethod>('online');
   const [whatsappConsent, setWhatsappConsent] = useState(true);
+  const [whatsappReminderConsent, setWhatsappReminderConsent] = useState(false);
+  const [whatsappReminderNotice, setWhatsappReminderNotice] = useState('');
   const [confirmedBooking, setConfirmedBooking] = useState<Appointment|null>(null);
 
   const [gatewayCheckAttempt, setGatewayCheckAttempt] = useState(0);
@@ -405,6 +409,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setPaymentMethod('online');
     setConfirmedBooking(null);
     setWhatsappConsent(true);
+    setWhatsappReminderConsent(false);
+    setWhatsappReminderNotice('');
     if (isDraft) {
       setGatewayError('Payments are activated after this salon website is published.');
       return () => { active = false; };
@@ -452,7 +458,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   useEffect(()=>{if(isOpen)setSelectedServiceIds(initialService?[initialService.id]:!requestedService&&services[0]?[services[0].id]:[]);},[isOpen,requestedService?.id,initialService?.id]);
   useEffect(()=>{if(isOpen)setSelectedStylist(initialStylist||ANY_SPECIALIST);},[isOpen,initialStylist?.id]);
 
-  useEffect(()=>{if(isOpen){if(initialCouponCode?.trim())coupon.change(initialCouponCode.trim());else coupon.remove();setPreviewStylistId(null);setServerTotal(null);reservedBooking.current=null;reservedRequest.current='';bookingRequest.current=crypto.randomUUID();if(initialSlot){setBookingDate(initialSlot.date);setSelectedBranchId(initialSlot.branchId||'');setCurrentStep(initialSlot.branchId||(profile.branches||[]).length<2?'datetime':'service');}else setCurrentStep('service');}},[isOpen,initialSlot?.date,initialSlot?.time,initialSlot?.branchId,initialCouponCode]);
+  useEffect(()=>{if(isOpen){if(initialCouponCode?.trim())coupon.change(initialCouponCode.trim());else coupon.remove();setPreviewStylistId(null);setServerTotal(null);setConsultationNoteWarning('');reservedBooking.current=null;reservedRequest.current='';bookingRequest.current=crypto.randomUUID();if(initialSlot){setBookingDate(initialSlot.date);setSelectedBranchId(initialSlot.branchId||'');setCurrentStep(initialSlot.branchId||(profile.branches||[]).length<2?'datetime':'service');}else setCurrentStep('service');}},[isOpen,initialSlot?.date,initialSlot?.time,initialSlot?.branchId,initialCouponCode]);
   useEffect(()=>{if(isOpen&&branchChoices.length>1&&!selectedBranchId&&currentStep==='datetime')setCurrentStep('service');},[isOpen,branchChoices.length,selectedBranchId,currentStep]);
   useEffect(()=>{if(isOpen&&consultation){setGuestName(consultation.name);setGuestPhone(consultation.phone);setConsultationMessage(consultation.message);setIsPrefilled(true);}},[isOpen,consultation]);
   useEffect(()=>{if(isOpen&&initialBookingNote)setConsultationMessage(initialBookingNote);},[isOpen,initialBookingNote]);
@@ -624,7 +630,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       if (paymentMethod === 'online' ? !status.online : !status.venue)
         throw new Error(paymentMethod === 'online' ? status.onlineMessage || 'Razorpay checkout is unavailable.' : 'Pay at Venue is not enabled for this salon.');
     }
-    const requestKey=JSON.stringify([bundleKey,selectedBranchId,selectedStylist.id,bookingDate,bookingTime,guestName.trim(),cleanPhone,guestEmail.trim(),guestDob,paymentMethod,coupon.quote?.code]);
+    const requestKey=JSON.stringify([bundleKey,selectedBranchId,selectedStylist.id,bookingDate,bookingTime,guestName.trim(),cleanPhone,guestEmail.trim(),guestDob,paymentMethod,coupon.quote?.code,whatsappReminderConsent]);
     if(reservedBooking.current&&reservedRequest.current!==requestKey)throw new Error('A booking is already reserved. Finish its payment or close this form and choose a new slot.');
     if(!reservedBooking.current){
       const { error: birthDateError } = await supabase.rpc('studioflow_save_booking_birth_date', { p_dob: guestDob });
@@ -634,7 +640,31 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
     if((consultation || initialBookingNote) && consultationMessage.trim()){
       const {error}=await supabase.rpc('studioflow_save_booking_message',{p_booking:reservedBooking.current.id,p_message:consultationMessage.trim()});
-      if(error)throw new Error('Your booking is held, but your consultation message could not be saved. Retry before payment, or contact the clinic.');
+      if (error && isMissingRpc(error, 'studioflow_save_booking_message')) {
+        const noteUnavailable = 'Your private note has not been saved, so checkout is paused. Retry when the note service is available, or remove the note to continue without it.';
+        setConsultationNoteWarning(noteUnavailable);
+        console.warn('[booking] consultation message RPC is unavailable; stopping checkout so a non-empty note is not silently lost');
+        throw new Error(noteUnavailable);
+      } else if (error) {
+        throw new Error('Your booking is held, but your private note could not be saved. Retry before payment, or contact the studio.');
+      } else {
+        setConsultationNoteWarning('');
+      }
+    }
+    if (whatsappReminderConsent) {
+      try {
+        const consentSaved = await saveBookingWhatsAppReminderPreference(reservedBooking.current.id, true);
+        setWhatsappReminderNotice(consentSaved
+          ? ''
+          : 'Your booking will still be confirmed, but a WhatsApp reminder was not enabled because this number could not be verified.');
+      } catch {
+        // Reminder consent is optional; an unavailable preference RPC must not
+        // block a booking or payment. The worker will not message without the
+        // separately persisted consent.
+        setWhatsappReminderNotice('Your booking will still be confirmed, but we could not save the optional WhatsApp reminder preference.');
+      }
+    } else {
+      setWhatsappReminderNotice('');
     }
     const prepared = await prepareWebCheckout(reservedBooking.current.id, guestEmail, zeroCouponFree ? 'online' : paymentMethod, whatsappConsent);
     const saved = zeroCouponFree || prepared.status === 'confirmed' ? prepared : await payBookingDeposit(prepared);
@@ -1425,8 +1455,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 {!validCheckoutAmount && !zeroCouponFree && <p role="alert" className="text-sm text-amber-800">A valid amount above ₹0 is required for online checkout.</p>}
                 {zeroCouponFree && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">100% coupon applied — ₹0 payable now. Razorpay checkout will be skipped and your appointment will confirm directly.</p>}
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={whatsappConsent} onChange={event => setWhatsappConsent(event.target.checked)} disabled={isSubmitting || !!reservedBooking.current} /> Send my booking receipt to this WhatsApp number</label>
+                {!isDraft && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={whatsappReminderConsent} onChange={event => setWhatsappReminderConsent(event.target.checked)} disabled={isSubmitting || !!reservedBooking.current} /><span>Send one WhatsApp reminder about this appointment around one hour before it starts. This is separate from the booking receipt and is not marketing. Reply STOP to this salon’s WhatsApp to opt out.</span></label>}
               </>}
+              {whatsappReminderNotice && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{whatsappReminderNotice}</p>}
               {taxExcluded && <p role="note" className="p-3 rounded-xl bg-amber-50 text-amber-900 text-sm">GST is not included in the amount shown or calculated by this checkout. Please confirm the final tax and balance with the studio.</p>}
+              {consultationNoteWarning && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 text-sm">{consultationNoteWarning}</p>}
               {submitError && <p data-testid="booking-submit-error" role="alert" className="rounded-xl bg-red-50 p-3 text-red-700 text-sm">{submitError}</p>}
               {reservedBooking.current&&paymentMethod==='online'&&<button type="button" disabled={isSubmitting} className="text-sm underline" onClick={async()=>{setIsSubmitting(true);setSubmitError('');try{const saved=await reconcileBookingPayment(reservedBooking.current!.id);setServerStatus(saved.status);setPaidAmount(saved.amountPaid);setBookingRef(saved.id);setServerTotal(saved.servicePrice);setConfirmedBooking(saved);setCurrentStep('confirmed');}catch(error){setSubmitError(error instanceof Error?error.message:'Could not verify payment');}finally{setIsSubmitting(false);}}}>Recheck payment status</button>}
               </motion.div>
@@ -1443,6 +1476,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               className="flex flex-col items-center text-center gap-4 py-3"
             >
               <p className="p-3 bg-amber-50 text-amber-900 rounded-xl text-sm">{serverStatus === 'confirmed' ? (Number(totalPrice) === 0 ? 'Booking confirmed. Paid: ₹0 (100% coupon applied) · Total: ₹0 · Balance due at salon: ₹0.' : `Booking confirmed. Paid: ₹${Number(paidAmount).toLocaleString('en-IN',{maximumFractionDigits:2})} (25% advance) · Total: ₹${Number(totalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})} · Balance ${taxExcluded ? 'before GST ' : ''}due at salon: ₹${bookingRemainingAmount(totalPrice, paidAmount).toLocaleString('en-IN',{maximumFractionDigits:2})}.`) : 'Payment verification is pending. Check payment status before retrying.'}</p>
+              {whatsappReminderNotice && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{whatsappReminderNotice}</p>}
+              {whatsappReminderConsent && !whatsappReminderNotice && serverStatus === 'confirmed' && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">Your optional one-hour WhatsApp reminder preference was saved.</p>}
+              {consultationNoteWarning && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900 text-sm">{consultationNoteWarning}</p>}
               {taxExcluded && <p role="note" className="text-sm text-amber-900">GST is not included in the checkout amount. Please confirm the final tax and balance with the studio.</p>}
               {/* Animated Celebratory Checkmark */}
               <div className="relative flex items-center justify-center">

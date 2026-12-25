@@ -257,7 +257,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
   const loyaltyEnabled = enabledSections.includes('loyalty');
 
   // Live Supabase Promotions, Loyalty & Favorite Salon state
-  const { payload: ziyaPublicData, reload: reloadZiyaPublicData } = useZiyaPublicStorefrontData(
+  const { payload: ziyaPublicData, status: ziyaPublicDataStatus, reload: reloadZiyaPublicData } = useZiyaPublicStorefrontData(
     profile.subdomain || '',
     Boolean(customerSignedIn),
     promoEnabled || loyaltyEnabled,
@@ -2034,7 +2034,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                   <label htmlFor="ziya-booking-coupon" className="le-field-label">
                     <span>5. Offer or Ziya Style Reward Code (Optional)</span>
                     <span className="le-field-hint">
-                      <Tag size={13} aria-hidden="true" /> e.g. ZIYA15, NEWLOOK200, LAYER10
+                      <Tag size={13} aria-hidden="true" /> Enter a code issued by the studio or in your live rewards account.
                     </span>
                   </label>
                   <div className="le-desk-coupon-row">
@@ -2209,6 +2209,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
             services={womensServices}
             loyaltyConfig={shared.loyaltyConfig}
             publicData={ziyaPublicData}
+            publicDataStatus={ziyaPublicDataStatus}
             onRefreshPublicData={reloadZiyaPublicData}
             customerSignedIn={customerSignedIn}
             onCustomerAccount={onAccount}
