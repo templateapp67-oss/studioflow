@@ -16,6 +16,7 @@ const pay={id:'pay_fixture',status:'captured',currency:'INR',amount:500,captured
 const state={
   credits:0,fetches:[],receipts:[],member:true,refund:0,authorized:true,
   verifiedLinkStatus:'paid',claimedJobs:[],jobUpdates:[],providerStatus:200,
+  senderConnected:true,reservations:[],
 };
 const db={
   auth:{getUser:async()=>({data:{user:state.authorized?{id:owner}:null}})},
@@ -41,7 +42,8 @@ const db={
       if(table==='wa_settings')return {data:{flags:{automation:true},rules:{confirmed:true},provider:'cloud'}};
       if(table==='wa_contacts')return {data:{name:'Fixture customer',consent_at:new Date().toISOString(),consent_source:'fixture',stopped:false}};
       if(table==='wa_templates')return {data:{approved:true,provider:'cloud',purpose:'confirmed',provider_name:'fixture_template',locale:'en_US'}};
-      if(table==='salon_whatsapp_connections')return {data:{webhook_subscribed:true}};
+      if(table==='salon_whatsapp_connections')
+        return {data:state.senderConnected?{webhook_subscribed:true}:null};
       if(table==='salon_whatsapp_conversations')return {data:{flow_state:{}}};
       if(table==='wa_jobs'&&op==='update'){state.jobUpdates.push(values);return {data:null,error:null};}
       throw Error('Unexpected billing table '+table+' '+op);
@@ -55,7 +57,7 @@ const db={
       return {data:true};
     }
     if(name==='wa_access')return {data:true};
-    if(name==='wa_reserve')return {data:{ok:true,included_quota_used:0,wallet_debited:12}};
+    if(name==='wa_reserve'){state.reservations.push(args);return {data:{ok:true,included_quota_used:0,wallet_debited:12}};}
     if(name==='wa_claim')return {data:state.claimedJobs.splice(0)};
     if(name==='wa_receipt'){state.receipts.push(args);return {data:true};}
     throw Error('Unexpected RPC '+name);
@@ -163,5 +165,12 @@ state.claimedJobs=[{...job,id:'44444444-4444-4444-8444-444444444444'}];state.pro
 assert.equal((await handler(worker())).status,200);
 assert.equal(state.jobUpdates.at(-1).state,'check',
   'a provider 5xx must remain in reconciliation instead of refunding a possibly accepted message');
+state.claimedJobs=[{...job,id:'55555555-5555-4555-8555-555555555555'}];
+state.senderConnected=false;state.providerStatus=200;
+const reservationsBeforeMissingSender=state.reservations.length;
+assert.equal((await handler(worker())).status,200);
+assert.equal(state.jobUpdates.at(-1).state,'blocked',
+  'a disconnected sender is blocked before an overage reservation');
+assert.equal(state.reservations.length,reservationsBeforeMissingSender);
 
 console.log('PASS billing handler: signature/amount/member/refund checks, idempotent credit, top-up reuse and terminal lifecycle, AutoPay disabled, signed callbacks, and definite-vs-ambiguous dispatch failures. No live operations.');
