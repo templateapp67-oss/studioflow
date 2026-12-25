@@ -177,10 +177,18 @@ async function inbound(flow, text, timestamp = String(Math.floor(Date.now()/1000
     async (url,init) => {
       assert.match(url,/123456\/messages$/);
       assert.equal(JSON.parse(init.body).to,'919999999999');
+      if (billing.providerStatus)
+        return Response.json({error:{code:190}}, {status:billing.providerStatus});
       return Response.json({messages:[{id:'wamid.test'}]});
     });
-  await api.handleInbound(db,connection,{from:'919999999999',id:'wamid.inbound',type:'text',timestamp,text:{body:text}},null);
-  return db.state;
+  let thrown='';
+  try {
+    await api.handleInbound(db,connection,{from:'919999999999',id:'wamid.inbound',type:'text',timestamp,text:{body:text}},null);
+  } catch (error) {
+    if (!billing.captureFailure) throw error;
+    thrown=error instanceof Error ? error.message : String(error);
+  }
+  return {...db.state,thrown};
 }
 const hubSettings={flags:{inbox:true,bot:true,extras:true},rules:{balance:true,flows:[{keyword:'FAQ',reply:'Open on Sunday'}]}};
 const hubMessage=(text,human=false)=>inbound({step:'menu'},text,undefined,[],hubSettings,human);
@@ -205,6 +213,16 @@ for (const keyword of ['FAQ','POINTS','BOOK']) {
     if (state.aiEntitled===false) assert.equal((denied.reservations||[]).length,0);
   }
 }
+const rejectedSend=await inbound({step:'menu'},'HI',undefined,[],hubSettings,false,{providerStatus:400});
+assert.equal(rejectedSend.reservations.length,1);
+assert.equal(rejectedSend.receipts[0].stage,'failed',
+  'a definite Meta 4xx rejection releases the reserved AI usage');
+assert.equal(rejectedSend.logs.filter(row=>row.direction==='outbound').length,0);
+const uncertainSend=await inbound({step:'menu'},'HI',undefined,[],hubSettings,false,
+  {providerStatus:503,captureFailure:true});
+assert.equal(uncertainSend.receipts[0].stage,'check',
+  'a Meta 5xx remains reserved until provider delivery is reconciled');
+assert.match(uncertainSend.thrown,/HTTP 503/);
 
 assert.equal((await hubMessage('STOP',true)).flow.optOut,true);
 assert.equal((await inbound({step:'choose_service'},'3')).flow.serviceId,'svc-3','3 must choose service, not hand off');
