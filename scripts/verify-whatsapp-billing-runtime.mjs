@@ -84,11 +84,13 @@ const runtime={
   fetch:async (url,options)=>{
     state.fetches.push(String(url));
     assert.equal(options.redirect,'error');
-    assert.equal(options.headers.Authorization,'Basic '+btoa('rzp_live_fixture_not_real:fixture-only'));
+    if(String(url).startsWith('https://api.razorpay.com/'))
+      assert.equal(options.headers.Authorization,'Basic '+btoa('rzp_live_fixture_not_real:fixture-only'));
     if(url.endsWith('/payment_links/'+row.reference))
       return Response.json({...link,status:state.verifiedLinkStatus,payments:[{payment_id:state.member?pay.id:'pay_other',status:'captured',amount:500}]});
     if(url.endsWith('/payments/'+pay.id))return Response.json({...pay,amount_refunded:state.refund});
     if(url.endsWith('/123456/messages')){
+      assert.equal(options.headers.Authorization,'Bearer fixture-cloud-token');
       if(state.providerStatus>=400)
         return Response.json({error:{message:'Fixture rejection'}},{status:state.providerStatus});
       return Response.json({messages:[{id:'wamid.fixture'}]});
