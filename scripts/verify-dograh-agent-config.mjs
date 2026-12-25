@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const config = readFileSync("scripts/configure-dograh-agent.mjs", "utf8");
+const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+
+// Dograh configuration publishes an external workflow: require a manual,
+// explicit boolean opt-in and never run this write from pull_request CI.
+assert.match(ci, /workflow_dispatch:\n\s+inputs:\n\s+configure_dograh:[\s\S]*?type: boolean\n\s+default: false/,
+  "Dograh publishing must be disabled by default and require a manual boolean input");
+assert.match(ci, /name: Manually configure and publish the existing Dograh voice workflow\n\s+if: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.configure_dograh == true \}\}/,
+  "The external Dograh write must run only after explicit manual opt-in");
+assert.doesNotMatch(ci, /github\.event_name == 'pull_request'[\s\S]{0,250}configure-dograh-agent\.mjs/,
+  "Pull-request checks must never publish the external Dograh workflow");
 const loader = readFileSync("public/dograh-widget-loader.js", "utf8");
 const guide = readFileSync("docs/integrations/DOGRAH-NEXORA-SALONOS-VOICE-AGENT.md", "utf8");
 

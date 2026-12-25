@@ -6,6 +6,12 @@ on:
   # Pull requests, manual runs and the schedule execute the full QA matrix
   # in addition to the required per-PR CI gate; see the qa-full job below.
   workflow_dispatch:
+    inputs:
+      configure_dograh:
+        description: "Save and publish the existing Dograh workflow using configured API secrets"
+        required: true
+        type: boolean
+        default: false
   schedule:
     - cron: '0 2 * * 1-5'
   workflow_call:
@@ -186,15 +192,10 @@ jobs:
           if-no-files-found: warn
 
 
-      # Run the privileged Dograh write only after the regular QA evidence has
-      # been produced; missing secrets must not prevent the unit/browser suites
-      # or their diagnostics from running.
-      - name: Configure and verify existing Dograh voice workflow for PR 384
-        if: >-
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.number == 384 &&
-          github.event.pull_request.head.ref == 'feat/dograh-voice-widget' &&
-          github.event.pull_request.head.repo.full_name == github.repository
+      # This script writes and publishes a real external Dograh workflow.
+      # Never execute it as part of PR CI; require an explicit manual opt-in.
+      - name: Manually configure and publish the existing Dograh voice workflow
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.configure_dograh == true }}
         env:
           DOGRAH_API_URL: https://api.dograh.com
           DOGRAH_API_TOKEN: ${{ secrets.DOGRAH_API_TOKEN }}
