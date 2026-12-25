@@ -360,7 +360,7 @@ export const REQUIRED_CHECKS = [
     timeoutMinutes: 45,
   },
   {
-    name: 'Check studioflow-subscriptions Edge Function release',
+    name: 'Deploy studioflow-subscriptions Edge Function',
     workflow: 'Production',
     workflowFile: '.github/workflows/production.yml',
     job: 'deploy_subscription_function',

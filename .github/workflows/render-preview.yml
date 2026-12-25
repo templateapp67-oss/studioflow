@@ -3,7 +3,7 @@ name: Cloudflare Preview CI
 # All build and smoke validation below runs locally or in Cloudflare Workers.
 on:
   push:
-    branches: [main, fix/render-auth-verification, arena/06f365c7-studioflow, feat/whatsapp-entitlement-billing]
+    branches: [main, fix/render-auth-verification, arena/06f365c7-studioflow]
   pull_request:
     branches: [main, fix/render-auth-verification]
 permissions:

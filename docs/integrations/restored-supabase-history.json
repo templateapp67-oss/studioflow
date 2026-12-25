@@ -1238,6 +1238,13 @@
       "sha256": "944f8c765c350427221cdf27156f1c8440821ec257d46dafe670179a7d2536ba",
       "archived_file": "supabase/reconciled-migrations/20261204080300_push_pipeline_preference_gate.sql",
       "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261209090000_staff_attendance.sql",
+      "new_file": "20261210120400_staff_attendance.sql",
+      "archived_file": "supabase/reconciled-migrations/20261209090000_staff_attendance.sql",
+      "sha256": "44c85974f047c21c714ec182453d201c33cb999bcc5bbf501313faf7f7af705a",
+      "reason": "This never-applied owner-review migration sorted before later production-applied Phase 08 history. Retimestamp the unchanged SQL after recorded production history; keep it pending explicit approval and do not apply or alter remote history."
     }
   ],
   "superseded_unapplied_migrations": [
@@ -3073,6 +3080,260 @@
       "observed_at": "2026-12-05",
       "evidence": "Production run 47478007301, job 145543658637, lists this exact version in both the Local and Remote columns for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
       "purpose": "Adds the payment-reference-keyed subscription success notification and private GST invoice attachment flow."
+    },
+    {
+      "file": "20261204152000_studioflow_subscription_payment_success_email.sql",
+      "version": "20261204152000",
+      "name": "studioflow_subscription_payment_success_email",
+      "git_blob_sha": "518f3d1b76558974f4e41c487f5746d0005cc1a2",
+      "observed_at": "2026-12-06",
+      "evidence": "Production workflow run 47690513464, job 146222866402, lists this exact version in both Local and Remote for reviewed project zilwgiuiygqqardzutxi. This records remote ledger presence only, not independent schema or approval verification.",
+      "purpose": "Durable payment-reference-keyed subscription success email queue, private invoice context and bounded retries."
+    },
+    {
+      "file": "20261207163500_first_publish_booking_readiness.sql",
+      "version": "20261207163500",
+      "name": "first_publish_booking_readiness",
+      "git_blob_sha": "624cbd26b5c0f20beb37193d9db364a6e608ee4d",
+      "observed_at": "2026-12-07",
+      "evidence": "Production workflow run 47883376355, job 146857328223, lists 20261207163500 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This establishes migration ledger presence only, not independent schema or live booking verification.",
+      "purpose": "Require real active professionals, service assignment, active branch and sufficient working schedule before first website publication."
+    },
+    {
+      "file": "20261208040000_studioflow_auto_booking_confirmation_email.sql",
+      "version": "20261208040000",
+      "name": "studioflow_auto_booking_confirmation_email",
+      "git_blob_sha": "0b9ad9927de2b0ab78f85273d611552f78bbb8f2",
+      "observed_at": "2026-12-08",
+      "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
+      "purpose": "Phase 05: skipped receipt diagnostics, non-web confirmation enqueue, and bounded reconciliation of recent bookings whose non-fatal enqueue was missed."
+    },
+    {
+      "file": "20261208160000_studioflow_booking_confirmation_coverage.sql",
+      "version": "20261208160000",
+      "name": "studioflow_booking_confirmation_coverage",
+      "git_blob_sha": "f60e7479a5df3b1032fa0b5ac07343c7119b1201",
+      "observed_at": "2026-12-08",
+      "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
+      "purpose": "Additive booking receipt and retry coverage; pending owner approval before any production migration apply."
+    },
+    {
+      "file": "20261208160100_studioflow_customer_booking_pass.sql",
+      "version": "20261208160100",
+      "name": "studioflow_customer_booking_pass",
+      "git_blob_sha": "fec0c6fa23b00b195e353a46d990e7a7d8b6d670",
+      "observed_at": "2026-12-08",
+      "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
+      "purpose": "Customer-owned booking pass and notification status read model; pending production approval."
+    },
+    {
+      "file": "20261208170000_studioflow_email_retry_schedule.sql",
+      "version": "20261208170000",
+      "name": "studioflow_email_retry_schedule",
+      "git_blob_sha": "386b2f05e24009151fe6cabf4e89cd0e9cf0bebd",
+      "observed_at": "2026-12-08",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for the reviewed production project zilwgiuiygqqardzutxi on 2026-12-08: 273 versions with newest 20261208170000 (studioflow_email_retry_schedule), corroborated by cron.job studioflow-email-retry */5 * * * * active and Edge studioflow-payments v139 / studioflow-email-retry v33 deployed after main merge 0e264736 (PR #290). Production push runs 48175389877 and 48175579043 failed the remote-history check because this ledger still listed the version as pending while remote already recorded it applied. Remote ledger presence plus cron/function observation only; the Vault-gated dispatch remains a no-op until the owner provisions vault secret studioflow_email_retry_worker, and no live booking-confirmation E2E row had been observed at reconciliation time.",
+      "purpose": "Phase 05 rollout completion: declarative five-minute studioflow-email-retry schedule (Vault-gated dispatch), non-web enqueue hardening, single authoritative enqueue trigger, and mark_failed horizon harmonized to the 5-attempt/20-hour booking-kind policy."
+    },
+    {
+      "file": "20261208180000_marketplace_route_preparation.sql",
+      "version": "20261208180000",
+      "name": "marketplace_route_preparation",
+      "git_blob_sha": "056d843f391484024ed00d54d2a09286d6d9c4ae",
+      "observed_at": "2026-12-08",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for the reviewed production project zilwgiuiygqqardzutxi on 2026-12-08: 274 versions with newest 20261208180000 (marketplace_route_preparation). The production push run for merge 4b30570c (48184674203) failed the remote-history check because this ledger still listed the version as pending (main PR #288) while remote already recorded it applied, exactly as with 20261208170000 before it. Remote ledger presence only; not independent schema or live functionality verification.",
+      "purpose": "Private verified linked-account mapping, test-only simulation queue and owner-scoped settlement history. No live transfers."
+    },
+    {
+      "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
+      "version": "20261209000100",
+      "name": "studioflow_booking_reference_reconciliation",
+      "git_blob_sha": "83a056cba2005e58dba86f6b3b9542c80f28fcf8",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Reconciled Phase 02 stable reference using canonical Phase 07 pass; pending owner review."
+    },
+    {
+      "file": "20261209010000_studioflow_booking_invoice_documents.sql",
+      "version": "20261209010000",
+      "name": "studioflow_booking_invoice_documents",
+      "git_blob_sha": "d1209140c686f858e05db8ce52e6b622c5c8d833",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010100_booking_invoice_owner_settings_rpc.sql",
+      "version": "20261209010100",
+      "name": "booking_invoice_owner_settings_rpc",
+      "git_blob_sha": "f90fe29e263359a10562909ff70d37ad7db1f03e",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010200_booking_invoice_auto_queue.sql",
+      "version": "20261209010200",
+      "name": "booking_invoice_auto_queue",
+      "git_blob_sha": "426c0dff2eda94abe571621a9b68f3680a40c87c",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010300_booking_invoice_recipient_details.sql",
+      "version": "20261209010300",
+      "name": "booking_invoice_recipient_details",
+      "git_blob_sha": "11a8eda94aebdea591df4da1b55ef9337c005525",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261210110000_studioflow_customer_pass_strict_ownership.sql",
+      "version": "20261210110000",
+      "name": "studioflow_customer_pass_strict_ownership",
+      "git_blob_sha": "778ad3b6037da795107a4bebc2337ece5159bfdb",
+      "observed_at": "2026-12-10",
+      "evidence": "Read-only Supabase connector query on project zilwgiuiygqqardzutxi recorded 280 applied migrations with newest 20261210110000 (studioflow_customer_pass_strict_ownership) after main PR #304. The exact SQL source is present on origin/main at blob 778ad3b6037da795107a4bebc2337ece5159bfdb. Ledger presence and source identity only; Phase 08 remained unapplied.",
+      "purpose": "Require an authenticated customer identity for customer booking-pass reads while preserving owner/POS access."
+    },
+    {
+      "file": "20261210120000_studioflow_booking_slot_lifecycle.sql",
+      "version": "20261210120000",
+      "name": "studioflow_booking_slot_lifecycle",
+      "git_blob_sha": "3242ea28817b7f04b00226928f8312b1962e9240",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied the three authored migrations with Supabase CLI 3.0.0 after read-only preflight, remote-history alignment and dry-run passed. A follow-up read-only connector query recorded 283 applied migrations, newest 20261210120200, with all three Phase 08 versions present in ascending order. Final verify_only run 48502022013 at 07dc8ac9 passed migration-history and postflight checks, verified the deployed Edge release and completed rollback-only live smoke; it did not reapply SQL or redeploy Edge Functions.",
+      "purpose": "Phase 08 revisioned active slot passes, immutable lifecycle/refund-safe history, read-only owner verification, atomic customer reschedule and additive lifecycle receipts."
+    },
+    {
+      "file": "20261210120100_studioflow_booking_lifecycle_push.sql",
+      "version": "20261210120100",
+      "name": "studioflow_booking_lifecycle_push",
+      "git_blob_sha": "4be2f861562b6069bbb71e8dd61c3d83725a1ef9",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied this second migration immediately after 20261210120000; read-only ledger query confirmed the exact ordered version sequence 20261210120000, 20261210120100, 20261210120200. Final verify_only run 48502022013 passed production migration history/postflight and rollback-only live smoke without reapplying SQL or redeploying Edge Functions.",
+      "purpose": "Revision-bind the existing Nexora push channel so stale queued appointment alerts stop after a slot move."
+    },
+    {
+      "file": "20261210120200_studioflow_booking_reminder_schedule.sql",
+      "version": "20261210120200",
+      "name": "studioflow_booking_reminder_schedule",
+      "git_blob_sha": "8af63665110a675e5d6b6bc93c63d7a2efb36fcf",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied this third migration after 20261210120100; read-only ledger query confirmed it as the newest of 283 applied versions. Existing studioflow-email-retry cron remained active. Final verify_only run 48502022013 passed postflight and rollback-only live smoke without reapplying SQL or redeploying Edge Functions.",
+      "purpose": "Queue one revision-bound 24-hour reminder in the existing transactional outbox with live status/revision/time rechecks."
+    },
+    {
+      "file": "20261211000100_customer_booking_optional_receipt_email.sql",
+      "version": "20261211000100",
+      "name": "customer_booking_optional_receipt_email",
+      "git_blob_sha": "32e7565feaf597925cadd9950749fe6bdf02cf41",
+      "observed_at": "2026-12-11",
+      "evidence": "Protected Production job https://github.com/templateapp67-oss/studioflow/actions/runs/48860866413/job/150252173557 confirmed the reviewed Supabase project and reported this version in both the Local and Remote columns. The job reported zero local-only versions before failing because this entry was still pending in the repository ledger. The exact SQL blob is pinned to main commit 3d3075eb8e1aa56b532f34f0b591b53ac081dd51. Direct SQL verification was denied, so this entry records the CLI history observation only.",
+      "purpose": "Allow verified-mobile customer bookings to omit receipt email in the existing web checkout RPC."
+    },
+    {
+      "file": "20261211100000_subscription_webhook_durable_ingress.sql",
+      "version": "20261211100000",
+      "name": "subscription_webhook_durable_ingress",
+      "git_blob_sha": "de27dc80751d11e2196280a8e5a6a7f616528acf",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=36, statements_md5=0f96926a094941a56648f8051ee7cda6), matching local source blob de27dc80751d11e2196280a8e5a6a7f616528acf. Records remote ledger presence only.",
+      "purpose": "Add raw-payload durable enqueue and worker claims to existing Live/Test subscription webhook ledgers."
+    },
+    {
+      "file": "20261211103000_subscription_event_idempotency.sql",
+      "version": "20261211103000",
+      "name": "subscription_event_idempotency",
+      "git_blob_sha": "0279077747053071ea788773eb79f5247d590682",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=5, statements_md5=9bfe52c6f974717f9edf851b28843ba1), matching local source blob 0279077747053071ea788773eb79f5247d590682. Records remote ledger presence only.",
+      "purpose": "Make payment-attempt/refund states monotonic and add a service-role-only credit-note replay lookup."
+    },
+    {
+      "file": "20261211110000_razorpay_subscription_event_processing.sql",
+      "version": "20261211110000",
+      "name": "razorpay_subscription_event_processing",
+      "git_blob_sha": "af5d392e7880cf5295058945b2d5b88f15056506",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=65, statements_md5=865fd6bd1e04361e8bdc3e14f6683fa6), matching local source blob af5d392e7880cf5295058945b2d5b88f15056506. Records remote ledger presence only.",
+      "purpose": "Add service-role-only Razorpay subscription mapping, monotonic lifecycle synchronization, transactional recurring charge/period activation, duplicate-protected Live/Test attempt and charge ledgers, subscription refund recording, and recurring invoice/email job integration."
+    },
+    {
+      "file": "20261211113000_subscription_webhook_dispatch_claims.sql",
+      "version": "20261211113000",
+      "name": "subscription_webhook_dispatch_claims",
+      "git_blob_sha": "8a7d184df42c7e8e4c29e1db16b7da90bff8eab2",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=41, statements_md5=2ce3f50484753cbbe5b7d25af6cebc29), matching local source blob 8a7d184df42c7e8e4c29e1db16b7da90bff8eab2. Records remote ledger presence only.",
+      "purpose": "Reconcile Live/Test durable webhook receipts with tokenized dispatch/finalize/retry, persist processing summaries, enforce leases/backoff/dead-letter, audit app-admin manual requeue reason codes, and align the Cron dispatcher contract."
+    },
+    {
+      "file": "20261211114000_subscription_webhook_queue_operations.sql",
+      "version": "20261211114000",
+      "name": "subscription_webhook_queue_operations",
+      "git_blob_sha": "e591d0569f544d6e3bc60d1c69ef34e07692713d",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=22, statements_md5=215b30a9942d22b7536d6d9c75508d67), matching local source blob e591d0569f544d6e3bc60d1c69ef34e07692713d. Records remote ledger presence only.",
+      "purpose": "Validate durable receipt hashes, recover reviewed historical redeliveries into the existing Live/Test queue, and add restricted queue health, retention, and credit-note support."
+    },
+    {
+      "file": "20261211120000_razorpay_subscription_customer_consent.sql",
+      "version": "20261211120000",
+      "name": "razorpay_subscription_customer_consent",
+      "git_blob_sha": "54554d5849874b67705a2466f13eabf12c5a249b",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=32, statements_md5=0a659a0cda753fe304c1f749453254f8), matching local source blob 54554d5849874b67705a2466f13eabf12c5a249b. Records remote ledger presence only.",
+      "purpose": "Add owner-scoped consent and service-role-only creation, status, and webhook synchronization for Razorpay recurring Test Mode."
+    },
+    {
+      "file": "20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql",
+      "version": "20261212183000",
+      "name": "studioflow_subscription_payment_receipt_invoice_separation",
+      "git_blob_sha": "7e1508d06847ce7d649778e135ba467fa894cd6d",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=8, statements_md5=bbb695ae1d7e07b5b253646c65b06d6e), matching local source blob 7e1508d06847ce7d649778e135ba467fa894cd6d. Records remote ledger presence only.",
+      "purpose": "Separate owner-visible Razorpay subscription payment receipts from independently verified statutory tax invoices and permit the idempotent Live payment confirmation email without requiring a tax invoice."
+    },
+    {
+      "file": "20261214030000_studioflow_in_app_booking_notifications.sql",
+      "version": "20261214030000",
+      "name": "studioflow_in_app_booking_notifications",
+      "git_blob_sha": "3bd6dcf16c1f480b1ed6e8d70dfcd9d918f27488",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=21, statements_md5=7804abf226c61fbb9995617b47769b1a), matching local source blob 3bd6dcf16c1f480b1ed6e8d70dfcd9d918f27488. Records remote ledger presence only.",
+      "purpose": "Add in-app booking notifications inbox schema and owner-scoped access."
+    },
+    {
+      "file": "20261214040000_studioflow_booking_in_app_events.sql",
+      "version": "20261214040000",
+      "name": "studioflow_booking_in_app_events",
+      "git_blob_sha": "7ccbac7bc090b22cc2f2f58e56d8c6930ad5121f",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=7, statements_md5=5bc08b1eb4eeda307206bd2111024810), matching local source blob 7ccbac7bc090b22cc2f2f58e56d8c6930ad5121f. Records remote ledger presence only.",
+      "purpose": "Create approved in-app booking alerts and publish the inbox to Realtime."
+    },
+    {
+      "file": "20261214041000_studioflow_whatsapp_delivery_tracking.sql",
+      "version": "20261214041000",
+      "name": "studioflow_whatsapp_delivery_tracking",
+      "git_blob_sha": "1769a66b9f369a744b4752bd9ed180fe8f316e42",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=27, statements_md5=fc391a93828c4d97fdb93141d207a8b4), matching local source blob 1769a66b9f369a744b4752bd9ed180fe8f316e42. Records remote ledger presence only.",
+      "purpose": "Queue captured WhatsApp payment receipts, record provider statuses, and guard welcome activation and eligible receipt retries."
+    },
+    {
+      "file": "20261221130000_salon_wa_hub.sql",
+      "version": "20261221130000",
+      "name": "salon_wa_hub",
+      "git_blob_sha": "7cd71a974b6b80f3f7149a71db3589f41ec20cf8",
+      "sha256": "6599818a41cebee13ab4b825b23c46da20f4a1170b5921f21524b2de9d6c27ec",
+      "observed_at": "2026-12-23",
+      "evidence": "Production #376 at 2026-12-23T15:11:55Z listed 20261221130000 in both Local and Remote. https://github.com/templateapp67-oss/studioflow/actions/runs/51361914585/job/158695586465 . History presence only. Source hashes describe Git, not database contents or owner approval.",
+      "purpose": "Isolated salon campaign queue, inbox, order tracking and per-owner automation controls.",
+      "prior_review_note": "New tenant data and triggers require separate owner review before staging or production."
     }
   ],
   "retimestamped_applied_migrations": [
@@ -3107,6 +3368,132 @@
       "sha256": "d64fe716c09f9d28087c714fae9596fb4b2c674f88e94bcf66a9eb1156bc29cf",
       "reason": "The commercial foundation schema was authored as a release-pending migration, but production later recorded the unrelated 20261129055123 and 20261129120000 payment worker versions. Leaving it before those applied versions blocks the protected push, so the identical unapplied SQL is retimestamped after every applied version, preserving its relative order after the Razorpay retry; it remains release-pending and was not applied or recorded as applied by this reconciliation.",
       "archived_file": "supabase/reconciled-migrations/20261129094002_studioflow_commercial_foundation.sql"
+    },
+    {
+      "old_file": "20261214100000_customer_unified_identity.sql",
+      "new_file": "20261218135529_customer_unified_identity.sql",
+      "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab",
+      "archived_file": "supabase/reconciled-migrations/20261214100000_customer_unified_identity.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214105000_subscription_order_status_lookup.sql",
+      "new_file": "20261218135530_subscription_order_status_lookup.sql",
+      "sha256": "a7976938343176b9226b5899955e415fa753e1b2979850ef1a11cecbc6ab3f29",
+      "archived_file": "supabase/reconciled-migrations/20261214105000_subscription_order_status_lookup.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214110000_customer_receipt_billing_profile.sql",
+      "new_file": "20261218135531_customer_receipt_billing_profile.sql",
+      "sha256": "b9fc14bc6ae80b8859191299ef17a25c92783021d64329b4567c8d51f9a6f3f8",
+      "archived_file": "supabase/reconciled-migrations/20261214110000_customer_receipt_billing_profile.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214110001_customer_receipt_gstin_projection.sql",
+      "new_file": "20261218135532_customer_receipt_gstin_projection.sql",
+      "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
+      "archived_file": "supabase/reconciled-migrations/20261214110001_customer_receipt_gstin_projection.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214120000_subscription_activation_contract.sql",
+      "new_file": "20261218135533_subscription_activation_contract.sql",
+      "sha256": "23b7ec8fa9c6ceac5c01e3ab0f85063b48e1482196b000913d92a5799def4a02",
+      "archived_file": "supabase/reconciled-migrations/20261214120000_subscription_activation_contract.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214140000_subscription_invoice_context_snapshot.sql",
+      "new_file": "20261218135534_subscription_invoice_context_snapshot.sql",
+      "sha256": "67d1a1a15e325b0da1a7c0529b571892034dfd778e601c0161c13b6b96429cac",
+      "archived_file": "supabase/reconciled-migrations/20261214140000_subscription_invoice_context_snapshot.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
+      "new_file": "20261218135535_studioflow_subscription_payment_in_app_notification.sql",
+      "sha256": "a3b0b2d592cb94ad8cda8f9eb9af3e9b66a37fb20e3bc437b37f3ebd3b4b222c",
+      "archived_file": "supabase/reconciled-migrations/20261214160000_studioflow_subscription_payment_in_app_notification.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
+      "new_file": "20261218135536_studioflow_subscription_renewal_reminders.sql",
+      "sha256": "467a1e0ab86e5b8c4778fe37b5cecbb6573b77ef2672dc565c62f69eb84b5661",
+      "archived_file": "supabase/reconciled-migrations/20261214170000_studioflow_subscription_renewal_reminders.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214180000_subscription_operational_alerts.sql",
+      "new_file": "20261218135537_subscription_operational_alerts.sql",
+      "sha256": "87a63009eb2f63d8053b11c5305c543e9304a9fb45c80ae2551a78f4c0ccddfc",
+      "archived_file": "supabase/reconciled-migrations/20261214180000_subscription_operational_alerts.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261214200000_studioflow_owner_expense_records.sql",
+      "new_file": "20261218135538_studioflow_owner_expense_records.sql",
+      "sha256": "bc772140597789a7dd183bd773037155e20f836130270f97fd600ee9a2518d25",
+      "archived_file": "supabase/reconciled-migrations/20261214200000_studioflow_owner_expense_records.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261215100000_nexora_active_subscription_checkout_lock.sql",
+      "new_file": "20261218135539_nexora_active_subscription_checkout_lock.sql",
+      "sha256": "2018d0d2a273e8b32868c48dffd06d74b05d4c67381c10abf5ba0fa3d9a92e14",
+      "archived_file": "supabase/reconciled-migrations/20261215100000_nexora_active_subscription_checkout_lock.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261215202500_studioflow_subscription_test_receipt_history.sql",
+      "new_file": "20261218135540_studioflow_subscription_test_receipt_history.sql",
+      "sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
+      "archived_file": "supabase/reconciled-migrations/20261215202500_studioflow_subscription_test_receipt_history.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261217050000_preserve_existing_workspace_name_claims.sql",
+      "new_file": "20261218135541_preserve_existing_workspace_name_claims.sql",
+      "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
+      "archived_file": "supabase/reconciled-migrations/20261217050000_preserve_existing_workspace_name_claims.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
+      "new_file": "20261218135542_allow_legacy_customer_contact_profile_hydration.sql",
+      "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
+      "archived_file": "supabase/reconciled-migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261217133000_harden_customer_phone_conflict_inventory.sql",
+      "new_file": "20261218135543_harden_customer_phone_conflict_inventory.sql",
+      "sha256": "549bf4ee134fe142aefd4dd8c8c8db2c689eea61c83d5124b1bc0ca10215a89a",
+      "archived_file": "supabase/reconciled-migrations/20261217133000_harden_customer_phone_conflict_inventory.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261217161300_customer_dob_sync_only_changed_contacts.sql",
+      "new_file": "20261218135544_customer_dob_sync_only_changed_contacts.sql",
+      "sha256": "e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f",
+      "archived_file": "supabase/reconciled-migrations/20261217161300_customer_dob_sync_only_changed_contacts.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261218080000_customer_profile_contact_conflict_recovery.sql",
+      "new_file": "20261218135545_customer_profile_contact_conflict_recovery.sql",
+      "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
+      "archived_file": "supabase/reconciled-migrations/20261218080000_customer_profile_contact_conflict_recovery.sql",
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261218114824_customer_profile_verified_phone_compat.sql",
+      "new_file": "20261218135547_customer_profile_verified_phone_compat.sql",
+      "sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
+      "archived_file": "supabase/reconciled-migrations/20261218114824_customer_profile_verified_phone_compat.sql",
+      "reason": "Read-only production migration history confirms the original version is not applied. Retimestamp unchanged SQL after the existing pending sequence; retain pending owner review. No production migration was applied."
     }
   ]
 }

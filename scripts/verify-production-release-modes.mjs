@@ -286,13 +286,14 @@ assert(run('migrate','workflow_dispatch','dry_run',false));
 assert(!run('deploy','workflow_dispatch','dry_run',false));
 assert(run('migrate','workflow_dispatch','apply_and_deploy',false));
 assert(run('deploy','workflow_dispatch','apply_and_deploy',false));
-assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'Render release must refuse unconfigured Supabase credentials');
-assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'Render automatic release must refuse unconfigured Supabase credentials');
+assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'Production release must refuse unconfigured Supabase credentials');
+assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'Production automatic release must refuse unconfigured Supabase credentials');
 assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'failure'));
 assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'success','failure'));
 assert(run('migrate','workflow_dispatch','deploy_only',false));
 assert(run('deploy','workflow_dispatch','deploy_only',false));
 assert(!run('deploy','workflow_dispatch','deploy_only',false,'skipped'), 'deploy_only must verify remote history');
+assert(!run('deploy','workflow_dispatch','deploy_only',false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'deploy_only must refuse unconfigured Supabase credentials');
 assert(!run('deploy','workflow_dispatch','deploy_only',false,'success','failure'), 'deploy_only must require passing CI');
 assert(!run('deploy','workflow_dispatch','deploy_only',false,'success','success','failure'), 'deploy_only must require successful change detection');
 assert(!run('deploy','workflow_dispatch','deploy_only',false,'failure'), 'deploy_only must not bypass a failed migration job');
@@ -314,13 +315,13 @@ assert(!run('deploy_subscription_function','push',undefined,false,'success','suc
 assert(!run('deploy_subscription_function','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main','0','skipped',true,'true'),
   'manual all-function release remains on its existing protected path');
 assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','success',true,'true'),
-  'Render Production waits for a changed subscription function to deploy first');
+  'Production waits for a changed subscription function to deploy first');
 assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','failure',true,'true'),
-  'Render Production is blocked when the required Edge Function deployment fails');
+  'Production is blocked when the required Edge Function deployment fails');
 assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','success',false,'true'),
   'website-only releases proceed after the verified no-deploy decision');
 assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
-  'automatic Render deploy requires a successful subscription release check');
+  'automatic production deploy requires a successful subscription release check');
 assert(run('migrate','push',undefined,false,'success','failure'),
   'remote migration preflight must still run when application CI fails');
 assert(run('migrate','workflow_dispatch','dry_run',false,'success','failure'),
