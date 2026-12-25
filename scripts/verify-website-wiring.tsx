@@ -54,7 +54,10 @@ for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_h
  const publishedProps={...props,profile:publishedProfile,loyaltyConfig};
  const html=renderToStaticMarkup(<SalonWebsitePreview {...publishedProps}/>);
  assert.doesNotMatch(html, /data-salon-whatsapp-booking/, `${template.id}: the floating WhatsApp button belongs on the live storefront`);
- for(const text of [...(template.id==='skincare_clinic'?[]:['Saved video heading','Saved video introduction']),'Saved social heading','Saved policies heading','Saved customer reward','#123456'])assert.ok(html.includes(text),`${template.id}: ${text} missing`);
+ const savedPageText=[...(template.id==='skincare_clinic'?[]:['Saved video heading','Saved video introduction']),'Saved social heading','Saved policies heading','#123456'];
+ if(template.id!=='hair_salon')savedPageText.push('Saved customer reward');
+ for(const text of savedPageText)assert.ok(html.includes(text),`${template.id}: ${text} missing`);
+ if(template.id==='hair_salon'){assert.ok(html.includes('loyalty_rewards is quarantined'),'published Ziya page explains the quarantined rewards backend');assert.ok(!html.includes('Saved customer reward'),'published Ziya page does not synthesize a configured reward without live data');}
  for(const key of ['videos','promo','social','loyalty','policies']) {
    const off=renderToStaticMarkup(<SalonWebsitePreview {...publishedProps} profile={{...publishedProfile,websiteSections:{[key]:false}}}/>);
    assert.ok(!off.includes(`data-section="${key}"`),`${template.id}: ${key} toggle failed`);

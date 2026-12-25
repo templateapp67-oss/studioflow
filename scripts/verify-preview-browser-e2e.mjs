@@ -184,6 +184,21 @@ try {
     });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
+    // Every pricing document must finish the read-only app-version fixture before
+    // the test starts another navigation. Keep each page.goto destination literal
+    // so test data can never become a browser navigation target.
+    const waitForAppVersionFixture = () => page.waitForResponse((response) => {
+      try {
+        const target = new URL(response.url());
+        return response.request().method().toUpperCase() === 'GET'
+          && target.origin === previewOrigin
+          && target.pathname === '/app-version.json'
+          && response.status() === 200
+          && response.headers()['x-studioflow-preview-fixture'] === 'app-version';
+      } catch {
+        return false;
+      }
+    }, { timeout: 15000 });
     const testPaymentId = 'pay_PreviewSandbox01';
     const testPayment = {
       payment_id: testPaymentId, order_id: 'order_preview_stub', amount_paise: 2499000,
@@ -886,6 +901,7 @@ try {
     const gotoPricingWithVersionFixture = async (destination, options) => {
       await drainAppVersionRequests();
       const before = report.stubbedAppVersionRequests.length;
+      const versionResponse = waitForAppVersionFixture();
       const versionRequestFinished = page.waitForEvent('requestfinished', isAppVersionRequest, { timeout: 15000 });
       let navigation;
       switch (destination) {
@@ -893,7 +909,9 @@ try {
           navigation = page.goto('/pricing#pricing', options);
           break;
         case 'cancelled-order-retry':
-          navigation = page.goto('/pricing', options);
+          // A hash-only navigation from /pricing#pricing does not create a new
+          // document. Use a fixed query to exercise a fresh SDK/fixture lifecycle.
+          navigation = page.goto('/pricing?preview_checkout_retry=1#pricing', options);
           break;
         case 'subscription-confirmation':
           navigation = page.goto('/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01', options);
@@ -904,8 +922,9 @@ try {
         default:
           throw new Error('Unknown fixed pricing navigation in the preview browser audit');
       }
-      const navigationResponse = await navigation;
-      await versionRequestFinished;
+      const [navigationResponse] = await Promise.all([
+        navigation, versionResponse, versionRequestFinished,
+      ]);
       await drainAppVersionRequests();
       assert.ok(
         report.stubbedAppVersionRequests.length > before,

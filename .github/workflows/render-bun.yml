@@ -4,6 +4,8 @@ name: Render Bun verification
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [arena/06f365c7-studioflow]
 permissions:
   contents: read
 jobs:

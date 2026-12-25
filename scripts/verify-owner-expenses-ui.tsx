@@ -6,6 +6,8 @@ import { supabase } from '../src/lib/supabase';
 
 const ownerId = 'e1000000-0000-4000-8000-000000000451';
 let accessAllowed = true;
+let missingAccessRpc = false;
+let missingExpenseRelation = false;
 let rows: any[] = [];
 let nextId = 1;
 const requestedOwners: string[] = [];
@@ -13,7 +15,9 @@ const requestedOwners: string[] = [];
 (supabase.auth as any).getUser = async () => ({ data: { user: { id: ownerId } }, error: null });
 (supabase as any).rpc = async (name: string) => {
   assert.equal(name, 'studioflow_owner_has_expense_access');
-  return { data: accessAllowed, error: null };
+  return missingAccessRpc
+    ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.studioflow_owner_has_expense_access in the schema cache' } }
+    : { data: accessAllowed, error: null };
 };
 (supabase as any).from = (table: string) => {
   assert.equal(table, 'studioflow_owner_expenses');
@@ -38,7 +42,9 @@ const requestedOwners: string[] = [];
     then(resolve: any, reject: any) {
       const result = (() => {
         if (operation === 'select') {
-          return { data: rows.filter((row) => row.owner_id === filters.owner_id), error: null };
+          return missingExpenseRelation
+            ? { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.studioflow_owner_expenses' in the schema cache" } }
+            : { data: rows.filter((row) => row.owner_id === filters.owner_id), error: null };
         }
         if (operation === 'insert') {
           rows.push({ id: `expense-${nextId++}`, ...payload, created_at: new Date().toISOString() });
@@ -104,7 +110,30 @@ try {
   assert.ok(nodeText(renderer.toJSON()).includes('Historical'));
   assert.equal(renderer.root.findAllByType('form').length, 0, 'non-entitled owner is read-only for existing records');
   await act(async () => renderer.unmount());
+
+  // A missing relation must never look like a valid empty month or expose writes.
+  accessAllowed = true;
+  missingExpenseRelation = true;
+  rows = [];
+  await act(async () => { renderer = create(<OwnerExpensesPanel />); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  assert.ok(nodeText(renderer.toJSON()).includes('Expense records unavailable'));
+  assert.ok(nodeText(renderer.toJSON()).includes('not enabled on this database'));
+  assert.ok(!nodeText(renderer.toJSON()).includes('No expense records for this month.'));
+  assert.equal(renderer.root.findAllByType('form').length, 0, 'missing expense relation disables all writes');
+  await act(async () => renderer.unmount());
+
+  // A missing entitlement RPC is a dependency failure, not a plan denial.
+  missingExpenseRelation = false;
+  missingAccessRpc = true;
+  await act(async () => { renderer = create(<OwnerExpensesPanel />); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  assert.ok(nodeText(renderer.toJSON()).includes('not a plan-entitlement decision'));
+  assert.ok(!nodeText(renderer.toJSON()).includes('requires an eligible plan'));
+  assert.ok(!nodeText(renderer.toJSON()).includes('No expense records for this month.'));
+  assert.equal(renderer.root.findAllByType('form').length, 0, 'missing access RPC disables all writes');
+  await act(async () => renderer.unmount());
 } finally {
   if (renderer) renderer.unmount();
 }
-console.log('PASS: owner expense UI loads, creates/edits/deletes integer-paise records, stays owner-filtered, and preserves read-only history without entitlement.');
+console.log('PASS: owner expense UI loads, creates/edits/deletes integer-paise records, stays owner-filtered, preserves entitled read-only history, and fails closed when the expense table/access RPC is missing.');
