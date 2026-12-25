@@ -180,11 +180,7 @@ create function public.wa_limit() returns trigger language plpgsql security defi
 declare seats_max int; o uuid:=new.owner_id; f text;
 begin
  if tg_table_name='wa_agents' then
- -- Lock a row that exists for every auth tenant, even before Hub setup.
- -- The wallet is also the quota reservation mutex, so agent inserts and
- -- overage debits serialize on the same tenant row.
- insert into public.whatsapp_wallets(owner_id) values(o) on conflict do nothing;
- perform 1 from public.whatsapp_wallets where owner_id=o for update;
+ perform 1 from public.wa_settings where owner_id=o for update;
  select p.seats into seats_max from public.salon_subscriptions s join public.salon_plans p using(plan_key) where s.owner_id=o;
  if new.agent_id=o or (tg_op='INSERT' and 1+(select count(*) from public.wa_agents where owner_id=o)>=coalesce(seats_max,0)) then
  raise exception 'Agent limit reached. Upgrade your plan.' using detail='{"action":"upgrade","feature":"seats"}';end if;
