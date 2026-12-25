@@ -19,6 +19,8 @@ import { localEligibleSpecialists } from '../../lib/bookingSelection';
 import { SmartButtonLoader } from '../loaders/NexoraLoaders';
 import { StarBorderWrap } from '../StarBorderWrap';
 
+type BookingBranchOption = {id:string;name:string;city?:string;address?:string;phone?:string;isActive?:boolean;operatingHours?:unknown[]};
+
 const bookingAdapter = createBookingAdapter<{idempotencyKey:string;execute:()=>Promise<any>}, any>({
  create: request => request.execute(),
 });
@@ -52,7 +54,7 @@ async function qrRequest(action:string,id:string){const {data,error}=await supab
 export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',initialDate,initialSlot,initialBranchId='',initialNotes='',initialStage,session,customerProfile,close,onCreated,onConfirmed,existing,demo=false,marketplace=false}:{key?:React.Key;salon:Salon;initialIds?:string[];initialStylist?:string;initialDate?:string;initialSlot?:Slot;initialBranchId?:string;initialNotes?:string;initialStage?:'select'|'summary';session:Session|null;demo?:boolean;marketplace?:boolean;customerProfile?:{full_name:string;phone:string};close:()=>void;onCreated:()=>void;onConfirmed:()=>void;existing?:Booking}){
  const services=Array.from(new Map(menu(salon).filter(s=>typeof s.id==='string'&&s.id.trim()).map(s=>[s.id,s] as const)).values());const stylists=Array.from(new Map(staff(salon).filter(s=>typeof s.id==='string'&&s.id.trim()).map(s=>[s.id,s] as const)).values());const valid=Array.from(new Set(initialIds.filter(id=>services.some(s=>s.id===id))));
  const [ids,setIds]=useState(initialIds.length?valid:[]),[stylist,setStylist]=useState(initialStylist),[date,setDate]=useState(initialDate||istDate()),[slots,setSlots]=useState<Slot[]>([]),[slot,setSlot]=useState<Slot|null>(initialSlot||null),[slotLoading,setSlotLoading]=useState(false),[retry,setRetry]=useState(0),[slotError,setSlotError]=useState(''),[name,setName]=useState(customerProfile?.full_name||(typeof session?.user.user_metadata?.full_name==='string'?session.user.user_metadata.full_name:'')),[phone,setPhone]=useState(customerProfile?.phone||''),[notes,setNotes]=useState(initialNotes||''),[stage,setStage]=useState<'select'|'summary'|'payment'|'confirmed'>(existing?'payment':initialStage==='summary'&&initialSlot?'summary':'select'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[auth,setAuth]=useState(false),[reserved,setReserved]=useState<Booking|null>(existing||null),[qr,setQr]=useState<any>(null),[now,setNow]=useState(Date.now());
- const setUniqueIds=(next:React.SetStateAction<string[]>)=>setIds(current=>{const proposed=typeof next==='function'?next(current):next;return Array.from(new Set(proposed.filter(id=>services.some(service=>service.id===id))));});
+ const setUniqueIds=(next:React.SetStateAction<string[]>)=>setIds((current:string[])=>{const proposed=typeof next==='function'?next(current):next;return Array.from(new Set(proposed.filter(id=>services.some(service=>service.id===id))));});
  const [email,setEmail]=useState(existing?.payload?.clientEmail||session?.user.email||'');
  const [method,setMethod]=useState<WebPaymentMethod>('online');
  const [whatsappConsent,setWhatsappConsent]=useState(false);
@@ -68,11 +70,12 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  const balanceAtSalon=bookingRemainingAmount(total,advanceNow);
  const validCheckoutAmount=Number.isFinite(total)&&total>0&&advanceNow>=1;
  const zeroCouponFree=Boolean(coupon.quote||Number(reserved?.payload?.discountAmount)>0)&&total===0;
- const publishedBranches=salon.content.profile.branches||[];
- const initialActiveBranches=publishedBranches.filter(branch=>branch.isActive!==false);
- const [branchChoices,setBranchChoices]=useState(publishedBranches);
+ const rawBranches:BookingBranchOption[]=Array.isArray(p.branches)?p.branches:[];
+ const publishedBranches=Array.from(new Map(rawBranches.filter((branch:BookingBranchOption)=>typeof branch.id==='string'&&branch.id.trim()&&typeof branch.name==='string'&&branch.name.trim()).map(branch=>[branch.id,branch] as const)).values());
+ const initialActiveBranches=publishedBranches.filter((branch:BookingBranchOption)=>branch.isActive!==false);
+ const [branchChoices,setBranchChoices]=useState<BookingBranchOption[]>(publishedBranches);
  const [branchId,setBranchId]=useState(initialBranchId||(initialActiveBranches.length===1?initialActiveBranches[0].id:''));
- const branch=branchChoices.find(branch=>branch.id===branchId);
+ const branch=branchChoices.find((branch:BookingBranchOption)=>branch.id===branchId);
  const hasMatchingSlot=initialSlot&&(!initialSlot.branchId||initialSlot.branchId===branchId);
  const hasPreselectedService=valid.length===1;
  const [selectStep,setSelectStep]=useState(hasMatchingSlot||(hasPreselectedService&&(branchId||initialActiveBranches.length<=1))?2:1);
@@ -124,9 +127,9 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
     throw new Error('Could not verify the salon location. Please retry.');
    }
    if(!active)return;
-   const locations=data.filter(b=>b.isActive!==false);
+   const locations=(data as BookingBranchOption[]).filter((b:BookingBranchOption)=>b.isActive!==false);
    setBranchChoices(locations);
-   setBranchId(current=>locations.some(b=>b.id===current)?current:locations.length===1?locations[0].id:'');
+   setBranchId((current:string)=>locations.some((b:BookingBranchOption)=>b.id===current)?current:locations.length===1?locations[0].id:'');
    setLocationCheck({slug:salon.slug});
   }).catch(()=>{
    if(active)setLocationCheck({slug:salon.slug,error:'Could not verify the salon location. Please retry.'});
@@ -229,7 +232,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
   });
   return()=>{active=false};
  },[demo,existing,checkoutCheckAttempt]);
- useEffect(()=>{if(session)setEmail(current=>current||session.user.email||'');},[session?.user.email]);
+ useEffect(()=>{if(session)setEmail((current:string)=>current||session.user.email||'');},[session?.user.email]);
  useEffect(()=>{if(stage!=='payment')return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[stage]);
  function summary(){setError('');if(branchChoices.filter((b:any)=>b.isActive!==false).length>1&&!branchId){setError('Choose a location before selecting your specialist and time.');return;}if(!ids.length){setError('Choose at least one service.');return;}if(!slotVerified){setError('Choose an available appointment slot.');return;}setStage('summary');}
  function showConfirmation(booking:Appointment){
@@ -245,7 +248,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
   if(inFlight.current)return;
   if(!reserved&&!slotVerified){setError('Please wait for availability or choose another slot.');return;}
   if(!demo&&!zeroCouponFree&&method==='online'&&!validCheckoutAmount){setError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.');return;}
-  if(!reserved&&branchChoices.some(b=>b.isActive!==false)&&!branchId){setError('Choose a salon location first.');return;}
+  if(!reserved&&branchChoices.some((b:BookingBranchOption)=>b.isActive!==false)&&!branchId){setError('Choose a salon location first.');return;}
   if(!reserved&&(!slot||name.trim().length<2||!bookingMobileValid(phone))){
    setError('Enter your name and a valid mobile number, and choose an available slot.');return;
   }
