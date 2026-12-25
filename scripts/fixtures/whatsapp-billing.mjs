@@ -69,6 +69,24 @@ await sql(`insert into studioflow_commercial.subscription_payment_events values 
 assert.equal((await reserve('refunded-replacement','confirmed')).action,'upgrade')
 await sql(`update studioflow_commercial.workspace_terms set starts_at=now()-interval '0.5 seconds', ends_at=now()-interval '0.1 seconds' where id='${replacement}'`)
 assert.equal((await reserve('expired-replacement','confirmed')).action,'upgrade')
+// Annual, trial and non-catalog-price captures are not valid monthly WhatsApp terms.
+const annual='66666666-6666-4666-8666-666666666666';
+const trial='77777777-7777-4777-8777-777777777777';
+const wrongPrice='88888888-8888-4888-8888-888888888888';
+await sql(`insert into studioflow_commercial.plan_versions values
+ ('${annual}','grow','days_365',166556),
+ ('${trial}','grow','days_14',166556),
+ ('${wrongPrice}','grow','days_30',166557);
+insert into studioflow_commercial.workspace_terms values
+ ('${annual}','${b}','${annual}',now()-interval '30 days',now()+interval '335 days'),
+ ('${trial}','${b}','${trial}',now()-interval '2 days',now()+interval '12 days'),
+ ('${wrongPrice}','${b}','${wrongPrice}',now()-interval '1 day',now()+interval '29 days');
+insert into studioflow_commercial.subscription_payment_events values
+ ('${b}','${annual}','capture',now(),'INR','razorpay',166556),
+ ('${b}','${trial}','capture',now(),'INR','razorpay',166556),
+ ('${b}','${wrongPrice}','capture',now(),'INR','razorpay',166557);`)
+assert.equal(await get(`select wa_access('${b}','campaign') v`),false,
+  'verified annual, trial and wrong-catalog-price captures cannot activate monthly WhatsApp entitlements')
 // Verify every advertised plan and missing capture/price gate, not only Lite.
 const matrix=await db.query('select plan_key,price_paise,seats,marketing,utility,ai from salon_plans order by price_paise')
 assert.deepEqual(matrix.rows.map(p=>[p.plan_key,p.price_paise,p.seats,p.marketing,p.utility,p.ai]),[
