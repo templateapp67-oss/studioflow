@@ -13,14 +13,39 @@ const row={id:request,owner_id:owner,amount:500,reference:'plink_fixture',status
 const secret=randomBytes(32).toString('hex');
 const link={id:row.reference,reference_id:row.id,status:'paid',currency:'INR',amount:500,amount_paid:500};
 const pay={id:'pay_fixture',status:'captured',currency:'INR',amount:500,captured:true,amount_refunded:0};
-const state={credits:0,fetches:[],receipts:[],member:true,refund:0,authorized:true};
+const state={
+  credits:0,fetches:[],receipts:[],member:true,refund:0,authorized:true,
+  verifiedLinkStatus:'paid',claimedJobs:[],jobUpdates:[],providerStatus:200,
+};
 const db={
   auth:{getUser:async()=>({data:{user:state.authorized?{id:owner}:null}})},
   from(table){
-    let filters={};
-    const q={select:()=>q,eq:(k,v)=>{filters[k]=v;return q},in:()=>q,
-      upsert:()=>q,update:()=>q,maybeSingle:async()=>({data:table==='wa_topups'&&Object.entries(filters).every(([k,v])=>row[k]===v)?row:null}),
-      then:(resolve,reject)=>Promise.resolve({data:null}).then(resolve,reject)};
+    let filters={},op='select',values;
+    const q={
+      select:()=>q,
+      eq:(k,v)=>{filters[k]=v;return q},
+      match:(v)=>{Object.assign(filters,v);return q},
+      in:()=>q,
+      upsert:()=>q,
+      update:(v)=>{op='update';values=v;return q},
+      maybeSingle:async()=>run(),
+      then:(resolve,reject)=>Promise.resolve(run()).then(resolve,reject),
+    };
+    function run(){
+      if(table==='wa_topups'&&op==='select')
+        return {data:Object.entries(filters).every(([k,v])=>row[k]===v)?row:null};
+      if(table==='wa_topups'&&op==='update'){
+        if(Object.entries(filters).every(([k,v])=>row[k]===v))Object.assign(row,values);
+        return {data:null,error:null};
+      }
+      if(table==='wa_settings')return {data:{flags:{automation:true},rules:{confirmed:true},provider:'cloud'}};
+      if(table==='wa_contacts')return {data:{name:'Fixture customer',consent_at:new Date().toISOString(),consent_source:'fixture',stopped:false}};
+      if(table==='wa_templates')return {data:{approved:true,provider:'cloud',purpose:'confirmed',provider_name:'fixture_template',locale:'en_US'}};
+      if(table==='salon_whatsapp_connections')return {data:{webhook_subscribed:true}};
+      if(table==='salon_whatsapp_conversations')return {data:{flow_state:{}}};
+      if(table==='wa_jobs'&&op==='update'){state.jobUpdates.push(values);return {data:null,error:null};}
+      throw Error('Unexpected billing table '+table+' '+op);
+    }
     return q;
   },
   async rpc(name,args){
@@ -30,6 +55,8 @@ const db={
       return {data:true};
     }
     if(name==='wa_access')return {data:true};
+    if(name==='wa_reserve')return {data:{ok:true,included_quota_used:0,wallet_debited:12}};
+    if(name==='wa_claim')return {data:state.claimedJobs.splice(0)};
     if(name==='wa_receipt'){state.receipts.push(args);return {data:true};}
     throw Error('Unexpected RPC '+name);
   }
@@ -44,7 +71,9 @@ const runtime={
     WA_BILLING_RAZORPAY_KEY_ID:'rzp_live_fixture_not_real',
     WA_BILLING_RAZORPAY_KEY_SECRET:'fixture-only',
     WA_BILLING_WEBHOOK_SECRET:secret,
-    WA_HUB_TENANTS:JSON.stringify({[owner]:{callback:secret}})
+    WA_HUB_WORKER:'fixture-worker-secret-with-more-than-32-characters',
+    META_GRAPH_API_VERSION:'v27.0',
+    WA_HUB_TENANTS:JSON.stringify({[owner]:{callback:secret,numberId:'123456',token:'fixture-cloud-token'}})
   })[key]}},
   require(name){
     if(name.startsWith('npm:@supabase/'))return {createClient:()=>db};
@@ -57,8 +86,13 @@ const runtime={
     assert.equal(options.redirect,'error');
     assert.equal(options.headers.Authorization,'Basic '+btoa('rzp_live_fixture_not_real:fixture-only'));
     if(url.endsWith('/payment_links/'+row.reference))
-      return Response.json({...link,payments:[{payment_id:state.member?pay.id:'pay_other',status:'captured',amount:500}]});
+      return Response.json({...link,status:state.verifiedLinkStatus,payments:[{payment_id:state.member?pay.id:'pay_other',status:'captured',amount:500}]});
     if(url.endsWith('/payments/'+pay.id))return Response.json({...pay,amount_refunded:state.refund});
+    if(url.endsWith('/123456/messages')){
+      if(state.providerStatus>=400)
+        return Response.json({error:{message:'Fixture rejection'}},{status:state.providerStatus});
+      return Response.json({messages:[{id:'wamid.fixture'}]});
+    }
     throw Error('Unexpected network call');
   },
 };
@@ -66,11 +100,11 @@ vm.runInNewContext(ts.transpileModule(readFileSync('supabase/functions/salon-wa-
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
 }).outputText,runtime);
 assert.equal(typeof handler,'function');
-const signed=(path,body,header='x-razorpay-signature',good=true)=>{
+const signed=(path,body,header='x-razorpay-signature',good=true,eventId='evt_fixture')=>{
   const raw=JSON.stringify(body);
   const sig=createHmac('sha256',secret).update(raw).digest('hex');
   return new Request('https://test.invalid/salon-wa-hub/'+path,{method:'POST',body:raw,
-    headers:{[header]:good?sig:'0'.repeat(64),'x-razorpay-event-id':'evt_fixture'}});
+    headers:{[header]:good?sig:'0'.repeat(64),'x-razorpay-event-id':eventId}});
 };
 const event={event:'payment_link.paid',payload:{payment_link:{entity:link},payment:{entity:pay}}};
 assert.equal((await handler(signed('billing-webhook',event,'x-razorpay-signature',false))).status,401);
@@ -99,4 +133,33 @@ assert.equal((await handler(signed('aisensy',callback,'x-hub-signature',false)))
 assert.equal((await handler(signed('aisensy',{...callback,timestamp:0},'x-hub-signature'))).status,401);
 assert.equal((await handler(signed('aisensy',callback,'x-hub-signature'))).status,200);
 assert.equal(state.receipts[0].external,'early-message');
-console.log('PASS actual billing handler: invalid signature, wrong amount, unrelated captured payment, refund, idempotent replay, tenant authorization, top-up link reuse, AutoPay disabled, early signed callback. No live operations.');
+
+const expiredLink={...link,status:'expired'};
+state.verifiedLinkStatus='expired';
+assert.equal((await handler(signed('billing-webhook',{event:'payment_link.expired',payload:{payment_link:{entity:expiredLink}}},'x-razorpay-signature',true,'evt_expired'))).status,200);
+assert.equal(row.status,'expired','signed and independently verified expiry moves the request out of pending');
+row.status='pending';
+const cancelledLink={...link,status:'cancelled'};
+state.verifiedLinkStatus='cancelled';
+assert.equal((await handler(signed('billing-webhook',{event:'payment_link.cancelled',payload:{payment_link:{entity:cancelledLink}}},'x-razorpay-signature',true,'evt_cancelled'))).status,200);
+assert.equal(row.status,'cancelled');
+row.status='paid';
+assert.equal((await handler(signed('billing-webhook',{event:'payment_link.cancelled',payload:{payment_link:{entity:cancelledLink}}},'x-razorpay-signature',true,'evt_late_cancel'))).status,200);
+assert.equal(row.status,'paid','late cancel/expiry cannot downgrade a credited top-up');
+
+const job={id:'33333333-3333-4333-8333-333333333333',owner_id:owner,phone:'919000000000',
+  module:'automation',event:'confirmed',template:'confirmed_en',args:[],run_at:new Date().toISOString(),state:'sending'};
+const worker=()=>new Request('https://test.invalid/salon-wa-hub/worker',{
+  method:'POST',body:'{}',headers:{authorization:'Bearer fixture-worker-secret-with-more-than-32-characters'},
+});
+state.verifiedLinkStatus='paid';
+state.claimedJobs=[job];state.providerStatus=400;
+assert.equal((await handler(worker())).status,200);
+assert.equal(state.jobUpdates.at(-1).state,'failed',
+  'a confirmed provider 4xx must drive the SQL trigger to release its overage reservation');
+state.claimedJobs=[{...job,id:'44444444-4444-4444-8444-444444444444'}];state.providerStatus=503;
+assert.equal((await handler(worker())).status,200);
+assert.equal(state.jobUpdates.at(-1).state,'check',
+  'a provider 5xx must remain in reconciliation instead of refunding a possibly accepted message');
+
+console.log('PASS billing handler: signature/amount/member/refund checks, idempotent credit, top-up reuse and terminal lifecycle, AutoPay disabled, signed callbacks, and definite-vs-ambiguous dispatch failures. No live operations.');
