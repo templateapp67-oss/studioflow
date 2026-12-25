@@ -204,7 +204,7 @@ try {
     };
   }, session);
 
-  const supabaseHost = 'zilwgiuiygqqardzutxi.supabase.co';
+  const supabaseHost = 'studioflow-preview.invalid';
   await context.route('**/*', async (route) => {
     const requestUrl = new URL(route.request().url());
     if (requestUrl.origin === preview.origin) return route.continue();
