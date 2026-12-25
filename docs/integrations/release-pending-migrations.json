@@ -20,7 +20,7 @@
       "file": "20261217120000_customer_profile_conflict_count_projection.sql",
       "name": "customer_profile_conflict_count_projection",
       "purpose": "Add only the authenticated customer's own legacy phone/WhatsApp conflict count to the Android profile response; never expose conflict phone values or other Auth user IDs.",
-      "reason": "Legacy pre-hotfix SQL is present in the executable migration folder but is absent from the observed production-applied history. Preserve the original filename and timestamp for audit; this record is not deployment approval. Keep it blocked pending explicit owner review and a separately validated sequence-safe re-baseline.",
+      "reason": "Pending owner review: this legacy pre-hotfix SQL migration is present in the executable migration folder but is absent from observed production-applied history. Preserve its original filename and timestamp for audit; this entry is not deployment approval. Keep it blocked pending a separately validated, sequence-safe re-baseline.",
       "sha256": "1ca4515ae0a01248fbc7ad0323bf425fc293dc74fb4c0c092d62fa2b00fedf11",
       "git_blob_sha": "ceccaecaaaffddf187abca7851b465fb1dea38bf",
       "status": "pending_owner_review",
