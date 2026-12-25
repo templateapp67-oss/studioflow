@@ -15,6 +15,7 @@ import {CustomerPhoneOtp} from './PhoneOtp';
 import {Salon,Slot,Booking,menu,staff,rupees,istDate,dateLabel,advance,message} from './model';
 import {Photo,ServiceCard,Notice} from './Parts';
 import { createBookingAdapter } from '../../contracts/booking.contract';
+import { localEligibleSpecialists } from '../../lib/bookingSelection';
 import { SmartButtonLoader } from '../loaders/NexoraLoaders';
 import { StarBorderWrap } from '../StarBorderWrap';
 
@@ -93,8 +94,9 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  const staffQueryKey=JSON.stringify([salon.slug,serviceKey,branchId]);
  const currentStaff=eligibleStaff?.key===staffQueryKey?eligibleStaff:null;
  const staffLoading=ids.length>0&&!reserved&&!locationCheck?.error&&(!locationReady||!currentStaff);
+ const locallyEligibleStaff=localEligibleSpecialists(stylists as any,ids,branchId,services as any);
  const selectableStaff=currentStaff&&!currentStaff.error&&currentStaff.ids.length
-  ?stylists.filter(s=>currentStaff.ids.includes(s.id)||s.id===stylist):stylists;
+  ?stylists.filter(s=>currentStaff.ids.includes(s.id)||s.id===stylist):locallyEligibleStaff;
  const canCheckSlots=locationReady&&ids.length>0&&(stylist==='any'||stylists.some(s=>s.id===stylist));
  const availabilityError=locationCheck?.error||slotError;
  const slotQueryKey=JSON.stringify([salon.slug,serviceKey,stylist,date,branchId,demo]);
