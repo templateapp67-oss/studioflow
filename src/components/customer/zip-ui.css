@@ -31,3 +31,10 @@ body:has(.cr-zip-ui){background:#f0edf8}body:has(.cr-zip-ui.cr-dark){background:
   .cr-app .cr-salon-scroll>.cr-salon-card{width:min(82vw,280px);min-width:min(82vw,280px);flex-basis:min(82vw,280px)}
 }
 
+
+/* Stable booking-step layout: fixed header/stepper/footer, independently scrollable body. */
+.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress){height:90dvh;max-height:90dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-header,.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-zip-booking-progress,.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-footer{flex:0 0 auto;min-height:0}
+.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-content{flex:1 1 auto;min-height:0;height:auto;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-content>.cr-selection-panel{min-height:0}
+@media(max-width:520px){.cr-zip-ui .cr-overlay:has(.cr-zip-booking-progress){padding:8px;align-items:center}.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress){height:90dvh;max-height:90dvh;border-radius:20px}.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-content{max-height:none;padding:13px}.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-footer{padding-bottom:calc(12px + env(safe-area-inset-bottom))}}
