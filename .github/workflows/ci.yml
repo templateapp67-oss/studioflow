@@ -3,17 +3,9 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [feat/dograh-voice-widget]
   # Pull requests, manual runs and the schedule execute the full QA matrix
   # in addition to the required per-PR CI gate; see the qa-full job below.
   workflow_dispatch:
-    inputs:
-      configure_dograh:
-        description: "Save and publish the existing Dograh workflow using configured API secrets"
-        required: true
-        type: boolean
-        default: false
   schedule:
     - cron: '0 2 * * 1-5'
   workflow_call:
@@ -192,17 +184,6 @@ jobs:
             test-results/header-network-details.json
           retention-days: 7
           if-no-files-found: warn
-
-
-      # This script writes and publishes a real external Dograh workflow.
-      # Never execute it as part of PR CI; require an explicit manual opt-in.
-      - name: Manually configure and publish the existing Dograh voice workflow
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.configure_dograh == true }}
-        env:
-          DOGRAH_API_URL: https://api.dograh.com
-          DOGRAH_API_TOKEN: ${{ secrets.DOGRAH_API_TOKEN }}
-          GOOGLE_AI_STUDIO_API_KEY: ${{ secrets.GOOGLE_AI_STUDIO_API_KEY }}
-        run: node scripts/configure-dograh-agent.mjs
 
   qa-full:
     name: Full QA matrix (PR, scheduled or manual)

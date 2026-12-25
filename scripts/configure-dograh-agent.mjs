@@ -1,5 +1,14 @@
 import { readFile } from "node:fs/promises";
 
+// Publishing changes a real, external voice agent. Keep it out of CI and
+// require an explicit local operator action before credentials or network I/O.
+if (process.env.CI || process.env.GITHUB_ACTIONS) {
+  throw new Error("Dograh publishing is disabled in CI; use the private Dograh dashboard.");
+}
+if (!process.argv.includes("--apply")) {
+  throw new Error("Dograh publishing requires explicit --apply from a trusted local operator.");
+}
+
 const API_BASE = `${(process.env.DOGRAH_API_URL || "https://api.dograh.com").replace(/\/$/, "")}/api/v1`;
 const WORKFLOW_ID = 16972;
 const EMBED_HOST = "nexorasalon.online";
@@ -11,8 +20,8 @@ const KNOWLEDGE_MARKER = "This document is a verified-information boundary, not 
 const googleApiKey = process.env.GOOGLE_AI_STUDIO_API_KEY?.trim();
 const dograhApiToken = process.env.DOGRAH_API_TOKEN?.trim();
 
-if (!dograhApiToken) throw new Error("DOGRAH_API_TOKEN is missing from the Actions environment.");
-if (!googleApiKey) throw new Error("GOOGLE_AI_STUDIO_API_KEY is missing from the Actions environment.");
+if (!dograhApiToken) throw new Error("DOGRAH_API_TOKEN is missing from the trusted local environment.");
+if (!googleApiKey) throw new Error("GOOGLE_AI_STUDIO_API_KEY is missing from the trusted local environment.");
 if (!/^dgr_/.test(dograhApiToken)) {
   throw new Error("DOGRAH_API_TOKEN does not have the expected Dograh API-key prefix. Value was not logged.");
 }

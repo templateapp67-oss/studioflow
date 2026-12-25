@@ -22,6 +22,8 @@ The connected Dograh dashboard was readable in this session. It showed:
 
 Do not create a second workflow. Configure and test workflow `16972`.
 
+Configure and publish the agent in the private Dograh dashboard, not in GitHub Actions. Dograh-related repository CI performs offline verification only and does not require Dograh or Gemini API secrets. The optional local administrator script `scripts/configure-dograh-agent.mjs` refuses CI execution and refuses to run without an explicit `--apply` opt-in; do not execute it without authorized access to the existing agent.
+
 ## Website embed
 
 The current PR branch loads `public/dograh-widget-loader.js` only for the exact host `nexorasalon.online`. It uses the existing Dograh-generated embed URL and sends only the public origin/path plus the India-local date as initial context. It deliberately does not send URL query parameters or fragments.

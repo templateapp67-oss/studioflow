@@ -1,17 +1,35 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 
-const config = readFileSync("scripts/configure-dograh-agent.mjs", "utf8");
-const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+const configPath = "scripts/configure-dograh-agent.mjs";
+const config = readFileSync(configPath, "utf8");
 
-// Dograh configuration publishes an external workflow: require a manual,
-// explicit boolean opt-in and never run this write from pull_request CI.
-assert.match(ci, /workflow_dispatch:\n\s+inputs:\n\s+configure_dograh:[\s\S]*?type: boolean\n\s+default: false/,
-  "Dograh publishing must be disabled by default and require a manual boolean input");
-assert.match(ci, /name: Manually configure and publish the existing Dograh voice workflow\n\s+if: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.configure_dograh == true \}\}/,
-  "The external Dograh write must run only after explicit manual opt-in");
-assert.doesNotMatch(ci, /github\.event_name == 'pull_request'[\s\S]{0,250}configure-dograh-agent\.mjs/,
-  "Pull-request checks must never publish the external Dograh workflow");
+// External Dograh publishing is deliberately separate from all repository CI.
+// Offline verifiers remain runnable by regular CI without credentials.
+for (const workflow of readdirSync(".github/workflows")) {
+  if (!/\.ya?ml$/.test(workflow)) continue;
+  const source = readFileSync(`.github/workflows/${workflow}`, "utf8");
+  assert.doesNotMatch(
+    source,
+    /configure_dograh|configure-dograh-agent\.mjs|secrets\.DOGRAH_API_TOKEN|secrets\.GOOGLE_AI_STUDIO_API_KEY/i,
+    `${workflow} must not configure or publish the external Dograh workflow`,
+  );
+}
+
+function expectRefusal(args, env, message) {
+  const result = spawnSync(process.execPath, [configPath, ...args], {
+    env,
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.ifError(result.error);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, message);
+}
+expectRefusal(["--apply"], { CI: "true" }, /Dograh publishing is disabled in CI/);
+expectRefusal(["--apply"], { GITHUB_ACTIONS: "true" }, /Dograh publishing is disabled in CI/);
+expectRefusal([], {}, /Dograh publishing requires explicit --apply/);
 const loader = readFileSync("public/dograh-widget-loader.js", "utf8");
 const guide = readFileSync("docs/integrations/DOGRAH-NEXORA-SALONOS-VOICE-AGENT.md", "utf8");
 
@@ -19,7 +37,7 @@ function has(source, fragment, message) {
   assert.ok(source.includes(fragment), message);
 }
 
-// Keys must be sourced from Actions Secrets only, and never printed.
+// Keys must come from a trusted local environment and never be printed.
 has(config, "process.env.DOGRAH_API_TOKEN", "Dograh admin token must come from the environment.");
 has(config, "process.env.GOOGLE_AI_STUDIO_API_KEY", "Google AI Studio key must come from the environment.");
 assert.ok(
