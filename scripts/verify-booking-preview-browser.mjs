@@ -76,8 +76,25 @@ const fixtureSalon = {
     stylists: [{ id: 'stylist', name: 'Synthetic Stylist', role: 'Stylist' }],
   },
 };
+const jaipurServiceId = 'vijay-full-face-threading';
+const jaipurSalon = {
+  slug: 'vijaysalojaipur',
+  content: {
+    profile: { businessName: 'NEXORA SALON', businessType: 'beauty_parlour', city: 'Jaipur', address: 'Jhotwara, Jaipur', coverImageUrl: '/favicon.svg' },
+    // Deliberate duplicate ID with conflicting values: the first published row is canonical.
+    services: [
+      { id: jaipurServiceId, name: 'Full Face Organic Threading & Brow Shaping', price: 250, durationMinutes: 25, category: 'Threading & Waxing' },
+      { id: jaipurServiceId, name: 'Full Face Organic Threading & Brow Shaping', price: 999, durationMinutes: 60, category: 'Threading & Waxing' },
+    ],
+    stylists: [{ id: 'jaipur-stylist', name: 'Jaipur Stylist', role: 'Beauty Stylist' }],
+  },
+};
+const jaipurSlots = [
+  ['17:30', '05:30 PM'], ['18:00', '06:00 PM'], ['18:30', '06:30 PM'],
+  ['19:00', '07:00 PM'], ['19:30', '07:30 PM'],
+].map(([time, label]) => ({ time, label, available: true, stylistId: 'jaipur-stylist' }));
 const fixtureCatalog = JSON.stringify({
-  salons: [fixtureSalon],
+  salons: [fixtureSalon, jaipurSalon],
   templates: expectedIds.map(id => ({ id, title: id, shortName: id, tagline: 'Synthetic template', coverImageUrl: '/favicon.svg' })),
 });
 const tomorrow = new Intl.DateTimeFormat('en-CA', {
@@ -160,19 +177,23 @@ try {
         && objectBody && Object.keys(body).length === 0) {
         return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: fixtureCatalog });
       }
-      if (directoryPhase && method === 'POST' && objectBody && body.p_slug === fixtureSalon.slug) {
+      if (directoryPhase && method === 'POST' && objectBody && [fixtureSalon.slug, jaipurSalon.slug].includes(body.p_slug)) {
+        const jaipur = body.p_slug === jaipurSalon.slug;
+        const serviceId = jaipur ? jaipurServiceId : 'cut';
+        const stylistId = jaipur ? 'jaipur-stylist' : 'stylist';
         if (url.pathname === '/rest/v1/rpc/studioflow_public_branches' && Object.keys(body).length === 1) {
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
         }
         if (url.pathname === '/rest/v1/rpc/studioflow_booking_specialists'
-          && Object.keys(body).sort().join(',') === 'p_service_id,p_slug' && body.p_service_id === 'cut') {
-          return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"published":true,"specialistIds":["stylist"]}' });
+          && Object.keys(body).sort().join(',') === 'p_service_id,p_slug' && body.p_service_id === serviceId) {
+          return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ published: true, specialistIds: [stylistId] }) });
         }
         if (url.pathname === '/rest/v1/rpc/studioflow_android_slots'
           && Object.keys(body).sort().join(',') === 'p_date,p_services,p_slug,p_stylist'
           && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date) && body.p_stylist === 'any'
-          && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === 'cut') {
-          return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[{"time":"11:00","label":"11:00 AM","available":true,"stylistId":"stylist"}]' });
+          && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === serviceId) {
+          const rows = jaipur ? jaipurSlots : [{ time: '11:00', label: '11:00 AM', available: true, stylistId }];
+          return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(rows) });
         }
       }
       deniedWrites.push(`${method} ${url.pathname}`);
@@ -191,7 +212,7 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
   page.on('requestfailed', request => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText || 'request failed'}`));
-  const allowedPaths = new Set(['/', '/?app=1', '/customer-app', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
+  const allowedPaths = new Set(['/', '/?app=1', '/customer-app', '/customer-app?site=vijaysalojaipur', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
   async function openPreview(path) {
     assert.ok(allowedPaths.has(path), 'only the fixed preview test paths are allowed');
     const target = new URL(path, base);
@@ -476,6 +497,96 @@ try {
   assert.deepEqual(deniedWrites.slice(writeStart), [], 'directory guest path attempted no write');
   assert.deepEqual(pageErrors.slice(errorStart), [], 'directory reports no unhandled browser errors');
   assert.deepEqual(deniedWrites, []);
+
+  // Exact regression fixture for the live vijaysalojaipur booking path. It contains
+  // one 25-minute ₹250 service plus a duplicate record with the same ID but a
+  // conflicting price/duration, so the test catches accidental double counting.
+  for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
+    auditStage = `vijaysalojaipur Book Appointment Step 2 (${viewport.width}x${viewport.height})`;
+    auditTemplate = 'vijaysalojaipur';
+    await page.setViewportSize(viewport);
+    const targetErrors = pageErrors.length;
+    const targetResponse = await openPreview('/customer-app?site=vijaysalojaipur');
+    assert.equal(targetResponse?.status(), 200, 'Jaipur customer-app deep link responds successfully');
+    await page.getByText('NEXORA SALON', { exact: true }).first().waitFor({ state: 'visible' });
+    const serviceCard = page.locator('.cr-service').filter({ hasText: 'Full Face Organic Threading & Brow Shaping' });
+    assert.equal(await serviceCard.count(), 1, 'duplicate service IDs render one canonical service card');
+    await serviceCard.getByRole('button', { name: '+ Add' }).click();
+    await page.getByRole('button', { name: 'Book Appointment', exact: true }).click();
+
+    const modal = page.locator('.cr-booking-dialog[aria-modal="true"]');
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
+    await modal.getByText('1 Service • 25 min', { exact: true }).waitFor({ state: 'visible' });
+    await modal.getByText('₹250', { exact: true }).first().waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: /Any Available/ }).waitFor({ state: 'visible' });
+    await modal.getByText('Jaipur Stylist', { exact: true }).waitFor({ state: 'visible' });
+    assert.equal(await modal.locator('.cr-fast-date-strip button').count(), 9, 'nine selectable near-term dates render');
+    for (const label of ['05:30 PM', '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM']) {
+      await modal.getByRole('button', { name: `Select ${label}` }).waitFor({ state: 'visible' });
+    }
+
+    const continueButton = modal.getByRole('button', { name: 'Continue →' });
+    await continueButton.waitFor({ state: 'visible' });
+    assert.equal(await continueButton.isDisabled(), true, 'Continue is disabled until a date and slot are explicitly selected');
+    await modal.locator('.cr-step2-continue-hint').waitFor({ state: 'visible' });
+    assert.match(await modal.locator('.cr-step2-continue-hint').innerText(), /Select a time slot/);
+
+    const layout = await modal.evaluate(element => {
+      const dialog = element.getBoundingClientRect();
+      const body = element.querySelector('.cr-dialog-content');
+      const footer = element.querySelector('.cr-dialog-footer');
+      const header = element.querySelector('.cr-dialog-header');
+      const stepper = element.querySelector('.cr-zip-booking-progress');
+      if (!body || !footer || !header || !stepper) return null;
+      const bodyRect = body.getBoundingClientRect();
+      const footerRect = footer.getBoundingClientRect();
+      const css = getComputedStyle(element);
+      const bodyCss = getComputedStyle(body);
+      return {
+        display: css.display,
+        direction: css.flexDirection,
+        maxHeight: css.maxHeight,
+        bodyMinHeight: bodyCss.minHeight,
+        bodyOverflowY: bodyCss.overflowY,
+        dialogTop: dialog.top,
+        dialogBottom: dialog.bottom,
+        headerTop: header.getBoundingClientRect().top,
+        stepperTop: stepper.getBoundingClientRect().top,
+        bodyBottom: bodyRect.bottom,
+        footerTop: footerRect.top,
+        footerBottom: footerRect.bottom,
+        viewportHeight: innerHeight,
+      };
+    });
+    assert.ok(layout, 'modal exposes its fixed header, stepper, scroll body and footer');
+    assert.equal(layout.display, 'flex', 'booking modal is a flex column');
+    assert.equal(layout.direction, 'column');
+    assert.equal(layout.bodyMinHeight, '0px', 'scroll body has min-height: 0');
+    assert.equal(layout.bodyOverflowY, 'auto', 'only the content body scrolls');
+    assert.ok(layout.dialogTop >= 0 && layout.dialogBottom <= layout.viewportHeight + 1, 'modal stays inside the viewport');
+    assert.ok(layout.headerTop < layout.stepperTop && layout.stepperTop < layout.bodyBottom, 'header and stepper remain pinned above the scroll body');
+    assert.ok(layout.bodyBottom <= layout.footerTop + 1, 'footer remains outside the scroll body');
+    assert.ok(layout.footerBottom <= layout.viewportHeight + 1, 'Continue footer stays visible in the viewport');
+
+    await modal.getByRole('button', { name: 'Select 06:30 PM' }).click();
+    assert.equal(await continueButton.isDisabled(), false, 'a validated date/time enables Continue');
+    await continueButton.click();
+    await modal.locator('.cr-zip-booking-progress span[aria-current="step"]').filter({ hasText: '3 · Confirm' }).waitFor({ state: 'visible' });
+    await modal.getByText('BOOKING DETAILS', { exact: true }).waitFor({ state: 'visible' });
+    await modal.getByText('YOUR DETAILS', { exact: true }).waitFor({ state: 'visible' });
+    const summaryLayout = await modal.evaluate(element => {
+      const dialog = element.getBoundingClientRect();
+      const footer = element.querySelector('.cr-dialog-footer')?.getBoundingClientRect();
+      return footer ? { bottom: footer.bottom, viewportHeight: innerHeight, dialogBottom: dialog.bottom } : null;
+    });
+    assert.ok(summaryLayout && summaryLayout.bottom <= summaryLayout.viewportHeight + 1 && summaryLayout.bottom <= summaryLayout.dialogBottom + 1,
+      'Step 3 retains its visible sticky footer');
+    assert.deepEqual(pageErrors.slice(targetErrors), [], 'Jaipur booking flow has no unhandled browser errors');
+    console.log(`PASS vijaysalojaipur Book Appointment Step 2 at ${viewport.width}x${viewport.height}: deduplicated ₹250/25 min service, stylist, 9 dates, 5 evening slots, pinned Continue and Step 3; no booking/payment created.`);
+  }
+
+  assert.deepEqual(deniedWrites, [], 'all direct and Jaipur browser scenarios attempted no backend writes or payments');
   console.log('PASS /customer-app on mobile: synthetic salon → validated slot → checkout summary → guest sign-in; no reservation or payment');
   console.log('PASS: all 16 direct templates and the customer directory checked with isolated browser fixtures; no real bookings or payments.');
 } catch (error) {
