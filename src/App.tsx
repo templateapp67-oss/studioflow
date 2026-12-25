@@ -10,7 +10,7 @@ import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 
 import type { Session } from '@supabase/supabase-js';
 import { useAuthSession } from './lib/useAuthSession';
 import { appendAuthErrorParams, clearOAuthIntent, consumeOAuthCallbackForwarded, hasAuthCallbackFragment, hasAuthCallbackQuery, hasAuthErrorParams, hasOAuthExchangeParams, markOAuthCallbackForwarded, readAuthUrlError, readOAuthIntent } from './lib/authEntry';
-import { isBillingInterval, isPricingPlanId, pricingResumePath } from './lib/nexoraPricing';
+import { PRICING_PLANS, pricingResumePath } from './lib/nexoraPricing';
 import { trackNexoraFunnel } from './lib/nexoraFunnelTracking';
 import { metadataRole, OWNER_DASHBOARD_PATH, ownerDestination, ownerEntryView, readOwnerSiteState, readOwnerWebsite, readOwnerWebsiteSlug, roleMetadata } from './lib/authRole';
 import { OWNER_OVERVIEW_MODULE } from './lib/ownerNavigation';
@@ -221,12 +221,15 @@ function Application() {
  const publicHomeRoute=location.pathname==='/'&&!slug&&!customer&&!customerApp&&!inviteEntry&&!recovery&&!ownerSlug&&!entryTemplate&&!createTemplate&&!authEntry;
  const [oauthIntentPending,setOauthIntentPending]=useState(()=>location.pathname==='/'&&!slug&&!customer&&!customerApp&&!inviteEntry&&!ownerSlug&&!createTemplate&&authCallbackEntry&&Boolean(readOAuthIntent()));
  const pricingParams=new URLSearchParams(location.search);
- const pricingPlanId=pricingParams.get('pricing_plan');
- const pricingBilling=pricingParams.get('billing_interval');
+ // Resolve the query into canonical catalogue values before constructing a
+ // navigation target. Never forward a URL-supplied value into location.replace.
+ const requestedPricingPlan=pricingParams.get('pricing_plan');
+ const pricingPlan=PRICING_PLANS.find(plan=>plan.id===requestedPricingPlan);
+ const pricingBilling=pricingParams.get('billing_interval')==='monthly'?'monthly':'annual';
  const onRecovery=useCallback(()=>{try{sessionStorage.setItem('studioflow_recovery','1');}catch{}setRecovery(true);},[]);
  const {session,ready:authReady,error:authError,mfa,retryMfa,retrySession}=useAuthSession(onRecovery);
  const resumeWorkspaceEntry=publicHomeRoute&&Boolean(session?.user.id)&&metadataRole(session?.user.user_metadata)!=='customer';
- const pricingRedirectTarget=session&&!recovery&&isPricingPlanId(pricingPlanId)?pricingResumePath({planId:pricingPlanId,billingInterval:isBillingInterval(pricingBilling)?pricingBilling:'annual'}):'';
+ const pricingRedirectTarget=session&&!recovery&&pricingPlan?pricingResumePath({planId:pricingPlan.id,billingInterval:pricingBilling}):'';
  // Google owner sign-in returning to a plain platform /login, /sign-in or /sign-up callback
  // replaces history with `/` once the OAuth intent is consumed. Storefront subdomains (where `/`
  // is the customer site), direct `/login` workspace entries and cross-tab auth events stay out.
