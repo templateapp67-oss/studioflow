@@ -39,6 +39,25 @@ export function App() {
     );
   });
   const [workspaceTemplate, setWorkspaceTemplate] = useState<SalonTemplate>(SALON_TEMPLATES[0]);
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.classList.contains('dark');
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', isDark);
+    root.classList.toggle('light', !isDark);
+    try {
+      localStorage.setItem('nexora-theme', isDark ? 'dark' : 'light');
+    } catch {
+      // Ignore storage access errors in restricted contexts
+    }
+  }, [isDark]);
+
+  const toggleTheme = () => setIsDark((prev) => !prev);
 
   useEffect(() => {
     const onPopState = () => {
@@ -86,6 +105,8 @@ export function App() {
         <CustomerPortal
           onBack={() => navigate('landing', '/')}
           onPreviewTemplate={(tpl) => setPreviewTemplate(tpl)}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
         />
       ) : (
         <LandingPage
@@ -97,6 +118,8 @@ export function App() {
           }}
           onOpenLogin={() => navigate('login', '/login')}
           onOpenCustomerApp={() => navigate('customer', '/?app=1')}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
         />
       )}
 

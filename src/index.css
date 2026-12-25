@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @font-face {
   font-family: "Manrope";
@@ -41,6 +42,7 @@
 }
 
 :root {
+  color-scheme: light;
   --nx-bg: #f9f9ff;
   --nx-ink: #151c27;
   --nx-muted: #525b6c;
@@ -53,12 +55,20 @@
   background-color: var(--nx-bg);
 }
 
+:root.dark {
+  color-scheme: dark;
+  --nx-bg: #0c0f1a;
+  --nx-ink: #eef1f8;
+  --nx-muted: #9aa5b8;
+  --nx-border: rgba(255, 255, 255, 0.1);
+}
+
 html {
   scroll-behavior: smooth;
 }
 
 .nx-ink-body {
-  color: #151c27;
+  color: var(--nx-ink);
 }
 
 .nx-heading {
