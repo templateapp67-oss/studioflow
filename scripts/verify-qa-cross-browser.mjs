@@ -457,7 +457,7 @@ function sameOriginOnly(request) {
 }
 
 // Reviewed read-only fixture endpoints, shared with the existing preview E2E contract.
-const fixtureHost = 'zilwgiuiygqqardzutxi.supabase.co';
+const fixtureHost = 'studioflow-preview.invalid';
 const publicReadTables = new Set([
   'site_settings', 'landing_sections', 'navigation_items', 'business_categories',
   'feature_categories', 'features', 'pricing_plans', 'promotional_creatives',
