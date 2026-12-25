@@ -10,7 +10,15 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint:edge": "tsc -p tsconfig.edge.json --noEmit",
+    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity",
+    "test:built": "node scripts/run-all-verifications.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/bookingReceiptPdf.test.ts tests/subscriptionWebhookQueue.test.mjs tests/subscriptionWebhookEndpoint.test.mjs && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti && npm run test:recurring-subscriptions",
+    "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
+    "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
+    "test:customer-identity": "node scripts/verify-customer-unified-identity.mjs",
+    "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
+    "test:recurring-subscriptions": "node --import tsx scripts/verify-recurring-plan-catalog.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
