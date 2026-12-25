@@ -18,6 +18,8 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/nexora-jaipur-competition.yml"
+  push:
+    branches: [arena/06f365c7-studioflow]
   workflow_dispatch:
 
 permissions:
