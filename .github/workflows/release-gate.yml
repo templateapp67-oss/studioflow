@@ -4,7 +4,7 @@ name: Release gate
 #
 # Trust model (why this file is safe even though PRs can edit it):
 #   * The job always checks out the *base* commit (`github.event.pull_request.base.sha`
-#     for PRs, the default branch for manual/scheduled runs), so the gate code
+#     for PRs, the default branch for workflow_run/manual/scheduled runs), so the gate code
 #     that executes is the reviewed version from the target branch, never the
 #     pull request's copy.
 #   * The gate reads GitHub check-run evidence restricted to the trusted
@@ -17,16 +17,24 @@ name: Release gate
 #   * `pull_request` (not `pull_request_target`) is used on purpose so the check
 #     run attaches to the pull request head SHA, which is what a required status
 #     check evaluates. The trusted-base evaluator waits for terminal evidence
-#     and reports the same observation. Upstream workflow completions do not
-#     fan out duplicate evaluators; one PR-head run collects exact-SHA evidence.
+#     and reports the same observation. `workflow_run` notifications resolve the source
+#     PR by exact SHA and use the same barrier; they never replace the PR-head check.
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   pull_request_review:
     types: [submitted, edited, dismissed]
-  push:
-    branches: [feat/dograh-voice-widget]
+  workflow_run:
+    workflows:
+      - CI
+      - NEXORA Jaipur Competition CI
+      - Render Bun verification
+      - Render Preview CI
+      - Security scans
+      - StudioFlow dependency audit
+      - Supabase Preview
+    types: [completed]
   workflow_dispatch:
     inputs:
       pr:
@@ -44,13 +52,13 @@ on:
 # Actions API, and nothing here needs to mutate the repository.
 permissions: {}
 
-# Each PR-head run is authoritative and waits for all applicable checks on
-# that exact SHA. Review events re-evaluate the same PR head after an
-# independent reviewer changes the tamper-guard decision.
+# The pull_request run publishes the authoritative PR-head required check.
+# workflow_run runs are secondary diagnostics/re-evaluations and must pass the
+# same exact-SHA barrier before evaluating a PR.
 concurrency:
-  group: release-gate-${{ github.event_name }}-${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+  group: release-gate-${{ github.event_name }}-${{ github.event.workflow_run.head_sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
   # GitHub replaces an existing pending run in a shared concurrency group even
-  # when cancel-in-progress is false. Isolate every PR/review event and attempt;
+  # when cancel-in-progress is false. Isolate every notification and attempt;
   # the evaluator still requires terminal evidence for the exact SHA.
   cancel-in-progress: false
 jobs:
@@ -105,13 +113,13 @@ jobs:
 
       - name: Wait for all applicable exact-SHA check runs to finish
         id: preflight
-        if: steps.bootstrap.outputs.bootstrap != 'true' && steps.bootstrap.outputs.supports_evidence_wait != 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review')
+        if: steps.bootstrap.outputs.bootstrap != 'true' && steps.bootstrap.outputs.supports_evidence_wait != 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review' || github.event_name == 'workflow_run')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_API_URL: ${{ github.api_url }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GATE_PR: ${{ github.event.pull_request.number }}
-          GATE_SHA: ${{ github.event.pull_request.head.sha }}
+          GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
           RELEASE_GATE_WAIT_SECONDS: '7200'
           RELEASE_GATE_POLL_SECONDS: '60'
         run: |
@@ -171,17 +179,27 @@ jobs:
             throw new Error('GitHub API ' + path + ' returned more than 2000 entries; refusing to evaluate a truncated list');
           }
 
-          if (!pr || !sha) throw new Error('PR preflight requires the current pull request number and head SHA');
+          let resolvedPr = pr;
+          if (!resolvedPr) {
+            const associatedPulls = await paginate('/repos/' + repo + '/commits/' + sha + '/pulls');
+            const matchingPull = associatedPulls.find((pull) =>
+              pull.state === 'open' && pull.base?.ref === 'main' && pull.head?.sha === sha);
+            if (matchingPull) resolvedPr = String(matchingPull.number);
+          }
           let shouldWaitForPullChecks = false;
-          const currentPr = await api('/repos/' + repo + '/pulls/' + pr);
-          if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
-            shouldWaitForPullChecks = true;
+          if (resolvedPr) {
+            const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
+            if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
+              shouldWaitForPullChecks = true;
+            } else {
+              console.log('Associated pull request is closed or its head changed; the trusted evaluator will handle branch/stale semantics.');
+            }
           } else {
-            console.log('PR head changed or closed during compatibility preflight; the trusted evaluator will report the tested SHA as stale.');
+            console.log('No open main-targeting PR is associated with this workflow_run SHA; continue in branch mode.');
           }
 
           if (shouldWaitForPullChecks) {
-            const changedFileRecords = await paginate('/repos/' + repo + '/pulls/' + pr + '/files');
+            const changedFileRecords = await paginate('/repos/' + repo + '/pulls/' + resolvedPr + '/files');
             const changedFiles = changedFileRecords.map((file) => file.filename);
             const applicable = REQUIRED_CHECKS.filter((entry) => {
               if (!['required', 'conditional'].includes(entry.classification) || entry.selfEvaluating) return false;
@@ -192,7 +210,7 @@ jobs:
             const deadline = Date.now() + timeoutMs;
 
             while (true) {
-              const currentPr = await api('/repos/' + repo + '/pulls/' + pr);
+              const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
               if (currentPr.state !== 'open' || currentPr.head?.sha !== sha) {
                 console.log('PR head changed or closed during preflight; the trusted evaluator will report the tested SHA as stale.');
                 break;
@@ -235,10 +253,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GATE_PR: ${{ github.event.pull_request.number || inputs.pr }}
-          GATE_SHA: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
-          GATE_SOURCE_EVENT: ${{ github.event_name == 'pull_request_review' && 'pull_request' || github.event_name }}
-          GATE_WAIT_FOR_EVIDENCE: ${{ steps.bootstrap.outputs.supports_evidence_wait == 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review' || (github.event_name == 'push' && github.ref_name == 'feat/dograh-voice-widget')) }}
+          GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.sha }}
+          GATE_SOURCE_EVENT: ${{ github.event.workflow_run.event || github.event_name }}
+          GATE_WAIT_FOR_EVIDENCE: ${{ steps.bootstrap.outputs.supports_evidence_wait == 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review' || github.event_name == 'workflow_run') }}
         run: |
           set -euo pipefail
           mkdir -p test-results/release-gate
