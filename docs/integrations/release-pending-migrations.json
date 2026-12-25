@@ -8,7 +8,11 @@
       "name": "whatsapp_billing",
       "sha256": "aba1dadf601f40aeb9af3038e250517ab32d38ca21df5876cde451b2aca2bd1b",
       "purpose": "Tenant WhatsApp quotas, wallet and provider reconciliation",
-      "reason": "Requires owner review and staging validation before release."
+      "reason": "Requires owner review and staging validation before release.",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
+    },
+    {
       "version": "20261221170000",
       "name": "owner_promotions_rewards_enquiries",
       "file": "20261221170000_owner_promotions_rewards_enquiries.sql",
