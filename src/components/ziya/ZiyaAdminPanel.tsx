@@ -226,8 +226,9 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       logSupabaseError('studioflow_ziya_admin_save_promotion', err);
       setNotice({
         tone: 'err',
-        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_save_promotion', 'Failed to save promotion.'),
-        text: getSupabaseErrorMessage(err, 'Failed to save promotion.'),
+        text: isMissingRpc(err, 'studioflow_ziya_admin_save_promotion')
+          ? ziyaRpcFailure(err, 'studioflow_ziya_admin_save_promotion', 'Failed to save promotion.')
+          : getSupabaseErrorMessage(err, 'Failed to save promotion.'),
       });
     } finally {
       setBusy(false);
@@ -249,8 +250,9 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       logSupabaseError('studioflow_ziya_admin_delete_promotion', err);
       setNotice({
         tone: 'err',
-        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_delete_promotion', 'Could not delete promotion.'),
-        text: getSupabaseErrorMessage(err, 'Could not delete promotion.'),
+        text: isMissingRpc(err, 'studioflow_ziya_admin_delete_promotion')
+          ? ziyaRpcFailure(err, 'studioflow_ziya_admin_delete_promotion', 'Could not delete promotion.')
+          : getSupabaseErrorMessage(err, 'Could not delete promotion.'),
       });
     } finally {
       setBusy(false);
@@ -281,8 +283,9 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       logSupabaseError('studioflow_ziya_admin_save_loyalty_settings', err);
       setNotice({
         tone: 'err',
-        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_save_loyalty_settings', 'Could not save loyalty settings.'),
-        text: getSupabaseErrorMessage(err, 'Could not save loyalty settings.'),
+        text: isMissingRpc(err, 'studioflow_ziya_admin_save_loyalty_settings')
+          ? ziyaRpcFailure(err, 'studioflow_ziya_admin_save_loyalty_settings', 'Could not save loyalty settings.')
+          : getSupabaseErrorMessage(err, 'Could not save loyalty settings.'),
       });
     } finally {
       setBusy(false);
@@ -319,8 +322,9 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       logSupabaseError('studioflow_ziya_admin_save_loyalty_reward', err);
       setNotice({
         tone: 'err',
-        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_save_loyalty_reward', 'Could not save loyalty reward.'),
-        text: getSupabaseErrorMessage(err, 'Could not save loyalty reward.'),
+        text: isMissingRpc(err, 'studioflow_ziya_admin_save_loyalty_reward')
+          ? ziyaRpcFailure(err, 'studioflow_ziya_admin_save_loyalty_reward', 'Could not save loyalty reward.')
+          : getSupabaseErrorMessage(err, 'Could not save loyalty reward.'),
       });
     } finally {
       setBusy(false);
@@ -342,8 +346,9 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       logSupabaseError('studioflow_ziya_admin_delete_loyalty_reward', err);
       setNotice({
         tone: 'err',
-        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_delete_loyalty_reward', 'Could not delete reward tier.'),
-        text: getSupabaseErrorMessage(err, 'Could not delete reward tier.'),
+        text: isMissingRpc(err, 'studioflow_ziya_admin_delete_loyalty_reward')
+          ? ziyaRpcFailure(err, 'studioflow_ziya_admin_delete_loyalty_reward', 'Could not delete reward tier.')
+          : getSupabaseErrorMessage(err, 'Could not delete reward tier.'),
       });
     } finally {
       setBusy(false);
@@ -391,8 +396,9 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       logSupabaseError('studioflow_ziya_admin_adjust_points', err);
       setNotice({
         tone: 'err',
-        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_adjust_points', 'Manual point adjustment failed.'),
-        text: getSupabaseErrorMessage(err, 'Manual point adjustment failed.'),
+        text: isMissingRpc(err, 'studioflow_ziya_admin_adjust_points')
+          ? ziyaRpcFailure(err, 'studioflow_ziya_admin_adjust_points', 'Manual point adjustment failed.')
+          : getSupabaseErrorMessage(err, 'Manual point adjustment failed.'),
       });
     } finally {
       setBusy(false);
@@ -416,8 +422,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
         tone: 'err',
         text: isMissingRelation(err, 'studioflow_enquiries')
           ? 'Ziya enquiries are not enabled on this database. The enquiry status was not changed.'
-          : err instanceof Error ? err.message : 'Could not update enquiry status.',
-        text: getSupabaseErrorMessage(err, 'Could not update enquiry status.'),
+          : getSupabaseErrorMessage(err, 'Could not update enquiry status.'),
       });
     } finally {
       setBusy(false);
