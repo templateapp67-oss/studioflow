@@ -1,6 +1,5 @@
 {
   "status": "pending_owner_review",
-  "status": "no_pending_migrations",
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
@@ -46,8 +45,7 @@
       "legacy_pre_hotfix": true,
       "status": "pending_owner_review",
       "owner_review": "pending"
-  "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
-  "migrations": [
+    },
     {
       "version": "20261221170000",
       "name": "owner_promotions_rewards_enquiries",

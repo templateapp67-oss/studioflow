@@ -163,20 +163,18 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       }
     } catch (err) {
       setData(null);
+      const missingDashboardRpc = isMissingRpc(err, 'studioflow_ziya_admin_dashboard');
+      if (!missingDashboardRpc) {
+        logSupabaseError('loadDashboard / studioflow_ziya_admin_dashboard', err);
+      }
       setNotice({
         tone: 'err',
-        text: isMissingRpc(err, 'studioflow_ziya_admin_dashboard')
+        text: missingDashboardRpc
           ? 'Ziya promotions, enquiries, and loyalty administration are not enabled on this database. No changes were made; loyalty rewards remain quarantined.'
-          : err instanceof Error
-            ? err.message
-            : 'Unable to load Ziya Promotions & Style Rewards data from Supabase.',
-      logSupabaseError('loadDashboard / studioflow_ziya_admin_dashboard', err);
-      setNotice({
-        tone: 'err',
-        text: getSupabaseErrorMessage(
-          err,
-          'Unable to load promotions, rewards and enquiries from Supabase.',
-        ),
+          : getSupabaseErrorMessage(
+              err,
+              'Unable to load promotions, rewards and enquiries from Supabase.',
+            ),
       });
     } finally {
       setLoading(false);
