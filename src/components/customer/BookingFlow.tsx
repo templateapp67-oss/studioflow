@@ -116,7 +116,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  const slotVerified=canCheckSlots&&!!date&&!!slot&&!slotLoading&&validatedSlotQueryKey===slotQueryKey
   &&!(branchChoices.some((b:any)=>b.isActive!==false)&&!branchId)
   &&slots.some(s=>s.time===slot.time&&s.stylistId===slot.stylistId);
- const stepTwoContinueHint=!date?'Choose a date':slotLoading?'Checking selected time…':!slot?'Select a time slot':!slotVerified?'Verifying selected time slot…':'Ready to confirm';
+ const stepTwoContinueHint=!date?'Choose a date':availabilityError?'Retry availability to continue':slotLoading?'Checking selected time…':!slot?(validatedSlotQueryKey===slotQueryKey&&ids.length>0&&!slots.length?'No times available — choose another date':'Select a time slot'):!slotVerified?'Verifying selected time slot…':'Ready to confirm';
  useEffect(()=>{if(auth&&!session&&!existing)savePendingBookingFlow({salonSlug:salon.slug,ids,stylist,date,slot,branchId,notes,demo,marketplace});},[auth,session?.user.id,existing,salon.slug,serviceKey,stylist,date,slot,branchId,notes,demo,marketplace]);
  useEffect(()=>{
   if(!salon.slug||reserved)return;
