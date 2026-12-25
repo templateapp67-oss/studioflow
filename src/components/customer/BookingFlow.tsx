@@ -73,7 +73,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  const [branchId,setBranchId]=useState(initialBranchId||(initialActiveBranches.length===1?initialActiveBranches[0].id:''));
  const branch=branchChoices.find(branch=>branch.id===branchId);
  const hasMatchingSlot=initialSlot&&(!initialSlot.branchId||initialSlot.branchId===branchId);
- const hasPreselectedService=valid.length===1&&initialIds.length===1;
+ const hasPreselectedService=valid.length===1;
  const [selectStep,setSelectStep]=useState(hasMatchingSlot||(hasPreselectedService&&(branchId||initialActiveBranches.length<=1))?2:1);
  const [serviceCategory,setServiceCategory]=useState('all');
  const content=useRef<HTMLDivElement>(null);
