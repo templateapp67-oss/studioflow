@@ -51,7 +51,7 @@ async function routeToPreview(route) {
     return route.abort();
   }
 
-  const supabaseOrigin = 'https://zilwgiuiygqqardzutxi.supabase.co';
+  const supabaseOrigin = 'https://studioflow-preview.invalid';
   if (requestUrl.origin === supabaseOrigin) {
     const corsHeaders = {
       'access-control-allow-origin': origin,
@@ -1307,7 +1307,7 @@ try {
     const encode = (value) => window.btoa(JSON.stringify(value))
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
     const accessToken = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
-      iss: 'https://zilwgiuiygqqardzutxi.supabase.co/auth/v1',
+      iss: 'https://studioflow-preview.invalid/auth/v1',
       sub: 'audit-owner',
       aud: 'authenticated',
       role: 'authenticated',
