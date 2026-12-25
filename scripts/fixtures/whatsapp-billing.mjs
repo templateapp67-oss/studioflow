@@ -69,24 +69,33 @@ await sql(`insert into studioflow_commercial.subscription_payment_events values 
 assert.equal((await reserve('refunded-replacement','confirmed')).action,'upgrade')
 await sql(`update studioflow_commercial.workspace_terms set starts_at=now()-interval '0.5 seconds', ends_at=now()-interval '0.1 seconds' where id='${replacement}'`)
 assert.equal((await reserve('expired-replacement','confirmed')).action,'upgrade')
-// A verified annual term, a 14-day trial, and a captured monthly term at
-// a non-catalog price must not activate this monthly WhatsApp plan matrix.
-const annual='66666666-6666-4666-8666-666666666666';
-const trial='77777777-7777-4777-8777-777777777777';
-const wrongPrice='88888888-8888-4888-8888-888888888888';
-await sql(`insert into studioflow_commercial.plan_versions values
+// Keep each non-monthly case in a separate owner workspace so each term is
+// independently evaluated as the latest effective term.
+const annualOwner='66666666-6666-4666-8666-666666666660';
+const annual='66666666-6666-4666-8666-666666666661';
+const trialOwner='77777777-7777-4777-8777-777777777770';
+const trial='77777777-7777-4777-8777-777777777771';
+const wrongOwner='88888888-8888-4888-8888-888888888880';
+const wrongPrice='88888888-8888-4888-8888-888888888881';
+await sql(`insert into auth.users(id) values
+ ('${annualOwner}'),('${trialOwner}'),('${wrongOwner}');
+insert into studioflow_commercial.plan_versions values
  ('${annual}','grow','annual',166556),
  ('${trial}','grow','trial',0),
  ('${wrongPrice}','grow','days_30',166557);
 insert into studioflow_commercial.workspace_terms values
- ('${annual}','${b}','${annual}',now()-interval '30 days',now()+interval '335 days'),
- ('${trial}','${b}','${trial}',now()-interval '2 days',now()+interval '12 days'),
- ('${wrongPrice}','${b}','${wrongPrice}',now()-interval '1 day',now()+interval '29 days');
+ ('${annual}','${annualOwner}','${annual}',now()-interval '30 days',now()+interval '335 days'),
+ ('${trial}','${trialOwner}','${trial}',now()-interval '2 days',now()+interval '12 days'),
+ ('${wrongPrice}','${wrongOwner}','${wrongPrice}',now()-interval '1 day',now()+interval '29 days');
 insert into studioflow_commercial.subscription_payment_events values
- ('${b}','${annual}','capture',now(),'INR','razorpay',166556),
- ('${b}','${wrongPrice}','capture',now(),'INR','razorpay',166557);`)
-assert.equal(await get(`select wa_access('${b}','campaign') v`),false,
-  'verified annual, trial and wrong-catalog-price captures cannot activate monthly WhatsApp entitlements')
+ ('${annualOwner}','${annual}','capture',now(),'INR','razorpay',166556),
+ ('${wrongOwner}','${wrongPrice}','capture',now(),'INR','razorpay',166557);`)
+assert.equal(await get(`select wa_access('${annualOwner}','campaign') v`),false,
+  'a verified annual term must not activate monthly WhatsApp entitlements')
+assert.equal(await get(`select wa_access('${trialOwner}','campaign') v`),false,
+  'a 14-day trial must not activate paid monthly WhatsApp entitlements')
+assert.equal(await get(`select wa_access('${wrongOwner}','campaign') v`),false,
+  'a verified monthly payment at a non-catalog price must not activate WhatsApp entitlements')
 // Verify every advertised plan and missing capture/price gate, not only Lite.
 const matrix=await db.query('select plan_key,price_paise,seats,marketing,utility,ai from salon_plans order by price_paise')
 assert.deepEqual(matrix.rows.map(p=>[p.plan_key,p.price_paise,p.seats,p.marketing,p.utility,p.ai]),[
@@ -107,5 +116,5 @@ for(const [i,p] of matrix.rows.entries()){
    assert.equal((await get(`select wa_reserve('${b}','matrix-marketing-${i}','campaign') v`)).included_quota_used,1)
  }
 }
-console.log('PASS quota, wallet, duplicate payment, tenant isolation, seat serialization, early receipt, top-up history and superseding term denial')
+console.log('PASS quota, wallet, duplicate payment, tenant isolation, seat limits, early receipt, top-up history and superseding term denial')
 await db.close()
