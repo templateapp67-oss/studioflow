@@ -8,12 +8,16 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
 
 assert.ok(existsSync('dist/server.cjs'), 'Run npm run build before verify-production-routes.mjs');
+const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
+assert.equal(packageJson.scripts?.start, 'node scripts/start-production.mjs', 'npm start must use the production-only entry point');
 const probe = createServer();
 await new Promise((resolve, reject) => probe.once('error', reject).listen(0, '127.0.0.1', resolve));
 const port = probe.address().port;
 await new Promise(resolve => probe.close(resolve));
-const child = spawn(process.execPath, ['--import', './scripts/fixtures/storefront-offline-fetch.mjs', 'dist/server.cjs', '--port', String(port)], {
-  env: { ...process.env, NODE_ENV: 'production', STUDIOFLOW_LOCAL_AUDIT: '0', RESEND_API_KEY: '', STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT: '1' },
+const childEnv = { ...process.env, STUDIOFLOW_LOCAL_AUDIT: '0', RESEND_API_KEY: '', STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT: '1' };
+delete childEnv.NODE_ENV;
+const child = spawn(process.execPath, ['--import', './scripts/fixtures/storefront-offline-fetch.mjs', 'scripts/start-production.mjs', '--port', String(port)], {
+  env: childEnv,
   detached: true,
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -243,6 +247,18 @@ try {
   const recoveryGet = await get('/api/account/recovery-codes/active');
   assert.equal(recoveryGet.status, 401, 'recovery-window probe needs a session');
   assert.equal(JSON.parse(recoveryGet.body).active, false);
+  const unsupportedRecovery = await fetch(base + '/api/account/recovery-codes/consume');
+  assert.equal(unsupportedRecovery.status, 405, 'consume GET returns a method denial instead of a missing endpoint');
+  assert.equal(unsupportedRecovery.headers.get('allow'), 'POST');
+  assert.equal((await unsupportedRecovery.json()).error, 'Method not allowed.');
+  const unsupportedActive = await fetch(base + '/api/account/recovery-codes/active', { method: 'POST' });
+  assert.equal(unsupportedActive.status, 405);
+  assert.equal(unsupportedActive.headers.get('allow'), 'GET');
+  const securityProbe = await fetch(base + '/api/security-center');
+  assert.equal(securityProbe.status, 200);
+  assert.equal(securityProbe.headers.get('ratelimit-limit'), '60');
+  assert.deepEqual(Object.keys(await securityProbe.json()).sort(), ['configured', 'dns_checks', 'enabled', 'pentagi', 'reason']);
+
   const asset = readdirSync('dist/assets').find(file => /^main-.*\.js$/.test(file));
   assert.ok(asset);
   route = await get('/assets/' + asset);

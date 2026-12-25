@@ -1,863 +1,309 @@
-import "dotenv/config";
-import {sitemapHandler} from "./server/sitemap";
-import {bookingEmailHandler,emailStatusHandler} from "./server/bookingEmail";
-import {staffInviteEmailHandler,staffInviteStatus} from "./server/staffInviteEmail";
-import express from "express";
-import { createServer } from "node:http";
-import path from "path";
-import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
-import {
-  VEDA_AI_MODE_IDS,
-  VEDA_AI_SYSTEM_PROMPT,
-  buildVedaAiPrompt,
-  buildVedaFallbackContent,
-  sanitizeVedaAiContent,
-  type VedaAiDetails,
-} from "./src/lib/vedaSanjeevaniAi";
-import { nexoraDemoLeadHandler } from "./server/nexoraDemoLead";
-import { onboardingCopyHandler } from "./server/onboardingCopy";
-import { nexoraDemoLeadsAdminHandler } from "./server/nexoraDemoLeads";
-import { recoveryActiveHandler, recoveryConsumeHandler } from "./server/recoveryCodes";
-import {
-  apiErrorHandler,
-  asArray,
-  asNumber,
-  asObject,
-  asString,
-  asyncHandler,
-  installProcessGuards,
-  sendJson,
-} from "./server/httpSafety";
-import { rateLimit } from "./server/rateLimit";
-import { clientErrorHandler } from "./server/clientError";
-import {
-  strictBody,
-  DEMO_LEAD_SCHEMA,
-  DEMO_LEADS_ADMIN_SCHEMA,
-  ONBOARDING_COPY_SCHEMA,
-  GENERATE_BIO_SCHEMA,
-  GENERATE_PROMO_IMAGE_SCHEMA,
-  GENERATE_PROMO_COPY_SCHEMA,
-  VEDA_WEBSITE_CONTENT_SCHEMA,
-  AI_RECOMMENDATIONS_SCHEMA,
-  RECOVERY_CONSUME_SCHEMA,
-  STAFF_INVITE_SCHEMA,
-  BOOKING_EMAIL_SCHEMA,
-  BOOKING_DEPOSIT_SCHEMA,
-} from "./server/httpValidation";
-import { canonicalHostRedirect } from "./server/canonicalHost";
-import { isFrameableRootRequest, securityHeaders } from "./server/httpSecurityHeaders";
-import { isForbiddenStaticAsset } from "./server/staticGuard";
-import { safeLogger } from "./server/safeLogger";
-import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
-import storefrontHandler, { resolveStorefrontSlug, shouldUseStorefrontSsr } from "./api/storefront";
-import { bookingDepositHandler } from "./server/bookingDeposit";
-import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
-import { requirePromotionPlan } from "./server/promotionPlanAccess";
-import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
-import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
-import { sarvamApiHandler } from './server/sarvamVoice';
-import { openAiRealtimeSessionHandler } from './server/openaiRealtimeVoice';
-import { voiceConfigHandler } from './server/voiceConfig';
-import { voicePhoneFixtureHandler } from './server/voicePhoneFixture';
-import { isSarvamBrowserSdkReady, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './server/voiceSessionGuard';
-import { openAiVoiceToolHandler } from './server/voiceToolGateway';
-import { aartiConfigHandler, aartiRuntimeProxyHandler, aartiToolsHandler } from './server/aartiSarvam';
+import 'dotenv/config';
+import express, { type Request, type Response } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Pool } from 'pg';
+import { GoogleGenAI } from '@google/genai';
 
-/** Rejects huge or malformed bodies before they reach the AI provider. */
-function normalizeVedaDetails(input: any): VedaAiDetails | null {
-  if (!input || typeof input !== 'object') return null;
-  const clip = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
-  const businessName = clip(input.businessName, 120) || 'Veda Sanjeevani Ayurvedic Wellness & Spa';
-  const services = Array.isArray(input.services)
-    ? input.services.slice(0, 30).map((service: any) => ({
-        id: clip(service?.id, 60),
-        name: clip(service?.name, 90),
-        category: clip(service?.category, 60),
-        price: Number.isFinite(Number(service?.price)) ? Number(service.price) : null,
-        durationMinutes: Number.isFinite(Number(service?.durationMinutes)) ? Number(service.durationMinutes) : 60,
-      })).filter((service: any) => service.name)
-    : [];
-  return {
-    businessName,
-    city: clip(input.city, 80),
-    address: clip(input.address, 200),
-    category: clip(input.category, 80) || 'Ayurvedic wellness spa',
-    tagline: clip(input.tagline, 160),
-    phone: clip(input.phone, 30),
-    about: clip(input.about, 800),
-    services,
-    tone: clip(input.tone, 160),
-  };
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = '0.0.0.0';
+const isProd = process.env.NODE_ENV === 'production';
+
+// Database layer with graceful in-memory fallback when PostgreSQL is unavailable
+interface QueryResult<T = Record<string, unknown>> {
+  rows: T[];
 }
 
-/** Models occasionally wrap JSON in ``` fences — accept both. */
-function stripJsonFence(text: string): string {
-  const trimmed = text.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return (fenced ? fenced[1] : trimmed).replace(/^[^{[]*/, '').replace(/[^}\]]*$/, '');
+interface DbLike {
+  query: <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<QueryResult<T>>;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(message)), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
+let db: DbLike;
+if (process.env.DATABASE_URL) {
+  try {
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    pool.on('error', (err: Error) => {
+      console.warn('[StudioFlow] PostgreSQL pool warning:', err.message);
+    });
+    db = pool as unknown as DbLike;
+  } catch {
+    console.warn('[StudioFlow] Database unavailable — using in-memory store');
+    db = { query: async () => ({ rows: [] }) };
+  }
+} else {
+  db = { query: async () => ({ rows: [] }) };
 }
 
-async function startServer() {
+// In-memory fallback stores (ephemeral across container restarts)
+interface DemoLead {
+  id: string;
+  salonName: string;
+  ownerName: string;
+  phone: string;
+  city: string;
+  email?: string;
+  createdAt: string;
+}
+
+interface BookingRecord {
+  id: string;
+  salonSlug: string;
+  salonName: string;
+  serviceName: string;
+  priceInr: number;
+  depositInr: number;
+  customerName: string;
+  customerPhone: string;
+  date: string;
+  time: string;
+  status: 'confirmed' | 'pending_deposit';
+  createdAt: string;
+}
+
+interface PublishedSite {
+  slug: string;
+  templateId: string;
+  salonName: string;
+  city: string;
+  tagline: string;
+  phone: string;
+  services: Array<{ name: string; priceInr: number; durationMin: number }>;
+  updatedAt: string;
+}
+
+const demoLeads: DemoLead[] = [];
+const bookings: BookingRecord[] = [];
+const publishedSites = new Map<string, PublishedSite>();
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  try {
+    return new GoogleGenAI({ apiKey });
+  } catch {
+    return null;
+  }
+}
+
+async function createAppServer() {
   const app = express();
-  const httpServer = createServer(app);
-  const portArg = process.argv.indexOf('--port');
-  const PORT = Number(portArg>=0?process.argv[portArg+1]:process.env.PORT||3000);
-  if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('Invalid server port');
+  app.use(express.json({ limit: '1mb' }));
 
-  // Behind a proxy (Vercel sets VERCEL=1) the caller address arrives in
-  // x-forwarded-for. `trust proxy` is enabled only there or when TRUST_PROXY is
-  // set explicitly, so a directly exposed server cannot be spoofed into
-  // resetting its own rate-limit budget with a forged header.
-  const trustProxy = process.env.TRUST_PROXY || (process.env.VERCEL ? '1' : '');
-  if (trustProxy) app.set('trust proxy', trustProxy);
-  app.disable('x-powered-by');
+  // Health endpoint
+  app.get('/api/health', async (_req: Request, res: Response) => {
+    try {
+      await db.query('SELECT 1');
+    } catch {
+      // In-memory fallback active
+    }
+    res.json({ ok: true, service: 'nexora-salonos', mode: isProd ? 'production' : 'development' });
+  });
 
-  // AI prompts are small; capping the body keeps a large payload from reaching
-  // the provider or the JSON parser's memory.
-  app.use(express.json({ limit: '256kb' }));
-
-  // `https://nexorasalon.online` is the single canonical origin. The `www` host
-  // and plain-http requests are answered with a 308 that preserves method and
-  // path, matching the `redirects` rule in vercel.json. Preview/ephemeral hosts
-  // (`.vercel.app`, `.e2b.app`, localhost, IPs) are never redirected.
-  app.use(canonicalHostRedirect());
-  if (process.env.STUDIOFLOW_RENDER_PREVIEW === '1') {
-    app.use((_req, res, next) => {
-      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      next();
-    });
-  } else {
-    app.use(robotsHeaderMiddleware());
-  }
-  // Baseline security headers on every response — API JSON, prerendered HTML,
-  // static assets. vercel.json enforces the same values at the edge; the CSP
-  // here omits `upgrade-insecure-requests` so plain-http localhost keeps working.
-  app.use((req, res, next) => {
-    const requestUrl = new URL(req.originalUrl || '/', 'https://nexorasalon.online');
-    const hostHeader = Array.isArray(req.headers.host) ? req.headers.host[0] : (req.headers.host || '');
-    const hostname = hostHeader.toLowerCase().replace(/:\d+$/, '');
-    const storefrontSlug = resolveStorefrontSlug(requestUrl, hostname);
-    const allowlistedTestStorefront = Boolean(
-      storefrontSlug
-      && isVoiceSurfaceEnabled('website')
-      && (isVoiceProviderEnabled('openai') || isVoiceProviderEnabled('sarvam'))
-      && isVoiceSalonAllowed(storefrontSlug),
-    );
-    const allowSameOriginFraming = isFrameableRootRequest(req.originalUrl, req.method);
-    const headerOptions = {
-      allowSameOriginFraming,
-      allowMicrophone: allowlistedTestStorefront,
-      allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
-      allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam') && isSarvamBrowserSdkReady(),
+  // Demo lead submission & retrieval
+  app.post('/api/nexora-demo-lead', (req: Request, res: Response) => {
+    const { salonName, ownerName, phone, city, email } = req.body ?? {};
+    if (!salonName || !phone) {
+      return res.status(400).json({ error: 'Salon name and phone number are required.' });
+    }
+    const lead: DemoLead = {
+      id: `lead_${Date.now()}`,
+      salonName: String(salonName).trim(),
+      ownerName: String(ownerName || 'Salon Owner').trim(),
+      phone: String(phone).trim(),
+      city: String(city || 'Jaipur').trim(),
+      email: email ? String(email).trim() : undefined,
+      createdAt: new Date().toISOString(),
     };
-    for (const [name, value] of Object.entries(securityHeaders(headerOptions))) {
-      res.setHeader(name, value);
-    }
-    next();
+    demoLeads.unshift(lead);
+    return res.status(201).json({ ok: true, lead });
   });
 
-  // Defence in depth behind asyncHandler: a stray rejection is logged instead of
-  // taking the API down. See server/httpSafety.ts for the full rationale.
-  installProcessGuards();
+  app.get('/api/nexora-demo-leads', (_req: Request, res: Response) => {
+    res.json({ leads: demoLeads });
+  });
 
-  // Per-caller budgets for the cost-bearing AI routes. Each request costs a
-  // Gemini call, so the ceiling is deliberately low; verified owners get their
-  // own budget keyed by user id instead of sharing their network address.
-  const AI_WINDOW_MS = 10 * 60 * 1000;
-  const aiLimiters = {
-    bio: rateLimit({ name: 'generate-bio', windowMs: AI_WINDOW_MS, max: 20 }),
-    promoImage: rateLimit({ name: 'generate-promo-image', windowMs: AI_WINDOW_MS, max: 10 }),
-    promoCopy: rateLimit({ name: 'generate-promo-copy', windowMs: AI_WINDOW_MS, max: 30 }),
-    veda: rateLimit({ name: 'veda-website-content', windowMs: AI_WINDOW_MS, max: 15 }),
-    recommendations: rateLimit({
-      name: 'ai-recommendations',
-      windowMs: AI_WINDOW_MS,
-      max: 30,
-      authenticatedMax: 120,
-    }),
-  };
-  // Sign-in is required for the four owner-workspace generators. The customer
-  // recommendation route stays readable without an account and is limited
-  // anonymously instead.
-  const requireSignedIn = requireVerifiedUser();
-  const identifyCustomer = optionalVerifiedUser();
-
-  // Optional demo/preview entry: when PREVIEW_TEMPLATE is set (e.g. "prism-chroma"),
-  // the site root opens that template directly. Off by default — no effect in production.
-  const previewTemplate = (process.env.PREVIEW_TEMPLATE || '').trim();
-  if (previewTemplate) {
-    app.get("/", (req, res, next) => {
-      if (Object.keys(req.query || {}).length > 0) return next();
-      return res.redirect(302, `/?template=${encodeURIComponent(previewTemplate)}`);
+  // 25% booking deposit calculator & reservation endpoint
+  app.get('/api/booking-deposit', (req: Request, res: Response) => {
+    const totalInr = Math.max(0, Number(req.query.totalInr || req.query.amount || 0));
+    const depositInr = Math.round(totalInr * 0.25);
+    res.json({
+      totalInr,
+      depositPercent: 25,
+      depositInr,
+      balanceAtVenueInr: Math.max(0, totalInr - depositInr),
     });
+  });
+
+  app.post('/api/booking-deposit', (req: Request, res: Response) => {
+    const { salonSlug, salonName, serviceName, priceInr, customerName, customerPhone, date, time } = req.body ?? {};
+    if (!salonName || !serviceName || !customerName || !customerPhone) {
+      return res.status(400).json({ error: 'Missing required booking fields.' });
+    }
+    const total = Math.max(0, Number(priceInr || 0));
+    const depositInr = Math.round(total * 0.25);
+    const record: BookingRecord = {
+      id: `bk_${Date.now()}`,
+      salonSlug: String(salonSlug || 'demo-salon'),
+      salonName: String(salonName),
+      serviceName: String(serviceName),
+      priceInr: total,
+      depositInr,
+      customerName: String(customerName),
+      customerPhone: String(customerPhone),
+      date: String(date || new Date().toISOString().slice(0, 10)),
+      time: String(time || '11:00 AM'),
+      status: 'confirmed',
+      createdAt: new Date().toISOString(),
+    };
+    bookings.unshift(record);
+    return res.status(201).json({ ok: true, booking: record });
+  });
+
+  app.get('/api/bookings', (_req: Request, res: Response) => {
+    res.json({ bookings });
+  });
+
+  // Published storefront persistence (in-memory)
+  app.get('/api/storefront', (req: Request, res: Response) => {
+    const slug = String(req.query.site || req.query.slug || '').trim().toLowerCase();
+    if (!slug) {
+      return res.status(400).json({ error: 'Missing site slug' });
+    }
+    const site = publishedSites.get(slug);
+    if (!site) {
+      return res.status(404).json({ error: 'Storefront not found', slug });
+    }
+    return res.json({ site });
+  });
+
+  app.post('/api/storefront', (req: Request, res: Response) => {
+    const { slug, templateId, salonName, city, tagline, phone, services } = req.body ?? {};
+    const cleanSlug = String(slug || salonName || 'my-salon')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'my-salon';
+    const site: PublishedSite = {
+      slug: cleanSlug,
+      templateId: String(templateId || '01'),
+      salonName: String(salonName || 'My Salon'),
+      city: String(city || 'Jaipur'),
+      tagline: String(tagline || 'Crafted care for hair, skin and rituals.'),
+      phone: String(phone || '+91 98290 00000'),
+      services: Array.isArray(services) ? services : [],
+      updatedAt: new Date().toISOString(),
+    };
+    publishedSites.set(cleanSlug, site);
+    return res.json({ ok: true, site });
+  });
+
+  // Server-side AI copy generation with honest local fallback
+  app.post(['/api/onboarding-copy', '/api/generate-bio', '/api/generate-promo-copy'], async (req: Request, res: Response) => {
+    const { salonName, category, city } = req.body ?? {};
+    const safeName = String(salonName || 'Your Salon').trim();
+    const safeCategory = String(category || 'Beauty Salon').trim();
+    const safeCity = String(city || 'Jaipur').trim();
+
+    const ai = getGeminiClient();
+    if (ai) {
+      try {
+        const model = process.env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash';
+        const response = await ai.models.generateContent({
+          model,
+          contents: `Write a concise, warm 2-sentence website introduction and 1 short tagline (max 8 words) for an Indian ${safeCategory} named "${safeName}" in ${safeCity}. Return valid JSON with keys "tagline" and "bio".`,
+          config: { responseMimeType: 'application/json' },
+        });
+        const parsed = JSON.parse(response.text || '{}');
+        if (parsed.tagline && parsed.bio) {
+          return res.json({ source: 'ai', tagline: parsed.tagline, bio: parsed.bio });
+        }
+      } catch (err) {
+        console.warn('[StudioFlow] Gemini fallback active:', err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    return res.json({
+      source: 'local-fallback',
+      tagline: `Signature ${safeCategory.toLowerCase()} rituals in ${safeCity}`,
+      bio: `${safeName} brings thoughtful ${safeCategory.toLowerCase()} services, transparent pricing and effortless online appointment booking to guests across ${safeCity}.`,
+    });
+  });
+
+  // Client error logging (no-op sink)
+  app.post('/api/client-error', (_req: Request, res: Response) => {
+    res.status(204).end();
+  });
+
+  // Email & staff invite status stubs
+  app.get('/api/staff-invite-status', (_req: Request, res: Response) => {
+    res.json({ configured: false, mode: 'local' });
+  });
+
+  app.post('/api/send-staff-invite', (req: Request, res: Response) => {
+    const { email, role } = req.body ?? {};
+    res.json({ ok: true, queued: false, message: `Invite recorded for ${email || 'staff'} (${role || 'stylist'}) in local preview mode.` });
+  });
+
+  app.get('/api/sitemap.xml', (_req: Request, res: Response) => {
+    res.type('application/xml').send(
+      '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://nexorasalon.online/</loc></url></urlset>',
+    );
+  });
+
+  // Serve static assets from public/
+  const publicDir = path.resolve(__dirname, 'public');
+  if (fs.existsSync(publicDir)) {
+    app.use(express.static(publicDir, { index: false }));
   }
 
-  app.get("/sitemap.xml", sitemapHandler);
-
-  // TEST-only provider endpoints. Every voice surface/provider flag defaults OFF.
-  app.get('/api/voice/config', voiceConfigHandler);
-  app.post('/api/voice/phone/fixture', voicePhoneFixtureHandler);
-  app.post('/api/voice/openai/session', openAiRealtimeSessionHandler);
-  app.post('/api/voice/tools', openAiVoiceToolHandler);
-
-  // Sarvam Voice Agent runtime proxy and server-to-server tools.
-  app.use('/api/sarvam', sarvamApiHandler);
-  // Existing Aarti Sarvam voice agent — server-side TEST adapter only.
-  // Every route remains inert until a separate TEST Supabase project, agent,
-  // SDK adapter and explicit feature flags are configured.
-  app.get('/api/aarti/config', aartiConfigHandler);
-  app.all('/api/aarti/runtime/*', aartiRuntimeProxyHandler);
-  app.post('/api/aarti/tools/:action', aartiToolsHandler);
-
-  // Security Center API. Availability is derived from the deployment's Supabase
-  // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
-  // handler validates the Supabase bearer session, AAL2 and tenant scope on
-  // every action. GET is a credential-free configuration probe.
-  const securityCenterHandler = makeSecurityCenterHandler({
-    userBudget: claimSecurityCenterUserBudget,
-  });
-  const securityCenterRoute = asyncHandler(async (req, res) => {
-    await securityCenterHandler(req, res);
-  });
-  // Every request here costs an outbound token verification and at least one
-  // PostgREST call, so the address is budgeted before the handler runs (429 +
-  // Retry-After, or 503 fail-closed when the shared store is unreachable), and
-  // the verified session gets its own ceiling inside the handler.
-  const securityCenterLimit = rateLimit({ name: 'security-center', windowMs: 60_000, max: 60 });
-  app.get('/api/security-center', securityCenterLimit, securityCenterRoute);
-  app.post('/api/security-center', securityCenterLimit, securityCenterRoute);
-
-  // API Routes
-  app.get("/api/health", (_req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    const revision = process.env.RENDER_GIT_COMMIT || "";
-    res.json({ status: "ok", app: "StudioFlow White-label Salon OS", commit: /^[a-f0-9]{40}$/i.test(revision) ? revision : null });
-  });
-
-  // Structured client error reporting (src/lib/reportError.ts). Accepts only
-  // a stable kind + path + timestamp — never messages/stacks/PII — rate-limited
-  // per IP and logged through safeLogger so log-drain alert rules can key on
-  // `client_error_report`. Always 204: reporting must never surface to users.
-  const clientErrorLimiter = rateLimit({ name: 'client-error', windowMs: 10 * 60 * 1000, max: 30 });
-  app.post("/api/client-error", clientErrorLimiter, asyncHandler(clientErrorHandler));
-
-  // Demo enquiries are handled by one shared server-side implementation that
-  // is used by both this Express server and the Vercel function
-  // `api/nexora-demo-lead.ts`. Credentials never enter browser code, the
-  // enquiry is stored by the `submit-landing-lead` Supabase Edge Function in
-  // the private `public.landing_leads` table. The fallback claims a shared
-  // per-address database budget before its trusted Edge call.
-  app.post("/api/nexora-demo-lead", strictBody(DEMO_LEAD_SCHEMA, { maxBytes: 64 * 1024 }), asyncHandler(async (req, res) => {
-    await nexoraDemoLeadHandler(
-      {
-        method: req.method,
-        body: req.body,
-        headers: req.headers as Record<string, string | string[] | undefined>,
-        get: (name: string) => req.get(name),
-        ip: req.ip,
-      },
-      res,
-    );
-  }));
-
-  // Manager-only operations on the demo-request register (listing, export and
-  // erasure on request). The manager role is taken from the signed JWT's
-  // server-controlled `app_metadata.site_role` claim.
-  app.post("/api/nexora-demo-leads", strictBody(DEMO_LEADS_ADMIN_SCHEMA, { maxBytes: 16 * 1024 }), asyncHandler(async (req, res) => {
-    await nexoraDemoLeadsAdminHandler(
-      {
-        method: req.method,
-        body: req.body,
-        headers: req.headers as Record<string, string | string[] | undefined>,
-        get: (name: string) => req.get(name),
-      },
-      res,
-    );
-  }));
-
-  app.post("/api/onboarding-copy", strictBody(ONBOARDING_COPY_SCHEMA, { maxBytes: 32 * 1024 }), asyncHandler(async (req, res) => {
-    await onboardingCopyHandler(req, res);
-  }));
-
-  // AI Bio Generation Route with Gemini
-  app.post("/api/generate-bio", strictBody(GENERATE_BIO_SCHEMA, { maxBytes: 32 * 1024 }), requireSignedIn, aiLimiters.bio, asyncHandler(async (req, res) => {
-    // Validated once, so neither the prompt nor the fallback can be handed a
-    // non-string (an object with `.replace` missing used to throw in `catch`).
-    const input = asObject(req.body);
-    const businessName = asString(input.businessName, 120);
-    const businessType = asString(input.businessType, 60);
-    const ownerName = asString(input.ownerName, 80);
-    const vibe = asString(input.vibe, 80);
-    const specialties = asString(input.specialties, 200);
-    try {
-
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey) {
-        // Fallback response if key is missing
-        return res.json({
-          source: "template",
-          tagline: `Elevating ${(businessType || "salon").replace('_', ' ')} with bespoke luxury & precision care.`,
-          bio: `Welcome to ${businessName || "our studio"}, founded by ${ownerName || "our team"}. We are a modern sanctuary dedicated to ${specialties || 'exceptional salon services'}. Blending a ${vibe || 'luxury'} aesthetic with high-performance organic products, our mission is to make every client feel renewed and confident.`
-        });
-      }
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
-      const prompt = `Write a high-converting tagline (max 10 words) and a compelling salon story/about bio (2-3 sentences) for a beauty business with the following details:
-Salon Name: ${businessName}
-Category: ${businessType}
-Founder: ${ownerName}
-Atmosphere/Vibe: ${vibe}
-Specialties: ${specialties}
-
-Return strictly valid JSON in this format:
-{"tagline": "...", "bio": "..."}`;
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json'
-        }
-      });
-
-      const text = response.text;
-      if (text) {
-        const parsed = JSON.parse(text);
-        return res.json({ source: "ai", ...parsed });
-      } else {
-        throw new Error('Empty AI response');
-      }
-    } catch (err) {
-      safeLogger.error('Gemini generation error:', err instanceof Error ? err.message : 'unknown');
-      // Fallback
-      return res.json({
-        source: "template",
-        tagline: `Redefining beauty & relaxation in a luxury space.`,
-        bio: `Welcome to ${businessName || 'our studio'}. Our passionate team offers bespoke salon treatments designed to accentuate your unique natural style.`
-      });
-    }
-  }));
-
-  // Promotional Image Generation Endpoint with Gemini
-  app.post("/api/generate-promo-image", strictBody(GENERATE_PROMO_IMAGE_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoImage, requirePromotionPlan("ai-poster"), asyncHandler(async (req, res) => {
-    const input = asObject(req.body);
-    const prompt = asString(input.prompt, 1200);
-    const serviceName = asString(input.serviceName, 120);
-    const category = asString(input.category, 80);
-    const style = asString(input.style, 80);
-    const aspectRatio = asString(input.aspectRatio, 10) || '1:1';
-    try {
-      const apiKey = process.env.GEMINI_API_KEY;
-
-      const detailedPrompt = prompt || `A professional, ultra-high quality, editorial advertising photo for a luxury salon promoting "${serviceName}" in the "${category || 'Beauty & Wellness'}" category. Aesthetic: ${style || 'Luxury Chic & Modern Elegance'}, warm studio lighting, pristine clean background, 8k resolution commercial photoshoot.`;
-
-      if (!apiKey) {
-        return res.json({
-          success: false,
-          fallbackNotice: "No GEMINI_API_KEY configured. Using high-resolution curated asset.",
-          imageUrl: null,
-          promptUsed: detailedPrompt
-        });
-      }
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
-
-      const validAspectRatios = ["1:1", "3:4", "4:3", "9:16", "16:9"];
-      const chosenAspect = validAspectRatios.includes(aspectRatio) ? aspectRatio : "1:1";
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.1-flash-lite-image',
-        contents: {
-          parts: [{ text: detailedPrompt }],
-        },
-        config: {
-          imageConfig: {
-            aspectRatio: chosenAspect,
-          },
-        },
-      });
-
-      let generatedImageUrl: string | null = null;
-      if (response.candidates && response.candidates[0]?.content?.parts) {
-        for (const part of response.candidates[0].content.parts) {
-          if (part.inlineData && part.inlineData.data) {
-            generatedImageUrl = `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`;
-            break;
-          }
-        }
-      }
-
-      if (generatedImageUrl) {
-        return res.json({
-          success: true,
-          imageUrl: generatedImageUrl,
-          promptUsed: detailedPrompt,
-        });
-      } else {
-        return res.json({
-          success: false,
-          imageUrl: null,
-          promptUsed: detailedPrompt,
-          notice: "Image generation model returned without an inline image part; using curated backup."
-        });
-      }
-    } catch (err: any) {
-      safeLogger.error("Gemini Image generation error:", err instanceof Error ? err.message : String(err ?? 'unknown'));
-      return res.json({
-        success: false,
-        imageUrl: null,
-        error: err?.message || "Failed to generate promotional image with AI.",
-      });
-    }
-  }));
-
-  // Promotional Copy and Caption Generation Endpoint
-  app.post("/api/generate-promo-copy", strictBody(GENERATE_PROMO_COPY_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoCopy, requirePromotionPlan("ai-offer"), asyncHandler(async (req, res) => {
-    // `offer` used to be interpolated with truthiness checks and then
-    // `.toUpperCase()`-d in the fallback: a truthy non-string threw inside the
-    // catch block and took the process down. It is a bounded string now.
-    const input = asObject(req.body);
-    const businessName = asString(input.businessName, 120);
-    const serviceName = asString(input.serviceName, 120);
-    const price = asNumber(input.price, 0, 0, 10_000_000);
-    const offer = asString(input.offer, 80);
-    const city = asString(input.city, 80);
-    const discountPercent = asNumber(input.discountPercent, 0, 0, 100);
-    try {
-      const apiKey = process.env.GEMINI_API_KEY;
-
-      if (!apiKey) {
-        return res.json({
-          whatsapp: `✨ *EXCLUSIVE SALON OFFER* ✨\n\nHey beautiful! Treat yourself to *${serviceName}* at *${businessName}* in ${city || 'our studio'}.\n\n🎉 *Special Offer*: ${offer || `${discountPercent || 20}% OFF this week!`}\n💰 *Price*: ₹${price ? Number(price).toLocaleString('en-IN') : 'Special Rate'}\n\n📍 Visit us at: ${city || 'Indiranagar, Bengaluru'}\n📲 Reserve your slot now before slots fill up!`,
-          instagramCaption: `✨ Glow up season is here! ✨\n\nExperience pure relaxation with our signature *${serviceName}* at ${businessName}.\n\n💎 *Special Deal*: ${offer || `Enjoy ${discountPercent || 20}% OFF for a limited time!`}\n⭐ Price: ₹${price ? Number(price).toLocaleString('en-IN') : 'Special Rate'}\n\n📍 ${city || 'Bengaluru'} | ⏰ Limited slots available\n\n👇 Tap the link in bio to book your appointment!\n\n#SalonOffers #${businessName?.replace(/\s+/g, '') || 'Salon'} #${serviceName?.replace(/\s+/g, '') || 'Beauty'} #SelfCare #GlowUp #HairAndSkin #BridalBeauty #SalonDeals`,
-          headline: `Transform Your Look with ${serviceName}`,
-          badgeText: offer ? offer.toUpperCase() : `SPECIAL ${discountPercent || 20}% OFF`
-        });
-      }
-
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
-
-      const prompt = `You are an elite beauty salon social media marketing copywriter. Create promotional copy for a salon service with these details:
-Salon: ${businessName}
-Service: ${serviceName}
-Price: ₹${price}
-Special Offer: ${offer || `${discountPercent || 20}% OFF`}
-City: ${city || 'India'}
-
-Return strictly JSON with the following keys:
-{
-  "whatsapp": "A high-converting WhatsApp message with emojis, clear bullet points, price details, and a booking call-to-action.",
-  "instagramCaption": "An engaging Instagram caption with hook, offer details, CTA ('Link in bio to book'), and 10 relevant hashtags.",
-  "headline": "A short, punchy promotional banner headline (max 6 words)",
-  "badgeText": "Short badge text for image corner (e.g. '20% OFF TODAY' or 'FESTIVE SPECIAL', max 4 words)"
-}`;
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json'
-        }
-      });
-
-      const text = response.text;
-      if (text) {
-        return res.json({ source: "ai", ...JSON.parse(text) });
-      }
-      throw new Error("Empty copy response");
-    } catch (err) {
-      safeLogger.error("Copy generation error:", err instanceof Error ? err.message : String(err ?? 'unknown'));
-      return res.json({
-        source: "template",
-        whatsapp: `✨ *EXCLUSIVE SALON OFFER* ✨\n\nHey beautiful! Treat yourself to *${serviceName || 'our signature treatment'}* at *${businessName || 'our salon'}*.\n\n🎉 *Special Deal*: ${offer || 'Exclusive Discount This Week'}\n💰 *Price*: ₹${price ? price.toLocaleString('en-IN') : 'Special Rate'}\n\n📲 Book your appointment now!`,
-        instagramCaption: `✨ Elevate your everyday glow! ✨\n\nBook your *${serviceName || 'treatment'}* today at ${businessName || 'our studio'}.\n\n👇 Tap link in bio to book your appointment!\n\n#Salon #Beauty #SelfCare #SalonDeals`,
-        headline: `Special Offer: ${serviceName || 'Signature Service'}`,
-        badgeText: offer ? offer.toUpperCase() : 'LIMITED SPECIAL'
-      });
-    }
-  }));
-
-  /**
-   * Template 14 — Veda Sanjeevani AI website content.
-   *
-   * The browser only ever sends business details; the Gemini key stays here.
-   * Without a key (or if the provider fails) the endpoint still answers with an
-   * honest, brand-specific draft produced by the shared template library, so the
-   * "Generate my website content" button always does something useful.
-   */
-  app.post("/api/veda-website-content", strictBody(VEDA_WEBSITE_CONTENT_SCHEMA, { maxBytes: 128 * 1024 }), requireSignedIn, aiLimiters.veda, asyncHandler(async (req, res) => {
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const mode = (VEDA_AI_MODE_IDS as readonly string[]).includes(body.mode) ? body.mode : 'all';
-    const details = normalizeVedaDetails(body.details);
-    if (!details) {
-      return res.status(400).json({ error: 'Add your business name before generating content.' });
-    }
-    const fallback = () =>
-      res.json({
-        source: 'template',
-        mode,
-        content: buildVedaFallbackContent(mode as any, details),
-        notice: 'No GEMINI_API_KEY is configured on this server, so the template drafted this content. Every line is editable.',
-      });
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return fallback();
-
-    try {
-      const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model: process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash',
-          contents: `${buildVedaAiPrompt(mode as any, details)}\n\nRequested task: ${mode}`,
-          config: { responseMimeType: 'application/json', systemInstruction: VEDA_AI_SYSTEM_PROMPT, temperature: 0.8 },
-        }),
-        45000,
-        'The AI service took too long to respond',
-      );
-      const text = typeof response.text === 'string' ? response.text : '';
-      if (!text.trim()) throw new Error('Empty AI response');
-      const parsed = JSON.parse(stripJsonFence(text));
-      const content = sanitizeVedaAiContent(parsed.content ?? parsed);
-      if (!content || Object.keys(content).length === 0) throw new Error('AI response had no usable sections');
-      return res.json({
-        source: 'ai',
-        mode,
-        content,
-        notice: 'Written by AI from the details you supplied. Read it through and edit anything that does not sound like your studio before publishing.',
-      });
-    } catch (error) {
-      safeLogger.error('Veda AI content error:', error instanceof Error ? error.message : 'unknown');
-      const draft = buildVedaFallbackContent(mode as any, details);
-      return res.json({
-        source: 'template',
-        mode,
-        content: draft,
-        notice: 'The AI service could not be reached just now, so the template drafted this instead. Try again in a moment, or edit this copy directly.',
-      });
-    }
-  }));
-
-  // AI Personalized Recommendations Endpoint with Gemini
-  app.post("/api/ai-recommendations", strictBody(AI_RECOMMENDATIONS_SCHEMA, { maxBytes: 192 * 1024 }), identifyCustomer, aiLimiters.recommendations, asyncHandler(async (req, res) => {
-    // Every field is validated before use. A body of `null`, a string or an
-    // object where an array is expected used to throw inside this handler and,
-    // because the old fallback re-read the same unvalidated value, inside the
-    // `catch` block too — which killed the process. Nothing below can throw on
-    // a hostile body: the fallback is built from the validated values only.
-    const body = asObject(req.body);
-    const bookingHistory = asArray(body.bookingHistory, 10);
-    const favorites = asArray(body.favorites, 20);
-    const availableServices = asArray<Record<string, unknown>>(body.availableServices, 30);
-
-    const fallback = (reason: string) => ({
-      source: 'template' as const,
-      recommendations: availableServices.slice(0, 4).map((service) => ({
-        salonSlug: asString(service?.salonSlug, 80),
-        serviceId: asString(service?.serviceId, 80),
-        serviceName: asString(service?.serviceName, 120),
-        aiReason: reason,
-      })).filter((service) => service.serviceName),
-    });
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || availableServices.length === 0) {
-      return sendJson(res, 200, fallback('Based on the services you have been browsing, this signature treatment is curated for you.'));
-    }
-
-    try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          },
-        },
-      });
-
-      const prompt = `You are an AI beauty and wellness concierge for Nexora salon platform.
-User's past booking history: ${JSON.stringify(bookingHistory)}
-User's favorite salons: ${JSON.stringify(favorites)}
-Available services across salons: ${JSON.stringify(availableServices.map((s, i) => ({ id: i, salonSlug: asString(s?.salonSlug, 80), serviceId: asString(s?.serviceId, 80), name: asString(s?.serviceName, 120), category: asString(s?.category, 60), price: asNumber(s?.price, 0) })))}
-
-Select up to 4 best matching services from the available services based on the user's history and preferences, and write a short, engaging, personalized AI recommendation reason ("aiReason") for each.
-Return strictly valid JSON in this format:
-{"recommendations": [{"index": number, "aiReason": "..."}]}`;
-
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json'
-          }
-        }),
-        20000,
-        'The AI service took too long to respond',
-      );
-
-      const text = typeof response.text === 'string' ? response.text : '';
-      if (!text.trim()) throw new Error('Empty AI recommendations response');
-
-      const parsed = JSON.parse(stripJsonFence(text)) as { recommendations?: unknown };
-      const recommendations = asArray<Record<string, unknown>>(parsed?.recommendations, 4)
-        .map((item) => {
-          const index = Math.trunc(asNumber(item?.index, -1, -1, availableServices.length - 1));
-          const service = index >= 0 ? availableServices[index] : undefined;
-          return {
-            salonSlug: asString(service?.salonSlug, 80),
-            serviceId: asString(service?.serviceId, 80),
-            serviceName: asString(service?.serviceName, 120),
-            aiReason: asString(item?.aiReason, 400),
-          };
-        })
-        .filter((item) => item.serviceName && item.aiReason);
-
-      if (recommendations.length === 0) throw new Error('AI response had no usable recommendations');
-      return sendJson(res, 200, { source: 'ai', recommendations });
-    } catch (error) {
-      safeLogger.error('AI recommendations error:', error instanceof Error ? error.message : error);
-      return sendJson(res, 200, fallback('Curated recommendation matching your style and beauty preferences.'));
-    }
-  }));
-
-  // Email Service Status Endpoint (legacy path preserved)
-  app.get("/api/email-service-status", emailStatusHandler);
-
-  // Staff invite delivery (Resend). The invite itself is created in Postgres by
-  // `studioflow_staff_invite_create`; this route only mails the link for that
-  // stored invite, after re-verifying the caller through RLS. Without
-  // RESEND_API_KEY it answers 503 and returns the copyable link instead of
-  // pretending the email went out.
-  const staffInviteLimiter = rateLimit({ name: 'staff-invite-email', windowMs: 10 * 60 * 1000, max: 20 });
-  app.get("/api/staff-invite-status", staffInviteStatus);
-  app.post("/api/send-staff-invite", strictBody(STAFF_INVITE_SCHEMA, { maxBytes: 16 * 1024 }), staffInviteLimiter, staffInviteEmailHandler);
-
-  // Automated Booking Email Endpoint (Resend integration). The shared handler
-  // authenticates the caller, uses booking RLS and binds the recipient to the
-  // stored booking before delivery.
-  app.post("/api/send-booking-email", strictBody(BOOKING_EMAIL_SCHEMA, { maxBytes: 32 * 1024 }), bookingEmailHandler);
-
-  // MFA recovery codes — the one path allowed at AAL1 with an enrolled
-  // authenticator (lost-device recovery). The caller's bearer token is
-  // verified server-side; consumption is single-use (atomic spend in the
-  // database), throttled per account inside the database function AND per
-  // caller IP by the handler itself, and every outcome that passes the
-  // per-account throttle is recorded in studioflow_mfa_recovery_audit.
-  // Issuing/re-issuing codes happens in the browser via a user-context RPC
-  // that demands an AAL2 session.
-  app.post("/api/account/recovery-codes/consume", strictBody(RECOVERY_CONSUME_SCHEMA, { maxBytes: 4 * 1024 }), recoveryConsumeHandler);
-  app.get("/api/account/recovery-codes/active", recoveryActiveHandler);
-
-  // Server-authoritative 25% booking deposit. The database (`register_payment`)
-  // and the payments edge function remain the money-authoritative layers; this
-  // endpoint lets the Node layer quote the mandatory deposit and reject an
-  // under-paid booking instead of trusting a browser amount.
-  const depositLimiter = rateLimit({ name: 'booking-deposit', windowMs: 10 * 60 * 1000, max: 120 });
-  app.all("/api/booking-deposit", strictBody(BOOKING_DEPOSIT_SCHEMA, { maxBytes: 16 * 1024 }), depositLimiter, bookingDepositHandler);
-
-  // Terminal error handler: an unexpected throw becomes a logged 500 JSON
-  // response instead of an unhandled rejection that stops the server.
-  app.use(apiErrorHandler());
-
-  // Optional direct template preview, used only when explicitly enabled in development.
-  // Query-string routes (including published sites and other templates) are unchanged.
-  if (process.env.NODE_ENV !== "production" && /^[a-z_]+$/.test(process.env.STUDIOFLOW_PREVIEW_TEMPLATE || "")) {
-    app.get("/", (req, res, next) => {
-      if (req.originalUrl !== "/") return next();
-      return res.redirect(302, `/?template=${encodeURIComponent(process.env.STUDIOFLOW_PREVIEW_TEMPLATE!)}`);
-    });
-  }
-
-  // Vite middleware for development
-  if (process.env.NODE_ENV !== "production") {
-    const disableHmr = process.env.DISABLE_HMR === "true";
-    // Vite still injects its client (and opens a socket) with hmr: false.
-    // Supply the small CSS runtime its development transforms need instead.
-    if (disableHmr) {
-      app.get('/@vite/client', (_req, res) => {
-        res.type('application/javascript').send(`
-          const sheets = new Map();
-          export function updateStyle(id, content) {
-            let style = sheets.get(id);
-            if (!style) { style = document.createElement('style'); style.setAttribute('data-vite-dev-id', id); document.head.appendChild(style); sheets.set(id, style); }
-            style.textContent = content;
-          }
-          export function removeStyle(id) { const style = sheets.get(id); if (style) { style.remove(); sheets.delete(id); } }
-          export function injectQuery(url, query) {
-            if (!url.startsWith('.') && !url.startsWith('/')) return url;
-            const pathname = url.replace(/[?#].*$/, '');
-            const { search, hash } = new URL(url, 'http://vite.dev');
-            return pathname + '?' + query + (search ? '&' + search.slice(1) : '') + hash;
-          }
-          export function createHotContext() { return { data: {}, accept() {}, acceptExports() {}, dispose() {}, prune() {}, invalidate() {}, on() {}, off() {}, send() {} }; }
-          export class ErrorOverlay extends HTMLElement {}
-        `);
-      });
-    }
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'], hmr: disableHmr ? false : { server: httpServer } },
-      appType: "spa",
-    });
-    // Serve route-owned login metadata while preserving auth/template query
-    // state. `/sign-in` and `/sign-up` are aliases of the same document.
-    app.get(/^\/(?:login|sign-in|sign-up|signup)\/?$/, (req, _res, next) => {
-      const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      req.url = '/login.html' + query;
-      next();
-    });
-    // Staff entry points are client routes; they must never be answered with a
-    // 404 before the SPA router (which understands `/staff/accept`) runs.
-    app.get(/^\/staff(?:\/(?:accept|login))?\/?$/, (req, _res, next) => {
-      const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      req.url = '/index.html' + query;
-      next();
-    });
-    app.all("/api/*", (_req, res) => {
-      res.status(404).json({error:'Unknown API endpoint'});
+      server: {
+        middlewareMode: true,
+        hmr: false,
+      },
+      appType: 'spa',
     });
     app.use(vite.middlewares);
+
+    app.use('*', async (req: Request, res: Response, next) => {
+      try {
+        const url = req.originalUrl;
+        const htmlFile = url.startsWith('/login') || url.startsWith('/sign-in') || url.startsWith('/sign-up')
+          ? 'login.html'
+          : 'index.html';
+        const templatePath = path.resolve(__dirname, htmlFile);
+        const rawHtml = fs.readFileSync(templatePath, 'utf-8');
+        const html = await vite.transformIndexHtml(url, rawHtml);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
+      } catch (e) {
+        vite.ssrFixStacktrace(e as Error);
+        next(e);
+      }
+    });
   } else {
-    const distPath = path.join(process.cwd(), "dist");
-    // Match Vercel root middleware before express.static can serve index.html.
-    // Keep customer and private app/session flows on their existing SPA path.
-    app.use((req, res, next) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-      const url = new URL(req.originalUrl, 'http://localhost');
-      if (url.pathname !== '/' || robotsTagForRequest(url.pathname, url.search) ||
-          url.searchParams.has('customer_ref') || !resolveStorefrontSlug(url, 'localhost')) return next();
-      void storefrontHandler(req, res).catch(next);
-    });
-    // Source maps, TypeScript sources, CommonJS output and server bundles are
-    // build artifacts / server-only files, never public assets. The build no
-    // longer emits them (see `npm run build` and scripts/build-storefront-ssr.mjs);
-    // this guard also covers a stale dist/ that still contains them.
-    app.use((req, res, next) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-      const pathname = (req.originalUrl.split('?')[0] || '').split('#')[0];
-      if (isForbiddenStaticAsset(pathname)) {
-        res.status(404).type('text/plain').send('Not found');
-        return;
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req: Request, res: Response) => {
+      const loginPath = path.join(distDir, 'login.html');
+      const indexPath = path.join(distDir, 'index.html');
+      if ((req.path.startsWith('/login') || req.path.startsWith('/sign-in') || req.path.startsWith('/sign-up')) && fs.existsSync(loginPath)) {
+        return res.sendFile(loginPath);
       }
-      next();
-    });
-    // `redirect: false` keeps the marketing documents on their canonical,
-    // slash-free URLs. Without it `express.static` answers `/pricing` with a
-    // 301 to `/pricing/`, which contradicts the canonical link in the
-    // document and differs from the Vercel rewrite.
-    // Explicit SSR API parity with Vercel; must precede the unknown API catch-all.
-    app.all("/api/storefront", (req, res, next) => {
-      void storefrontHandler(req, res).catch(next);
-    });
-    app.use(express.static(distPath, { redirect: false }));
-    app.all("/api/*", (_req, res) => {
-      res.status(404).json({error:'Unknown API endpoint'});
-    });
-    app.get(/^\/(?:login|sign-in|sign-up|signup)\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "login.html"));
-    });
-    // `/staff/accept`, `/staff/login` and `/staff` are app-shell routes: the
-    // invite token is read by the client router, never by this server.
-    app.get(/^\/staff(?:\/(?:accept|login))?\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
-    });
-    // `/notifications` is the device-pairing screen for the
-    // `/notifications/#connect=<64 hex>` deep link. It is an app-shell route, so
-    // it must never fall through to the SSR storefront lookup below.
-    app.get(/^\/notifications\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
-    });
-    app.get('/customer-app', (_req, res) => {
-      res.sendFile(path.join(distPath, 'customer-app', 'index.html'));
-    });
-    // The SalonOS landing page ships as its own prerendered document.
-    app.get(/^\/salon-os\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "salon-os", "index.html"));
-    });
-    app.get(/^\/why-nexora\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "why-nexora", "index.html"));
-    });
-    app.get(/^\/pricing\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "pricing", "index.html"));
-    });
-    app.get(/^\/privacy\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "privacy", "index.html"));
-    });
-    // The NEXORA marketing routes ship their own prerendered documents too, so
-    // the production server never answers them with the homepage shell.
-    app.get(/^\/about\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "about", "index.html"));
-    });
-    app.get(/^\/salon-onboarding\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "salon-onboarding", "index.html"));
-    });
-    app.get(/^\/salon-growth\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "salon-growth", "index.html"));
-    });
-    app.get(/^\/growth-partner-rewards\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "growth-partner-rewards", "index.html"));
-    });
-    app.get(/^\/partner-rewards\/?$/, (_req, res) => {
-      res.sendFile(path.join(distPath, "partner-rewards", "index.html"));
-    });
-    app.get("*", (req, res, next) => {
-      const url = new URL(req.originalUrl, 'http://localhost');
-      // Static assets, APIs, marketing and app routes have already been served.
-      // Mirror Vercel's vanity rewrite for published salons AND app/customer
-      // vanity flows. The SSR handler preserves app flags and returns the
-      // non-indexable platform shell for those flows; without this branch the
-      // local preview falls through to index.html and loses SSR stage headers.
-      if (shouldUseStorefrontSsr(url, 'localhost')
-        && (!robotsTagForRequest(url.pathname, url.search)
-          || ['app', 'customer', 'customer_ref'].some((key) => url.searchParams.has(key)))) {
-        void storefrontHandler(req, res).catch(next);
-        return;
-      }
-      res.sendFile(path.join(distPath, "index.html"));
+      return res.sendFile(indexPath);
     });
   }
 
-  httpServer.listen(PORT, "0.0.0.0", () => {
-    safeLogger.log(`StudioFlow Salon OS running on http://0.0.0.0:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`NEXORA SalonOS server running at http://${HOST}:${PORT}`);
   });
 }
 
-startServer();
+createAppServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

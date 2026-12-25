@@ -11,6 +11,7 @@ import {
 } from '../../lib/nexoraLeadSubmission';
 import { TurnstileWidget, turnstileConfigured } from '../TurnstileWidget';
 import { DemoDialogContext } from './demoDialogContext';
+import './nexoraCommerceDemo.css';
 
 export { useDemoDialog, useOptionalDemoDialog } from './demoDialogContext';
 
@@ -18,7 +19,7 @@ export { useDemoDialog, useOptionalDemoDialog } from './demoDialogContext';
 type DemoLead = { name: string; email: string; salonName: string; phone: string; city: string; consent: boolean; website: string };
 const initialLead: DemoLead = { name: '', email: '', salonName: '', phone: '', city: '', consent: false, website: '' };
 
-export function DemoProvider({ children }: { children: ReactNode }) {
+export function DemoProvider({ children, appearance }: { children: ReactNode; appearance?: 'commerce' }) {
   const [open, setOpen] = useState(false);
   const [lead, setLead] = useState(initialLead);
   const [submitting, setSubmitting] = useState(false);
@@ -31,6 +32,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const cityId = useId();
   const consentId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   // Stable per submission so a retry collapses onto the same stored lead.
   const idempotencyKeyRef = useRef<string>(createLeadIdempotencyKey());
@@ -66,6 +68,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       if (!focusable?.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      if (!dialog?.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
@@ -75,6 +82,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open, closeDemo]);
+
+  useEffect(() => {
+    if (open && submitted) doneRef.current?.focus();
+  }, [open, submitted]);
 
   /**
    * Sends the enquiry to the `submit-landing-lead` Edge Function. The browser
@@ -163,11 +174,11 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   return <DemoDialogContext.Provider value={{ openDemo }}>
     {children}
-    {open && <div className="np-demo-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !submitting) closeDemo(); }}>
+    {open && <div className={appearance === 'commerce' ? 'np-demo-backdrop nx-commerce-demo' : 'np-demo-backdrop'} role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !submitting) closeDemo(); }}>
       <section id="nexora-demo-dialog" className="np-demo-dialog" role="dialog" aria-modal="true" aria-labelledby="nexora-demo-title" aria-describedby="nexora-demo-description">
         <button className="np-demo-close" type="button" aria-label="Close demo request" disabled={submitting} onClick={closeDemo}><X size={20}/></button>
         {!submitted ? <>
-          <span className="np-section-kicker">NEXORA SALONOS</span>
+          {appearance !== 'commerce' && <span className="np-section-kicker">NEXORA SALONOS</span>}
           <h2 id="nexora-demo-title">Request a Product Walkthrough</h2>
           <p id="nexora-demo-description">Tell us about your salon and the workflows you want to explore. Our team will contact you using the details you provide to arrange a walkthrough.</p>
           <form className="np-demo-form" onSubmit={submitLead}
@@ -186,7 +197,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
             <button className="np-demo-submit" type="submit" disabled={submitting}>{submitting ? 'Sending request…' : 'Send Walkthrough Request'}</button>
             <small className="np-demo-privacy">Your details are sent to Nexora through the secure submission endpoint and stored in the private Nexora lead register. No API keys or CRM credentials are exposed in the browser. <a href="/privacy">Read the privacy notice</a>. Submitting this form does not select a paid plan or start a subscription.</small>
           </form>
-        </> : <div className="np-demo-success"><span aria-hidden="true">✓</span><h2 id="nexora-demo-title">Request received</h2><p id="nexora-demo-description" role="status">{message}</p><button className="np-demo-submit" type="button" onClick={closeDemo}>Done</button></div>}
+        </> : <div className="np-demo-success"><span aria-hidden="true">✓</span><h2 id="nexora-demo-title">Request received</h2><p id="nexora-demo-description" role="status">{message}</p><button className="np-demo-submit" type="button" ref={doneRef} onClick={closeDemo}>Done</button></div>}
       </section>
     </div>}
   </DemoDialogContext.Provider>;

@@ -17,6 +17,24 @@ assert.match(text, /xref\n0 6\n/);
 const xref = Number(text.match(/startxref\n(\d+)/)?.[1]);
 assert.ok(Number.isInteger(xref) && text.slice(xref).startsWith('xref\n'));
 assert.ok(text.includes('(NEXORA SUBSCRIPTION TAX INVOICE) Tj'));
+assert.ok(text.includes('Gross amount: INR 7990.00'));
+
+const longName = 'Salon Customer '.repeat(80);
+const multiPagePdf = buildSubscriptionPdf([
+  `Customer: ${longName}`,
+  ...Array.from({ length: 100 }, (_, index) => `Invoice detail ${index + 1}: amount INR 7990.00`),
+]);
+const multiPage = new TextDecoder().decode(multiPagePdf);
+const pageCount = Number(multiPage.match(/\/Type \/Pages \/Kids \[[^\]]*\] \/Count (\d+)/)?.[1]);
+assert.ok(pageCount > 1, 'long invoice content must be paginated, not clipped');
+assert.ok(multiPage.includes('Customer: Salon Customer'));
+assert.ok(multiPage.includes('Invoice detail 100: amount INR 7990.00'));
+assert.equal((multiPage.match(/\/Type \/Page \/Parent 2 0 R/g) || []).length, pageCount);
+const multiXref = Number(multiPage.match(/startxref\n(\d+)/)?.[1]);
+assert.ok(Number.isInteger(multiXref) && multiPage.slice(multiXref).startsWith('xref\n'));
+assert.throws(() => buildSubscriptionPdf(['name'.repeat(1_000_000)]), /PAGE_LIMIT_EXCEEDED/);
+assert.throws(() => buildSubscriptionPdf(['Customer: ग्राहक Salon']), /UNSUPPORTED_CHARACTER/,
+  'the built-in Helvetica PDF must refuse unsupported legal names, never replace them with question marks');
 
 const intra = calculateSubscriptionGst(799000, 'intra_state', 1800);
 assert.equal(intra.grossPaise, intra.taxablePaise + intra.cgstPaise + intra.sgstPaise);

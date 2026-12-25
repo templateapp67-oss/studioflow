@@ -49,7 +49,7 @@ function img(slot: string, widths: number[], ratio: number, alt: string): Editor
 export const LUXURY_EDITORIAL_IMAGES = {
   hero: img(
     'hero',
-    [480, 680, 960],
+    [480, 680, 760, 960],
     4 / 5,
     'Young Indian woman smiling in a rose-ivory studio as a female hairstylist refines her layered haircut with precision shears',
   ),
@@ -141,7 +141,7 @@ export function luxuryEditorialSrcSet(url: string): string | undefined {
   if (!match) return undefined;
   const slot = match[1];
   const widthsBySlot: Record<string, number[]> = {
-    hero: [480, 680, 960],
+    hero: [480, 680, 760, 960],
     'hero-detail': [360, 560],
     about: [480, 760, 1040],
     'about-detail': [360, 620],

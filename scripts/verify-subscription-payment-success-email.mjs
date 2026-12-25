@@ -42,7 +42,7 @@ assert.match(sender, /TransactionalEmailAttachmentReference/, "Sender stores val
 assert.match(sender, /at most one separately issued invoice PDF/, "Receipt email allows no invoice PDF or one optional verified PDF");
 assert.match(main, /invoiceStatus: taxInvoiceStatus/, "The email tracks tax invoice status independently from payment confirmation");
 assert.match(main, /Subscription payment receipt continues without a tax invoice/, "Missing invoice issuance does not block the payment receipt");
-const processorStart = main.indexOf("async function processSubscriptionPaymentSuccessEmail(");
+const processorStart = main.indexOf("async function processSubscriptionPaymentSuccessEmailInternal(");
 const processorEnd = main.indexOf("\n  async function issueSubscriptionCreditNoteIfEligible(", processorStart);
 assert.ok(processorStart >= 0 && processorEnd > processorStart, "Single subscription receipt processor must exist");
 const processor = main.slice(processorStart, processorEnd);

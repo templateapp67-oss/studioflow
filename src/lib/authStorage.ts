@@ -151,6 +151,7 @@ export function createPersistentAuthStorage() {
 
       if (trySet(webStorage('localStorage'), key, value)) {
         memoryStore.delete(key);
+        tryRemove(webStorage('sessionStorage'), key);
       } else if (trySet(webStorage('sessionStorage'), key, value)) {
         // Keep the active tab usable when durable storage is blocked.
         memoryStore.delete(key);
@@ -172,8 +173,7 @@ export const createSessionAuthStorage = createPersistentAuthStorage;
 
 /**
  * Migrate tab-only and legacy Supabase session keys to the current durable key.
- * An active tab's old sessionStorage value is authoritative over a stale
- * localStorage copy. A source is removed only after its destination write
+ * An existing durable session takes precedence over tab-scoped copies. A source is removed only after its destination write
  * succeeds. PKCE verifier keys move in the opposite direction and stay
  * tab-scoped.
  */
@@ -187,9 +187,9 @@ export function migrateSessionAuthTokens(currentKey: string = AUTH_STORAGE_KEY):
     .filter((key) => key === currentKey || isLegacySessionTokenKey(key))
     .sort((a, b) => Number(b === currentKey) - Number(a === currentKey));
 
-  // Preserve the old adapter's sessionStorage-first precedence during upgrade.
+  // Promote a tab session only when no durable current session exists.
   const activeSessionKey = sessionCandidates.find((key) => tryGet(session, key) !== null);
-  if (activeSessionKey) {
+  if (activeSessionKey && tryGet(persistent, currentKey) === null) {
     const value = tryGet(session, activeSessionKey);
     if (value !== null && trySet(persistent, currentKey, value)) {
       tryRemove(session, activeSessionKey);
@@ -260,7 +260,7 @@ export function migrateSessionAuthTokens(currentKey: string = AUTH_STORAGE_KEY):
   }
 
   // If enumeration is unavailable, still perform the known current-key move.
-  if (!sessionCandidates.length && session) {
+  if (!sessionCandidates.length && session && tryGet(persistent, currentKey) === null) {
     const value = tryGet(session, currentKey);
     if (value !== null && trySet(persistent, currentKey, value)) {
       tryRemove(session, currentKey);

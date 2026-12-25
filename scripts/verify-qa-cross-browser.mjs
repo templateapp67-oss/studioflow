@@ -98,6 +98,7 @@ const VIEWPORTS = {
 const report = {
   schemaVersion: 1,
   kind: 'studioflow-cross-browser-audit',
+  observedAt: new Date().toISOString(),
   overallStatus: 'FAIL',
   previewUrl: rawPreviewUrl,
   commit: process.env.GITHUB_SHA || null,
@@ -613,14 +614,37 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
   // Focus visibility: the first Tab stop must show a visible focus indicator.
   if (route.audit === 'full' && !viewport.isMobile) {
     await page.keyboard.press('Tab');
-    const focus = await page.evaluate(() => {
-      const element = document.activeElement;
-      if (!element || element === document.body) return { ok: false, detail: 'Tab did not move focus' };
-      const style = window.getComputedStyle(element);
-      const outlined = (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0)
-        || (style.boxShadow && style.boxShadow !== 'none');
-      return { ok: Boolean(outlined), detail: `${element.tagName.toLowerCase()} outline=${style.outlineStyle} width=${style.outlineWidth} shadow=${style.boxShadow}` };
-    });
+    const focus = await page.evaluate(async (expectHomepageSkipLink) => {
+      const readFocus = () => {
+        const element = document.activeElement;
+        if (!element || element === document.body) return { ok: false, detail: 'Tab did not move focus' };
+        const style = window.getComputedStyle(element);
+        const bounds = element.getBoundingClientRect();
+        const inView = bounds.top < innerHeight && bounds.bottom > 0 && bounds.left < innerWidth && bounds.right > 0;
+        const painted = style.visibility === 'visible' && Number.parseFloat(style.opacity) > 0;
+        const landingSkipLink = document.querySelector('a.sl-skip[href="#sl-main"]');
+        const expectedTarget = expectHomepageSkipLink
+          ? element.matches('a[href="#public-main-content"]')
+          : !landingSkipLink || element === landingSkipLink;
+        const revealed = element !== landingSkipLink || style.clipPath === 'none';
+        const outlined = (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0)
+          || (style.boxShadow && style.boxShadow !== 'none');
+        const label = element.getAttribute('class') || element.tagName.toLowerCase();
+        return {
+          ok: Boolean(outlined && inView && painted && expectedTarget && revealed),
+          detail: `${label} in viewport=${inView} painted=${painted} revealed=${revealed} expected target=${expectedTarget} bounds=${JSON.stringify({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })} scroll=${scrollX},${scrollY} outline=${style.outlineStyle} width=${style.outlineWidth} shadow=${style.boxShadow}`,
+        };
+      };
+
+      // Firefox can report the focused element before applying its :focus rule.
+      const deadline = performance.now() + 1000;
+      let result = readFocus();
+      while (!result.ok && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 16));
+        result = readFocus();
+      }
+      return result;
+    }, route.path === '/');
     record({ engine, viewport: viewportLabel, route: route.path, check: 'a11y.focus.visible', status: focus.ok ? 'PASS' : 'FAIL', detail: focus.detail });
   }
 
@@ -642,6 +666,304 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
 
   await context.close();
   return audit;
+}
+
+
+async function auditHomepageHoverCard(browser, engine) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    serviceWorkers: 'block',
+    reducedMotion: 'reduce',
+  });
+  const page = await context.newPage();
+  const selector = '.public-homepage__template-preview [data-nx-hover-card-trigger]';
+  const panelSelector = '.nx-hover-card__panel';
+  const floatingSelector = '.nx-hover-card__floating';
+  const actionSelector = '.nx-hover-card__panel a[href="#nexora-template-library"]';
+  let stage = 'install preview request routing';
+
+  try {
+    await page.route('**/*', (routeHandler) => {
+      const request = routeHandler.request();
+      if (!sameOriginOnly(request)) {
+        const fixture = fixtureFor(request);
+        return fixture ? routeHandler.fulfill(fixture) : routeHandler.abort();
+      }
+      const headers = { ...request.headers() };
+      if (bypassSecret) {
+        headers['x-vercel-protection-bypass'] = bypassSecret;
+        headers['x-vercel-set-bypass-cookie'] = 'true';
+      }
+      return routeHandler.continue({ headers });
+    });
+
+    const response = await page.goto(new URL('/', previewBase).toString(), {
+      waitUntil: 'domcontentloaded',
+      timeout: 45_000,
+    });
+    assert.equal(response?.status(), 200, 'homepage responds with HTTP 200');
+    const trigger = page.locator(selector);
+    const panel = page.locator(panelSelector);
+    const floating = page.locator(floatingSelector);
+    // Focus and portal state are DOM conditions, not animation progress.
+    // Poll on a timer so loaded headless renderers need not deliver a new frame.
+    const waitForPositionedPanel = async (panel, timeout) => {
+      const id = await panel.getAttribute('id');
+      await page.waitForFunction((panelId) => {
+        const element = document.getElementById(panelId);
+        const floating = element?.closest('.nx-hover-card__floating');
+        return Boolean(element && floating && !floating.hidden && floating.dataset.positioned === 'true'
+          && element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
+      }, id, { timeout, polling: 50 });
+      assert.equal(await panel.isVisible(), true, 'the positioned preview panel is visible');
+    };
+    await floating.waitFor({ state: 'attached', timeout: 10_000 });
+
+    await page.mouse.move(2, 2);
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    let keyboardReachable = false;
+    for (let index = 0; index < 60; index += 1) {
+      if (await trigger.evaluate((node) => document.activeElement === node)) {
+        keyboardReachable = true;
+        break;
+      }
+      await page.keyboard.press('Tab');
+    }
+    assert.equal(keyboardReachable, true, 'the native preview anchor is reachable by normal Tab navigation');
+    stage = "Tab focus opens the hover card";
+    await page.waitForFunction(
+      (target) => document.querySelector(target)?.getAttribute('aria-expanded') === 'true',
+      selector,
+      { timeout: 5_000, polling: 50 },
+    );
+    await waitForPositionedPanel(panel, 1_500);
+
+    const portalGeometry = await floating.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      return {
+        positioned: node.dataset.positioned === 'true',
+        position: getComputedStyle(node).position,
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        viewportWidth: document.documentElement.clientWidth,
+        viewportHeight: window.visualViewport?.height ?? window.innerHeight,
+      };
+    });
+    assert.equal(portalGeometry.positioned, true, 'the floating portal completes its layout measurement');
+    assert.equal(portalGeometry.position, 'fixed', 'the preview portal is viewport-positioned');
+    assert.ok(portalGeometry.left >= 11 && portalGeometry.top >= 11
+      && portalGeometry.right <= portalGeometry.viewportWidth - 11
+      && portalGeometry.bottom <= portalGeometry.viewportHeight - 11,
+    `the positioned preview stays inside viewport margins: ${JSON.stringify(portalGeometry)}`);
+
+    await trigger.press('ArrowDown');
+    stage = "ArrowDown transfers focus into the portal action (initial)";
+    await page.waitForFunction(
+      (target) => document.activeElement === document.querySelector(target),
+      actionSelector,
+      { timeout: 1_500, polling: 50 },
+    );
+    assert.equal(await page.locator(actionSelector).evaluate((node) => document.activeElement === node), true,
+      'ArrowDown moves focus from the trigger to the first interactive portal action');
+
+    await page.keyboard.press('Tab');
+    stage = "Tab moves focus from the portal back to the trigger";
+    await page.waitForFunction((target) => document.activeElement === document.querySelector(target), selector);
+    await trigger.press('ArrowDown');
+    stage = "ArrowDown transfers focus into the portal action (after Tab)";
+    await page.waitForFunction(
+      (target) => document.activeElement === document.querySelector(target),
+      actionSelector,
+      { timeout: 1_500, polling: 50 },
+    );
+    await page.keyboard.press('Shift+Tab');
+    stage = "Shift+Tab returns focus to the trigger";
+    await page.waitForFunction((target) => document.activeElement === document.querySelector(target), selector);
+    assert.equal(await trigger.evaluate((node) => document.activeElement === node), true,
+      'Tab and Shift+Tab keep keyboard focus inside the trigger/portal interaction');
+
+    await page.keyboard.press('Escape');
+    stage = "Escape closes the portal and restores trigger focus";
+    await page.waitForFunction(
+      (floatingTarget) => document.querySelector(floatingTarget)?.hasAttribute('hidden')
+        && document.querySelector('.public-homepage__template-preview [data-nx-hover-card-trigger]')?.getAttribute('aria-expanded') === 'false',
+      floatingSelector,
+    );
+    assert.equal(await trigger.evaluate((node) => document.activeElement === node), true,
+      'Escape dismisses the portal and restores focus to the trigger');
+
+    // Wheel and touch scroll are genuine user-intent events. A keyboard-opened
+    // preview must dismiss, restore focus, and stay dismissed until focus leaves.
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await trigger.press('ArrowDown');
+    stage = "ArrowDown transfers focus into the portal action (after Escape)";
+    await page.waitForFunction(
+      (target) => document.activeElement === document.querySelector(target),
+      actionSelector,
+      { timeout: 1_500, polling: 50 },
+    );
+    await page.locator('body').evaluate((node) => {
+      node.dispatchEvent(new WheelEvent('wheel', { deltaY: 420, bubbles: true, cancelable: true }));
+    });
+    stage = "wheel event dismisses the open preview";
+    await page.waitForFunction((target) => document.querySelector(target)?.hasAttribute('hidden'), floatingSelector);
+    assert.equal(await trigger.evaluate((node) => document.activeElement === node), true,
+      'wheel scrolling dismisses the preview and returns focus to its trigger');
+
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await trigger.press('ArrowDown');
+    stage = "ArrowDown transfers focus into the portal action (after wheel dismissal)";
+    await page.waitForFunction(
+      (target) => document.activeElement === document.querySelector(target),
+      actionSelector,
+      { timeout: 1_500, polling: 50 },
+    );
+    await page.locator('body').evaluate((node) => {
+      node.dispatchEvent(new Event('touchmove', { bubbles: true, cancelable: true }));
+    });
+    stage = "touch event dismisses the open preview";
+    await page.waitForFunction((target) => document.querySelector(target)?.hasAttribute('hidden'), floatingSelector);
+    assert.equal(await trigger.evaluate((node) => document.activeElement === node), true,
+      'touch scrolling dismisses the preview and returns focus to its trigger');
+
+    // Reproduce Chromium environments whose primary-input media query is
+    // hover:none even though Playwright can deliver a real mouse pointer.
+    // Hover must follow PointerEvent.pointerType, not the primary-device hint.
+    await page.addInitScript(() => {
+      const nativeMatchMedia = window.matchMedia.bind(window);
+      window.matchMedia = (query) => {
+        const result = nativeMatchMedia(query);
+        if (String(query).trim() === '(hover: hover)') {
+          Object.defineProperty(result, 'matches', { configurable: true, value: false });
+        }
+        return result;
+      };
+    });
+    // Reload to isolate pointer behavior from keyboard dismissal state and
+    // apply the no-hover primary-input condition before React hydrates.
+    stage = 'reload page with hover:none fixture active';
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 45_000 });
+    await floating.waitFor({ state: 'attached', timeout: 10_000 });
+    assert.equal(await page.evaluate(() => window.matchMedia('(hover: hover)').matches), false,
+      'the regression fixture reports no primary-device hover capability');
+    await page.mouse.move(2, 2);
+    await trigger.evaluate((node) => {
+      const wrapper = node.closest('.nx-hover-card');
+      const probe = { entered: null, opened: null, initiallyClosed: false };
+      window.__nexoraHoverProbe = probe;
+      wrapper.addEventListener('pointerover', () => {
+        probe.entered = performance.now();
+        probe.initiallyClosed = node.getAttribute('aria-expanded') === 'false';
+      }, { once: true, capture: true });
+      const observer = new MutationObserver(() => {
+        if (node.getAttribute('aria-expanded') === 'true') {
+          probe.opened = performance.now();
+          observer.disconnect();
+        }
+      });
+      observer.observe(node, { attributes: true, attributeFilter: ['aria-expanded'] });
+    });
+    stage = 'mouse pointer enters trigger with hover:none media query';
+    await trigger.hover();
+    // A Node-side sleep may overshoot on a loaded QA runner. The browser's
+    // pointer/MutationObserver timestamps below verify the actual minimum delay
+    // even when the runner cannot sample exactly 150ms after pointer entry.
+    stage = 'delayed pointer hover opens the portal panel';
+    await waitForPositionedPanel(panel, 1_500);
+    const hoverProbe = await page.evaluate(() => window.__nexoraHoverProbe);
+    assert.ok(hoverProbe?.entered !== null && hoverProbe?.opened !== null,
+      'pointer entry and delayed opening are both observed');
+    assert.equal(hoverProbe.initiallyClosed, true, 'pointer hover starts with the preview closed');
+    assert.ok(hoverProbe.opened - hoverProbe.entered >= 300,
+      'pointer hover honors the configured minimum open delay');
+
+    await panel.hover();
+    await page.waitForTimeout(280);
+    assert.equal(await panel.isVisible(), true, 'moving from trigger to portal content preserves the hover preview');
+    await page.keyboard.press('Escape');
+    stage = "Escape dismisses the pointer-opened preview";
+    await page.waitForFunction((target) => document.querySelector(target)?.hasAttribute('hidden'), floatingSelector);
+    await page.waitForTimeout(300);
+    assert.equal(await panel.isVisible(), false, 'Escape keeps a pointer-hovered preview dismissed');
+    await page.mouse.move(2, 900);
+    
+    for (const check of [
+      'keyboard.tab-order',
+      'keyboard.arrow-down-focus',
+      'keyboard.tab-cycle',
+      'keyboard.escape-restores-focus',
+      'keyboard.wheel-dismiss',
+      'keyboard.touch-dismiss',
+      'portal.viewport-positioning',
+      'hover.open-delay',
+      'hover.trigger-to-portal-bridge',
+      'hover.escape-dismissal',
+    ]) {
+      record({
+        engine,
+        viewport: 'desktop',
+        route: '/',
+        check,
+        status: 'PASS',
+        detail: 'real browser interaction contract passed',
+      });
+    }
+  } catch (error) {
+    let browserState = null;
+    try {
+      browserState = await page.evaluate(({ triggerSelector, panelTarget, floatingTarget, actionTarget }) => {
+        const triggerNode = document.querySelector(triggerSelector);
+        const floatingNode = document.querySelector(floatingTarget);
+        const panelNode = document.querySelector(panelTarget);
+        const actionNode = document.querySelector(actionTarget);
+        const describe = (node) => node instanceof HTMLElement ? {
+          tag: node.tagName,
+          className: String(node.className || ''),
+          focused: document.activeElement === node,
+          rect: (() => { const r = node.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height }; })(),
+        } : null;
+        return {
+          hoverMedia: window.matchMedia('(hover: hover)').matches,
+          activeElement: describe(document.activeElement),
+          trigger: triggerNode instanceof HTMLElement ? {
+            ...describe(triggerNode),
+            expanded: triggerNode.getAttribute('aria-expanded'),
+            controls: triggerNode.getAttribute('aria-controls'),
+          } : null,
+          floating: floatingNode instanceof HTMLElement ? {
+            ...describe(floatingNode),
+            hidden: floatingNode.hidden,
+            positioned: floatingNode.dataset.positioned,
+            placement: floatingNode.dataset.placement,
+          } : null,
+          panel: describe(panelNode),
+          firstAction: describe(actionNode),
+        };
+      }, { triggerSelector: selector, panelTarget: panelSelector, floatingTarget: floatingSelector, actionTarget: actionSelector });
+    } catch (diagnosticError) {
+      browserState = { diagnosticError: diagnosticError instanceof Error ? diagnosticError.message : String(diagnosticError) };
+    }
+    record({
+      engine,
+      viewport: 'desktop',
+      route: '/',
+      check: 'hover-card.interaction-contract',
+      status: 'FAIL',
+      detail: JSON.stringify({
+        stage,
+        error: error instanceof Error ? (error.stack || error.message) : String(error),
+        browserState,
+      }),
+    });
+  } finally {
+    await context.close();
+  }
 }
 
 const started = Date.now();
@@ -674,6 +996,7 @@ try {
           await auditRoute(browser, engine, viewportName, VIEWPORTS[viewportName], route);
         }
       }
+      await auditHomepageHoverCard(browser, engine);
     } finally {
       await browser.close();
     }

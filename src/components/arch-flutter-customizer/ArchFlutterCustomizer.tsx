@@ -52,6 +52,7 @@ type Device = 'desktop' | 'tablet' | 'mobile';
 export interface ArchFlutterCustomizerProps {
   /** Site slug from `?site=`; empty until the salon is saved. */
   siteId: string;
+  draftStorageKey?: string;
   profile: SalonProfile;
   services: SalonService[];
   stylists: Stylist[];
@@ -84,6 +85,7 @@ const DEVICE_BUTTONS: Array<{ id: Device; label: string; icon: React.ReactNode }
  */
 export function ArchFlutterCustomizer({
   siteId,
+  draftStorageKey,
   profile,
   services,
   stylists,
@@ -127,12 +129,19 @@ export function ArchFlutterCustomizer({
 
   /* ---------------- draft recovery (once, on open) ---------------- */
   useEffect(() => {
-    const draft = loadCustomizerDraft(siteId);
+    const draft = loadCustomizerDraft(siteId, draftStorageKey);
     if (draft && JSON.stringify(draft.config) !== JSON.stringify(buildCustomizerConfig(workspace, siteId))) {
-      setDraftFound(draft);
+      if (draftStorageKey) {
+        // This owner-scoped draft belongs to the authenticated workspace.
+        // Recover it automatically; legacy unscoped drafts remain prompted.
+        setHistory((current) => pushHistory(current, draft.config));
+        setMessage({ tone: 'info', text: 'Recovered your unsaved Template 13 edits. Save to sync them to your workspace.' });
+      } else {
+        setDraftFound(draft);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [siteId, draftStorageKey]);
 
   /* ---------------- focus, scroll lock, escape ---------------- */
   useEffect(() => {
@@ -151,7 +160,7 @@ export function ArchFlutterCustomizer({
   /* ---------------- autosave the draft while dirty ---------------- */
   useEffect(() => {
     if (!dirty) return;
-    const timer = setTimeout(() => saveCustomizerDraft(siteId, config), 800);
+    const timer = setTimeout(() => saveCustomizerDraft(siteId, config, draftStorageKey), 800);
     return () => clearTimeout(timer);
   }, [dirty, config, siteId]);
 
@@ -208,7 +217,7 @@ export function ArchFlutterCustomizer({
     try {
       const next = applyCustomizerConfig(config, workspace);
       await onApply(next, config);
-      clearCustomizerDraft(siteId);
+      clearCustomizerDraft(siteId, draftStorageKey);
       setDraftFound(null);
       setBaseline(JSON.stringify(config));
       setMessage({ tone: 'success', text: 'Saved. This template’s website now uses your changes.' });
@@ -496,7 +505,7 @@ export function ArchFlutterCustomizer({
                     const saved = buildCustomizerConfig(workspace, siteId);
                     setHistory((current) => pushHistory(current, saved));
                     setBaseline(JSON.stringify(saved));
-                    clearCustomizerDraft(siteId);
+                    clearCustomizerDraft(siteId, draftStorageKey);
                     setDraftFound(null);
                     setMessage({ tone: 'info', text: 'Changes discarded.' });
                   },
@@ -562,7 +571,7 @@ export function ArchFlutterCustomizer({
                     type="button"
                     className="afc-btn afc-btn-sm afc-btn-ghost"
                     onClick={() => {
-                      clearCustomizerDraft(siteId);
+                      clearCustomizerDraft(siteId, draftStorageKey);
                       setDraftFound(null);
                     }}
                   >

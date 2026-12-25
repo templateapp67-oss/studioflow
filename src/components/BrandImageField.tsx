@@ -1,5 +1,7 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {uploadSalonImage} from '../lib/supabase';
+import {SmartProgressBar,SmartPulsing} from './loaders/NexoraLoaders';
+import type {TransferProgress} from '../lib/uploads/uploadWithProgress';
 
 /** Saves a storage URL, never a file or a data URL, into the existing profile. */
 export function BrandImageField({label, value, onChange, logo = false, uploadName, hint, onBusyChange}: {
@@ -11,6 +13,7 @@ export function BrandImageField({label, value, onChange, logo = false, uploadNam
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [uploadProgress,setUploadProgress]=useState<TransferProgress|null>(null);
   const mounted = useRef(true);
   const uploading = useRef(false);
   const latestValue = useRef(value);
@@ -27,7 +30,8 @@ export function BrandImageField({label, value, onChange, logo = false, uploadNam
     const previousValue = latestValue.current;
     uploading.current = true; setBusy(true); onBusyChange?.(true);
     try {
-      const uploaded = await uploadSalonImage(file);
+      setUploadProgress({phase:'starting'});
+      const uploaded = await uploadSalonImage(file,{onProgress:setUploadProgress});
       if (mounted.current && latestValue.current === previousValue) {
         onChange(uploaded); setMessage('Image uploaded. Changes save with your workspace.');
       }
@@ -35,7 +39,7 @@ export function BrandImageField({label, value, onChange, logo = false, uploadNam
       if (mounted.current) setError(e instanceof Error ? e.message : 'Upload failed. Please try again.');
     } finally {
       uploading.current = false;
-      if (mounted.current) { setBusy(false); onBusyChange?.(false); }
+      if (mounted.current) { setBusy(false); setUploadProgress(null); onBusyChange?.(false); }
     }
   };
   const applyUrl = () => {
@@ -56,8 +60,9 @@ export function BrandImageField({label, value, onChange, logo = false, uploadNam
     <label className="primary-action sf-brand-upload" htmlFor={`${id}-file`} aria-disabled={busy}>
       {busy ? 'Uploading…' : `Upload ${uploadName || (logo ? 'Logo' : 'Hero Banner')} (Max 5 MB)`}
     </label>
-    <input id={`${id}-file`} className="sf-brand-file-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} aria-describedby={`${id}-help`} onChange={e => {const file = e.target.files?.[0]; e.target.value = ''; void upload(file);}}/>
+    <input id={`${id}-file`} className="sf-brand-file-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} aria-describedby={`${id}-help`} onChange={e => {const file = e.target.files?.[0]; e.target.value = ''; return upload(file);}}/>
     <p id={`${id}-help`} className="muted text-xs">JPG, PNG or WebP · up to 5 MB.{hint ? ` ${hint}` : logo ? ' Transparent PNG supported; proportions preserved.' : ''}</p>
+    {busy&&<div className="mt-2 space-y-2" aria-live="polite"><SmartPulsing label="Uploading image to secure salon storage"/><SmartProgressBar label="Photo upload progress" progress={uploadProgress?.percent} indeterminate={!Number.isFinite(uploadProgress?.percent)}/></div>}
     {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}
     {message && <p role="status" className="muted text-sm">{message}</p>}
   </div>;

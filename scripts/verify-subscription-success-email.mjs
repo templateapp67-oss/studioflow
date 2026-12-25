@@ -21,7 +21,7 @@ assert.match(subscription, /claim_subscription_payment_success_email_job/, "Paym
 assert.match(subscription, /Subscription payment receipt continues without a tax invoice/, "Missing invoice does not block the payment receipt email");
 assert.match(subscription, /invoiceStatus: taxInvoiceStatus/, "Receipt stores an independent tax-invoice status");
 assert.match(subscription, /processSubscriptionPaymentSuccessEmail\(\s*paymentId,\s*invoice,\s*\)/, "Verified activation dispatches the durable job");
-const processorStart = subscription.indexOf("async function processSubscriptionPaymentSuccessEmail(");
+const processorStart = subscription.indexOf("async function processSubscriptionPaymentSuccessEmailInternal(");
 const processorEnd = subscription.indexOf("\n  async function issueSubscriptionCreditNoteIfEligible(", processorStart);
 assert.ok(processorStart >= 0 && processorEnd > processorStart, "Single subscription receipt processor must be present");
 const processor = subscription.slice(processorStart, processorEnd);

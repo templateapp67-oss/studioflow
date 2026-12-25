@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Check, Download, Loader2, Mail, MessageCircle, Phone, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { isMissingRelation, isMissingRpc } from '../../lib/missingRpc';
 import { loadPrismOwnerInbox, prismErrorMessage, type PrismOffer } from '../../lib/prismSite';
 
 /**
@@ -110,7 +111,11 @@ export function PrismChromaOwnerPanel({ slug }: { slug?: string }) {
   const [formError, setFormError] = useState('');
 
   const load = useCallback(async () => {
+    setLoading(true);
     setError('');
+    setNotice('');
+    setInbox(null);
+    setOwnerId('');
     try {
       const { data, error: userError } = await supabase.auth.getUser();
       if (userError || !data.user) throw new Error('Sign in to open the colour studio inbox.');
@@ -118,7 +123,15 @@ export function PrismChromaOwnerPanel({ slug }: { slug?: string }) {
       const next = await loadPrismOwnerInbox(data.user.id);
       setInbox(next as Inbox);
     } catch (loadError) {
-      setError(prismErrorMessage(loadError, 'Could not load the colour studio inbox.'));
+      setInbox(null);
+      const missingInboxRelation = [
+        'studioflow_enquiries',
+        'studioflow_newsletter_subscribers',
+        'studioflow_offers',
+      ].some((relation) => isMissingRelation(loadError, relation));
+      setError(missingInboxRelation
+        ? 'One or more Prism inbox tables are not enabled on this database. The inbox and write controls are unavailable; no records are being treated as empty.'
+        : prismErrorMessage(loadError, 'Could not load the colour studio inbox.'));
     } finally {
       setLoading(false);
     }
@@ -165,7 +178,9 @@ export function PrismChromaOwnerPanel({ slug }: { slug?: string }) {
     });
     setBusy('');
     if (moderateError) {
-      setError(prismErrorMessage(moderateError, 'Could not update this review.'));
+      setError(isMissingRpc(moderateError, 'studioflow_prism_moderate_review')
+        ? 'Review moderation is not enabled on this database. The review was not changed.'
+        : prismErrorMessage(moderateError, 'Could not update this review.'));
       return;
     }
     setNotice(status === 'approved' ? 'Review approved and published.' : status === 'rejected' ? 'Review rejected.' : 'Review moved back to pending.');

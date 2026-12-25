@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { act, create } from 'react-test-renderer';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import ts from 'typescript';
+import { Check, RotateCcw, Send } from 'lucide-react';
 
 function evaluate(path, context, output) {
   const source = readFileSync(path, 'utf8').replace(/^import .*;$/mg, '').replace(/^export /mg, '');
@@ -199,8 +200,10 @@ const supabase = { functions: { invoke(name, { body }) {
   if (body.action === 'complete') completeRequest = request;
   return request;
 } } };
+const foldSend = evaluate('src/components/FoldSend.tsx',
+  { React, useEffect, useRef, useState, Check, RotateCcw, Send, setTimeout, clearTimeout }, '({ FoldSend, useFoldSend })');
 const Panel = evaluate('src/components/NexoraWhatsAppPanel.tsx',
-  { React, useCallback, useEffect, useRef, useState, FunctionsHttpError, window, document, supabase }, 'NexoraWhatsAppPanel');
+  { React, useCallback, useEffect, useRef, useState, FunctionsHttpError, window, document, supabase, ...foldSend }, 'NexoraWhatsAppPanel');
 let view;
 await act(async () => { view = create(React.createElement(Panel)); });
 const button = (label) => view.root.findAllByType('button').find((node) => node.props.children === label);

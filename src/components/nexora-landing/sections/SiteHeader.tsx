@@ -7,6 +7,7 @@ import { useOptionalDemoDialog } from '../../nexora-pricing/demoDialogContext';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../../../lib/customerApp';
+import { StarBorderWrap } from '../../StarBorderWrap';
 import './siteHeader.css';
 
 type HeaderAppearance = 'landing' | 'homepage' | 'ecosystem' | 'rewards' | 'partner';
@@ -438,13 +439,15 @@ export function SiteHeader({
         </a>
 
         {showCompactAction && compact && compactActionVisible && (
-          <a className="nexora-site-header__compact-primary nexora-site-header__primary" href={compactAction.href}
-            onClick={() => {
-              trackNexoraFunnel('cta_click', { cta_id: prioritizeCustomerApp ? 'open_customer_app' : 'create_salon_website', placement: 'header_compact', destination: compactAction.href });
-              handleLinkClick();
-            }}>
-            {compactAction.label} {prioritizeCustomerApp ? <Smartphone size={16} aria-hidden="true" /> : action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
-          </a>
+          <StarBorderWrap radius={12}>
+            <a className="nexora-site-header__compact-primary nexora-site-header__primary" href={compactAction.href}
+              onClick={() => {
+                trackNexoraFunnel('cta_click', { cta_id: prioritizeCustomerApp ? 'open_customer_app' : 'create_salon_website', placement: 'header_compact', destination: compactAction.href });
+                handleLinkClick();
+              }}>
+              {compactAction.label} {prioritizeCustomerApp ? <Smartphone size={16} aria-hidden="true" /> : action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
+            </a>
+          </StarBorderWrap>
         )}
 
         <button
@@ -508,13 +511,15 @@ export function SiteHeader({
                 </button>
               )}
               {showPrimaryInActions && (
-                <a className="nexora-site-header__primary" href={action.href}
-                  onClick={() => {
-                    trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'header', destination: action.href });
-                    handleLinkClick();
-                  }}>
-                  {action.label} {action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
-                </a>
+                <StarBorderWrap radius={12}>
+                  <a className="nexora-site-header__primary" href={action.href}
+                    onClick={() => {
+                      trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'header', destination: action.href });
+                      handleLinkClick();
+                    }}>
+                    {action.label} {action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
+                  </a>
+                </StarBorderWrap>
               )}
             </div>
           )}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import AnimatedContent from '../AnimatedContent';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import { OwnerPlanBilling } from '../OwnerPlanBilling';
 import { supabase } from '../../lib/supabase';
@@ -18,10 +19,11 @@ import {
   setCanonicalLink,
   setRobotsMeta,
 } from '../../lib/publicSeo';
-import { nexoraSalonLandingSchema } from '../../lib/nexoraLandingContent';
+import { NEXORA_LANDING_SEO, nexoraSalonLandingSchema } from '../../lib/nexoraLandingContent';
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
 import { HeroSection } from './sections/HeroSection';
+import { CustomerAppExperienceSection } from './sections/CustomerAppExperienceSection';
 import { ProductProofStrip, BookingWorkflowProof, PricingDecisionProof } from './sections/NexoraDecisionProof';
 import { BusinessTypesSection } from './sections/BusinessTypesSection';
 import { ProblemSolutionSection } from './sections/ProblemSolutionSection';
@@ -48,6 +50,7 @@ import './nexoraLanding.css';
  */
 const SALON_PRICING_OVERRIDES = {
   plans: PRICING_PLANS.map((plan) => ({ ...plan })),
+  seo: NEXORA_LANDING_SEO,
 };
 
 function LandingDocument() {
@@ -65,14 +68,17 @@ function LandingDocument() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const confirmation = readSubscriptionConfirmation();
-    if (
-      params.get('subscription_confirmed') === '1' &&
-      confirmation &&
-      confirmation.planId === params.get('confirmed_plan') &&
-      confirmation.billingInterval === params.get('billing_interval')
-    ) {
-      setBillingInterval(confirmation.billingInterval);
-      setSelected(PRICING_PLANS.find((plan) => plan.id === confirmation.planId) || null);
+    const confirmedPlan = params.get('confirmed_plan');
+    const confirmedInterval = params.get('billing_interval');
+    const paymentId = params.get('subscription_payment_id') || '';
+    const matchedSavedState = confirmation && confirmation.planId === confirmedPlan && confirmation.billingInterval === confirmedInterval;
+    const durableReceiptLink = /^pay_[A-Za-z0-9]+$/.test(paymentId) &&
+      PRICING_PLANS.some(plan => plan.id === confirmedPlan) && ['annual', 'monthly'].includes(confirmedInterval || '');
+    if (params.get('subscription_confirmed') === '1' && (matchedSavedState || durableReceiptLink)) {
+      const planId = confirmedPlan as PricingPlan['id'];
+      const billingInterval = confirmedInterval as BillingInterval;
+      setBillingInterval(billingInterval);
+      setSelected(PRICING_PLANS.find((plan) => plan.id === planId) || null);
       setAutoStartCheckout(false);
       setShowPostPaymentConfirmation(true);
     }
@@ -209,9 +215,8 @@ function LandingDocument() {
                   setShowPostPaymentConfirmation(true);
                 }}
                 onDismissConfirmation={() => {
-                  setShowPostPaymentConfirmation(false);
-                  clearSubscriptionConfirmation();
-                  clearConfirmationFromUrl();
+                  // The permanent, authenticated receipt lives in the existing owner billing workspace.
+                  window.location.assign('/?module=38');
                 }}
               />
             </div>
@@ -229,12 +234,15 @@ function LandingDocument() {
       </a>
       <SiteHeader currentPath="/salon-os" />
       <main id="sl-main">
-        <HeroSection />
+        <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
+          <HeroSection secondaryAction="demo" secondaryLabel="Request a Product Walkthrough" />
+        </AnimatedContent>
         <ProductProofStrip />
         <BusinessTypesSection aliasId="salon-categories" />
         <ProblemSolutionSection />
         <FeatureSections aliasId="platform" />
         <BookingWorkflowProof />
+        <CustomerAppExperienceSection />
         <HowItWorksSection />
         <PricingDecisionProof />
         <PricingSection
@@ -261,7 +269,7 @@ function LandingDocument() {
 export function NexoraSalonLandingPage() {
   return (
     <LandingContentProvider overrides={SALON_PRICING_OVERRIDES}>
-      <DemoProvider>
+      <DemoProvider appearance="commerce">
         <LandingDocument />
       </DemoProvider>
     </LandingContentProvider>

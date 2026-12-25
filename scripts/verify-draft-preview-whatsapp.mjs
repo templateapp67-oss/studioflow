@@ -17,26 +17,30 @@ const { canShowSalonWhatsAppFloatingButton } = await import(
   `data:text/javascript;base64,${Buffer.from(floatingHelperModule).toString('base64')}`
 );
 
-// Header preview is a true toggle with an explicit return label/action.
-assert.match(header, /onPreviewToggle\?:\s*\(\)\s*=>\s*void/);
-assert.match(header, /currentView\s*===\s*'preview'\s*\?\s*'Back to Editing'\s*:\s*'Preview Draft'/);
-assert.match(header, /if\s*\(onPreviewToggle\)\s*onPreviewToggle\(\)/);
+// Enter the owner device preview from the header and return through the
+// visible back control inside the preview.
+assert.match(header, /onPreviewWebsite\?:\s*\(\)\s*=>\s*void/);
+assert.match(header, /if\s*\(onPreviewWebsite\)\s*onPreviewWebsite\(\)/);
+assert.match(header, /Preview Draft/);
 assert.match(header, /flex-wrap items-center gap-x-3 gap-y-2/);
 
-// The app previews current in-memory state immediately and restores the prior
-// editing view. A flush failure is non-blocking; the existing save catch keeps
-// the latest full snapshot in localStorage rather than discarding it.
-assert.match(app, /editingViewBeforePreview\.current\s*=\s*currentView/);
-const toggleStart = app.indexOf('function toggleDraftPreview()');
-const toggleEnd = app.indexOf('\n }\n', toggleStart);
-assert.ok(toggleStart >= 0 && toggleEnd > toggleStart, 'draft preview toggle implementation exists');
-const toggle = app.slice(toggleStart, toggleEnd);
-assert.match(toggle, /void\s+flush\(\)\.catch\(\(\)\s*=>\s*\{\}\)/);
-assert.match(toggle, /setClientPreview\(true\)/);
-assert.match(toggle, /setCurrentView\('preview'\)/);
-assert.match(toggle, /setClientPreview\(false\)/);
-assert.match(toggle, /editingViewBeforePreview\.current==='preview'\?'wizard':editingViewBeforePreview\.current/);
-assert.doesNotMatch(toggle, /publish\(/i, 'preview toggle must never publish');
+const previewStart = app.indexOf('const openClientPreview=()=>{');
+const nextEffect = app.indexOf('useEffect(', previewStart);
+assert.ok(previewStart >= 0 && nextEffect > previewStart, 'draft preview entry and return handlers exist');
+const previewHandlers = app.slice(previewStart, nextEffect);
+assert.match(previewHandlers, /previewReturnView\.current\s*=\s*currentView/);
+assert.match(previewHandlers, /void\s+flush\(\)\.catch\(\(\)\s*=>\s*\{\}\)/);
+assert.match(previewHandlers, /setClientPreview\(true\)/);
+assert.match(previewHandlers, /setCurrentView\('preview'\)/);
+assert.match(previewHandlers, /setClientPreview\(false\)/);
+assert.match(previewHandlers, /setCurrentView\(previewReturnView\.current\)/);
+assert.doesNotMatch(previewHandlers, /publish\(/i, 'preview must never publish');
+assert.match(app, /onClick=\{closeClientPreview\}>Back to Editing/);
+assert.match(app, /savedUi\.clientPreview===true&&currentView==='preview'/, 'explicit CRM links must not inherit a stale preview state');
+for (const view of ['owner', 'wizard', 'dashboard']) {
+  assert.ok(app.includes("clientPreview&&previewReturnView.current==='" + view + "'))&&<div hidden={clientPreview}>"),
+    view + ' stays mounted while the device preview is open');
+}
 assert.match(app, /<OwnerDraftBookingPreview\.Provider value=\{!published\}>/);
 assert.match(app, /profile=\{profile\}[^>]*services=\{services\}[^>]*stylists=\{stylists\}/);
 assert.match(app, /gallery=\{extras\.gallery\}[^>]*policies=\{extras\.policies\}[^>]*branding=\{extras\.whiteLabel\}/);
@@ -53,9 +57,9 @@ const persistStart = app.indexOf('const persistLocal=useCallback(');
 const persistEnd = app.indexOf('\n },[cacheKey,session.user.id]);', persistStart);
 assert.ok(persistStart >= 0 && persistEnd > persistStart, 'workspace draft persistence implementation exists');
 const persist = app.slice(persistStart, persistEnd);
-assert.match(persist, /const recoveryRecord=\{revision:revision\.current,draft,\.\.\.\(unverifiedBaseline\.current\?\{\}:\{base:JSON\.parse\(lastSaved\.current\)\}\),updatedAt:Date\.now\(\)\}/);
-assert.match(persist, /localStorage\.setItem\(cacheKey,JSON\.stringify\(recoveryRecord\)\)/);
-assert.match(persist, /saveWorkspaceRecoveryDraft\(session\.user\.id,recoveryRecord\)/);
+assert.match(persist, /const value=\{revision:revision\.current,draft,savedAt:Date\.now\(\),\.\.\.\(unverifiedBaseline\.current\?\{\}:\{base:JSON\.parse\(lastSaved\.current\)\}\)\}/);
+assert.match(persist, /localStorage\.setItem\(cacheKey,JSON\.stringify\(value\)\)/);
+assert.match(persist, /saveWorkspaceRecovery\(session\.user\.id,cacheKey,value\)/);
 
 // Device frame and owner shell must fit narrow screens without widening the
 // page. The model below applies the actual frame padding (p-2 below sm), the
@@ -101,6 +105,8 @@ assert.equal(canShowSalonWhatsAppFloatingButton({ live: true, href: 'https://wa.
 assert.equal(canShowSalonWhatsAppFloatingButton({ live: true, href: 'https://wa.me/1', intersectionObserverAvailable: true, visibleImportantActionCount: 1 }), false);
 assert.equal(canShowSalonWhatsAppFloatingButton({ live: true, href: 'https://wa.me/1', intersectionObserverAvailable: true, visibleImportantActionCount: Number.NaN }), false);
 assert.match(storefront, /canShowSalonWhatsAppFloatingButton/);
+assert.match(storefront, /Boolean\(props\.live && props\.readOnly && props\.profile\.subdomain\?\.trim\(\)\)/);
+assert.match(storefront, /publishedStorefront && <SalonWhatsAppFloatingButton profile=\{props\.profile\} live=\{publishedStorefront\}/);
 assert.match(storefront, /IntersectionObserver\(entries/);
 assert.match(storefront, /MutationObserver\(records/);
 assert.match(storefront, /observed\.size>=watched\.size/);

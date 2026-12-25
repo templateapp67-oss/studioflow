@@ -30,6 +30,18 @@ const pendingInReleaseOrder=[
   ...(supplementalReleasePending.migrations||[]).map(record=>record.file),
 ];
 const pendingFiles=new Set(pendingInReleaseOrder);
+assert.equal(pendingFiles.size,pendingInReleaseOrder.length,'Duplicate active pending migration files.');
+assert.equal(new Set(pendingInReleaseOrder.map(file=>file.split('_',1)[0])).size,pendingInReleaseOrder.length,'Duplicate active pending migration versions.');
+for(const record of history.release_pending_migrations||[]){
+  if(record.status!=='approved_pending_apply') continue;
+  assert.equal(record.owner_review,'approved','Reviewed pending migration requires owner approval: '+record.file);
+  assert.match(record.approved_at||'',/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
+  assert.equal(record.file,record.version+'_'+record.name+'.sql');
+  assert.match(record.sha256||'',/^[a-f0-9]{64}$/);
+  assert.equal(recordedSha256('supabase/migrations/'+record.file),record.sha256,'Approved pending migration source changed: '+record.file);
+}
+
+
 const observedProduction=JSON.parse(readFileSync(
   'docs/integrations/observed-production-migration-applications.json','utf8'));
 assert.equal(observedProduction.project_ref,'zilwgiuiygqqardzutxi',
@@ -58,6 +70,13 @@ for(const record of observedApplications){
       record.evidence_kind === 'direct_read_only_schema_migrations_query' &&
       record.direct_sql_verification === 'The exact version row was returned by a read-only query of supabase_migrations.schema_migrations; statement count and full schema state were not queried.'),
     'Observed production migration requires a verified statement count or narrowly documented exact-version history evidence: '+record.file);
+  if(record.evidence_kind==='owner_supplied_read_only_migration_table_and_rls_catalog'){
+    assert(Number.isInteger(record.database_statement_count) && record.database_statement_count>0,'Owner-supplied migration ledger requires a positive statement count.');
+    assert(Array.isArray(record.schema_rls_tables) && record.schema_rls_tables.length>0,'Owner-supplied RLS evidence requires table names.');
+    assert.equal(new Set(record.schema_rls_tables).size,record.schema_rls_tables.length,'Duplicate RLS evidence table names.');
+    for(const table of record.schema_rls_tables){assert.match(table,/^[a-z][a-z0-9_]*$/,'Invalid RLS evidence table name.');}
+    assert.match(record.direct_sql_verification||'',/RLS/i,'RLS evidence must document the read-only verification.');
+  }
   assert(record.validation && record.validation.length>=20,
     'Observed production migration requires concrete validation evidence: '+record.file);
   const source=readFileSync('supabase/migrations/'+record.file,'utf8').replace(/\r\n?/g,'\n');
@@ -96,6 +115,26 @@ assert.deepEqual(appliedWithoutSource,[],
 // An expired owner-review hold is quarantined outside the executable chain.
 const retimestampedPending=new Map(
   (history.retimestamped_applied_migrations||[]).map(record=>[record.new_file,record]));
+const pendingMeta=new Map([
+  ...(history.release_pending_migrations||[]),
+  ...(supplementalReleasePending.migrations||[]),
+].map(record=>[record.file,record]));
+const legacyPreHotfixFiles=new Set([
+  '20261217110000_staff_public_projection_and_owner_payroll.sql',
+  '20261217120000_customer_profile_conflict_count_projection.sql',
+  '20261217130000_studioflow_save_booking_message.sql',
+  '20261217140000_studioflow_whatsapp_booking_reminders.sql',
+]);
+const declaredLegacyPreHotfixFiles=new Set((supplementalReleasePending.migrations||[])
+  .filter(record=>record.legacy_pre_hotfix===true)
+  .map(record=>record.file));
+assert.deepEqual([...declaredLegacyPreHotfixFiles].sort(),[...legacyPreHotfixFiles].sort(),
+  'Only the four explicitly reviewed pre-hotfix migrations may retain their original timestamps.');
+for(const file of legacyPreHotfixFiles){
+  const record=pendingMeta.get(file);
+  assert(record && record.status==='pending_owner_review' && record.owner_review==='pending',
+    'A legacy pre-hotfix timestamp is an audit exception only; it must remain owner-gated: '+file);
+}
 const newestApplied=[...appliedVersions].sort().at(-1)||'';
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
 const deferred=(supplementalReleasePending.deferred_owner_review||[]).find(record=>record.file===heldFile);
@@ -112,6 +151,11 @@ for(const file of pendingInReleaseOrder){
       'A retimestamped pending migration must record its archived original: '+file);
     assert.equal(recordedSha256(retimestamp.archived_file),retimestamp.sha256,
       'Archived retimestamped source changed: '+retimestamp.archived_file);
+    continue;
+  }
+  if(pendingMeta.get(file)?.legacy_pre_hotfix===true){
+    assert(legacyPreHotfixFiles.has(file),
+      'Unknown migration may not use the legacy pre-hotfix timestamp exception: '+file);
     continue;
   }
   assert(file.split('_',1)[0]>newestApplied,
@@ -190,9 +234,13 @@ for(const record of postExport){
     'Post-export version is recorded as applied but its SQL source is missing locally: '+record.file);
 }
 
-const ownerReviewVersions=new Set((supplementalReleasePending.migrations||[])
-  .map(record=>record.file.split('_',1)[0]));
-const pendingOwnerReview=localOnly.filter(version=>ownerReviewVersions.has(version));
+const ownerReviewVersions=new Set([
+  ...(supplementalReleasePending.migrations||[]).map(record=>record.file.split('_',1)[0]),
+  ...(history.release_pending_migrations||[])
+    .filter(record=>record.status!=='approved_pending_apply'||record.owner_review!=='approved')
+    .map(record=>record.file.split('_',1)[0]),
+]);
+const pendingOwnerReview=localOnly.filter(version=>ownerReviewVersions.has(version)).sort();
 
 if(process.env.GITHUB_OUTPUT){
   appendFileSync(process.env.GITHUB_OUTPUT,

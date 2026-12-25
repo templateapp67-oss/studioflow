@@ -1,0 +1,70 @@
+.nx-rubber-segment {
+  --nx-rs-well: #f1edf9;
+  --nx-rs-thumb: #6940b8;
+  --nx-rs-text: #332c48;
+  --nx-rs-active: #fff;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-radius: 14px;
+  background: var(--nx-rs-well);
+}
+.nx-rubber-track {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--nx-rs-count), minmax(0, 1fr));
+  min-width: calc(var(--nx-rs-count) * var(--nx-rs-min) + 8px);
+  padding: 4px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.nx-rubber-overlay { position:absolute; inset:4px; pointer-events:none; overflow:hidden; border-radius:11px; }
+.nx-rubber-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(100% / var(--nx-rs-count));
+  transform: translateX(calc(var(--nx-rs-position) * 100%));
+  transition: transform 360ms cubic-bezier(.23,1.18,.35,1);
+}
+.nx-rubber-thumb span {
+  display:block;
+  width:100%;
+  height:100%;
+  background:var(--nx-rs-thumb);
+  border-radius:10px;
+  animation:nx-rubber-squash 360ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes nx-rubber-squash { 0% {transform:scaleX(1)} 40% {transform:scaleX(1.15) scaleY(.94)} 75% {transform:scaleX(.97)} 100% {transform:scaleX(1)} }
+.nx-rubber-segment[data-dragging=true] .nx-rubber-thumb { transition:none; }
+.nx-rubber-segment[data-dragging=true] .nx-rubber-thumb span { animation:none; }
+.nx-rubber-segment .nx-rubber-track .nx-rubber-slot {
+  position:relative; z-index:1; min-width:0; min-height:44px;
+  padding:8px 6px; border:0; border-radius:10px;
+  background:transparent; box-shadow:none; color:var(--nx-rs-text);
+  font:600 12px/1.25 system-ui,sans-serif; white-space:normal;
+  overflow-wrap:anywhere; cursor:pointer; text-align:center;
+  touch-action:pan-x pan-y;
+}
+.nx-rubber-segment .nx-rubber-track .nx-rubber-slot[data-preview=true] { color:var(--nx-rs-active); background:transparent; }
+.nx-rubber-segment .nx-rubber-track .nx-rubber-slot[data-draggable=true] { touch-action:pan-y; cursor:grab; }
+.nx-rubber-segment[data-dragging=true] .nx-rubber-slot { cursor:grabbing; user-select:none; }
+.nx-rubber-segment .nx-rubber-track .nx-rubber-slot:focus-visible { outline:2px solid #8a5fde; outline-offset:-3px; }
+.nx-rubber-segment[data-disabled=true] { opacity:.65; }
+.nx-rubber-segment .nx-rubber-slot:disabled { cursor:not-allowed; }
+.nx-rubber-segment.cr-salon-tabs { margin:16px 0 20px; }
+.nx-rubber-segment.cr-booking-filters { margin:0 0 15px; }
+.nx-rubber-segment.cr-booking-filters .nx-rubber-slot > span { background:transparent; color:inherit; font-size:11px; }
+.cr-dark .nx-rubber-segment { --nx-rs-well:#302943; --nx-rs-text:#eeedf7; --nx-rs-thumb:#6940b8; }
+.nx-rubber-segment.nx-pricing-segment { max-width:280px; margin:0 auto 32px; }
+.nx-rubber-segment.nx-group-segment { margin:0 0 12px; }
+@media(prefers-reduced-motion:reduce) {
+  .nx-rubber-thumb { transition:none; }
+  .nx-rubber-thumb span { animation:none; }
+}

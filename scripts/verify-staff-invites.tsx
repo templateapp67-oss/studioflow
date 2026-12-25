@@ -103,6 +103,14 @@ assert.ok(!waUrl.includes(token + '\n'), 'the token is URL-encoded inside the me
 console.log('\nInvite email origin guarding');
 assert.equal(safeInviteOrigin('https://nexorasalon.online'), 'https://nexorasalon.online');
 assert.equal(safeInviteOrigin('https://nexorasalon.online/'), 'https://nexorasalon.online');
+const previousInviteOrigins = process.env.STUDIOFLOW_STAFF_INVITE_ORIGINS;
+try {
+  process.env.STUDIOFLOW_STAFF_INVITE_ORIGINS = 'https://nexora-one-white-label.templateapp67.chatgpt.site';
+  assert.equal(safeInviteOrigin(process.env.STUDIOFLOW_STAFF_INVITE_ORIGINS), null, 'retired origin denied even with stale environment allowlist');
+} finally {
+  if (previousInviteOrigins === undefined) delete process.env.STUDIOFLOW_STAFF_INVITE_ORIGINS;
+  else process.env.STUDIOFLOW_STAFF_INVITE_ORIGINS = previousInviteOrigins;
+}
 assert.equal(safeInviteOrigin('javascript:alert(1)'), null, 'non-http origins rejected');
 assert.equal(safeInviteOrigin('https://zilwgiuiygqqardzutxi.supabase.co'), null, 'supabase origins rejected');
 assert.equal(safeInviteOrigin(''), null, 'empty origin rejected');

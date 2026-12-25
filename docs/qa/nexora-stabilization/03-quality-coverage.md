@@ -19,6 +19,7 @@ that will produce the evidence.
 | `qa:full` / `qa:targeted` / `qa:regression` were pass-through aliases with no orchestration, no prerequisite reporting and no per-step evidence | `scripts/run-qa.mjs` executes a declared plan and writes one JSON report per mode |
 | A suite could exist in `scripts/` and be in no QA mode at all; the matrix could rot silently | `scripts/verify-qa-plan-coverage.mjs` fails the build when a suite, step, command, document or CI wiring drifts |
 | Browser coverage was Chromium-only; mobile was header-layout only; accessibility was static; performance was not gated | `scripts/verify-qa-cross-browser.mjs` audits 11 public routes in Chromium/Firefox/WebKit at 360/390/414/1280/1440 px for a11y, SEO, layout and Core Web Vitals budgets |
+| Local Cloudflare Worker smoke was an inline CI-only step and could drift away from shared QA modes | `scripts/cloudflare-worker-smoke.mjs` runs in regression/full mode, verifies loopback health isolation before fixture probes, then checks published GET/HEAD and missing-salon 404 |
 | Webhook replay protection was proven for sequential deliveries only | `scripts/verify-provider-webhook-concurrency.mjs` proves exactly-once claiming under duplicate bursts, reclaim storms and real parallel PostgreSQL sessions |
 | CI kept console logs only | `ci.yml` and `render-preview.yml` upload `test-results/qa/` on pass and on failure |
 
@@ -31,6 +32,7 @@ New and changed files:
 | `scripts/verify-qa-plan-coverage.mjs` | Regression guard for the plan, package commands, this document and CI wiring |
 | `scripts/verify-qa-cross-browser.mjs` | Playwright cross-engine / mobile / a11y / SEO / performance audit |
 | `scripts/verify-provider-webhook-concurrency.mjs` | Provider webhook concurrency (offline ledger races + real parallel PostgreSQL) |
+| `scripts/cloudflare-worker-smoke.mjs` | Local Wrangler/workerd smoke: loopback health marker, SSR GET/HEAD and missing-salon 404; no live DB |
 | `scripts/run-all-verifications.mjs` | Registers the three new suites (serial browser phase, optional-until-strict prerequisites) |
 | `package.json` | `qa:full`, `qa:targeted`, `qa:regression`, `qa:plan`, `qa:browser`, `qa:webhooks` |
 | `.github/workflows/ci.yml` | PR gate runs `qa:regression`; new scheduled/manual `qa-full` job; webhook concurrency inside the existing disposable-PostgreSQL job; QA evidence artifacts |
@@ -83,9 +85,10 @@ never silently ignores configuration: it always prints `SKIPPED <step> — missi
 (283 of the 284 `scripts/verify-*.mjs` suites (the excluded live-integration suite is the 284th)),
 the five unit steps, `qa-plan-coverage`, `contract-whatsapp-booking`,
 `provider-webhook-concurrency`, `provider-webhook-postgres`, `postgres-booking-concurrency`,
-`browser-cross-engine`, `seo-live-http`.
+`browser-cross-engine`, `seo-live-http`, `cloudflare-worker-smoke`.
 
-`full` (scheduled/manual): everything in `regression` plus `build` and `perf-lighthouse`
+`full` (scheduled/manual): everything in `regression` plus `build` and `perf-lighthouse`;
+the local Cloudflare Worker SSR smoke also runs in full mode.
 (`scripts/audit-lighthouse-preview.mjs`: LCP ≤ 2500 ms, CLS ≤ 0.1, TBT ≤ 300 ms,
 performance ≥ 0.8, SEO ≥ 0.95 on `/`, `/about`, `/pricing`, `/template-pages/hair-salon.html`).
 
@@ -109,6 +112,7 @@ explicit manual release gate; no mode pretends to cover it.
 | `playwright` | `PLAYWRIGHT_PACKAGE_ROOT` holding pinned `playwright@1.65.1` | `SKIPPED` |
 | `node-module-from-playwright:<pkg>` | `lighthouse`, `chrome-launcher` installed beside Playwright | `SKIPPED` |
 | `dist` | `dist/server.cjs` from `npm run build` | `SKIPPED` (waived when `build` runs earlier in the same mode) |
+| Wrangler | `npx` fetches pinned `wrangler@4.153.0` for local workerd | smoke fails closed if unavailable |
 | `env:STUDIOFLOW_TEST_POSTGRES_URL` + `env:STUDIOFLOW_DISPOSABLE_POSTGRES` + `node-module:pg` | disposable loopback PostgreSQL 17 in CI | `SKIPPED` |
 | `file:<path>`, `node-module:<pkg>` | repository contents / `npm ci` | `SKIPPED` |
 
@@ -281,6 +285,7 @@ named in each row.
 | Observed performance (loopback preview) | same run | TTFB ≤ 6 ms, LCP ≤ 324 ms, CLS ≤ 0.163, largest route transfer 2505 kB, long-task total ≤ 127 ms — inside every budget |
 | Provider webhook concurrency, offline layer | `node scripts/verify-provider-webhook-concurrency.mjs` | **VERIFIED PASS** — 10 checks (burst, reclaim storm, processed-final, parallel finish, provider isolation, failed-retry, retry window/skew, invalid claims, both Edge Functions) |
 | Provider webhook concurrency, parallel PostgreSQL | `node scripts/verify-provider-webhook-concurrency.mjs --postgres-only` | **CI-ONLY** — `SKIPPED: STUDIOFLOW_TEST_POSTGRES_URL unset` in the sandbox; executed by `ci.yml` `postgres-booking-concurrency` |
+| Local Cloudflare Worker SSR | `node scripts/cloudflare-worker-smoke.mjs` | Included in `qa:regression` and `qa:full`; verifies loopback audit header, fixture GET/HEAD and missing-salon 404 |
 | Type contracts | `npm run lint`, `npm run lint:edge` | **VERIFIED** — see the `qa:regression` run below |
 | Plan / documentation / CI wiring guard | `node scripts/verify-qa-plan-coverage.mjs` | **VERIFIED** — see below |
 | Fast gate | `npm run qa:targeted` | **VERIFIED PASS** — 55.1 s, 12/12 steps PASS, 0 skipped |
@@ -355,3 +360,15 @@ missing document reference or a CI workflow that stops running a QA mode fails t
   adding a production performance budget needs a field-data baseline and is deferred.
 * Real-device INP, provider delivery receipts and payment capture — require provider credentials
   and are not claimable from this repository alone.
+
+
+### Local Cloudflare Worker isolation smoke
+
+The `cloudflare-worker-smoke` QA step runs from the shared regression/full plan instead of
+being an inline workflow-only command. It prepares the existing Worker assets, starts pinned
+Wrangler 4.153.0 with `--infer-origin-from-routes=false` on `127.0.0.1:8792`, and passes
+only the explicit `STUDIOFLOW_LOCAL_AUDIT=1` binding. It verifies
+`X-NEXORA-Worker-Audit: local` before any synthetic storefront request, then checks fixture
+GET/HEAD and missing-salon 404/noindex. All requests are hard-coded to loopback; the Worker
+itself rejects non-loopback URLs in local-audit mode. The audit path never uses live database
+access and does not create real bookings or payments.

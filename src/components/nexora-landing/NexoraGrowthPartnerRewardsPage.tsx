@@ -1,4 +1,6 @@
+import AnimatedContent from '../AnimatedContent';
 import { AdditionalRecognition } from './growth-rewards/AdditionalRecognition';
+import { PartnerEarnings } from './growth-rewards/PartnerEarnings';
 import { RewardJourney } from './growth-rewards/RewardJourney';
 import { RewardsCallToAction } from './growth-rewards/RewardsCallToAction';
 import { RewardsFooter } from './growth-rewards/RewardsFooter';
@@ -23,7 +25,10 @@ export function NexoraGrowthPartnerRewardsPage() {
       </a>
       <RewardsHeader />
       <main id="ngr-main">
-        <RewardsHero />
+        <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
+          <RewardsHero />
+        </AnimatedContent>
+        <PartnerEarnings />
         <RewardJourney />
         <AdditionalRecognition />
         <VerificationProcess />

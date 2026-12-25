@@ -11,6 +11,32 @@ import { PricingPlansSection } from '../src/components/nexora-landing/sections/P
 import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS } from '../src/lib/nexoraPricing';
 import { PRICING_COMPARISON_ROWS } from '../src/lib/nexoraComparisonMatrix';
 
+// Keep React's test renderer separate from the server renderer.
+if (process.argv[2] === 'interaction') {
+  let selected = '';
+  let selectedInterval = '';
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  let renderer: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(
+      <LandingContentProvider><PricingPlansSection interval="annual" onIntervalChange={value => { selectedInterval = value; }} onSelect={plan => { selected = plan.id; }} /></LandingContentProvider>,
+    );
+  });
+  const allButtons = renderer!.root.findAllByType('button');
+  const [monthly, yearly, ...buttons] = allButtons;
+  await act(async () => { monthly.props.onClick(); });
+  assert.equal(selectedInterval, 'monthly');
+  await act(async () => { yearly.props.onClick(); });
+  assert.equal(selectedInterval, 'annual');
+  assert.equal(buttons.length, 4, 'Only plan-selection buttons are rendered');
+  for (const [index, plan] of PRICING_PLANS.entries()) {
+    await act(async () => { buttons[index].props.onClick(); });
+    assert.equal(selected, plan.id);
+  }
+  await act(async () => { renderer!.unmount(); });
+  process.exit(0);
+}
+
 const html = renderToStaticMarkup(<NexoraPricingLandingPage />);
 const salonHtml = renderToStaticMarkup(<NexoraSalonLandingPage />);
 for (const banned of ['Start with the essentials and upgrade as your business grows.', 'Confirmed plan highlights', 'Billing period', 'Annual plans are billed once for the full year', 'Compare every feature', 'sl-plan__includes', 'sl-plan__positioning', 'sl-billing__text']) {
@@ -82,6 +108,12 @@ const partnerCard = html.match(/<article[^>]*id="entry-marketplace_partner"[^>]*
 assert.ok(partnerCard, 'Marketplace Partner card is rendered');
 assert.match(partnerCard, /<button[^>]*disabled=""[^>]*>Coming Soon<\/button>/);
 assert.doesNotMatch(partnerCard, /Apply for Marketplace Partner/);
+assert.match(partnerCard, /<input[^>]*type="checkbox"[^>]*required|<input[^>]*required[^>]*type="checkbox"/);
+assert.match(partnerCard, /<button[^>]*disabled=""[^>]*>Request partner review<\/button>/);
+assert.match(partnerCard, /10:00 PM India Standard Time/);
+assert.match(partnerCard, /collects the remaining ₹750 directly/);
+assert.match(partnerCard, /href="https:\/\/nexorasalonos\.tawk\.help\/"[^>]*>Create a support ticket/);
+
 for (const [featureId, entitlement] of Object.entries(FEATURE_PLAN_ENTITLEMENTS)) {
   // Approved catalogue labels and exact matrix are checked in the shared table suite.
   assert.ok(PRICING_PLANS.every(plan => entitlement[plan.id] === 'included' || entitlement[plan.id] === 'excluded'), featureId);
@@ -91,27 +123,6 @@ const css = readFileSync('src/components/nexora-pricing/table/comparisonTable.cs
 for (const token of ['#00c853', '#ff3030', '#ffe9ea', '#eaeaea']) assert.ok(css.includes(token));
 assert.ok(css.includes('.nx-compare tbody .nx-cat__cell') && css.includes('linear-gradient'));
 
-let selected = '';
-let selectedInterval = '';
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-let renderer: TestRenderer.ReactTestRenderer;
-await act(async () => {
-  renderer = TestRenderer.create(
-    <LandingContentProvider><PricingPlansSection interval="annual" onIntervalChange={value => { selectedInterval = value; }} onSelect={plan => { selected = plan.id; }} /></LandingContentProvider>,
-  );
-});
-const allButtons = renderer!.root.findAllByType('button');
-const [monthly, yearly, ...buttons] = allButtons;
-await act(async () => { monthly.props.onClick(); });
-assert.equal(selectedInterval, 'monthly');
-await act(async () => { yearly.props.onClick(); });
-assert.equal(selectedInterval, 'annual');
-assert.equal(buttons.length, 4, 'Only plan-selection buttons are rendered');
-for (const [index, plan] of PRICING_PLANS.entries()) {
-  await act(async () => { buttons[index].props.onClick(); });
-  assert.equal(selected, plan.id);
-}
-await act(async () => { renderer!.unmount(); });
 const source = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 for (const term of ['supabase.auth.getSession()', 'savePendingPricingSelection(selection)', 'pricingAuthPath(selection)', 'setAutoStartCheckout(true)']) assert.ok(source.includes(term));
 assert.match(source, /<OwnerPlanBilling\s+planId=\{selected\.id\}\s+interval=\{interval\}/, 'the direct checkout passes the selected plan and billing interval');
@@ -130,5 +141,6 @@ assert.ok(monthlyHtml.includes('Billed monthly'), 'Monthly billing is explicitly
 
 const checkout = renderToStaticMarkup(<OwnerPlanBilling planId="standard" interval="monthly" onBack={() => {}} />);
 assert.ok(checkout.includes('Standard plan checkout') && checkout.includes('₹2,975 / month'));
+assert.match(checkout, /aria-label="Order summary"[\s\S]*?Standard · Monthly[\s\S]*?₹2,975[\s\S]*?GST inclusive/);
 assert.match(checkout, /<button[^>]*disabled=""[^>]*>Pay ₹2,975 with Razorpay<\/button>/);
 console.log('PASS: compact pricing, feature comparison, billing intervals, direct checkout and registration hand-off.');

@@ -62,9 +62,15 @@
 }
 
 .sl-skip {
-  position: absolute;
-  left: -9999px;
-  top: 0;
+  /* Keep the keyboard target in the viewport even before it receives focus.
+     Off-canvas positioning can make WebKit scroll to the old coordinates
+     while applying :focus, leaving the visible skip link off screen. */
+  position: fixed;
+  left: var(--nx-space-4);
+  top: var(--nx-space-4);
+  max-width: calc(100% - 2 * var(--nx-space-4));
+  clip-path: inset(50%);
+  pointer-events: none;
   z-index: var(--nx-z-toast);
   padding: var(--nx-space-3) var(--nx-space-4);
   background: var(--nx-color-surface);
@@ -74,8 +80,10 @@
 }
 
 .sl-skip:focus {
-  left: var(--nx-space-4);
-  top: var(--nx-space-4);
+  clip-path: none;
+  pointer-events: auto;
+  outline: 3px solid var(--nx-color-primary-dark);
+  outline-offset: 2px;
 }
 
 /* ---- Buttons ------------------------------------------------------------ */
@@ -3095,6 +3103,15 @@
   margin-block-start: var(--nx-space-5);
 }
 
+.sl-page #marketplace-partner-agreement a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#marketplace-partner-agreement [role="status"] {
+  overflow-wrap: anywhere;
+}
+
 .sl-entry-pricing__rules div {
   padding-block: .375rem;
 }
@@ -3238,5 +3255,58 @@
   }
   .sl-pricing-subscription-summary__details {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+.sl-pricing-subscription-summary__rules {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .84);
+  color: #14532d;
+}
+.sl-pricing-subscription-summary__rules > strong {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.sl-pricing-subscription-summary__rules p {
+  margin: 0;
+  color: #166534;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.sl-pricing-checkout-issue {
+  scroll-margin-top: 24px;
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+.sl-pricing-subscription-summary {
+  scroll-margin-top: 24px;
+}
+@media (max-width: 520px) {
+  .sl-pricing-subscription-summary__rules {
+    padding: 12px;
+  }
+  .sl-pricing-subscription-summary__rules p {
+    font-size: 12.5px;
+  }
+}
+
+
+/* StarBorder wrapper preserves the original stacked CTA sizing at mobile widths. */
+@media (max-width: 640px) {
+  .sl-hero__actions > .nx-star-border-wrap,
+  .sl-final__actions > .nx-star-border-wrap {
+    display: flex;
+    width: 100%;
+  }
+
+  .sl-hero__actions > .nx-star-border-wrap > .sl-btn,
+  .sl-final__actions > .nx-star-border-wrap > .sl-btn {
+    width: 100%;
   }
 }

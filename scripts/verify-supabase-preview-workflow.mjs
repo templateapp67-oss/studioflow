@@ -6,11 +6,12 @@ import { join } from 'node:path';
 
 const workflow = readFileSync('.github/workflows/supabase-preview.yml', 'utf8').replace(/\r\n/g, '\n');
 const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1];
+assert.match(workflow, /environment: supabase-preview/, 'hosted preview job must load the dedicated non-production Supabase preview environment');
 assert.ok(availability, 'preview configuration step has a shell body');
 assert.doesNotMatch(workflow, /supabase db pull\b/);
 assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
-// Missing credentials select offline validation. Complete but unsafe
-// hosted configuration must fail closed, and hosted tests stay conditional.
+// Missing credentials and protected project refs select offline-only
+// validation. Unsafe hosted targets must never run; hosted tests stay conditional.
 const requiredSteps = [
   'Install locked dependencies',
   'Verify migration and Edge Function source contracts',
@@ -29,7 +30,20 @@ for (const script of ['verify-sql-migrations.mjs', 'verify-publish-e2e.mjs', 've
   assert.ok(workflow.includes(script), script + ' must run in offline validation');
 }
 const hosted = workflow.split('      - name: Dry-run migrations against the preview database\n')[1];
+assert.ok(hosted, 'hosted dry-run step must exist');
 assert.match(hosted, /if: steps\.availability\.outputs\.enabled == 'true'/);
+const availabilityStep = workflow.split('      - name: Evaluate Supabase preview availability\n')[1]?.split('\n      - ')[0];
+assert.ok(availabilityStep, 'availability step must exist');
+const mappings = [
+  ['SUPABASE_PREVIEW_PROJECT_REF', 'SUPABASE_PROJECT_REF', 'SUPABASE_PREVIEW_PROJECT_REF'],
+  ['SUPABASE_PREVIEW_ACCESS_TOKEN', 'SUPABASE_ACCESS_TOKEN', 'SUPABASE_ACCESS_TOKEN'],
+  ['SUPABASE_PREVIEW_DB_PASSWORD', 'SUPABASE_DB_PASSWORD', 'SUPABASE_DB_PASSWORD'],
+];
+for (const [availabilityKey, secret, hostedKey] of mappings) {
+  const mappingLine = key => '          ' + key + ': $' + '{{ secrets.' + secret + ' }}';
+  assert.ok(availabilityStep.split('\n').includes(mappingLine(availabilityKey)), 'availability step must map ' + secret);
+  assert.ok(hosted.split('\n').includes(mappingLine(hostedKey)), 'hosted dry-run step must map ' + secret);
+}
 
 // Offline source contracts (migration history, release ledger, Edge Function
 // boundaries) must always run, never gated on hosted preview availability.
@@ -67,6 +81,8 @@ try {
   assert.match(disabled.output, /^enabled=false$/m);
   assert.match(disabled.summary, /dry-run (?:unavailable|skipped)/);
   assert.match(disabled.summary, /offline validation/);
+  assert.match(disabled.summary, /Environments → \*\*supabase-preview\*\*/);
+  for (const [, secret] of mappings) assert.ok(disabled.summary.includes('- **' + secret + '**'));
 
   for (const field of Object.keys(ready).filter(key => key !== 'SUPABASE_PREVIEW_ENABLED')) {
     const missing = evaluateConfiguration({ ...ready, [field]: '' });
@@ -83,16 +99,20 @@ try {
   assert.match(invalid.summary, /dry-run (?:unavailable|skipped)/);
   assert.doesNotMatch(invalid.output, /enabled=true/);
 
-  for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx']) {
+  for (const ref of ['zilwgiuiygqqardzutxi', 'nuwhwhlbhirzcrwzquzg', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx']) {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
-    assert.equal(excluded.status, 1, `${ref} must fail closed`);
+    assert.equal(excluded.status, 0, `${ref} must select the offline-only path without attempting hosted access`);
+    assert.match(excluded.output, /^enabled=false$/m);
+    assert.ok(excluded.summary.includes('SKIPPED (NOT PASSED)'));
+    assert.ok(excluded.summary.includes('protected production/staging project'));
+    assert.match(excluded.summary, /offline validation/);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
 
   const configured = evaluateConfiguration(ready);
   assert.equal(configured.status, 0);
   assert.match(configured.output, /^enabled=true$/m);
-  console.log('PASS: missing credentials select required offline validation; unsafe hosted configuration fails closed; valid hosted credentials enable only an additional dry-run.');
+  console.log('PASS: missing credentials and protected project refs select required offline-only validation; valid hosted credentials enable only an additional dry-run.');
 } finally {
   rmSync(directory, { force: true, recursive: true });
 }

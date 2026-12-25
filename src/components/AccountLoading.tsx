@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import { messageOf, withTimeout } from '../lib/asyncDeadline';
+import { SmartFullScreenLoader } from './loaders/NexoraLoaders';
 
 export type ProfileLoadState='idle'|'loading'|'user-mismatch'|'error';
 type DiagStatus='checking'|'ok'|'problem'|'unknown';
@@ -103,6 +104,6 @@ export function AccountLoading({onRetry,onSignOut,profileState='loading',userId=
     {retries>0&&<p className="mt-1 text-xs text-slate-500">Retries this session: {retries}</p>}
    </section>}
    <div className="flex flex-wrap justify-center gap-3"><button className="primary-action" disabled={checking||coolingDown} onClick={()=>void retry()}>{checking?'Checking…':'Retry now'}</button><button className="secondary-action" onClick={onSignOut}>Sign out</button></div>
-  </>:<p className="text-sm text-slate-500">Fetching your saved workspace. This usually takes a second.</p>}
+  </>:<SmartFullScreenLoader label="Fetching your saved workspace. This usually takes a second." />}
  </main>;
 }

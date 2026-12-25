@@ -118,6 +118,18 @@ const resolveCssValue = (value: string, depth = 0): string => {
 };
 
 const IMAGE_TAGS = new Set(['img', 'picture', 'video', 'canvas', 'object', 'iframe']);
+/**
+ * StarBorder's aria-hidden canvas draws only the decorative perimeter trail.
+ * It is not a photo or a background layer, so it must not make foreground
+ * contrast indeterminate. Other canvases remain media and still require review.
+ */
+const isDecorativeStarBorderCanvas = (element: Element): boolean =>
+  getName(element) === 'canvas'
+  && classesOf(element).includes('star-border__light')
+  && getAttributeValue(element, 'aria-hidden') === 'true';
+
+const isMediaElement = (element: Element): boolean =>
+  IMAGE_TAGS.has(getName(element)) && !isDecorativeStarBorderCanvas(element);
 const SKIP_TAGS = new Set(['script', 'style', 'head', 'title', 'svg', 'path']);
 const WHITE: RgbaColor = { r: 255, g: 255, b: 255, a: 1 };
 
@@ -196,7 +208,7 @@ const elementChildren = (element: Element): Element[] =>
  * background already in hand means the text cannot be measured.
  */
 const paintsMedia = (element: Element): boolean =>
-  elementChildren(element).some((child) => IMAGE_TAGS.has(getName(child)) || hasGradient(child));
+  elementChildren(element).some((child) => isMediaElement(child) || hasGradient(child));
 
 type Background = { color: RgbaColor } | { blocked: string };
 
@@ -206,7 +218,7 @@ const resolveBackground = (start: Element): Background => {
   let base: RgbaColor | null = null;
   while (current) {
     const tag = getName(current);
-    if (IMAGE_TAGS.has(tag)) return { blocked: `image node <${tag}>` };
+    if (isMediaElement(current)) return { blocked: `image node <${tag}>` };
     if (hasGradient(current)) return { blocked: 'background gradient' };
     if (paintsMedia(current)) return { blocked: 'photo/gradient painted inside the container' };
     const background = ownBackground(current);
@@ -360,7 +372,7 @@ for (const [state, markup] of renders) {
     if (!pinned) return false;
     let ancestor: AnyNode | null = getParent(element);
     while (ancestor) {
-      if ('name' in ancestor && IMAGE_TAGS.has(getName(ancestor as Element))) return true;
+      if ('name' in ancestor && isMediaElement(ancestor as Element)) return true;
       const parent: AnyNode | null = getParent(ancestor as Element);
       ancestor = parent;
     }

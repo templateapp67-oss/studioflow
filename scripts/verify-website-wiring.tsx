@@ -16,8 +16,10 @@ import {reviewTemplates} from '../src/lib/reviewTemplates';
 import {CustomerReviewPanel} from '../src/components/CustomerReviewPanel';
 import {TestimonialModal} from '../src/components/ClientTestimonials';
 import {clientExperiences,lookbookPhotos,tenDemoTestimonials,tenClientExperiences} from '../src/lib/demoWebsiteContent';
-import {CustomerSalonWebsite} from '../src/components/CustomerSalonWebsite';
+import {CustomerBookingModal,CustomerSalonWebsite} from '../src/components/CustomerSalonWebsite';
+// The generic shared storefront wrapper is lazy; Aurelia has its own modal implementation.
 import {BookingModal} from '../src/components/BookingModal';
+
 import {supabase} from '../src/lib/supabase';
 import React, {useState} from 'react';
 import {act,create} from 'react-test-renderer';
@@ -51,7 +53,11 @@ for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_h
  const loyaltyConfig={...DEFAULT_LOYALTY_CONFIG,programEnabled:true,rewards:[{id:'qa-reward',isActive:true,title:'Saved customer reward',description:'Reward description',requiredPoints:100}]};
  const publishedProps={...props,profile:publishedProfile,loyaltyConfig};
  const html=renderToStaticMarkup(<SalonWebsitePreview {...publishedProps}/>);
- for(const text of [...(template.id==='skincare_clinic'?[]:['Saved video heading','Saved video introduction']),'Saved social heading','Saved policies heading','Saved customer reward','#123456'])assert.ok(html.includes(text),`${template.id}: ${text} missing`);
+ assert.doesNotMatch(html, /data-salon-whatsapp-booking/, `${template.id}: the floating WhatsApp button belongs on the live storefront`);
+ const savedPageText=[...(template.id==='skincare_clinic'?[]:['Saved video heading','Saved video introduction']),'Saved social heading','Saved policies heading','#123456'];
+ if(template.id!=='hair_salon')savedPageText.push('Saved customer reward');
+ for(const text of savedPageText)assert.ok(html.includes(text),`${template.id}: ${text} missing`);
+ if(template.id==='hair_salon'){assert.ok(html.includes('loyalty_rewards is quarantined'),'published Ziya page explains the quarantined rewards backend');assert.ok(!html.includes('Saved customer reward'),'published Ziya page does not synthesize a configured reward without live data');}
  for(const key of ['videos','promo','social','loyalty','policies']) {
    const off=renderToStaticMarkup(<SalonWebsitePreview {...publishedProps} profile={{...publishedProfile,websiteSections:{[key]:false}}}/>);
    assert.ok(!off.includes(`data-section="${key}"`),`${template.id}: ${key} toggle failed`);
@@ -76,6 +82,11 @@ assert.equal((header.match(/data-testid="header-nav-dashboard"/g)||[]).length,1,
 assert.match(header, /data-testid="header-nav-owner"[^>]*>.*Create Your Website/);
 assert.match(header, /Preview Draft/);
 assert.doesNotMatch(header,/overflow-x-auto|>Live</);
+const existingHeader=renderToStaticMarkup(<Header currentView="owner" setCurrentView={()=>{}} salonName="Actual Salon" websiteUrl="https://studioflow.example/?site=actual-salon" />);
+assert.match(existingHeader, /Actual Salon/);
+assert.match(existingHeader, /Edit Website/);
+assert.match(existingHeader, /href="https:\/\/studioflow\.example\/\?site=actual-salon"[^>]*>Open Live Website/);
+assert.doesNotMatch(existingHeader, /Create Your Website/);
 console.log('PASS: templates render saved promo, social links and policies; videos remain in other templates; toggles hide content; empty services are safe; duplicate dashboard action removed.');
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
@@ -364,8 +375,9 @@ try{
  await act(async()=>{layout=create(<CustomerSalonWebsite profile={{...INITIAL_SALON_PROFILE,businessType:'barber'}} services={menu} stylists={fixture.stylists} onAddAppointment={async apt=>apt}/>);});
  await act(async()=>layout.root.findAll((n:any)=>n.type==='button'&&demoText(n)==='Beard Sculpting')[0].props.onClick());
  const cards=layout.root.findAll((n:any)=>n.type==='article'&&n.props.className==='sf-service-card');assert.equal(cards.length,1);assert.ok(demoText(cards[0]).includes('Beard Sculpt'));
- const toggles=layout.root.findAll((n:any)=>n.type==='button'&&n.props.className==='sf-specialist-toggle');await act(async()=>toggles[0].props.onClick());assert.equal(layout.root.findByType(BookingModal).props.initialStylist.id,fixture.stylists[0].id);
- await act(async()=>cards[0].findAllByType('button')[0].props.onClick());const checkout=layout.root.findByType(BookingModal);assert.equal(checkout.props.isOpen,true);assert.equal(checkout.props.initialService.id,'beards');assert.equal(checkout.props.initialStylist.id,fixture.stylists[0].id);
+ const toggles=layout.root.findAll((n:any)=>n.type==='button'&&n.props.className==='sf-specialist-toggle');await act(async()=>toggles[0].props.onClick());
+ await act(async()=>cards[0].findAllByType('button')[0].props.onClick());
+ const checkout=layout.root.findByType(CustomerBookingModal);assert.equal(checkout.props.isOpen,true);assert.equal(checkout.props.initialService.id,'beards');assert.equal(checkout.props.initialStylist.id,fixture.stylists[0].id);
  console.log('PASS: category filter shows the right service card; specialist selection and service Book CTA pass exact IDs into the existing checkout.');
 }finally{if(layout)await act(async()=>layout.unmount());supabase.rpc=oldRpc;functionsPrototype.invoke=oldInvoke;}
 
@@ -486,10 +498,12 @@ try{
  await act(async()=>reviewForm.root.findAll((n:any)=>n.type==='button'&&demoText(n).includes('Write a review'))[0].props.onClick());
  await act(async()=>reviewForm.root.findAll((n:any)=>n.type==='input'&&n.props.maxLength===100)[0].props.onChange({target:{value:'Customer Name'}}));
  await act(async()=>reviewForm.root.findByType('textarea').props.onChange({target:{value:'A lovely salon visit with careful service.'}}));
- await act(async()=>reviewForm.root.findByProps({'aria-label':'4 stars'}).props.onClick());
+ await act(async()=>reviewForm.root.findByProps({'aria-label':'4 of 5, Great'}).props.onClick({detail:0}));
+ await act(async()=>reviewForm.root.findByProps({'aria-label':'4 of 5, Great'}).props.onClick({detail:0}));
+ assert.equal(reviewForm.root.findByProps({'aria-label':'4 of 5, Great'}).props['aria-checked'],true,'Required review rating cannot toggle back to zero');
  await act(async()=>reviewForm.root.findByProps({'aria-label':'Review service (optional)'}).props.onChange({target:{value:'Haircut'}}));
  const draftList=reviewForm.root.findByProps({className:'sf-review-template-list'});assert.equal(draftList.findAllByType('button').length,5);
- await act(async()=>draftList.findAllByType('button')[0].props.onClick());assert.ok(reviewForm.root.findByType('textarea').props.value.includes('Haircut'));assert.equal(reviewForm.root.findByProps({'aria-label':'4 stars'}).props['aria-pressed'],true);
+ await act(async()=>draftList.findAllByType('button')[0].props.onClick());assert.ok(reviewForm.root.findByType('textarea').props.value.includes('Haircut'));assert.equal(reviewForm.root.findByProps({'aria-label':'4 of 5, Great'}).props['aria-checked'],true);
  await act(async()=>reviewForm.root.findByProps({'aria-label':'Review service (optional)'}).props.onChange({target:{value:'Beard trim'}}));assert.ok(reviewForm.root.findByType('textarea').props.value.includes('Beard trim'));assert.ok(!reviewForm.root.findByType('textarea').props.value.includes('Haircut'));
  await act(async()=>reviewForm.root.findAll((n:any)=>n.type==='button'&&demoText(n)==='Write my own review')[0].props.onClick());assert.equal(reviewForm.root.findByType('textarea').props.value,'');
  await act(async()=>reviewForm.root.findByType('textarea').props.onChange({target:{value:'A lovely salon visit with careful service.'}}));
@@ -514,7 +528,13 @@ const customService:SalonService={clinicServiceApproved:true,clinicPublicationSt
 for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_hair_studio')){
  const profile={...INITIAL_SALON_PROFILE,businessType:template.id,serviceCatalogueInitialized:true};
  const html=renderToStaticMarkup(<CustomerSalonWebsite profile={profile} services={[customService]} stylists={[]} onAddAppointment={async apt=>apt}/>);
- assert.ok(html.includes(template.id==='skincare_clinic'?'dc-directory-item':template.id==='bridal_lounge'?'sr-service ':template.id==='tattoo_studio'?'ii-category-card':template.id==='lash_brow'?'af-menu-card':template.id==='ayurvedic_spa'?'vd-card':template.id==='unisex_salon'?'au-service-card':template.id==='hair_salon'?'le-feature':template.id==='aurelia_beauty_parlour'?'aurelia-service-card':'sf-service-row'));assert.ok(html.includes(customService.name));assert.ok(html.includes(customService.description));assert.ok(html.includes(customService.category));assert.ok(html.includes('₹1,250.5'));assert.ok(!html.includes('55 min'));
+ assert.ok(html.includes(template.id==='skincare_clinic'?'dc-directory-item':template.id==='bridal_lounge'?'sr-service ':template.id==='tattoo_studio'?'ii-category-card':template.id==='lash_brow'?'af-menu-card':template.id==='ayurvedic_spa'?'vd-card':template.id==='unisex_salon'?'au-service-card':template.id==='hair_salon'?'le-feature':template.id==='aurelia_beauty_parlour'?'aurelia-service-card':'sf-service-row'));assert.ok(html.includes(customService.name));assert.ok(html.includes(customService.description));assert.ok(html.includes(customService.category));assert.ok(html.includes('₹1,250.5'));
+ // Veda's opening-hours indicator can use the same minute count as the hidden service duration.
+ const serviceDuration = `${customService.durationMinutes} min`;
+ const htmlWithoutClosingStatus = template.id === 'ayurvedic_spa'
+  ? html.replaceAll(`Open · closing in ${serviceDuration}`, '')
+  : html;
+ assert.ok(!htmlWithoutClosingStatus.includes(serviceDuration), `${template.id} must hide the custom service duration`);
  const normalized=normalizeWorkspace(JSON.parse(JSON.stringify({profile,services:[customService]})));
  assert.deepEqual(normalized.services,[customService]);
  const switched=servicesForTemplate(normalized.services,normalized.profile,template);assert.deepEqual(switched,[customService]);
@@ -734,7 +754,20 @@ console.log('PASS: ten distinct category-specific testimonials, real reviews pre
 const bookingsOriginal={from:supabase.from,channel:supabase.channel,removeChannel:supabase.removeChannel,rpc:supabase.rpc,getSession:supabase.auth.getSession,onAuthStateChange:supabase.auth.onAuthStateChange};
 const customerSession:any={user:{id:'customer-a',email:'customer-a@example.test'}};
 let authListener:any;const bookingFilters:any[]=[];let bookingsResponse:any={data:[{id:'own-booking',status:'confirmed',payload:{serviceName:'My haircut',date:'2026-10-20',time:'10:00',stylistName:'My stylist',servicePrice:500}}],error:null};
-(supabase as any).from=(table:string)=>({select:()=>({eq:(column:string,id:string)=>{bookingFilters.push({table,column,id});return {order:async()=>bookingsResponse};}})});
+(supabase as any).from=(table:string)=>({
+  select:()=>({
+    eq:(column:string,id:string)=>{
+      bookingFilters.push({table,column,id});
+      const query:any={
+        order:()=>query,
+        limit:()=>query,
+        or:()=>query,
+        then:(resolve:any,reject:any)=>Promise.resolve(bookingsResponse).then(resolve,reject),
+      };
+      return query;
+    },
+  }),
+});
 (supabase as any).channel=()=>({on:()=>({subscribe:()=>({})})});(supabase as any).removeChannel=async()=>{};
 (supabase as any).rpc=async (name:string)=>({data:name==='studioflow_list_reviews'?{reviews:[],canReview:true}:[],error:null});
 (supabase.auth as any).getSession=async()=>({data:{session:customerSession},error:null});

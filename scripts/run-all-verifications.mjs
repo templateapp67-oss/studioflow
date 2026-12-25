@@ -14,12 +14,19 @@ import { availableParallelism } from 'node:os';
 import { spawn } from 'node:child_process';
 
 const SKIP = new Set(['verify-supabase.mjs']);
+const staging = process.env.STUDIOFLOW_STAGING_GATE === '1';
+if (staging) {
+  const { stagingTarget } = await import('./staging-target.mjs');
+  stagingTarget();
+  SKIP.clear();
+}
 const OPTIONAL_ENV = new Map([
   ['verify-live-seo-http.mjs', ['LIVE_SEO_URL']],
   ['verify-nexora-responsive-browser.mjs', ['BROWSER_TOOLS_ROOT', 'PREVIEW_URL']],
   ['verify-preview-browser-e2e.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-qa-cross-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-nexora-interaction-responsiveness.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
+  ['verify-nexora-subscription-browser-e2e.mjs', ['NEXORA_BROWSER_E2E', 'PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-booking-preview-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   // Runs as a dedicated required CI job against a throwaway PostgreSQL service.
   ['verify-postgres-booking-concurrency.mjs', ['STUDIOFLOW_TEST_POSTGRES_URL', 'STUDIOFLOW_DISPOSABLE_POSTGRES']],
@@ -28,7 +35,7 @@ const OPTIONAL_ENV = new Map([
   // must skip it explicitly; CI runs it with SUPABASE_DB_URL set. Its own
   // self-test (verify-production-schema-parity-selftest.mjs) runs offline and
   // proves the assertions can fail, which is what keeps this honest.
-  ['verify-production-schema-parity.mjs', ['SUPABASE_DB_URL']],
+  ['verify-production-schema-parity.mjs', staging ? ['STUDIOFLOW_STAGING_DB_URL'] : ['SUPABASE_DB_URL']],
 ]);
 // These suites create/update files inside the repo workspace while running, so
 // they execute serially after the parallel pool to prevent any race.
@@ -38,6 +45,7 @@ const SERIAL_SUITES = new Set([
   // Headless browser suites run serially to avoid Chromium memory contention.
   'verify-nexora-interaction-responsiveness.mjs',
   'verify-nexora-responsive-browser.mjs',
+  'verify-nexora-subscription-browser-e2e.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-booking-preview-browser.mjs',
   // Phase 03 browser suites: serial so engines do not compete for memory.
@@ -105,6 +113,7 @@ if (strictLocalAudits) {
 
 const HOSTED_BROWSER_AUDITS = new Set([
   'verify-booking-preview-browser.mjs',
+  'verify-nexora-subscription-browser-e2e.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-nexora-interaction-responsiveness.mjs',
   'verify-qa-cross-browser.mjs',
@@ -134,6 +143,7 @@ for (const suite of allSuites) {
   runnable.push(suite);
 }
 
+if (staging && skipped.length) configurationFailures.push('Staging gate requires every suite to run');
 const parallelSuites = runnable.filter((suite) => !SERIAL_SUITES.has(suite));
 const serialSuites = runnable.filter((suite) => SERIAL_SUITES.has(suite));
 
@@ -146,9 +156,20 @@ const concurrency = Number.isInteger(parsedConcurrency) && parsedConcurrency >= 
 function runSuite(suite) {
   return new Promise((resolve) => {
     const started = Date.now();
+    const env = { ...process.env, NODE_ENV: 'test' };
+    if (staging && suite === 'verify-production-schema-parity.mjs') {
+      env.SUPABASE_DB_URL = env.STUDIOFLOW_STAGING_DB_URL;
+    }
+    if (suite !== 'verify-supabase.mjs') {
+      for (const name of Object.keys(env)) if (name.startsWith('STUDIOFLOW_STAGING_')) delete env[name];
+    }
+    if (suite !== 'verify-production-schema-parity.mjs') delete env.SUPABASE_DB_URL;
+    if (process.env.STUDIOFLOW_LOCAL_AUDIT === '1' && !['verify-supabase.mjs','verify-production-schema-parity.mjs'].includes(suite)) {
+      env.NODE_OPTIONS = ((env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(process.cwd() + '/scripts/offline-browser.cjs')).trim();
+    }
     const child = spawn(process.execPath, ['scripts/' + suite], {
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, NODE_ENV: 'test' },
+      env,
     });
     let stdout = '';
     let stderr = '';

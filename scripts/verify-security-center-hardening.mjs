@@ -389,11 +389,13 @@ await check('both mounts budget the address and pass the per-session claim', () 
   const limiter = /rateLimit\(\{ name: 'security-center', windowMs: 60_000, max: 60 \}\)/;
   assert.match(express, limiter, 'Express limiter');
   assert.match(vercel, limiter, 'Vercel limiter');
-  assert.match(express, /app\.get\('\/api\/security-center', securityCenterLimit, securityCenterRoute\)/);
+  for (const source of [express, vercel]) assert.match(source, /rateLimitLocalProbe\(\{ name: 'security-center-probe', windowMs: 60_000, max: 60 \}\)/);
+  assert.match(vercel, /req.method === 'GET' \|\| req.method === 'HEAD' \? securityCenterProbeLimit : securityCenterLimit/);
+  assert.match(express, /app\.get\('\/api\/security-center', securityCenterProbeLimit, securityCenterRoute\)/);
   assert.match(express, /app\.post\('\/api\/security-center', securityCenterLimit, securityCenterRoute\)/);
   assert.match(express, /userBudget: claimSecurityCenterUserBudget/);
   assert.match(vercel, /makeSecurityCenterHandler\(\{ userBudget: claimSecurityCenterUserBudget \}\)/);
-  assert.match(vercel, /return securityCenterLimit\(req, res, \(\) => \{\s*void securityCenterHandler\(req, res\);/,
+  assert.match(vercel, /return limit\(req, res, \(\) => \{\s*void securityCenterHandler\(req, res\);/,
     'the Vercel case runs the limiter before the shared handler');
   assert.ok(vercel.split('\n').length <= 40, 'the Vercel entry stays a thin action map');
   assert.ok(!/SUPABASE_SERVICE_ROLE_KEY/.test(vercel), 'the entry never handles the service key itself');

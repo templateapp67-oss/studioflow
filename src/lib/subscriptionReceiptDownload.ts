@@ -2,7 +2,7 @@ import { buildSubscriptionPdf } from '../../supabase/functions/_shared/subscript
 
 type Receipt = {
   payment_id: string;
-  order_id: string;
+  order_id: string | null;
   amount_paise: number;
   currency: string;
   paid_at: string | null;

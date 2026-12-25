@@ -1,5 +1,6 @@
 import { NEXORA_ABOUT_FAQS } from './nexoraAboutFaqs.js';
-import { NEXORA_HOME_ANSWERS, NEXORA_HOME_FAQS, NEXORA_HOME_STEPS } from './nexoraHomeContent.js';
+import { NEXORA_HOME_FAQS, NEXORA_HOME_STEPS } from './nexoraHomeContent.js';
+import { NEXORA_HOME_DESCRIPTION, NEXORA_HOME_OG_IMAGE_PATH, NEXORA_HOME_TITLE } from './nexoraProductPositioning.js';
 import { nexoraOrganizationSchema } from './nexoraOrganization.js';
 import {
   NEXORA_SOFTWARE_ALTERNATE_NAME,
@@ -8,7 +9,7 @@ import {
   nexoraFaqPageSchema,
   nexoraSoftwareApplicationSchema,
 } from './nexoraStructuredData.js';
-import { NEXORA_CATEGORIES, NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from './nexoraTemplateCatalogue.js';
+import { NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from './nexoraTemplateCatalogue.js';
 
 /**
  * The homepage JSON-LD graph.
@@ -70,14 +71,13 @@ export function nexoraHomeSchema(origin: string) {
     '@type': 'WebPage',
     '@id': `${url}#webpage`,
     url,
-    name: 'NEXORA SalonOS | Salon Website Builder & Management Software',
-    description:
-      'Create a salon website with 16 NEXORA templates, then manage appointments, customers, billing, staff, inventory and WhatsApp reminders in one place.',
+    name: NEXORA_HOME_TITLE,
+    description: NEXORA_HOME_DESCRIPTION,
     isPartOf: { '@id': `${url}#website` },
     about: [{ '@id': `${origin}/#software` }, { '@id': `${origin}/#organization` }],
-    primaryImageOfPage: { '@id': `${origin}/#logo` },
+    primaryImageOfPage: { '@type': 'ImageObject', contentUrl: `${origin}${NEXORA_HOME_OG_IMAGE_PATH}`, width: 1200, height: 630 },
     inLanguage: 'en-IN',
-    dateModified: '2026-12-01',
+    dateModified: '2026-12-19',
     speakable: {
       '@type': 'SpeakableSpecification',
       cssSelector: ['#straight-answers', '#home-faq'],
@@ -90,17 +90,13 @@ export function nexoraHomeSchema(origin: string) {
     name: 'NEXORA salon website templates',
     numberOfItems: NEXORA_TEMPLATE_META.length,
     itemListOrder: 'https://schema.org/ItemListOrderAscending',
-    itemListElement: NEXORA_TEMPLATE_META.map((meta, index) => {
-      const category = NEXORA_CATEGORIES.find((entry) => entry.categoryId === meta.categoryId);
-      return {
-        '@type': 'ListItem',
-        position: index + 1,
-        name: meta.displayName,
-        description: meta.shortDescription,
-        url: `${origin}${nexoraTemplatePagePath(meta.templateId)}`,
-        ...(category ? { additionalType: `https://schema.org/${category.categoryName.replace(/[^A-Za-z]/g, '')}` } : {}),
-      };
-    }),
+    itemListElement: NEXORA_TEMPLATE_META.map((meta, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: meta.displayName,
+      description: meta.shortDescription,
+      url: `${origin}${nexoraTemplatePagePath(meta.templateId)}`,
+    })),
   };
 
   const howTo = {
@@ -108,7 +104,6 @@ export function nexoraHomeSchema(origin: string) {
     '@id': `${url}#how-to-publish`,
     name: 'How to publish a salon website with NEXORA SalonOS',
     description: 'Choose a template, add your salon details, then publish and manage the website from one workspace.',
-    totalTime: 'PT30M',
     inLanguage: 'en-IN',
     step: NEXORA_HOME_STEPS.map((step, index) => ({
       '@type': 'HowToStep',
@@ -120,18 +115,6 @@ export function nexoraHomeSchema(origin: string) {
   };
 
   const faq = nexoraFaqPageSchema(origin, '/', NEXORA_HOME_FAQS);
-
-  const questionAnswer = {
-    '@type': 'QAPage',
-    '@id': `${url}#answers`,
-    url,
-    inLanguage: 'en-IN',
-    mainEntity: NEXORA_HOME_ANSWERS.map((entry) => ({
-      '@type': 'Question',
-      name: entry.question,
-      acceptedAnswer: { '@type': 'Answer', text: entry.answer },
-    })),
-  };
 
   return {
     '@context': 'https://schema.org',
@@ -146,7 +129,6 @@ export function nexoraHomeSchema(origin: string) {
       itemList,
       howTo,
       faq,
-      questionAnswer,
       {
         '@type': 'BreadcrumbList',
         '@id': `${url}#breadcrumb`,

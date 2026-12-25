@@ -19,7 +19,9 @@ if (localAudit) {
 
 const require = createRequire(resolve(toolsRoot, 'package.json'));
 const { chromium } = require('playwright');
-const browser = await chromium.launch({ headless: true });
+const launchOptions = { headless: true };
+if (process.env.CHROMIUM_EXECUTABLE) launchOptions.executablePath = process.env.CHROMIUM_EXECUTABLE;
+const browser = await chromium.launch(launchOptions);
 const syntheticSupabaseReads = [];
 const unexpectedSupabaseRequests = [];
 const vercelBypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
@@ -27,6 +29,16 @@ const page = await browser.newPage({
   viewport: { width: 1365, height: 950 },
   reducedMotion: 'reduce',
 });
+// Local offline browser runs cannot fetch Google Fonts. Return an empty CSS
+// fixture so network unavailability does not become a false application error;
+// the actual font-loading behavior remains covered by the hosted preview audit.
+if (localAudit) {
+  await page.route('https://fonts.googleapis.com/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'text/css; charset=utf-8',
+    body: '',
+  }));
+}
 // Vercel bypass headers must only be sent to this Preview origin. Sending them
 // globally also sends them to Supabase, triggering a failed CORS preflight.
 if (vercelBypassSecret) {
@@ -556,7 +568,31 @@ try {
     const card = cards.nth(index);
     const image = card.locator('img').first();
     await image.scrollIntoViewIfNeeded();
-    await image.evaluate((element) => element.decode());
+    // Native lazy loading schedules its request asynchronously after the
+    // scroll/layout step. Calling decode() before a candidate is selected
+    // can reject with EncodingError even for a valid WebP. Wait for the
+    // actual browser image to finish loading, then require a successful,
+    // stable-source decode. Never accept a broken or missing image.
+    await image.evaluate(async (element) => {
+      const deadline = performance.now() + 10000;
+      let lastError = '';
+      while (performance.now() < deadline) {
+        const source = element.currentSrc;
+        if (source && element.complete && element.naturalWidth > 0) {
+          try {
+            await element.decode();
+            if (element.currentSrc === source && element.complete && element.naturalWidth > 0) return;
+          } catch (error) {
+            lastError = String(error?.message || error);
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const path = new URL(element.currentSrc || element.src, document.baseURI).pathname;
+      throw new Error('Template preview did not load and decode: ' + path
+        + ' (complete=' + element.complete + ', naturalWidth=' + element.naturalWidth
+        + (lastError ? ', decode=' + lastError : '') + ')');
+    });
     const stats = await image.evaluate((element) => ({
       templateId: element.closest('[data-template-id]')?.getAttribute('data-template-id') || '',
       src: new URL(element.currentSrc || element.src).pathname,

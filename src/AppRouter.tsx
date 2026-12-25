@@ -109,6 +109,8 @@ const FullApplication = lazy(() =>
   loadScreen(() => import('./App').then((module) => ({ default: module.default }))),
 );
 
+// The shared Supabase Auth adapter keeps browser sessions across restarts.
+// This synchronous read is a homepage UI hint, never an authorization check.
 // Supabase sessions are durably stored across tabs and browser restarts.
 // The helper first migrates a session from the previous tab-only storage.
 function hasPersistedOwnerSession(): boolean {

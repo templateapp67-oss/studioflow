@@ -1,4 +1,5 @@
 import { ArrowRight, CalendarDays, Compass, Heart, MapPin, Search, UserRound } from 'lucide-react';
+import { CUSTOMER_APP_PUBLIC_PATH } from '../../../lib/customerApp';
 import { NexoraMark, SectionHeading } from '../ui';
 import './customerAppExperienceSection.css';
 
@@ -53,9 +54,10 @@ export function CustomerAppExperienceSection() {
           </ul>
 
           <div className="sl-customer-app__actions">
-            <a className="sl-btn sl-btn--accent" href="/?app=1">
+            <a className="sl-btn sl-btn--accent" href={CUSTOMER_APP_PUBLIC_PATH}>
               Open the Nexora customer app <ArrowRight size={16} aria-hidden="true" />
             </a>
+            <a className="sl-btn sl-btn--secondary" href="/about#android-salon-booking-app">Branded Android app options</a>
           </div>
 
           <p className="sl-customer-app__disclosure">

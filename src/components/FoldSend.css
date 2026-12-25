@@ -1,0 +1,36 @@
+.nx-fold-send {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 9px 14px;
+  border: 1px solid #6940b8;
+  border-radius: 12px;
+  background: #6940b8;
+  color: white;
+  font: 700 13px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  isolation: isolate;
+}
+.nx-fold-send:hover:not(:disabled) { background: #52329a; }
+.nx-fold-send:focus-visible { outline: 2px solid #9d78e6; outline-offset: 3px; }
+.nx-fold-send:disabled { cursor: not-allowed; opacity: .65; }
+.nx-fold-send[data-state=pending], .nx-fold-send[data-state=sent] { opacity: 1; cursor: progress; }
+.nx-fold-send[data-state=sent] { background: #176440; border-color: #176440; cursor: default; }
+.nx-fold-send[data-state=error] { background: #962b45; border-color: #962b45; }
+.nx-fold-send__tile { position: relative; display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; }
+.nx-fold-send__tile svg { grid-area: 1/1; }
+.nx-fold-send[data-state=pending] .nx-fold-send__plane { animation: nx-send-fold 480ms ease both; }
+.nx-fold-send[data-state=sent] .nx-fold-send__plane { animation: nx-send-flight 440ms ease-in both; pointer-events:none; }
+.nx-fold-send[data-state=sent] .nx-fold-send__check { animation: nx-send-check 200ms ease 360ms both; }
+@keyframes nx-send-fold { 0% { transform:rotate(0) scale(1); } 50% { transform:rotate(-25deg) scale(.7) rotateX(55deg); } 100% { transform:rotate(-12deg) scale(1); } }
+@keyframes nx-send-flight { 0% { transform:translate(0,0) rotate(-12deg); opacity:1; } 100% { transform:translate(25px,-24px) rotate(-35deg) scale(.6); opacity:0; } }
+@keyframes nx-send-check { from { opacity:0; transform:scale(.7); } to { opacity:1; transform:scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .nx-fold-send__tile svg { animation:none !important; transform:none !important; }
+  .nx-fold-send[data-state=sent] .nx-fold-send__plane { display:none; }
+}

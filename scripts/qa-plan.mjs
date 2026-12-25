@@ -167,6 +167,14 @@ export const QA_STEPS = {
     scripts: ['scripts/verify-live-seo-http.mjs'],
     timeoutMs: 10 * 60_000,
   },
+  'cloudflare-worker-smoke': {
+    id: 'cloudflare-worker-smoke',
+    title: 'Cloudflare Worker local SSR loopback, health marker, GET, HEAD and 404 smoke test',
+    run: ['node', 'scripts/cloudflare-worker-smoke.mjs'],
+    requires: ['dist'],
+    scripts: ['scripts/cloudflare-worker-smoke.mjs'],
+    timeoutMs: 5 * 60_000,
+  },
   'perf-lighthouse': {
     id: 'perf-lighthouse',
     title: 'Lighthouse mobile performance, SEO and robots budgets',
@@ -216,6 +224,7 @@ export const QA_PLANS = {
     'postgres-booking-concurrency',
     'browser-cross-engine',
     'seo-live-http',
+    'cloudflare-worker-smoke',
   ],
   // Everything: build from source, every suite, every browser engine and the
   // Lighthouse budget audit. Used by the scheduled full QA job.
@@ -238,6 +247,7 @@ export const QA_PLANS = {
     'browser-cross-engine',
     'seo-live-http',
     'perf-lighthouse',
+    'cloudflare-worker-smoke',
   ],
 };
 

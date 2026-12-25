@@ -1,3 +1,4 @@
+import { FoldSend, useFoldSend } from './FoldSend';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
@@ -107,6 +108,39 @@ const EMPTY_METRICS: Metrics = {
   pendingPayments: 0,
   whatsappAdvanceCollectedINR: 0,
 };
+
+function WhatsAppPartnerPortal({ portalUrl }: { portalUrl?: string }) {
+  // Public login URL only. Never accept redirects, tokens or salon data here.
+  const portal = 'https://whatsapp.nexorasalon.online';
+  const enabled = portalUrl === portal;
+
+  return (
+    <section className="workspace-card" aria-labelledby="partner-portal-title">
+      <p className="eyebrow">Optional add-on</p>
+      <h2 id="partner-portal-title">NEXORA WhatsApp Marketing</h2>
+      <p className="muted mt-1">
+        {enabled
+          ? 'Sign in separately with your salon account to manage campaigns and team replies. Your plan and message charges apply.'
+          : 'Coming soon. We are preparing a separate portal for customer offers, team replies and follow-ups. Pricing is pending.'}
+      </p>
+      <details className="mt-4">
+        <summary className="cursor-pointer font-semibold">How to get your salon ready</summary>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+          <li>Keep your salon business details and WhatsApp number ready. Check number compatibility with support before changing an existing connection.</li>
+          <li>Confirm your plan, message rates and team access before activating the service.</li>
+          <li>Use approved templates for offers. Only contact customers who opted in and exclude anyone who opted out.</li>
+          <li>Send a test to your own number and review the message before starting a campaign.</li>
+        </ol>
+        <p className="muted mt-3">This panel does not sync contacts, send campaigns or change your booking setup.</p>
+      </details>
+      {enabled && (
+        <a className="secondary-action mt-4 inline-flex" href={portal} target="_blank" rel="noopener noreferrer">
+          Open marketing portal ↗
+        </a>
+      )}
+    </section>
+  );
+}
 
 function money(value: number) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
@@ -240,7 +274,7 @@ async function functionError(error: unknown, fallback: string) {
   return new Error(typeof body?.error === 'string' ? body.error : fallback);
 }
 
-export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<void> | void }> = ({ onBookingsChanged }) => {
+export const NexoraWhatsAppPanel: React.FC<{ portalUrl?: string; onBookingsChanged?: () => Promise<void> | void }> = ({ onBookingsChanged, portalUrl }) => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [preparedSignup, setPreparedSignup] = useState<PreparedSignup | null>(null);
@@ -253,7 +287,8 @@ export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<v
   const [thread, setThread] = useState<ConversationThread | null>(null);
   const [threadLoading, setThreadLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
-  const [replyBusy, setReplyBusy] = useState(false);
+  const replySend = useFoldSend();
+  const replyBusy = replySend.state === 'pending';
   const mounted = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -313,24 +348,24 @@ export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<v
   const sendReply = async () => {
     const message = replyText.trim();
     if (!activeWaId || !message || thread?.conversation.optedOut) return;
-    setReplyBusy(true);
-    setNotice(null);
-    try {
-      const result = await supabase.functions.invoke('nexora-whatsapp-connect', {
-        body: { action: 'sendReply', customerWaId: activeWaId, message },
-      });
-      if (result.error || !result.data?.sent) {
-        throw await functionError(result.error, 'WhatsApp reply could not be sent.');
+    await replySend.run(async () => {
+      setNotice(null);
+      try {
+        const result = await supabase.functions.invoke('nexora-whatsapp-connect', {
+          body: { action: 'sendReply', customerWaId: activeWaId, message },
+        });
+        if (result.error || !result.data?.sent) {
+          throw await functionError(result.error, 'WhatsApp reply could not be sent.');
+        }
+        setReplyText('');
+        try { await openConversation(activeWaId); await refresh(); } catch { /* Delivery was acknowledged; do not retry the send on refresh failure. */ }
+        setNotice({ kind: 'success', text: 'Reply sent from your salon WhatsApp number.' });
+        return true;
+      } catch (error) {
+        setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'WhatsApp reply could not be sent.' });
+        return false;
       }
-      setReplyText('');
-      await openConversation(activeWaId);
-      await refresh();
-      setNotice({ kind: 'success', text: 'Reply sent from your salon WhatsApp number.' });
-    } catch (error) {
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'WhatsApp reply could not be sent.' });
-    } finally {
-      setReplyBusy(false);
-    }
+    });
   };
 
   const saveSignup = async (result: SignupResult, pin = '') => {
@@ -474,6 +509,8 @@ export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<v
         )}
       </section>
 
+      {portalUrl && <WhatsAppPartnerPortal portalUrl={portalUrl} />}
+
       <section className="workspace-card">
         <p className="eyebrow">WhatsApp activity</p>
         <h2>Bookings & payments from WhatsApp</h2>
@@ -515,7 +552,8 @@ export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<v
               <button
                 key={item.customer_wa_id}
                 type="button"
-                onClick={() => void openConversation(item.customer_wa_id)}
+                disabled={replyBusy}
+                onClick={() => { if (!replyBusy) void openConversation(item.customer_wa_id); }}
                 className={`block w-full border-b border-slate-100 p-3 text-left transition-colors ${activeWaId === item.customer_wa_id ? 'bg-pink-50' : 'bg-white hover:bg-slate-50'}`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -574,10 +612,9 @@ export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<v
                       value={replyText}
                       onChange={(event) => setReplyText(event.target.value)}
                       maxLength={3500}
+                      disabled={replyBusy}
                     />
-                    <button type="submit" className="primary-action" disabled={replyBusy || !replyText.trim()}>
-                      {replyBusy ? 'Sending…' : 'Send'}
-                    </button>
+                    <FoldSend type="submit" label="Send" state={replySend.state} disabled={!replyText.trim()}/>
                   </form>
                 )}
               </>
@@ -599,3 +636,4 @@ export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<v
     </div>
   );
 };
+

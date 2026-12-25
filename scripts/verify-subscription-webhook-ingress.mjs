@@ -202,7 +202,13 @@ assert.ok(ingressHelperSource.includes('p_raw_payload: rawPayload'), 'the authen
 assert.match(ingressHelperSource, /resolveSubscriptionWebhookReceipt\(\s*response\?\.data,\s*response\?\.error,\s*\)/, 'only explicit durable enqueue success maps to HTTP 200');
 assert.ok(ingressHelperSource.includes('controller.signal.aborted') && ingressHelperSource.includes('"WEBHOOK_LEDGER_TIMEOUT"') && ingressHelperSource.includes('"WEBHOOK_LEDGER_UNAVAILABLE"'), 'database timeout and unavailable paths both fail closed with 503');
 assert.ok(edge.includes('process_subscription_webhook_events'), 'worker action is present');
-assert.match(edge, /body\.action === "requeue_subscription_webhook"[\s\S]*?\.from\("app_admins"\)[\s\S]*?p_actor: user\.id[\s\S]*?p_reason_code: reasonCode/, 'manual webhook retry requires an authenticated app administrator and records an actor/reason audit code');
+assert.match(edge, /const privilegedWebhookAdminAction = \[[\s\S]*?"requeue_subscription_webhook"[\s\S]*?user\.factors\?\.some\(\(factor\) => factor\.status === "verified"\)/, 'manual webhook retry is included in the MFA-gated privileged admin actions');
+assert.match(edge, /if \(privilegedWebhookAdminAction\)[\s\S]*?\.from\("app_admins"\)[\s\S]*?if \(!adminRecord\)/, 'privileged webhook actions require an authenticated app-admin record');
+const requeueStart = edge.indexOf('if (body.action === "requeue_subscription_webhook")');
+const requeueEnd = edge.indexOf("\n    // Owner authorization", requeueStart);
+assert.ok(requeueStart >= 0 && requeueEnd > requeueStart, 'manual webhook retry action exists');
+const requeueBlock = edge.slice(requeueStart, requeueEnd);
+assert.match(requeueBlock, /p_actor: user\.id[\s\S]*?p_reason_code: reasonCode/, 'manual webhook retry records the authenticated actor and reason audit code');
 assert.ok(edge.includes('body.mode !== mode') && edge.includes('p_mode: mode'), 'manual requeue is confined to the currently configured Live/Test ledger');
 assert.match(edge, /WEBHOOK_REQUEUE_UNAVAILABLE"\s*\},\s*503/, 'manual requeue RPC failures and timeouts fail closed with HTTP 503');
 assert.ok(edge.includes('SUBSCRIPTION_WEBHOOK_WORKER_TOKEN'), 'worker requires an independent secret');

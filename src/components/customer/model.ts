@@ -1,3 +1,4 @@
+import { copyShareValue } from '../../lib/linkClipboard';
 import {indiaDate,indiaDateLabel} from '../../lib/bookingDates';
 import {isBookingServiceActive} from '../../lib/bookingSelection';
 import {isRecord} from '../../lib/normalizeWorkspace';
@@ -39,5 +40,5 @@ export const advance=(amount:number)=>bookingAdvanceAmount(amount);
 export function coordinates(s:Salon):[number,number]|null{const p=s?.content?.profile;if(!p||p.latitude==null||p.longitude==null)return null;const lat=Number(p.latitude),lon=Number(p.longitude);return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180?[lat,lon]:null;}
 export function distanceFrom(point:[number,number]|null,s:Salon){const c=coordinates(s);if(!point||!c)return Infinity;const r=(v:number)=>v*Math.PI/180;const a=Math.sin(r(c[0]-point[0])/2)**2+Math.cos(r(point[0]))*Math.cos(r(c[0]))*Math.sin(r(c[1]-point[1])/2)**2;return 12742*Math.atan2(Math.sqrt(a),Math.sqrt(Math.max(0,1-a)));}
 export const directions=(s:Salon)=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([s?.content?.profile?.address,s?.content?.profile?.city].filter(Boolean).join(', '));
-export async function shareLink(url:string,title:string,text?:string){if(navigator.share)await navigator.share({url,title,text});else {await navigator.clipboard.writeText([text,url].filter(Boolean).join('\n'));return 'Link copied';}}
+export async function shareLink(url:string,title:string,text?:string){if(navigator.share)await navigator.share({url,title,text});else {await copyShareValue([text,url].filter(Boolean).join('\n'));return 'Link copied';}}
 export function message(error:unknown){return error instanceof Error?error.message:typeof (error as any)?.message==='string'?(error as any).message:'Please check your connection and try again.';}

@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "test": "nexora-subscription-confirmation-browser-e2e",
+  "candidate_tree_sha": "4060f3a95877e6a36fbe2137af9ed835257c6c5b",
+  "preview_url": "http://127.0.0.1:4182",
+  "observed_at": "2026-12-15T03:15:10.184Z",
+  "environment": "local production build; Playwright Chromium; fixture Owner + mocked Supabase responses; all other external origins denied",
+  "scenarios": [
+    {
+      "id": "UI-01",
+      "expected": "Verified payment return shows the receipt fields and purchased plan",
+      "observed": "fixture confirmation rendered all 12 required text assertions; bootstrap/billing/receipt responses and workspace-save acknowledgement were fixture-intercepted; no payment action was made",
+      "status": "PASS"
+    },
+    {
+      "id": "UI-02",
+      "expected": "Reload and a second tab retain the same verified receipt without a second payment",
+      "observed": "both tabs showed the same payment/order references; no order/mandate/verify action was called",
+      "status": "PASS"
+    },
+    {
+      "id": "UI-03",
+      "expected": "Confirmation is usable at 320–1440px without horizontal clipping and exposes keyboard-accessible dialog actions",
+      "observed": "Chromium measured document/dialog bounds at 320, 375, 390, 480, 768, 1024 and 1440 CSS px; verified role=dialog/aria-modal, Tab and Shift+Tab focus containment, Escape dismissal, and keyboard activation of share/print controls",
+      "status": "PASS"
+    },
+    {
+      "id": "MSG-01",
+      "expected": "Manual WhatsApp share is user-initiated and excludes private payment/invoice URLs",
+      "observed": "keyboard activation opened only the composed wa.me URL; payment/order/invoice IDs and signed URL were absent",
+      "status": "PASS"
+    },
+    {
+      "id": "INV-02-UI",
+      "expected": "Print/Save-as-PDF is an accessible explicit action",
+      "observed": "focused button activated window.print once; no print dialog or PDF artifact was saved in headless mode",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "INV-02-UI-DOWNLOAD",
+      "expected": "Invoice is fetched through the authorized function only after user action",
+      "observed": "download_invoice action returned fixture signed_url and the browser requested the intercepted PDF after explicit click; persistent PDF save is not asserted in headless mode",
+      "status": "PARTIAL"
+    },
+    {
+      "id": "SEC-01/SEC-02/REN-04",
+      "expected": "Authenticated fixture owner reads the fixture receipt and shows prepaid/manual-renewal state",
+      "observed": "fixture subject e1000000-0000-4000-8000-000000000071; fake browser session and all Supabase responses intercepted; Razorpay checkout script and external fonts were blocked; no real JWT or provider RPC was sent",
+      "status": "PASS (FIXTURE)"
+    }
+  ],
+  "rpc_calls": {
+    "studioflow_ensure_account": 4,
+    "studioflow_owner_route_history": 3,
+    "get_subscription_payment_receipt_context": 6,
+    "studioflow_owner_billing": 14,
+    "studioflow_save_workspace": 2
+  },
+  "edge_actions": [
+    "order_status",
+    "order_status",
+    "order_status",
+    "order_status",
+    "order_status",
+    "order_status",
+    "download_invoice"
+  ],
+  "blocked_external_origins": [
+    "https://checkout.razorpay.com",
+    "https://fonts.googleapis.com"
+  ],
+  "page_errors": [],
+  "overall_status": "PASS_WITH_PARTIAL"
+}

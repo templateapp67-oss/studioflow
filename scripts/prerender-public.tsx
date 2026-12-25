@@ -172,7 +172,7 @@ if (!indexHtml.includes(rootMarker)) throw new Error('Expected an empty #root in
 
 // The homepage graph is generated from the same module the client head writer
 // uses (Organization, WebSite, WebPage+speakable, SoftwareApplication, ItemList
-// of 16 templates, HowTo, FAQPage and QAPage). Replacing the shell's placeholder
+// of 16 templates, HowTo and FAQPage). Replacing the shell's placeholder
 // keeps the served document and the runtime head identical by construction.
 const homepageJsonLd = `<script id="${NEXORA_HOME_JSONLD_ID}" type="application/ld+json">${safeJson(nexoraHomeSchema(NEXORA_PUBLIC_ORIGIN))}</script>`;
 const placeholderMarker = `id="${NEXORA_HOME_JSONLD_ID}"`;
@@ -320,23 +320,24 @@ const pricingHtml = `<!doctype html>
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />
 <link rel="shortcut icon" href="/favicon.ico?v=2" />
 <link rel="apple-touch-icon" href="/customer-icon-192.png" />
-<meta name="theme-color" content="#FF2323" />
+<meta name="theme-color" content="${NEXORA_PRICING_SEO.themeColor}" />
 <link rel="preload" href="/fonts/poppins/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="/fonts/poppins/poppins-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="preload" href="/fonts/poppins/poppins-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/poppins/poppins-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="NEXORA SALONOS" />
 <meta property="og:title" content="${escapeHtml(NEXORA_PRICING_SEO.title)}" />
 <meta property="og:description" content="${escapeHtml(NEXORA_PRICING_SEO.description)}" />
 <meta property="og:url" content="${escapeHtml(pricingCanonical)}" />
 <meta property="og:image" content="${escapeHtml(`${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.ogImagePath}`)}" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="NEXORA SALONOS salon management software" />
+<meta property="og:image:width" content="${NEXORA_PRICING_SEO.ogImageWidth}" />
+<meta property="og:image:height" content="${NEXORA_PRICING_SEO.ogImageHeight}" />
+<meta property="og:image:alt" content="${escapeHtml(NEXORA_PRICING_SEO.ogImageAlt)}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${escapeHtml(NEXORA_PRICING_SEO.title)}" />
 <meta name="twitter:description" content="${escapeHtml(NEXORA_PRICING_SEO.description)}" />
 <meta name="twitter:image" content="${escapeHtml(`${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.ogImagePath}`)}" />
+<meta name="twitter:image:alt" content="${escapeHtml(NEXORA_PRICING_SEO.ogImageAlt)}" />
 <script type="application/ld+json">${safeJson(nexoraPricingSchema(NEXORA_PUBLIC_ORIGIN))}</script>
 ${PRICING_STYLE_PRELOADS}
 ${stylesheet}

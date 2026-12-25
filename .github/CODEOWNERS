@@ -1,7 +1,8 @@
 # Code ownership for the merge-evidence definitions.
 #
 # Anything that can weaken the release gate lives in these paths, so a change here
-# needs an owner review in addition to the `release-gate-reviewed` tamper-guard label
+# needs owner review. The gate accepts current-head approval or the fallback label.
+# The label does not waive GitHub branch protection
 # (see scripts/release-checks.mjs → TAMPER_GUARD_PATHS and
 # docs/qa/nexora-stabilization/05-required-checks.md §7.4).
 #

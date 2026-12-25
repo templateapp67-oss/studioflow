@@ -1,11 +1,11 @@
 /** Canonical public production origin already used by NEXORA account and customer links. */
 import { NEXORA_HOME_JSONLD_ID, nexoraHomeSchema } from './nexoraHomeSchema.js';
+import {
+  NEXORA_HOME_DESCRIPTION, NEXORA_HOME_OG_IMAGE_ALT, NEXORA_HOME_OG_IMAGE_PATH, NEXORA_HOME_TITLE,
+} from './nexoraProductPositioning.js';
 
 export const NEXORA_PUBLIC_ORIGIN = 'https://nexorasalon.online';
-export const NEXORA_HOME_OG_IMAGE = `${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg`;
-
-const NEXORA_HOME_TITLE = 'NEXORA SalonOS | Salon Website Builder & Management Software';
-const NEXORA_HOME_DESCRIPTION = 'Create a salon website with 16 NEXORA templates, then manage appointments, customers, billing, staff, inventory and WhatsApp reminders in one place.';
+export const NEXORA_HOME_OG_IMAGE = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_HOME_OG_IMAGE_PATH}`;
 
 export const NEXORA_HOME_SEO = {
   title: NEXORA_HOME_TITLE,
@@ -235,12 +235,12 @@ export function applyPublicSeoMetadata(page: PublicSeoPage) {
   setMeta('property', 'og:image', NEXORA_HOME_OG_IMAGE);
   setMeta('property', 'og:image:width', '1200');
   setMeta('property', 'og:image:height', '630');
-  setMeta('property', 'og:image:alt', 'NEXORA Salon OS salon website template preview');
+  setMeta('property', 'og:image:alt', NEXORA_HOME_OG_IMAGE_ALT);
   setMeta('name', 'twitter:card', 'summary_large_image');
   setMeta('name', 'twitter:title', page.twitterTitle);
   setMeta('name', 'twitter:description', page.twitterDescription);
   setMeta('name', 'twitter:image', NEXORA_HOME_OG_IMAGE);
-  setMeta('name', 'twitter:image:alt', 'NEXORA Salon OS salon website template preview');
+  setMeta('name', 'twitter:image:alt', NEXORA_HOME_OG_IMAGE_ALT);
 
   // Published salon & sub-route schemas must not leak back into root/login routes.
   if (page === NEXORA_HOME_SEO) {

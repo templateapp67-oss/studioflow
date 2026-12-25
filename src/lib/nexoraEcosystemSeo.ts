@@ -3,6 +3,8 @@ import { NEXORA_BREADCRUMB_TRAILS, nexoraBreadcrumbListSchema } from './nexoraBr
 import { nexoraOrganizationSchema, nexoraEditorialTeamSchema } from './nexoraOrganization.js';
 import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData.js';
 import { NEXORA_ABOUT_FAQS } from './nexoraAboutFaqs.js';
+import { GROWTH_PARTNER_FAQS } from './nexoraGrowthPartnerFaqs.js';
+import { ROGENTARA_COMPANY_NAME } from './companyIdentity.js';
 
 /**
  * Public metadata for NEXORA SALONOS marketing routes. This is the single
@@ -39,10 +41,14 @@ export interface NexoraEcosystemSeo {
 
 export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEcosystemSeo>> = {
   '/about': {
-    path: '/about', label: 'About NEXORA', title: 'About NEXORA SalonOS | Salon Software & Website Builder',
-    description: 'Learn about NEXORA SalonOS, the team behind the salon website builder and management software, plus 16 templates and the Android booking app.',
-    ogImagePath: '/nexora-homepage-og.jpg', ogImageAlt: 'NEXORA Salon OS platform and salon website templates',
-    themeColor: '#312347', contentMarker: 'NEXORA Editorial Team',
+    path: '/about',
+    label: 'About Rogentara',
+    title: `${ROGENTARA_COMPANY_NAME} | NEXORA SalonOS`,
+    description: 'Discover Rogentara Technologies Private Limited, an India-based technology company building software, AI-powered tools and automation for businesses.',
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'Rogentara Technologies and the NEXORA SalonOS product brand',
+    themeColor: '#312347',
+    contentMarker: 'Engineering intelligent technology for enterprises worldwide.',
   },
   '/salon-onboarding': {
     path: '/salon-onboarding',
@@ -69,9 +75,9 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   '/growth-partner-rewards': {
     path: '/growth-partner-rewards',
     label: 'Growth Partner Rewards',
-    title: 'Growth Partner Rewards Programme for Salons | NEXORA SalonOS',
+    title: 'Growth Partner Commission & Rewards | NEXORA SalonOS',
     description:
-      'Explore NEXORA Growth Partner milestones, with qualifying-shop verification, approval and reward fulfilment subject to programme terms.',
+      'Learn how Nexora Growth Partner commission uses verified salon collections. See the 15-day activation model, recurring share and milestone reward rules.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA Growth Partner reward programme',
     themeColor: '#312347',
@@ -147,7 +153,7 @@ export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
           name: 'NEXORA SalonOS',
           url: `${NEXORA_PUBLIC_ORIGIN}/`,
         },
-        about: { '@id': `${url}#software` },
+        about: about ? { '@id': `${NEXORA_PUBLIC_ORIGIN}/#organization` } : { '@id': `${url}#software` },
         primaryImageOfPage: {
           '@type': 'ImageObject',
           contentUrl: `${NEXORA_PUBLIC_ORIGIN}${seo.ogImagePath}`,
@@ -156,6 +162,9 @@ export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
         ...(about ? { author: { '@id': `${NEXORA_PUBLIC_ORIGIN}/about#editorial-team` } } : {}),
       },
       ...(about ? [nexoraFaqPageSchema(NEXORA_PUBLIC_ORIGIN, path, NEXORA_ABOUT_FAQS)] : []),
+      ...(path === '/growth-partner-rewards'
+        ? [nexoraFaqPageSchema(NEXORA_PUBLIC_ORIGIN, path, GROWTH_PARTNER_FAQS)]
+        : []),
       ...(path === '/salon-onboarding'
         ? [{
             '@type': 'FAQPage',

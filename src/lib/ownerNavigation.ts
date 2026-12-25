@@ -18,8 +18,9 @@ export const WEBSITE_EDIT_STEPS = [
  {id:12,label:'Preview website',icon:'preview',hint:'Publish se pehle mobile/desktop preview, images aur booking flow check karein.'},
  {id:13,label:'Publish & live website',icon:'publish',hint:'Website publish/update karein, phir isi page se live website kholein ya uska link copy karein.'},
 ] as const;
+export const OWNER_OVERVIEW_MODULE = 18;
 export const OWNER_BUSINESS_TOOLS = [
- {id:18,label:'Business overview',icon:'monitoring'},
+ {id:OWNER_OVERVIEW_MODULE,label:'Business overview',icon:'monitoring'},
  {id:20,label:'Bookings & calendar',icon:'calendar_month'},
  {id:21,label:'Payments & revenue',icon:'payments'},
  {id:26,label:'Customer CRM',icon:'contacts'},
@@ -32,6 +33,8 @@ export const OWNER_BUSINESS_TOOLS = [
  {id:33,label:'Template 03 Content Management',icon:'edit_note'},
  {id:34,label:'WhatsApp Booking & Payments',icon:'chat'},
  {id:37,label:'Staff Attendance',icon:'calendar'},
+ {id:38,label:'Subscription & billing',icon:'receipt_long'},
+ {id:39,label:'Expenses',icon:'request_quote'},
  {id:35,label:'Staff Commission & Payroll',icon:'payments'},
  {id:36,label:'AI Phone Receptionist',icon:'support_agent'},
 ] as const;

@@ -10,7 +10,7 @@
 //     newer failure);
 //   * the workflow definition that produced the check is recorded, and a PR that
 //     modifies gate-relevant files (workflows, this script, the manifest) blocks
-//     unless a reviewer applies the documented override label;
+//     unless a designated reviewer approves this head or the fallback label is present;
 //   * missing, pending, cancelled, timed-out, unexpected-skipped and stale
 //     checks all block; a documented conditional skip (fork PR) is the only
 //     allowed gap, and it is reported with its reason;
@@ -112,6 +112,24 @@ const newest = (runs) => [...runs].sort((a, b) => {
   return (b.id || 0) - (a.id || 0);
 })[0];
 
+const gateReviewers = new Set(['templateapp67-oss', 'promptaivideo4-coder']);
+
+function currentApprover(pr, sha) {
+  if (!pr?.author || !sha || pr.headSha !== sha) return null;
+  // GitHub lists reviews chronologically. Comments do not replace a decision.
+  const latest = new Map();
+  for (const review of pr.reviews || []) {
+    const login = review.user?.login?.toLowerCase();
+    if (!gateReviewers.has(login) || login === pr.author.toLowerCase()) continue;
+    if (review.state === 'COMMENTED' || review.state === 'PENDING') continue;
+    latest.set(login, review);
+  }
+  for (const [login, review] of latest) {
+    if (review.state === 'APPROVED' && review.commit_id === sha) return login;
+  }
+  return null;
+}
+
 function tamperVerdict(observations, config) {
   const changed = observations.changedFiles || [];
   const hits = changed.filter((file) =>
@@ -119,8 +137,9 @@ function tamperVerdict(observations, config) {
   if (!hits.length) return { blocked: false, files: [] };
   const labels = (observations.pullRequest?.labels || []).map((label) =>
     typeof label === 'string' ? label : label.name);
-  const overridden = labels.includes(config.overrideLabel);
-  return { blocked: !overridden, files: hits, overridden };
+  const approvedBy = currentApprover(observations.pullRequest, observations.sha);
+  const overridden = !approvedBy && labels.includes(config.overrideLabel);
+  return { blocked: !approvedBy && !overridden, files: hits, overridden, approvedBy };
 }
 
 function evaluateCheck(entry, observations, config) {
@@ -302,10 +321,10 @@ export function evaluateGate(observations, config = GATE_CONFIG) {
     blockers.push({
       kind: 'tamper',
       status: 'GATE_FILES_MODIFIED',
-      detail: `pull request modifies merge-evidence definitions (${tamper.files.join(', ')}); a reviewer must apply the "${config.overrideLabel}" label after review`,
+      detail: `pull request modifies merge-evidence definitions (${tamper.files.join(', ')}); a non-author approval from ${[...gateReviewers].join(" or ")} on this SHA is required unless the "${config.overrideLabel}" fallback is applied`,
     });
   } else if (tamper.files.length) {
-    warnings.push({ kind: 'tamper-acknowledged', detail: `gate files modified with review acknowledgement: ${tamper.files.join(', ')}` });
+    warnings.push({ kind: 'tamper-acknowledged', detail: `gate files acknowledged by ${tamper.approvedBy || config.overrideLabel}: ${tamper.files.join(', ')}` });
   }
 
   const notes = observations.notes || [];
@@ -349,7 +368,7 @@ export function evaluateGate(observations, config = GATE_CONFIG) {
     demotedBlockers,
     warnings,
     checks,
-    tamperGuard: { blocked: tamper.blocked, files: tamper.files, overridden: Boolean(tamper.overridden) },
+    tamperGuard: { blocked: tamper.blocked, files: tamper.files, overridden: Boolean(tamper.overridden), approvedBy: tamper.approvedBy || null },
     evaluatedAt: new Date().toISOString(),
   };
 }
@@ -497,24 +516,30 @@ function apiBase() {
   return (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
 }
 
-async function api(path, { token, method = 'GET', body } = {}) {
-  const response = await fetch(`${apiBase()}${path}`, {
-    method,
-    headers: {
-      accept: 'application/vnd.github+json',
-      authorization: `Bearer ${token}`,
-      'x-github-api-version': '2022-11-28',
-      'user-agent': 'studioflow-release-gate',
-      ...(body ? { 'content-type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`${method} ${path} -> HTTP ${response.status}: ${text.slice(0, 300)}`);
+async function api(path, { token } = {}) {
+  const requestUrl = `${apiBase()}${path}`;
+  const headers = {
+    accept: 'application/vnd.github+json',
+    authorization: `Bearer ${token}`,
+    'x-github-api-version': '2022-11-28',
+    'user-agent': 'studioflow-release-gate',
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(requestUrl, { headers, signal: AbortSignal.timeout(30000) });
+    } catch (error) {
+      if (attempt === 3) throw new Error(`GET ${path} failed: ${error.message}`, { cause: error });
+      await defaultSleep(attempt * 2000);
+      continue;
+    }
+    if (response.ok) return response.json();
+    const detail = (await response.text()).slice(0, 300);
+    if (attempt === 3 || (response.status !== 429 && response.status < 500)) {
+      throw new Error(`GET ${path} -> HTTP ${response.status}: ${detail}`);
+    }
+    await defaultSleep(attempt * 2000);
   }
-  return response.json();
 }
 
 async function paginate(path, { token }) {
@@ -524,9 +549,9 @@ async function paginate(path, { token }) {
     const data = await api(`${path}${separator}per_page=100&page=${page}`, { token });
     const items = Array.isArray(data) ? data : data.check_runs || [];
     results.push(...items);
-    if (items.length < 100) break;
+    if (items.length < 100) return results;
   }
-  return results;
+  throw new Error(`GitHub API ${path} exceeded the pagination limit; refusing truncated merge evidence.`);
 }
 
 function config_defaultBranch() {
@@ -553,6 +578,7 @@ async function observe({ repo, token, sha, pr }) {
     observations.pullRequest = {
       number: pull.number,
       headSha: pull.head.sha,
+      author: pull.user?.login,
       fromFork: pull.head.repo?.full_name !== pull.base.repo?.full_name,
       baseRef: pull.base.ref,
       labels: pull.labels || [],
@@ -569,13 +595,14 @@ async function observe({ repo, token, sha, pr }) {
   // request from it so tamper detection and head-staleness still apply.
   if (!pr) {
     try {
-      const pulls = await api(`/repos/${repo}/commits/${sha}/pulls`, { token });
-      const open = (Array.isArray(pulls) ? pulls : []).find((pull) =>
+      const pulls = await paginate(`/repos/${repo}/commits/${sha}/pulls`, { token });
+      const open = pulls.find((pull) =>
         pull.state === 'open' && pull.head?.sha === sha && pull.base?.ref === config_defaultBranch());
       if (open) {
         observations.pullRequest = {
           number: open.number,
           headSha: open.head.sha,
+          author: open.user?.login,
           fromFork: open.head.repo?.full_name !== open.base.repo?.full_name,
           baseRef: open.base.ref,
           labels: open.labels || [],
@@ -607,7 +634,12 @@ async function observe({ repo, token, sha, pr }) {
   const filesPull = selectChangedFilesPull({ pr, pullRequest: observations.pullRequest });
   if (filesPull) {
     const files = await paginate(`/repos/${repo}/pulls/${filesPull}/files`, { token });
-    observations.changedFiles = files.map((file) => file.filename);
+    observations.changedFiles = files.flatMap(file =>
+      file.previous_filename ? [file.filename, file.previous_filename] : [file.filename]);
+    // Avoid review API calls for ordinary changes and the existing label fallback.
+    if (tamperVerdict(observations, GATE_CONFIG).blocked) {
+      observations.pullRequest.reviews = await paginate(`/repos/${repo}/pulls/${filesPull}/reviews`, { token });
+    }
   }
 
   const checkRuns = await paginate(`/repos/${repo}/commits/${sha}/check-runs`, { token });
@@ -707,7 +739,7 @@ async function main() {
         sha: value('sha'),
         pr: value('pr') ? Number(value('pr')) : null,
       };
-      let observations;
+      let report;
       if (has('wait-for-evidence')) {
         const waitSeconds = Number(value('wait-seconds') || process.env.RELEASE_GATE_WAIT_SECONDS || 7200);
         const pollSeconds = Number(value('poll-seconds') || process.env.RELEASE_GATE_POLL_SECONDS || 60);
@@ -726,16 +758,15 @@ async function main() {
             console.log(`release-gate: poll ${attempts}; waiting for ${waiting.length} check(s): ${names}; ${Math.ceil(remainingMs / 1000)}s remain`);
           },
         });
-        observations = synchronized.observations;
+        report = synchronized.report;
         if (synchronized.timedOut) {
           console.error('release-gate: evidence wait timed out; unresolved requirements remain BLOCKING.');
         } else if (synchronized.superseded) {
           console.error('release-gate: tested SHA was superseded by a newer PR head; this run remains BLOCKED as stale evidence.');
         }
       } else {
-        observations = await observe(observeArgs);
+        report = evaluateGate(await observe(observeArgs));
       }
-      const report = evaluateGate(observations);
       writeReport(report, jsonPath);
       console.log(`release-gate: ${report.verdict} (mode ${report.mode}) for ${(report.sha || '').slice(0, 12)} (${report.blockers.length} blocker(s))`);
       if (report.verdict === 'NOT_APPLICABLE') {

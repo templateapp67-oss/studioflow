@@ -40,6 +40,28 @@ const check = (label, fn) => {
   console.log(`PASS: ${label}`);
 };
 
+check('protected-file approvals are head-specific and never waive CI', () => {
+  const base = makeGateFixture({ changedFiles: ['.github/workflows/ci.yml'] });
+  const review = (login, state = 'APPROVED', commit_id = base.sha) =>
+    ({ user: { login }, state, commit_id });
+  const gate = (reviews, author = 'contributor', conclusions = {}, labels = []) =>
+    evaluateGate(makeGateFixture({ changedFiles: base.changedFiles, pr: { author, reviews, labels }, conclusions }));
+  for (const owner of ['templateapp67-oss', 'promptaivideo4-coder']) {
+    const approved = review(owner);
+    assert.equal(gate([approved]).verdict, 'PASS');
+    assert.equal(gate([approved, review(owner, 'COMMENTED')]).tamperGuard.approvedBy, owner);
+    assert.equal(gate([approved], owner).verdict, 'BLOCK');
+    assert.equal(gate([review(owner, 'APPROVED', 'old')]).verdict, 'BLOCK');
+    for (const state of ['DISMISSED', 'CHANGES_REQUESTED']) {
+      assert.equal(gate([approved, review(owner, state)]).verdict, 'BLOCK');
+    }
+    const failure = { 'Lint, typecheck, test and build': 'failure' };
+    assert.equal(gate([approved], 'contributor', failure).verdict, 'BLOCK');
+    assert.equal(gate([], 'contributor', failure, [GATE_CONFIG.overrideLabel]).verdict, 'BLOCK');
+  }
+  assert.equal(gate([review('unlisted')]).verdict, 'BLOCK');
+});
+
 const checkAsync = async (label, fn) => {
   await fn();
   checks += 1;
@@ -86,6 +108,25 @@ await checkAsync('release gate waits for complete evidence despite failures and 
   assert.equal(synchronized.attempts, 3, 'missing evidence is observed, then polled until it becomes terminal');
   assert.equal(synchronized.report.verdict, 'PASS', 'only terminal successful evidence passes');
   assert.deepEqual(unsettledEvidence(synchronized.report), []);
+
+  const previewCheck = complete.checkRuns.find((run) => run.name === 'Supabase Preview');
+  const newerPreview = { ...previewCheck, id: 9000, started_at: '2026-12-11T10:00:00Z' };
+  let previewPolls = 0;
+  const readyForReview = await waitForEvidence({
+    observe: async () => {
+      previewPolls += 1;
+      const latest = previewPolls === 1
+        ? { ...newerPreview, status: 'in_progress', conclusion: null, completed_at: null }
+        : { ...newerPreview, completed_at: '2026-12-11T10:05:00Z' };
+      return { ...complete, checkRuns: [...complete.checkRuns, latest] };
+    },
+    timeoutMs: 100,
+    pollIntervalMs: 10,
+    now: () => clock,
+    sleep: async (milliseconds) => { clock += milliseconds; },
+  });
+  assert.equal(previewPolls, 2, 'a newer Supabase Preview rerun supersedes its earlier success');
+  assert.equal(readyForReview.report.verdict, 'PASS');
 
   let failurePolls = 0;
   const failureWithPendingEvidence = makeGateFixture({
@@ -275,6 +316,9 @@ for (const name of workflowFiles) {
 }
 
 check('every manifest entry matches a real workflow, job id and job name', () => {
+  const preview = REQUIRED_CHECKS.find(entry => entry.workflowFile === ".github/workflows/preview.yml" && entry.job === "preview");
+  assert.equal(preview?.classification, "disabled");
+  assert.doesNotMatch(preview.notes, /carries a duplicate|YAML duplicate-key defect/i);
   for (const entry of REQUIRED_CHECKS) {
     const file = entry.workflowFile.replace('.github/workflows/', '');
     assert.ok(existsSync(join(workflowDir, file)), `${entry.name}: ${file} exists`);
@@ -329,7 +373,7 @@ check('required checks are unique, non-empty and include every mandatory workflo
 
 check('post-merge checks are excluded so the gate cannot deadlock', () => {
   const postMerge = REQUIRED_CHECKS.filter((entry) => entry.classification === 'post-merge').map((entry) => entry.name);
-  for (const name of ['Deploy to Render', 'Render exact-commit live browser and health', 'Required CI']) {
+  for (const name of ['Deploy to Cloudflare Workers', 'Cloudflare Worker exact-commit live browser and health', 'Required CI']) {
     assert.ok(postMerge.includes(name), `${name} is classified post-merge`);
   }
   for (const entry of REQUIRED_CHECKS) {
@@ -651,9 +695,11 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
   assert.equal(
     gate.jobs['release-gate'].if,
-    null,
+    "github.event_name != 'pull_request_review' || github.event.pull_request.base.ref == 'main'",
     'draft and ready PRs both execute the fail-closed gate',
   );
+  assert.ok(triggers.includes('pull_request_review'));
+  assert.match(text, /pull_request_review:\s+types: \[submitted, edited, dismissed\]/);
   assert.match(text, /ready_for_review/, 'converting a draft to Ready for review triggers full gate enforcement');
 
   assert.equal(gate.jobs['protection-status'], undefined, 'PR checks do not include the standalone enforcement probe');
@@ -697,11 +743,17 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
     'workflow_run evidence collection must not skip draft PRs');
   assert.doesNotMatch(text, /steps\.preflight\.outputs\.skip/,
     'draft PRs must reach the trusted evaluator');
-  assert.doesNotMatch(text, /--wait-for-evidence|--wait-seconds|--poll-seconds/,
-    'the trusted base evaluator is not passed unsupported wait flags or step-scoped variables');
+  assert.match(text, /grep -Fq "has\('wait-for-evidence'\)" scripts\/release-gate\.mjs/,
+    'discover polling support on the trusted base evaluator');
+  assert.match(text, /GATE_WAIT_FOR_EVIDENCE: \$\{\{ steps\.bootstrap\.outputs\.supports_evidence_wait == 'true'/,
+    'enable evaluator polling only when the trusted base supports it');
+  assert.match(text, /if \[ "\$\{GATE_WAIT_FOR_EVIDENCE\}" = "true" \]; then\n\s+args\+=\(--wait-for-evidence\)/,
+    'poll and report in one evaluator invocation to avoid a separate evidence fetch');
 
   const waitStep = text.match(/      - name: Wait for all applicable exact-SHA check runs to finish([\s\S]*?)(?=\n      - name: Evaluate trusted merge evidence)/)?.[1];
-  assert.ok(waitStep, 'the preflight step is present before trusted gate evaluation');
+  assert.ok(waitStep, 'the compatibility preflight is present before trusted gate evaluation');
+  assert.match(waitStep, /steps\.bootstrap\.outputs\.supports_evidence_wait != 'true'/,
+    'the compatibility preflight runs only for base evaluators without polling support');
   const nodeSource = waitStep.match(/node --input-type=module <<'NODE'\n([\s\S]*?)\n          NODE/)?.[1];
   assert.ok(nodeSource, 'the preflight contains an inline Node module');
   const syntax = spawnSync(process.execPath, ['--check', '--input-type=module'], { input: nodeSource, encoding: 'utf8' });

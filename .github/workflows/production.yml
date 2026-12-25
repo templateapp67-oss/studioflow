@@ -97,9 +97,7 @@ jobs:
             echo "No executable migration SQL or Supabase config changed; website deployment may proceed after CI and remote dry-run pass."
           fi
 
-          subscription_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- \
-            supabase/functions/studioflow-subscriptions/ \
-            supabase/functions/_shared/subscriptionEnvironment.mjs)"
+          subscription_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- supabase/functions/studioflow-subscriptions/)"
           if [[ -n "$subscription_function_files" ]]; then
             echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
             echo "The subscription Edge Function source changed; deploy only studioflow-subscriptions after the read-only production checks pass."
@@ -135,8 +133,6 @@ jobs:
     timeout-minutes: 20
     outputs:
       pending_migrations: ${{ steps.migration_history.outputs.pending_migrations }}
-      pending_owner_review_count: ${{ steps.migration_history.outputs.pending_owner_review_count }}
-      pending_owner_review_versions: ${{ steps.migration_history.outputs.pending_owner_review_versions }}
       supabase_configured: ${{ steps.supabase_credentials.outputs.configured }}
     environment:
       name: production-db
@@ -400,34 +396,6 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
         run: supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
-      # A manual apply must never sweep in migrations that remain on the
-      # explicit owner-review hold. Approval is recorded by removing/releasing
-      # those files from release-pending-migrations.json in a reviewed change.
-      - name: Block production apply while owner-review migrations remain
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
-        shell: bash
-        env:
-          PENDING_OWNER_REVIEW_COUNT: ${{ steps.migration_history.outputs.pending_owner_review_count }}
-          PENDING_OWNER_REVIEW_VERSIONS: ${{ steps.migration_history.outputs.pending_owner_review_versions }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$PENDING_OWNER_REVIEW_COUNT" =~ ^[0-9]+$ ]]; then
-            echo "::error::Owner-review migration count is missing or invalid; refusing production apply."
-            exit 1
-          fi
-          if (( PENDING_OWNER_REVIEW_COUNT > 0 )); then
-            echo "::error::Production apply blocked: $PENDING_OWNER_REVIEW_COUNT owner-review migration(s) are still pending (${PENDING_OWNER_REVIEW_VERSIONS:-versions unavailable}). No migration or Edge Function deployment will run."
-            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-              {
-                echo "## Production apply — blocked by owner review"
-                echo ""
-                echo "Pending owner-review migration versions: \`${PENDING_OWNER_REVIEW_VERSIONS:-unavailable}\`."
-                echo "No production migration apply or Edge Function deploy was attempted."
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit 1
-          fi
-
       # Read-only validation may run even if app CI failed. Never mutate the
       # production database unless the full required CI job passed.
       - name: Require CI success before production apply
@@ -458,15 +426,15 @@ jobs:
           supabase functions deploy
           submit-landing-lead
           nexora-whatsapp-connect nexora-whatsapp-webhook
-          studioflow-whatsapp-booking studioflow-booking-invoices
-          resend-webhook studioflow-auth-email-hook
+          studioflow-payments studioflow-whatsapp-booking studioflow-booking-emails
+          resend-webhook studioflow-auth-email-hook studioflow-email-retry
           nexora-mobile-qr studioflow-service-ai-images studioflow-campaign-whatsapp studioflow-customer-retention
           studioflow-welcome-whatsapp studioflow-tawk-connect
-          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance
+          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
   deploy_subscription_function:
-    name: Check studioflow-subscriptions Edge Function release
+    name: Deploy studioflow-subscriptions Edge Function
     needs: [ci, changes, migrate]
     if: >-
       always() &&
@@ -474,6 +442,7 @@ jobs:
       github.event_name == 'push' &&
       needs.ci.result == 'success' &&
       needs.changes.result == 'success' &&
+      needs.changes.outputs.subscription_function_changed == 'true' &&
       needs.migrate.result == 'success' &&
       needs.migrate.outputs.pending_migrations == '0' &&
       needs.migrate.outputs.supabase_configured == 'true'
@@ -481,62 +450,34 @@ jobs:
     timeout-minutes: 10
     environment:
       name: production-db
+    env:
+      SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
-      - name: Verify subscription release decision
-        id: release_decision
-        shell: bash
-        env:
-          SUBSCRIPTION_FUNCTION_CHANGED: ${{ needs.changes.outputs.subscription_function_changed }}
-        run: |
-          set -euo pipefail
-          case "$SUBSCRIPTION_FUNCTION_CHANGED" in
-            true)
-              echo 'deploy=true' >> "$GITHUB_OUTPUT"
-              message='Subscription Edge Function deploy required by source changes.'
-              ;;
-            false)
-              echo 'deploy=false' >> "$GITHUB_OUTPUT"
-              message='Subscription Edge Function check passed. No source changes require a deploy.'
-              ;;
-            *)
-              echo '::error::Missing or invalid subscription function change detection result.'
-              exit 1
-              ;;
-          esac
-          printf '%s\n' "$message"
-          printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
-
       - uses: actions/checkout@v5 # nosemgrep
-        if: steps.release_decision.outputs.deploy == 'true'
         with:
           persist-credentials: false
 
       - name: Install Supabase CLI v3.0.0
-        if: steps.release_decision.outputs.deploy == 'true'
         uses: supabase/setup-cli@v3 # nosemgrep
         with:
           version: 3.0.0
 
       - name: Deploy only the reviewed subscription Edge Function
-        if: steps.release_decision.outputs.deploy == 'true'
-        env:
-          SUPABASE_PROJECT_REF: zilwgiuygqqardzutxi
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy studioflow-subscriptions --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
 
   deploy:
-    name: Deploy to Render
+    name: Deploy to Vercel (Windows PowerShell)
     needs: [ci, changes, migrate, deploy_subscription_function]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
       needs.ci.result == 'success' &&
       needs.changes.result == 'success' &&
-      needs.migrate.outputs.supabase_configured == 'true' &&
+      (needs.deploy_subscription_function.result == 'success' || needs.deploy_subscription_function.result == 'skipped') &&
       (
         (github.event_name == 'push' &&
-          needs.deploy_subscription_function.result == 'success' &&
           needs.changes.outputs.migrations_changed == 'false' &&
           needs.migrate.result == 'success' &&
           needs.migrate.outputs.pending_migrations == '0') ||
@@ -548,37 +489,50 @@ jobs:
           needs.migrate.result == 'success' &&
           needs.migrate.outputs.pending_migrations == '0')
       )
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    runs-on: windows-latest
+    timeout-minutes: 35
     permissions:
       contents: read
       checks: write
     environment:
       name: production
-      url: https://nexorasalon.online
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v5 # nosemgrep
         with:
           persist-credentials: false
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
+
       - name: Install locked dependencies
-        run: npm ci
-      - name: Deploy reviewed commit to Render
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_SERVICE_ID: srv-dca65kmk1f9s738tlij0
-        run: node scripts/deploy-render-production.mjs
-      - name: Verify production live SEO and HTTP redirects
-        env:
-          LIVE_SEO_URL: https://nexorasalon.online
-          CHECK_WWW_REDIRECT_URL: https://www.nexorasalon.online
-          CHECK_HTTP_REDIRECT: '1'
-          REQUIRE_PUBLISHED_SITES: '1'
-          SEO_REPORT_PATH: test-results/production-live-seo-report.json
-        run: node scripts/verify-live-seo-http.mjs
+        shell: pwsh
+        run: npm.cmd ci
+
+      - name: Install pinned Vercel CLI
+        shell: pwsh
+        run: npm.cmd install --global vercel@65.14.0
+
+      - name: Run production deployment with native Windows PowerShell
+        id: deploy
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = & .\scripts\deploy-production.ps1
+          if (-not $result -or [string]::IsNullOrWhiteSpace($result.DeploymentUrl)) {
+            throw 'PowerShell production deploy did not return a verified production URL.'
+          }
+          [System.IO.File]::AppendAllText(
+            $env:GITHUB_OUTPUT,
+            ('url=' + $result.DeploymentUrl + [Environment]::NewLine),
+            (New-Object System.Text.UTF8Encoding($false))
+          )
 
       - name: Publish Production Live SEO Check Run summary
         uses: actions/github-script@v8

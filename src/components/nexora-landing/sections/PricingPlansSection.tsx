@@ -1,6 +1,8 @@
+import { RubberSegment } from '../../RubberSegment';
 import { CheckCircle2, Crown, LoaderCircle, Scissors, Sparkles, Store } from 'lucide-react';
 import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
+import { StarBorderWrap } from '../../StarBorderWrap';
 
 const icons = { lite: Scissors, grow: Sparkles, standard: Store, premium: Crown };
 const money = (value: number) => new Intl.NumberFormat('en-IN').format(value);
@@ -37,10 +39,9 @@ export function PricingPlansSection({
       <span id="plans" className="sl-anchor-target" aria-hidden="true" />
       <div className="sl-container">
         <p className="sl-compact-pricing__intro">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.</p>
-        <div className="sl-compact-pricing__toggle" role="group" aria-label="Billing interval">
-          <button type="button" aria-pressed={!yearly} disabled={subscriptionLocked || verificationBlocked} onClick={() => onIntervalChange('monthly')}>Monthly</button>
-          <button type="button" aria-pressed={yearly} disabled={subscriptionLocked || verificationBlocked} onClick={() => onIntervalChange('annual')}>Yearly</button>
-        </div>
+        <RubberSegment<BillingInterval> className="nx-pricing-segment" role="group" aria-label="Billing interval"
+          items={[{value:'monthly',label:'Monthly'},{value:'annual',label:'Yearly'}]}
+          value={interval} onChange={onIntervalChange} disabled={subscriptionLocked || verificationBlocked} minSlotWidth={100}/>
         <div className="sl-compact-pricing__grid">
           {plans.map((plan) => {
             const Icon = icons[plan.id];
@@ -86,21 +87,27 @@ export function PricingPlansSection({
                 <div className="sl-compact-card__footer">
                   <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Billed monthly'} · GST inclusive</p>
                   {yearly && <p className="sl-compact-card__total">₹{money(plan.annualMonthlyEquivalent)}/mo equivalent</p>}
-                  <button
-                    type="button"
-                    className={`sl-btn sl-btn--primary sl-compact-card__cta${lockedClass}`}
-                    aria-busy={busyPlanId === plan.id || subscriptionStatusLoading}
-                    aria-label={ctaLabel}
+                  <StarBorderWrap
+                    radius={12}
+                    className="nx-star-border-wrap--block"
                     disabled={busyPlanId !== null || verificationBlocked || subscriptionLocked}
-                    onClick={() => onSelect(plan)}
                   >
-                    {busyPlanId === plan.id
-                      ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      : isActivePlan
-                        ? <CheckCircle2 size={16} aria-hidden="true" />
-                        : null}
-                    {ctaLabel}
-                  </button>
+                    <button
+                      type="button"
+                      className={`sl-btn sl-btn--primary sl-compact-card__cta${lockedClass}`}
+                      aria-busy={busyPlanId === plan.id || subscriptionStatusLoading}
+                      aria-label={ctaLabel}
+                      disabled={busyPlanId !== null || verificationBlocked || subscriptionLocked}
+                      onClick={() => onSelect(plan)}
+                    >
+                      {busyPlanId === plan.id
+                        ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        : isActivePlan
+                          ? <CheckCircle2 size={16} aria-hidden="true" />
+                          : null}
+                      {ctaLabel}
+                    </button>
+                  </StarBorderWrap>
                 </div>
               </article>
             );

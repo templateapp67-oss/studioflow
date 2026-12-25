@@ -724,6 +724,20 @@
   text-overflow: ellipsis;
 }
 
+/* StarBorder adds a wrapper around the compact CTA; keep its original shrink
+   behavior on the actual flex item, not just on the nested anchor. */
+.nexora-site-header--compact .nexora-site-header__inner > .nx-star-border-wrap {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.nexora-site-header--compact .nexora-site-header__inner > .nx-star-border-wrap > .nexora-site-header__compact-primary {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
 @media (max-width: 359px) {
   .nexora-site-header .sl-brand__name {
     font-size: var(--nx-text-small);

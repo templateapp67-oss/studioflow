@@ -1,0 +1,962 @@
+{
+  "schemaVersion": 1,
+  "kind": "studioflow-cross-browser-audit",
+  "observedAt": "2026-12-14T17:29:39.135Z",
+  "overallStatus": "PASS",
+  "previewUrl": "http://127.0.0.1:4179",
+  "commit": null,
+  "engines": [
+    "chromium"
+  ],
+  "budgets": {
+    "lcpMs": 4000,
+    "cls": 0.25,
+    "ttfbMs": 1500
+  },
+  "bottlenecks": {
+    "chromium:/": {
+      "ttfbMs": 6,
+      "domContentLoadedMs": 212,
+      "loadMs": 309,
+      "transferBytes": 1994842,
+      "resourceCount": 44,
+      "lcpMs": 196,
+      "cls": 0,
+      "longTaskMs": 115
+    },
+    "chromium:/about": {
+      "ttfbMs": 5,
+      "domContentLoadedMs": 245,
+      "loadMs": 246,
+      "transferBytes": 2569845,
+      "resourceCount": 62,
+      "lcpMs": 292,
+      "cls": 0.09344984962940216,
+      "longTaskMs": 62
+    },
+    "chromium:/salon-os": {
+      "ttfbMs": 4,
+      "domContentLoadedMs": 239,
+      "loadMs": 239,
+      "transferBytes": 1140175,
+      "resourceCount": 79,
+      "lcpMs": 196,
+      "cls": 0.0005153457641601562,
+      "longTaskMs": 139
+    },
+    "chromium:/why-nexora": {
+      "ttfbMs": 5,
+      "domContentLoadedMs": 180,
+      "loadMs": 181,
+      "transferBytes": 1114252,
+      "resourceCount": 46,
+      "lcpMs": 224,
+      "cls": 0.001640753173828125,
+      "longTaskMs": 52
+    },
+    "chromium:/pricing": {
+      "ttfbMs": 5,
+      "domContentLoadedMs": 200,
+      "loadMs": 201,
+      "transferBytes": 1122880,
+      "resourceCount": 68,
+      "lcpMs": 184,
+      "cls": 0.001674334716796875,
+      "longTaskMs": 126
+    }
+  },
+  "routes": [
+    "/",
+    "/about",
+    "/salon-os",
+    "/why-nexora",
+    "/pricing"
+  ],
+  "viewports": {
+    "desktop": "1440x900",
+    "laptop": "1280x800",
+    "phoneSmall": "360x740",
+    "phone": "390x844",
+    "phoneLarge": "414x896"
+  },
+  "checks": [
+    {
+      "engine": "http",
+      "viewport": "n/a",
+      "route": "/robots.txt",
+      "check": "seo.robots.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "http",
+      "viewport": "n/a",
+      "route": "/robots.txt",
+      "check": "seo.robots.rules",
+      "status": "PASS",
+      "detail": "{\"status\":200,\"contentType\":\"text/plain; charset=UTF-8\",\"allowsPublicPages\":true,\"disallowsApi\":true,\"hasSitemapDirective\":true}"
+    },
+    {
+      "engine": "http",
+      "viewport": "n/a",
+      "route": "/sitemap.xml",
+      "check": "seo.sitemap.parses",
+      "status": "PASS",
+      "detail": "HTTP 200, 26 URLs"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=none"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":8,\"domContentLoadedMs\":238,\"loadMs\":242,\"transferBytes\":1994842,\"resourceCount\":44,\"lcpMs\":364,\"cls\":0.022671891577449848,\"longTaskMs\":51}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=none"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":6,\"domContentLoadedMs\":212,\"loadMs\":309,\"transferBytes\":1994842,\"resourceCount\":44,\"lcpMs\":196,\"cls\":0,\"longTaskMs\":115}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/about",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/about",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/about",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/about",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=none"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/about",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":6,\"domContentLoadedMs\":334,\"loadMs\":335,\"transferBytes\":2569845,\"resourceCount\":62,\"lcpMs\":null,\"cls\":0.08160222611708569,\"longTaskMs\":67}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/about",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/about",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/about",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/about",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=none"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/about",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":5,\"domContentLoadedMs\":245,\"loadMs\":246,\"transferBytes\":2569845,\"resourceCount\":62,\"lcpMs\":292,\"cls\":0.09344984962940216,\"longTaskMs\":62}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/salon-os",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/salon-os",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/salon-os",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "10 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/salon-os",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=rgba(0, 0, 0, 0.12) 0px 0px 20px 0px"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/salon-os",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":6,\"domContentLoadedMs\":249,\"loadMs\":250,\"transferBytes\":1140175,\"resourceCount\":79,\"lcpMs\":332,\"cls\":0.022528623696577075,\"longTaskMs\":131}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/salon-os",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/salon-os",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/salon-os",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "10 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/salon-os",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=rgba(0, 0, 0, 0.12) 0px 0px 20px 0px"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/salon-os",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":4,\"domContentLoadedMs\":239,\"loadMs\":239,\"transferBytes\":1140175,\"resourceCount\":79,\"lcpMs\":196,\"cls\":0.0005153457641601562,\"longTaskMs\":139}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/why-nexora",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/why-nexora",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/why-nexora",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "1 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/why-nexora",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=none"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/why-nexora",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":7,\"domContentLoadedMs\":224,\"loadMs\":224,\"transferBytes\":1114252,\"resourceCount\":46,\"lcpMs\":324,\"cls\":0.0013914491169410151,\"longTaskMs\":69}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/why-nexora",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/why-nexora",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/why-nexora",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "1 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/why-nexora",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=none"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/why-nexora",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":5,\"domContentLoadedMs\":180,\"loadMs\":181,\"transferBytes\":1114252,\"resourceCount\":46,\"lcpMs\":224,\"cls\":0.001640753173828125,\"longTaskMs\":52}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/pricing",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/pricing",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/pricing",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "11 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/pricing",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=rgba(0, 0, 0, 0.12) 0px 0px 20px 0px"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/pricing",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":5,\"domContentLoadedMs\":255,\"loadMs\":256,\"transferBytes\":1122880,\"resourceCount\":68,\"lcpMs\":264,\"cls\":0.023429707861796982,\"longTaskMs\":137}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/pricing",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/pricing",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/pricing",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "11 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/pricing",
+      "check": "a11y.focus.visible",
+      "status": "PASS",
+      "detail": "a outline=solid width=3px shadow=rgba(0, 0, 0, 0.12) 0px 0px 20px 0px"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/pricing",
+      "check": "perf.measurements",
+      "status": "PASS",
+      "detail": "{\"ttfbMs\":5,\"domContentLoadedMs\":200,\"loadMs\":201,\"transferBytes\":1122880,\"resourceCount\":68,\"lcpMs\":184,\"cls\":0.001674334716796875,\"longTaskMs\":126}"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/about",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/about",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/about",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/about",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/about",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/about",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/about",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/about",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/about",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "0 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/salon-os",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/salon-os",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/salon-os",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "10 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/salon-os",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/salon-os",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/salon-os",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "10 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/salon-os",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/salon-os",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/salon-os",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "10 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/why-nexora",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/why-nexora",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/why-nexora",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "1 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/why-nexora",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/why-nexora",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/why-nexora",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "1 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/why-nexora",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/why-nexora",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/why-nexora",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "1 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/pricing",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/pricing",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/pricing",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "11 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/pricing",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/pricing",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/pricing",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "11 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/pricing",
+      "check": "nav.status",
+      "status": "PASS",
+      "detail": "HTTP 200"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/pricing",
+      "check": "page.contract",
+      "status": "PASS",
+      "detail": "60 contrast samples"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/pricing",
+      "check": "runtime.fixture-isolation",
+      "status": "PASS",
+      "detail": "11 reviewed synthetic API responses; 0 unexpected Supabase requests"
+    }
+  ],
+  "warnings": [
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "desktop",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Not included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "laptop",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Not included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneSmall",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Not included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phone",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Not included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Included\" ratio 4.43 < 4.5"
+    },
+    {
+      "engine": "chromium",
+      "viewport": "phoneLarge",
+      "route": "/pricing",
+      "check": "a11y.contrast.aa-near-miss",
+      "detail": "li \"Not included\" ratio 4.43 < 4.5"
+    }
+  ],
+  "engineAvailability": {
+    "chromium": {
+      "status": "AVAILABLE",
+      "version": "158.0.8127.0"
+    }
+  },
+  "transport": {
+    "robots": {
+      "status": 200,
+      "contentType": "text/plain; charset=UTF-8",
+      "allowsPublicPages": true,
+      "disallowsApi": true,
+      "hasSitemapDirective": true
+    },
+    "sitemap": {
+      "status": 200,
+      "contentType": "application/xml; charset=utf-8",
+      "entries": 26
+    }
+  },
+  "failures": [],
+  "durationMs": 23974
+}

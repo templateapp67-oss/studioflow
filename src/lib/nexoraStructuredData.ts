@@ -1,4 +1,5 @@
 import { PRICING_PLANS } from './nexoraPricing.js';
+import { NEXORA_PRODUCT_DESCRIPTION, NEXORA_PRODUCT_FEATURES } from './nexoraProductPositioning.js';
 
 /**
  * Shared JSON-LD builders for the public NEXORA SalonOS marketing routes.
@@ -17,8 +18,7 @@ import { PRICING_PLANS } from './nexoraPricing.js';
 
 export const NEXORA_SOFTWARE_NAME = 'NEXORA SalonOS';
 export const NEXORA_SOFTWARE_ALTERNATE_NAME = 'NEXORA Salon OS';
-export const NEXORA_SOFTWARE_DESCRIPTION =
-  'NEXORA SalonOS is salon website builder and management software for salons, spas, barbershops and beauty businesses in India.';
+export const NEXORA_SOFTWARE_DESCRIPTION = NEXORA_PRODUCT_DESCRIPTION;
 
 export interface NexoraSoftwareApplicationOptions {
   /** Canonical URL of the page that embeds this node. Defaults to the homepage. */
@@ -53,6 +53,8 @@ export function nexoraSoftwareApplicationSchema(
     name: NEXORA_SOFTWARE_NAME,
     alternateName: NEXORA_SOFTWARE_ALTERNATE_NAME,
     applicationCategory: 'BusinessApplication',
+    applicationSubCategory: 'Salon Management Software',
+    featureList: NEXORA_PRODUCT_FEATURES,
     operatingSystem: 'Web',
     url,
     description: options.description ?? NEXORA_SOFTWARE_DESCRIPTION,

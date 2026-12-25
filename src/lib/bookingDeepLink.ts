@@ -15,7 +15,7 @@ export function resolveOwnedBooking<T extends {id: string; payload?: {demo?: boo
   return bookings.find(booking => booking.id.toLowerCase() === id && !booking.payload?.demo);
 }
 
-/** A same-origin storefront destination; query input is never a redirect URL. */
+/** Return to a same-origin storefront, never an arbitrary URL from the query. */
 export function customerHomePath(search: string): string {
   const sites = new URLSearchParams(search).getAll('site');
   const slug = sites.length === 1 ? sites[0].trim() : '';
@@ -23,7 +23,7 @@ export function customerHomePath(search: string): string {
     ? '/?site=' + encodeURIComponent(slug) : '/';
 }
 
-/** Preserve only validated navigation hints when sending an authentication link. */
+/** Retain only validated navigation hints for authentication redirects. */
 export function customerBookingReturnPath(search: string): string {
   const booking = requestedBookingId(search);
   if (!booking) return '';
