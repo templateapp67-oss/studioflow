@@ -59,6 +59,18 @@ async function decryptConnectionToken(db: any, connection: Json) {
   );
   return new TextDecoder().decode(plaintext);
 }
+class WhatsAppProviderRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WhatsAppProviderRejectedError';
+  }
+}
+class WhatsAppNotSentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WhatsAppNotSentError';
+  }
+}
 async function graphSend(phoneNumberId: string, token: string, recipient: string, text: string) {
   const response = await fetch('https://graph.facebook.com/' + GRAPH_VERSION + '/' + phoneNumberId + '/messages', {
     method: 'POST',
@@ -77,7 +89,11 @@ async function graphSend(phoneNumberId: string, token: string, recipient: string
     const error = payload?.error;
     const code = Number.isInteger(error?.code) ? ', code ' + error.code : '';
     const subcode = Number.isInteger(error?.error_subcode) ? ', subcode ' + error.error_subcode : '';
-    throw new Error('Meta Graph API rejected the WhatsApp message (HTTP ' + response.status + code + subcode + ').');
+    const message = 'Meta Graph API rejected the WhatsApp message (HTTP ' + response.status + code + subcode + ').';
+    if (response.status >= 400 && response.status < 500)
+      throw new WhatsAppProviderRejectedError(message);
+    // A 5xx or transport failure may occur after Meta accepted the message.
+    throw new Error(message);
   }
   return payload as Json;
 }
@@ -124,7 +140,13 @@ async function sendSalonText(db: any, connection: Json, ownerId: string, recipie
     });
     return { sent: false, reason: 'customer_service_window_closed' };
   }
-  const token = await decryptConnectionToken(db, connection);
+  let token: string;
+  try {
+    token = await decryptConnectionToken(db, connection);
+  } catch {
+    // No HTTP request has been made, so this reservation can safely be released.
+    throw new WhatsAppNotSentError('WhatsApp sender credentials are unavailable.');
+  }
   const result = await graphSend(connection.phone_number_id, token, recipient, text);
   const messageId = result.messages?.[0]?.id;
   if (typeof messageId !== 'string' || !messageId) throw new Error('Meta did not accept the outbound message.');
@@ -430,7 +452,23 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     const requestKey='bot:'+messageId;
     if(!await ensureQuota())return {sent:false,reason:'top_up'};
     if(replyUsed)return {sent:false,reason:'duplicate'};replyUsed=true;
-    const result=await sendSalonText(...args);
+    let result;
+    try {
+      result=await sendSalonText(...args);
+    } catch (error) {
+      const definitelyNotSent = error instanceof WhatsAppProviderRejectedError ||
+        error instanceof WhatsAppNotSentError;
+      const receipt=await db.rpc('wa_receipt',{
+        o:connection.owner_id,
+        k:requestKey,
+        external:null,
+        stage:definitelyNotSent?'failed':'check',
+      });
+      if(receipt.error)throw new Error('Usage reconciliation failed');
+      if(definitelyNotSent)return {sent:false,reason:'provider_rejected'};
+      // Keep ambiguous network/5xx outcomes reserved until provider history is checked.
+      throw error;
+    }
     const receipt=await db.rpc('wa_receipt',{o:connection.owner_id,k:requestKey,external:result.messageId||null,stage:result.sent?'accepted':'failed'});
     if(receipt.error)throw new Error('Usage reconciliation failed');
     return result;
