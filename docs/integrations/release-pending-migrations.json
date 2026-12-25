@@ -6,23 +6,15 @@
       "version": "20261221183000",
       "file": "20261221183000_whatsapp_billing.sql",
       "name": "whatsapp_billing",
+      "purpose": "Introduce server-side WhatsApp plan entitlements and feature flags, canonical paid subscription terms, owner wallet/rate/usage ledgers, verified top-up records, RLS and service-role-only mutation RPCs.",
+      "reason": "This migration belongs to the WhatsApp entitlement and wallet billing feature. It is present in the PR source but absent from observed production-applied history. Keep it pending until owner review, exact-chain Supabase preview and security validation succeed; do not apply it as part of this PR merge or generic production deployment.",
       "sha256": "aba1dadf601f40aeb9af3038e250517ab32d38ca21df5876cde451b2aca2bd1b",
-      "purpose": "Tenant WhatsApp quotas, wallet and provider reconciliation",
-      "reason": "Requires owner review and staging validation before release.",
+      "git_blob_sha": "9590ae48be7ad266e1d635f337f9794d9e3391fa",
       "status": "pending_owner_review",
-      "owner_review": "pending"
-    },
-    {
-      "version": "20261221170000",
-      "name": "owner_promotions_rewards_enquiries",
-      "file": "20261221170000_owner_promotions_rewards_enquiries.sql",
-      "sha256": "52c729fbdb814b6fce291e62595c91d478a897047e12bd29198e99594e843ad9",
-      "purpose": "Restore the multi-tenant salon owner promotions, rewards and enquiries panel with owner-scoped RLS and RPCs, preserving the existing generic loyalty_rewards schema and shared template catalogue.",
-      "reason": "New owner-workspace feature migration. Not applied to staging or production. Requires owner review and protected migration validation before application.",
-      "status": "pending_owner_review"
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
-  "migrations": [],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
