@@ -14,6 +14,7 @@ on:
     branches:
       - main
       - 'arena/**'
+      - 'feat/whatsapp-entitlement-billing'
   workflow_dispatch:
 
 concurrency:

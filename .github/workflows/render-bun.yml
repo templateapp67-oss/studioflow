@@ -4,6 +4,8 @@ name: Cloudflare Bun Verification
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [feat/whatsapp-entitlement-billing]
 permissions:
   contents: read
 jobs:
@@ -36,7 +38,7 @@ jobs:
   legacy_bun_check:
     name: render-bun
     needs: render-bun
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ always() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'feat/whatsapp-entitlement-billing')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
