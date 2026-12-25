@@ -22,7 +22,7 @@ assert.match(profileHook, /const result=await readCustomerProfile\(uid\)/,
   'the authenticated customer profile must be loaded independently from preferences');
 assert.match(profileHook, /catch\(e\)\{preferencesError=message\(e\);\}/,
   'a preferences failure must not turn a successful own-profile read into account.failed');
-assert.match(profileHook, /setState\(\{uid,\.\.\.result,identityConflict,preferences,loaded:true,failed:false\}\)/,
+assert.match(profileHook, /setState\(\{uid,\.\.\.result,identityConflict,contactConflict:false,preferences,loaded:true,failed:false\}\)/,
   'the profile state remains loaded after an independent preferences failure');
 assert.match(profileHook, /if\(!isCustomerIdentityConflictError\(error\)\)throw error/);
 assert.match(profileHook, /from\('studioflow_android_profiles'\)[\s\S]*eq\('customer_id',uid\)\.maybeSingle\(\)/,
@@ -41,9 +41,9 @@ assert.ok(activeUidCheck >= 0 && activeUidCheck < contactRpcCall,
   'the active Auth UID must be rechecked after the non-contact RPC and before the contact RPC');
 assert.match(profileHook, /Your name and date of birth were saved/);
 
-assert.match(app, /account\.loaded&&account\.failed&&tab!=='bookings'/,
-  'genuine profile failures must not suppress the bookings tab');
-const fullPageStart=app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings')");
+assert.match(app, /account\.loaded&&account\.failed&&tab!=='bookings'&&!account\.contactConflict/,
+  'only unrecoverable profile failures outside My Bookings may use the full-page blocker');
+const fullPageStart=app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings'&&!account.contactConflict)");
 const bookingsBranch=app.indexOf(":tab==='bookings'?", fullPageStart);
 assert.ok(fullPageStart>=0 && bookingsBranch>fullPageStart, 'full-page recovery guard must be found before tab rendering');
 assert.doesNotMatch(

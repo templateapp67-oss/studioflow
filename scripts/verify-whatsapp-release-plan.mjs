@@ -92,6 +92,29 @@ const pendingMeta=new Map([
 if(pending.includes(bookingOrder[2])) assert.match(pendingMeta.get(bookingOrder[2])?.sha256||'',/^[0-9a-f]{64}$/,
   'The pending cross-ledger repair must carry its reviewed source checksum');
 const latest=[...applied].sort().at(-1);
+const marketplaceReviewFile='20261219193000_marketplace_partner_review_consent.sql';
+const marketplaceReviewVersion=marketplaceReviewFile.split('_',1)[0];
+const marketplaceReviewObservation=observedProduction.migrations.find(record=>record.version===marketplaceReviewVersion);
+assert(marketplaceReviewObservation && marketplaceReviewObservation.file===marketplaceReviewFile
+  && observedVersions.has(marketplaceReviewVersion) && applied.has(marketplaceReviewVersion)
+  && !pendingMeta.has(marketplaceReviewFile),
+  'The owner-only marketplace partner review migration is recorded as applied and must not return to the pending ledger.');
+const legacyPreHotfixFiles=new Set([
+  '20261217110000_staff_public_projection_and_owner_payroll.sql',
+  '20261217120000_customer_profile_conflict_count_projection.sql',
+  '20261217130000_studioflow_save_booking_message.sql',
+  '20261217140000_studioflow_whatsapp_booking_reminders.sql',
+]);
+const declaredLegacyPreHotfixFiles=new Set((supplementalPending.migrations||[])
+  .filter(record=>record.legacy_pre_hotfix===true)
+  .map(record=>record.file));
+assert.deepEqual([...declaredLegacyPreHotfixFiles].sort(),[...legacyPreHotfixFiles].sort(),
+  'Only the four explicitly identified pre-hotfix migrations may retain original timestamps.');
+for(const file of legacyPreHotfixFiles){
+  const record=supplementalPendingMeta.get(file);
+  assert(record && record.status==='pending_owner_review' && record.owner_review==='pending',
+    'A legacy pre-hotfix timestamp is an audit exception only; it must remain owner-gated: '+file);
+}
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
 const deferred=(supplementalPending.deferred_owner_review||[]).find(record=>record.file===heldFile);
 assert(deferred && deferred.path==='supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql','Preserve deferred ACL draft outside executable migrations');
@@ -138,9 +161,40 @@ const edgeStep=workflow.split('- name: Deploy reviewed Edge Functions')[1]?.spli
 assert(edgeStep,'Missing Edge deployment step after approved migrations');
 assert(edgeStep.includes("github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'"));
 assert(edgeStep.includes('--remote="$SUPABASE_PROJECT_REF" --use-api'));
+assert(!edgeStep.includes('studioflow-booking-whatsapp-reminder'),
+  'The reminder Edge Function stays out of the generic deploy allowlist until worker-token configuration and Meta template approval are verified.');
 assert(!edgeStep.includes('--no-verify-jwt') && !edgeStep.includes('--prune'));
 assert(workflow.includes('$SUPABASE_PROJECT_REF" != "zilwgiuiygqqardzutxi"'));
 const config=readFileSync('supabase/config.toml','utf8');
 assert(/\[functions\.nexora-whatsapp-connect\]\s*verify_jwt\s*=\s*true/.test(config));
 assert(/\[functions\.studioflow-whatsapp-booking\]\s*verify_jwt\s*=\s*false/.test(config));
+assert(/\[functions\.studioflow-booking-whatsapp-reminder\]\s*verify_jwt\s*=\s*false/.test(config),
+  'The dedicated reminder worker authenticates its scheduler token in-handler.');
+const reminderFile='20261217140000_studioflow_whatsapp_booking_reminders.sql';
+const reminderMeta=supplementalPendingMeta.get(reminderFile);
+assert(reminderMeta, 'The one-hour reminder migration must remain explicitly pending owner review.');
+assert(!applied.has(reminderFile.split('_',1)[0]), 'The reminder migration is not reported as applied to production.');
+assert.match(reminderMeta.sha256||'',/^[0-9a-f]{64}$/);
+const reminderSql=readFileSync('supabase/migrations/'+reminderFile,'utf8');
+assert.equal(createHash('sha256').update(reminderSql.replace(/\r\n?/g,'\n')).digest('hex'),reminderMeta.sha256,
+  'The owner-review ledger pins the exact reminder migration source.');
+assert.match(reminderSql,/greatest\(new\.starts_at\s*-\s*interval '1 hour',\s*now\(\)\)/i,
+  'Reminder timing is derived from the current booking timestamp.');
+assert.match(reminderSql,/on conflict \(booking_id, revision\) do update/i,
+  'A new explicit consent can reactivate only a previously consent-skipped revision.');
+assert.match(reminderSql,/normalize_booking_whatsapp_phone\(booking\.payload->>'clientPhone'\)/i,
+  'The SQL claim path compares the live booking phone with the consented phone.');
+assert.doesNotMatch(reminderSql,/next_attempt_at\s*=\s*null/i,
+  'Terminal retries preserve the queue table NOT NULL invariant.');
+assert.match(reminderSql,/studioflow_booking_whatsapp_reminder_worker/i,
+  'The scheduler is gated by a dedicated Vault worker token.');
+assert.doesNotMatch(reminderSql,/vault\.create_secret/i,
+  'Applying the migration never provisions or rotates a secret.');
+const reminderEdge=readFileSync('supabase/functions/studioflow-booking-whatsapp-reminder/index.ts','utf8');
+assert.match(reminderEdge,/STUDIOFLOW_BOOKING_WHATSAPP_REMINDER_WORKER_TOKEN/);
+assert.match(reminderEdge,/flow_state\?\.optOut\s*===\s*true/,
+  'The worker rechecks the existing tenant-scoped STOP/opt-out state.');
+const reminderCore=readFileSync('supabase/functions/studioflow-booking-whatsapp-reminder/core.ts','utf8');
+assert.match(reminderCore,/type:\s*'template'/,
+  'Customer reminders use the approved Meta template API, not free-form text.');
 console.log(`PASS: ${applied.size} applied migration versions (captured export, ${postExportApplied.length} post-export records and ${observedVersions.size} observations), ${pending.length} listed pending migrations (production approval remains separate), ${reviewedFiles.size} reviewed feature records; 15 deferred feature drafts and the superseded test draft remain preserved. Live apply is not tested.`);

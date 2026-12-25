@@ -3,7 +3,7 @@ import React from 'react';
 import {act,create} from 'react-test-renderer';
 import assert from 'node:assert/strict';
 import {IronInkWebsite} from '../src/components/IronInkWebsite';
-import {getInkAvailableSlots} from '../src/templates/iron-ink/api';
+import {createInkBooking,getInkAvailableSlots} from '../src/templates/iron-ink/api';
 import {TemplateBookingPreview} from '../src/lib/templateBookingPreview';
 import {indiaDate} from '../src/lib/bookingDates';
 import {CATEGORY_TEMPLATES} from '../src/categoryTemplates';
@@ -19,9 +19,10 @@ const tomorrow=indiaDate(1),nextDay=indiaDate(2);
 const category={id:categoryId,site_id:siteId,slug:'fine-line',name:'Fine Line',image_url:'',description:'',starting_price:1500,duration_min:60,duration_label:'60 min',is_active:true};
 const artist={id:artistId,site_id:siteId,name:'Real Artist',photo_url:'',bio:'Tattoo artist',specialties:[],experience_years:3,is_active:true};
 const site:any={site_id:siteId,branches:[],settings:null,categories:[category],artists:[artist],portfolio:[],pricing:[],testimonials:[],faqs:[],aftercare:[]};
-const calls:Array<{name:string,args:any}>=[];let paymentCalls=0,siteResponse:any=site,slotResponse:any=[],deferDate='',deferred:((value:any)=>void)|null=null;
+const calls:Array<{name:string,args:any}>=[];let paymentCalls=0,siteResponse:any=site,slotResponse:any=[],deferDate='',deferred:((value:any)=>void)|null=null,missingRpcName='';
 (supabase as any).rpc=async(name:string,args:any)=>{
  calls.push({name,args});
+ if(name===missingRpcName)return {data:null,error:{code:'PGRST202',message:`Could not find the function public.${name}() in the schema cache`}};
  if(name==='get_template12_site_by_slug')return {data:siteResponse,error:null};
  if(name==='get_available_slots'||name==='get_branch_available_slots'){
   if(args.p_date===deferDate)return new Promise(resolve=>{deferred=resolve});
@@ -40,6 +41,23 @@ slotResponse=[valid];
 await getInkAvailableSlots(siteId,artistId,tomorrow,60,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
 assert.equal(calls.at(-1)?.name,'get_branch_available_slots');
 assert.equal(calls.at(-1)?.args.p_branch_id,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+missingRpcName='get_branch_available_slots';
+await assert.rejects(
+ getInkAvailableSlots(siteId,artistId,tomorrow,60,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+ /Branch availability is not enabled.*No slot was reserved/i,
+ 'missing branch availability never returns fabricated slots',
+);
+missingRpcName='';
+const validBooking:any={siteId,customerName:'Guest Test',phone:'9876543210',email:'',categoryId,artistId,bookingDate:tomorrow,startTime:'11:00',birthDate:'1990-01-01',placement:'Forearm',description:'',referenceImages:[]};
+missingRpcName='create_branch_booking';
+await assert.rejects(
+ createInkBooking({...validBooking,branchId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}),
+ /Branch booking is not enabled.*No booking was created and no payment was requested/i,
+ 'missing branch booking RPC cannot report a reservation/payment',
+);
+assert.equal(calls.filter(call=>call.name==='create_branch_booking').length,1);
+assert.equal(paymentCalls,0);
+missingRpcName='';
 
 const text=(node:any):string=>typeof node==='string'?node:Array.isArray(node)?node.map(text).join(' '):(node?.children||[]).map(text).join(' ');
 const button=(ui:any,label:string)=>ui.root.findAll((node:any)=>node.type==='button'&&text(node).includes(label))[0];

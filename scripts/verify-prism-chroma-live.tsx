@@ -1,4 +1,5 @@
 import React from 'react';
+import { act, create } from 'react-test-renderer';
 import { renderToStaticMarkup } from 'react-dom/server';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,6 +22,8 @@ import { PrismContactEnquiry } from '../src/components/prism-chroma/ContactEnqui
 import { PrismNewsletterSignup } from '../src/components/prism-chroma/NewsletterSignup';
 import { PrismSectionError, PrismSectionSkeleton, PrismEmptyState } from '../src/components/prism-chroma/LiveStates';
 import { PrismChromaWebsite } from '../src/components/PrismChromaWebsite';
+import { PrismChromaOwnerPanel } from '../src/components/prism-chroma/PrismChromaOwnerPanel';
+import { supabase } from '../src/lib/supabase';
 import { INITIAL_SALON_PROFILE } from '../src/mockData';
 
 /* ------------------------------------------------------------------ *
@@ -333,3 +336,85 @@ assert.ok(t11Migration.includes("not in ('template_10', 'website', 'glowslot')")
 
 console.log('PASS: Template 10 live payload parsing, review/offer/enquiry/newsletter surfaces, loading-empty-error states, slug safety and SQL/seed contract verified.');
 console.log('PASS: Template 11 (Shringaar Royal) live wiring: newsletter, enquiry, reviews, offers, live prop chain and p_source RPC parameter verified.');
+
+// A missing owner inbox table must not be represented as an empty inbox or leave stale write controls.
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+const savedAuthGetUser = supabase.auth.getUser;
+const savedRpc = supabase.rpc;
+const savedFrom = supabase.from;
+const savedChannel = supabase.channel;
+const savedRemoveChannel = supabase.removeChannel;
+(supabase.auth as any).getUser = async () => ({ data: { user: { id: 'owner-1' } }, error: null });
+(supabase as any).channel = () => {
+  const channel: any = { on() { return channel; }, subscribe() { return channel; } };
+  return channel;
+};
+(supabase as any).removeChannel = async () => ({ status: 'ok' });
+(supabase as any).from = (table: string) => {
+  const query: any = {
+    select() { return query; },
+    eq() { return query; },
+    order() { return query; },
+    limit: async () => table === 'studioflow_enquiries'
+      ? { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.studioflow_enquiries' in the schema cache" } }
+      : { data: [], error: null },
+  };
+  return query;
+};
+let ownerInbox: any;
+try {
+  await act(async () => { ownerInbox = create(<PrismChromaOwnerPanel slug="prism-chroma" />); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const inboxText = JSON.stringify(ownerInbox.toJSON());
+  assert.ok(inboxText.includes('not enabled on this database'));
+  assert.ok(inboxText.includes('no records are being treated as empty'));
+  assert.ok(!inboxText.includes('No enquiries yet.'));
+  assert.equal(ownerInbox.root.findAllByType('form').length, 0, 'missing Prism table hides offer write controls');
+  assert.ok(!inboxText.includes('Approve & publish') && !inboxText.includes('Publish offer') && !inboxText.includes('Remove'),
+    'missing Prism inbox dependency hides review and newsletter mutation controls too');
+  await act(async () => ownerInbox.unmount());
+  ownerInbox = null;
+
+  // If the review table exists but its moderation RPC is missing, keep its status unchanged.
+  (supabase as any).from = (table: string) => {
+    const data = table === 'studioflow_reviews'
+      ? [{ id: 'review-1', name: 'Guest', rating: 5, comment: 'Lovely colour service.', service_name: 'Balayage', status: 'pending', salon_reply: null, created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:00:00Z' }]
+      : [];
+    const query: any = {
+      select() { return query; },
+      eq() { return query; },
+      order() { return query; },
+      limit: async () => ({ data, error: null }),
+    };
+    return query;
+  };
+  (supabase as any).rpc = async (name: string) => {
+    assert.equal(name, 'studioflow_prism_moderate_review');
+    return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.studioflow_prism_moderate_review in the schema cache' } };
+  };
+  await act(async () => { ownerInbox = create(<PrismChromaOwnerPanel slug="prism-chroma" />); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const childText = (node: any): string => typeof node === 'string'
+    ? node
+    : Array.isArray(node)
+      ? node.map(childText).join(' ')
+      : (node?.children || []).map(childText).join(' ');
+  const reviewTab = ownerInbox.root.findAllByType('button').find((button: any) => childText(button.children).includes('Review approvals'));
+  assert.ok(reviewTab);
+  await act(async () => reviewTab.props.onClick());
+  const approveReview = ownerInbox.root.findAllByType('button').find((button: any) => childText(button.children).includes('Approve & publish'));
+  assert.ok(approveReview);
+  await act(async () => approveReview.props.onClick());
+  const moderationFailure = JSON.stringify(ownerInbox.toJSON());
+  assert.ok(moderationFailure.includes('Review moderation is not enabled on this database'));
+  assert.ok(moderationFailure.includes('The review was not changed'));
+  assert.ok(moderationFailure.includes('pending'), 'missing moderation RPC does not optimistically publish the review');
+} finally {
+  if (ownerInbox) await act(async () => ownerInbox.unmount());
+  (supabase.auth as any).getUser = savedAuthGetUser;
+  (supabase as any).rpc = savedRpc;
+  (supabase as any).from = savedFrom;
+  (supabase as any).channel = savedChannel;
+  (supabase as any).removeChannel = savedRemoveChannel;
+}
+console.log('PASS: Prism owner inbox hides mutations when a relation is missing and keeps review status unchanged when the moderation RPC is missing.');

@@ -55,6 +55,11 @@ verify_jwt = false
 [functions.studioflow-email-retry]
 verify_jwt = false
 
+# The one-minute booking-reminder scheduler authenticates with its dedicated
+# worker token, then rechecks consent and booking state before Meta dispatch.
+[functions.studioflow-booking-whatsapp-reminder]
+verify_jwt = false
+
 # Tawk owner connection validates the Supabase user with Auth getUser() in the handler.
 [functions.studioflow-tawk-connect]
 verify_jwt = false

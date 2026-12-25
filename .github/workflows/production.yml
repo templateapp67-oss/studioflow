@@ -424,8 +424,9 @@ jobs:
         run: supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
       # A manual apply must never sweep in migrations that remain on the
-      # explicit owner-review hold. Approval is recorded by removing/releasing
-      # those files from release-pending-migrations.json in a reviewed change.
+      # explicit owner-review hold. The history verifier counts both supplemental
+      # pending entries and unapproved restored-history release entries; only a
+      # reviewed ledger update that records current approval may clear the gate.
       - name: Block production apply while owner-review migrations remain
         if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
         shell: bash
@@ -468,6 +469,23 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
         run: supabase db push --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes
 
+      # Every app/Edge RPC and relation is derived from source by the parity
+      # checker. Known absences are tracked for audit, but they are not a release
+      # waiver: code/function deploys are blocked until the list is empty.
+      - name: Require zero tracked production schema dependencies before release
+        if: >-
+          steps.supabase_credentials.outputs.configured == 'true' &&
+          (
+            github.event_name == 'push' ||
+            (github.event_name == 'workflow_dispatch' &&
+              (inputs.release_mode == 'apply_and_deploy' || inputs.release_mode == 'deploy_only'))
+          )
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_EXPECTED_PROJECT_REF: ${{ env.REVIEWED_SUPABASE_PROJECT_REF }}
+          REQUIRE_ZERO_TRACKED_SCHEMA_DEBT: '1'
+        run: node scripts/verify-production-schema-parity.mjs
+
       - name: Deploy reviewed Edge Functions (manual apply_and_deploy only)
         if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
         env:
@@ -476,7 +494,9 @@ jobs:
         # Per-function JWT settings come from config.toml. Never globally
         # disable JWT verification or prune unrelated shared-project functions.
         # The protected manual release confirms the deploy before the CI job runs.
-        # Keep this allowlist aligned with the tracked Edge Function entrypoints.
+        # Keep this allowlist aligned with reviewed Edge entrypoints. The
+        # one-hour reminder stays excluded until an owner independently verifies
+        # its worker-token configuration and approved Meta template.
         run: >-
           supabase functions deploy
           submit-landing-lead

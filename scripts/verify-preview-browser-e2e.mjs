@@ -186,6 +186,21 @@ try {
     });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
+    // Every pricing document must finish the read-only app-version fixture before
+    // the test starts another navigation. Keep each page.goto destination literal
+    // so test data can never become a browser navigation target.
+    const waitForAppVersionFixture = () => page.waitForResponse((response) => {
+      try {
+        const target = new URL(response.url());
+        return response.request().method().toUpperCase() === 'GET'
+          && target.origin === previewOrigin
+          && target.pathname === '/app-version.json'
+          && response.status() === 200
+          && response.headers()['x-studioflow-preview-fixture'] === 'app-version';
+      } catch {
+        return false;
+      }
+    }, { timeout: 15000 });
     const testPaymentId = 'pay_PreviewSandbox01';
     const testPayment = {
       payment_id: testPaymentId, order_id: 'order_preview_stub', amount_paise: 2499000,
@@ -1074,7 +1089,9 @@ try {
     }, previewOwnerId);
 
     activeStage = 'pricing-document-hydration';
+    const initialPricingVersionResponse = waitForAppVersionFixture();
     const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    await initialPricingVersionResponse;
     assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
     assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
@@ -1206,7 +1223,9 @@ try {
         if (key.startsWith('nexora:subscription-order:')) sessionStorage.removeItem(key);
       }
     });
+    const retryPricingVersionResponse = waitForAppVersionFixture();
     await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
+    await retryPricingVersionResponse;
     await planGrid.waitFor({ state: 'visible' });
 
     const retryOrderRequest = page.waitForRequest(request => {
@@ -1343,10 +1362,12 @@ try {
     });
     // Use a relative path so browser navigation cannot be redirected to an
     // arbitrary origin through PREVIEW_URL or test data.
+    const confirmedPricingVersionResponse = waitForAppVersionFixture();
     await page.goto(
       '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01',
       { waitUntil: 'domcontentloaded' },
     );
+    await confirmedPricingVersionResponse;
     await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
     await confirmationCard.getByText(previewOwnerProfile.full_name, { exact: true }).waitFor();
@@ -1393,7 +1414,9 @@ try {
     // do-not-pay-again warning, copyable Order ID and a working support action.
     ownerBillingSnapshotMode = 'none';
     checkoutCreateOrderResponseMode = 'processed';
+    const processedPricingVersionResponse = waitForAppVersionFixture();
     await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    await processedPricingVersionResponse;
     const duplicatePlanCard = page.locator('article.sl-compact-card').nth(2);
     const duplicateOrderCta = duplicatePlanCard.getByRole('button', { name: /^Pay ₹[\d,]+ with Razorpay$/ });
     await duplicateOrderCta.waitFor({ state: 'visible' });
