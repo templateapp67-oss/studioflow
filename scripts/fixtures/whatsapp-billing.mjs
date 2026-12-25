@@ -110,9 +110,9 @@ await assert.rejects(sql(`insert into wa_agents(owner_id,agent_id) values ('${te
 assert.equal(await get(`select count(*)::int v from wa_agents where owner_id='${tenantC}'`),1,
   'Grow allows one additional seat beyond the owner, even without a settings row')
 const seatLock=await get(`select pg_get_functiondef('public.wa_limit()'::regprocedure) v`)
-assert.match(seatLock,/insert into public\\.whatsapp_wallets\\(owner_id\\) values\\(o\\) on conflict do nothing/i)
-assert.match(seatLock,/perform 1 from public\\.whatsapp_wallets where owner_id=o for update/i)
-assert.doesNotMatch(seatLock,/from public\\.wa_settings where owner_id=o for update/i)
+assert.match(seatLock,/insert into public\.whatsapp_wallets\(owner_id\) values\(o\) on conflict do nothing/i)
+assert.match(seatLock,/perform 1 from public\.whatsapp_wallets where owner_id=o for update/i)
+assert.doesNotMatch(seatLock,/from public\.wa_settings where owner_id=o for update/i)
 
 console.log('PASS quota, wallet, duplicate payment, tenant isolation, seat serialization, early receipt, top-up history and superseding term denial')
 await db.close()
