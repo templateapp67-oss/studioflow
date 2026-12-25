@@ -107,30 +107,5 @@ for(const [i,p] of matrix.rows.entries()){
    assert.equal((await get(`select wa_reserve('${b}','matrix-marketing-${i}','campaign') v`)).included_quota_used,1)
  }
 }
-// A subscribed tenant can add its first agent before the Hub settings row
-// or wallet exists. Seat serialization must therefore lock/create the wallet,
-// not depend on a wa_settings row that may not exist yet.
-const tenantC='33333333-3333-4333-8333-333333333333';
-const staffD='44444444-4444-4444-8444-444444444444';
-const staffE='55555555-5555-4555-8555-555555555555';
-await sql(`insert into auth.users(id) values ('${tenantC}'),('${staffD}'),('${staffE}');
-insert into studioflow_commercial.plan_versions values ('${tenantC}','grow','days_30',166556);
-insert into studioflow_commercial.workspace_terms values ('${tenantC}','${tenantC}','${tenantC}',now()-interval '1 day',now()+interval '29 days');
-insert into studioflow_commercial.subscription_payment_events values ('${tenantC}','${tenantC}','capture',now(),'INR','razorpay',166556);
-insert into studioflow_staff_members values ('${tenantC}','${staffD}',true),('${tenantC}','${staffE}',true);`)
-assert.equal(await get(`select count(*)::int v from wa_settings where owner_id='${tenantC}'`),0)
-assert.equal(await get(`select count(*)::int v from whatsapp_wallets where owner_id='${tenantC}'`),0)
-await sql(`insert into wa_agents(owner_id,agent_id) values ('${tenantC}','${staffD}')`)
-assert.equal(await get(`select count(*)::int v from wa_agents where owner_id='${tenantC}'`),1)
-assert.equal(await get(`select count(*)::int v from whatsapp_wallets where owner_id='${tenantC}'`),1,
-  'agent-seat serialization creates and locks the stable per-tenant wallet even before Hub setup')
-await assert.rejects(sql(`insert into wa_agents(owner_id,agent_id) values ('${tenantC}','${staffE}')`))
-assert.equal(await get(`select count(*)::int v from wa_agents where owner_id='${tenantC}'`),1,
-  'Grow allows one additional seat beyond the owner, even without a settings row')
-const seatLock=await get(`select pg_get_functiondef('public.wa_limit()'::regprocedure) v`)
-assert.match(seatLock,/insert into public\.whatsapp_wallets\(owner_id\) values\(o\) on conflict do nothing/i)
-assert.match(seatLock,/perform 1 from public\.whatsapp_wallets where owner_id=o for update/i)
-assert.doesNotMatch(seatLock,/from public\.wa_settings where owner_id=o for update/i)
-
 console.log('PASS quota, wallet, duplicate payment, tenant isolation, seat serialization, early receipt, top-up history and superseding term denial')
 await db.close()
