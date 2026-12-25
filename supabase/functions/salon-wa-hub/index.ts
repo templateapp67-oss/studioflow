@@ -442,7 +442,7 @@ async function dispatch(j: any) {
             ]
           : [],
       },
-    });
+    }, cloudConnection);
   }
   const externalId = result.messages?.[0]?.id ||
       result.submitted_message_id || result.messageId;
