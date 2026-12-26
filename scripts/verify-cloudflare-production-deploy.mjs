@@ -15,8 +15,8 @@ assert.match(deploy, /name: production\n      url: https:\/\/nexorasalon\.online
 assert.match(deploy, /CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}/);
 assert.match(deploy, /npm run build:cloudflare/);
 assert.match(deploy, /name: Deploy reviewed commit to Cloudflare Workers/);
-assert.match(deploy, /npx --yes wrangler@4\.44\.0 deploy --config wrangler\.jsonc --var "STUDIOFLOW_GIT_COMMIT:\$\{GITHUB_SHA\}"/);
-assert.match(deploy, /name: Wait for Cloudflare Worker exact-commit health/);
+assert.match(deploy, /npx --yes wrangler@4\.153\.0 deploy --config wrangler\.jsonc --var "STUDIOFLOW_GIT_COMMIT:\$\{GITHUB_SHA\}"/);
+assert.match(deploy, /name: Verify exact production Worker commit and health/);
 assert.match(deploy, /PREVIEW_URL: https:\/\/nexorasalon\.online/);
 assert.match(deploy, /EXPECTED_CLOUDFLARE_SHA: \$\{\{ github\.sha \}\}/);
 assert.match(deploy, /node scripts\/cloudflare-worker-health\.mjs/);
@@ -38,8 +38,8 @@ assert.match(worker, /commit: workerCommit \|\| null/);
 assert.match(worker, /X-NEXORA-Worker-Audit/);
 
 const nodeServer = readFileSync('server.ts', 'utf8');
-assert.match(nodeServer, /status: 'ok'/);
-assert.match(nodeServer, /process\.env\.GITHUB_SHA/);
+assert.match(nodeServer, /status:\s*["']ok["']/);
+assert.match(nodeServer, /process\.env\.STUDIOFLOW_GIT_COMMIT/);
 
 const health = readFileSync('scripts/cloudflare-worker-health.mjs', 'utf8');
 assert.match(health, /health\.status !== 'ok'/);
