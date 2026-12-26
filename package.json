@@ -5,12 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs",
+    "build": "vite build && node scripts/build-storefront-ssr.mjs && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs",
+    "lint:edge": "tsc --noEmit -p tsconfig.edge.json",
+    "test": "npm run lint && npm run lint:edge && npm run build && node scripts/run-all-verifications.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

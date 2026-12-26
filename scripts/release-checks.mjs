@@ -114,14 +114,14 @@ export const REQUIRED_CHECKS = [
     notes: 'Disposable PostgreSQL 17: booking slot races plus provider webhook claim races.',
   },
   {
-    name: 'Production release-mode and deploy contract (Windows PowerShell)',
+    name: 'Production release-mode and Cloudflare deploy contract (Windows PowerShell)',
     workflow: 'CI',
     workflowFile: '.github/workflows/ci.yml',
     job: 'windows-powershell-release-mode',
     classification: 'required',
     evidence: 'offline',
     timeoutMinutes: 35,
-    notes: 'Release-mode parsing and the production deploy contract on a Windows runner.',
+    notes: 'Release-mode parsing and the protected Cloudflare production deploy contract on a Windows runner.',
   },
   {
     name: 'Supabase Free Plan migration validation',

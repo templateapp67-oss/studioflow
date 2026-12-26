@@ -213,7 +213,7 @@ jobs:
         run: docker rm -f studioflow-booking-test-pg || true
 
   windows-powershell-release-mode:
-    name: Production release-mode and deploy contract (Windows PowerShell)
+    name: Production release-mode and Cloudflare deploy contract (Windows PowerShell)
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -230,7 +230,7 @@ jobs:
         shell: pwsh
         run: npm.cmd ci
 
-      - name: Run production release-mode and PowerShell deploy verification
+      - name: Run production release-mode and Cloudflare deploy verification
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

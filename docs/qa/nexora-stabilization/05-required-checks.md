@@ -49,7 +49,7 @@ job appears.
 | --- | --- | --- | --- |
 | `Lint, typecheck, test and build` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `check` | offline + local SSR browser/SEO audits |
 | `PostgreSQL booking concurrency` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `postgres-booking-concurrency` | disposable PostgreSQL 17 |
-| `Production release-mode and deploy contract (Windows PowerShell)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `windows-powershell-release-mode` | Windows runner |
+| `Production release-mode and Cloudflare deploy contract (Windows PowerShell)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `windows-powershell-release-mode` | Windows runner |
 | `Supabase Free Plan migration validation` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `supabase-free-plan` | offline PGlite |
 | `Cloudflare Bun Verification` | [render-bun.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-bun.yml) | `render-bun` | Cloudflare frozen Bun build |
 | `Cloudflare required build and regression` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-preview.yml) | `regression` | Cloudflare Worker build contract |
@@ -333,7 +333,7 @@ Required contexts (12):
 
 1. `Lint, typecheck, test and build`
 2. `PostgreSQL booking concurrency`
-3. `Production release-mode and deploy contract (Windows PowerShell)`
+3. `Production release-mode and Cloudflare deploy contract (Windows PowerShell)`
 4. `Supabase Free Plan migration validation`
 5. `Cloudflare Bun Verification`
 6. `Cloudflare required build and regression`

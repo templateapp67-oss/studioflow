@@ -104,7 +104,13 @@ async function createAppServer() {
     } catch {
       // In-memory fallback active
     }
-    res.json({ ok: true, service: 'nexora-salonos', mode: isProd ? 'production' : 'development' });
+    res.json({
+      ok: true,
+      status: 'ok',
+      commit: process.env.STUDIOFLOW_GIT_COMMIT || process.env.GITHUB_SHA || process.env.RENDER_GIT_COMMIT || null,
+      service: 'nexora-salonos',
+      mode: isProd ? 'production' : 'development',
+    });
   });
 
   // Demo lead submission & retrieval
