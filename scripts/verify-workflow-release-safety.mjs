@@ -135,12 +135,12 @@ assert.match(
 );
 assert.match(
   workerEntrySource,
-  /if \(!localAudit \|\| url\.pathname !== '\/api\/health'\) return response;/,
+  /if \(url\.pathname !== '\/api\/health' \|\| !\['GET', 'HEAD'\]\.includes\(request\.method\)\) return response;/,
   'Worker audit confirmation is limited to the health endpoint',
 );
 assert.match(
   workerEntrySource,
-  /headers\.set\('X-NEXORA-Worker-Audit', 'local'\);/,
+  /if \(localAudit\) responseHeaders\.set\('X-NEXORA-Worker-Audit', 'local'\);/,
   'Worker health must positively identify isolated local-audit mode before storefront probes',
 );
 const workerSmokeSource = readFileSync('scripts/cloudflare-worker-smoke.mjs', 'utf8');
