@@ -20,7 +20,7 @@ export function CustomerAIRecommendations({salons,favorites,bookings,open,book}:
   const fetchRecommendations = async () => {
     setLoading(true);
     try {
-      const availableServices: Array<{salonSlug: string; serviceId: string; serviceName: string; category?: string; price: number}> = [];
+      const availableServices: Array<{salonSlug: string; serviceId: string; serviceName: string; category?: string; price: number | null}> = [];
       for(const s of salons) {
         if(s.demoTemplateId) continue;
         for(const sv of menu(s)) {
@@ -148,7 +148,7 @@ export function CustomerAIRecommendations({salons,favorites,bookings,open,book}:
               <div className="cr-row cr-pick-price">
                 <div>
                   <small>PRICE</small>
-                  <b>{rupees(service.price)}</b>
+                  <b>{service.price === null ? 'Price on request' : rupees(service.price)}</b>
                 </div>
                 <button className="cr-primary cr-tiny" onClick={()=>book(salon, [service.id])}>
                   Book Service <ArrowRight size={13}/>

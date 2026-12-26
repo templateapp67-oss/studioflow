@@ -177,3 +177,7 @@ from (values
   ('919876543210')
 ) v(raw_value);
 ```
+
+## Forward-only review follow-up
+
+`20261222100000_customer_profile_verified_hydration.sql` is pending owner review and exact-chain staging validation; it has not been applied by this change. It preserves `verified` when the Auth phone is confirmed, while continuing to report the separate contact-conflict count. Profile hydration fills only missing values for the same Auth UID. Contact fields are attempted separately through the existing guards; a known collision leaves that contact blank rather than choosing or merging an account. Other uniqueness failures propagate. No RLS policy or Auth phone ownership is changed. An operator must recheck the target migration history and review this migration against the actual schema before deployment.

@@ -53,6 +53,14 @@
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review",
       "legacy_pre_hotfix": true
+    },
+    {
+      "version": "20261222100000",
+      "file": "20261222100000_customer_profile_verified_hydration.sql",
+      "name": "customer_profile_verified_hydration",
+      "sha256": "57d6fd2f181081eff35722957b1ff52098f8412f3e81f20fc90d27a6715e9bc0",
+      "purpose": "Preserve verified Auth status and hydrate missing customer fields without bypassing contact guards.",
+      "reason": "New forward-only migration pending owner review and exact-chain staging validation."
     }
   ],
   "deferred_owner_review": [

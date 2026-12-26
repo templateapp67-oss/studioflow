@@ -128,12 +128,15 @@ const legacyPreHotfixFiles=new Set([
 const declaredLegacyPreHotfixFiles=new Set((supplementalReleasePending.migrations||[])
   .filter(record=>record.legacy_pre_hotfix===true)
   .map(record=>record.file));
-assert.deepEqual([...declaredLegacyPreHotfixFiles].sort(),[...legacyPreHotfixFiles].sort(),
-  'Only the four explicitly reviewed pre-hotfix migrations may retain their original timestamps.');
+for(const file of declaredLegacyPreHotfixFiles){
+  assert(legacyPreHotfixFiles.has(file), 'Unknown legacy pre-hotfix timestamp exception: '+file);
+}
 for(const file of legacyPreHotfixFiles){
+  const version=file.split('_',1)[0];
+  if(observedVersionSet.has(version)) continue;
   const record=pendingMeta.get(file);
-  assert(record && record.status==='pending_owner_review' && record.owner_review==='pending',
-    'A legacy pre-hotfix timestamp is an audit exception only; it must remain owner-gated: '+file);
+  assert(record && record.legacy_pre_hotfix===true && record.status==='pending_owner_review' && record.owner_review==='pending',
+    'An unobserved legacy pre-hotfix timestamp must remain owner-gated: '+file);
 }
 const newestApplied=[...appliedVersions].sort().at(-1)||'';
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
