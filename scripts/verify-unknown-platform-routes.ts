@@ -10,6 +10,7 @@
 // (the offline stand-in for an empty lookup) must also be a clean 404.
 import assert from 'node:assert/strict';
 import storefrontHandler, {
+  configureWorkerPublicStorefrontLookup,
   isPlatformNotFoundPath,
   resolveStorefrontSlug,
 } from '../api/storefront';
@@ -89,5 +90,36 @@ const unknownSalon = await request('/definitely-not-a-published-salon');
 assert.equal(unknownSalon.statusCode, 404, 'unknown salon slug must be a clean 404 when the lookup finds nothing');
 assert.match(unknownSalon.body, /not published/, 'unknown salon keeps the salon-specific 404 copy');
 assert.doesNotMatch(unknownSalon.body, /temporarily unavailable/i);
+
+// Cloudflare Worker path: the Worker configures a request-local REST lookup
+// (configureWorkerPublicStorefrontLookup) instead of the Supabase client.
+// The same contract must hold there, and platform paths must not call the
+// fetcher at all. Runs last because the lookup configuration is module-global.
+let workerFetchCalls = 0;
+let workerFetchResponder: () => Response = () => new Response('[]', { status: 200 });
+configureWorkerPublicStorefrontLookup((async () => {
+  workerFetchCalls += 1;
+  return workerFetchResponder();
+}) as typeof fetch, false);
+
+for (const path of ['/terms', '/contact']) {
+  const res = await request(path);
+  assert.equal(res.statusCode, 404, `Worker: ${path} must be a clean 404`);
+  assert.equal(res.headers.get('x-nexora-ssr-stage'), 'platform-not-found', `Worker: ${path} stage`);
+}
+assert.equal(workerFetchCalls, 0, 'Worker: /terms and /contact must never reach the salon lookup fetcher');
+
+const workerUnknown = await request('/definitely-not-a-published-salon');
+assert.equal(workerFetchCalls, 1, 'Worker: unknown salon slug goes through the lookup exactly once');
+assert.equal(workerUnknown.statusCode, 404, 'Worker: empty lookup result is a clean 404');
+assert.equal(workerUnknown.headers.get('x-robots-tag'), 'noindex');
+assert.doesNotMatch(workerUnknown.body, /temporarily unavailable/i);
+
+// Lookup failure: 503 with the generic body only — upstream detail must not leak.
+workerFetchResponder = () => new Response('UPSTREAM-DETAIL-THAT-MUST-NOT-LEAK', { status: 500 });
+const workerOutage = await request('/definitely-not-a-published-salon');
+assert.equal(workerOutage.statusCode, 503, 'Worker: lookup failure is a 503');
+assert.doesNotMatch(workerOutage.body, /UPSTREAM-DETAIL/, 'Worker: upstream error detail must never leak to visitors');
+assert.doesNotMatch(workerOutage.body, /\bsupabase\b/i, 'Worker: body names no internal service');
 
 console.log('PASS: /terms and /contact are clean platform 404s with no salon lookup (no 503 degradation), platform routes never resolve as salon slugs, and an unknown salon slug is a clean 404 against the offline stand-in.');
