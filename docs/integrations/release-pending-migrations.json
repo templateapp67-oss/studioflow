@@ -61,6 +61,18 @@
       "status": "pending_owner_review",
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review"
+    },
+    {
+      "version": "20261226074523",
+      "file": "20261226074523_studioflow_accounts_backup_dependency_repair.sql",
+      "name": "studioflow_accounts_backup_dependency_repair",
+      "purpose": "Provision the empty service-only append-only backup destination without duplicating the source primary key or enabling account copying or scheduling.",
+      "reason": "Original snapshot table dependency restored with separate snapshot identity. Independent owner review and isolated Preview required; retention and execution of account backup remain separately authorized operations.",
+      "sha256": "547ee6b90b44327d24597364e5cf04c431d0eeb4ecb7ba6aec848ca42cb30350",
+      "git_blob_sha": "2c0300fc90da156eacbf76d68ebd7538550e7cf3",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
   "deferred_owner_review": [

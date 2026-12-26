@@ -786,4 +786,5 @@ console.log('      landing leads, customer portal, owner marketing, whatsapp tab
 console.log('      android profiles, storage objects, demo bookings & rewards, RPC surface,');
 console.log('      cross-tenant write sweep. All deny foreign access; anon is never trusted.');
 await db.close();
+await import('./verify-production-backup-dependency.mjs');
 process.exit(0);
