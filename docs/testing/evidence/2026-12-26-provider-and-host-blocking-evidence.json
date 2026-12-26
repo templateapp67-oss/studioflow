@@ -1,18 +1,38 @@
 {
   "schemaVersion": 1,
   "kind": "release-blocking-evidence-provider-browser-host",
-  "observedAt": "2026-12-26T09:26:42Z",
+  "observedAt": "2026-12-26T10:37:00Z",
   "branch": "arena/ff1b3c47-studioflow",
   "candidateHead": "0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8",
-  "summary": "Provider-backed, live-host and browser-engine verification cannot be executed from this sandbox. Every item below is therefore BLOCKED with an exact cause, not a silent skip and not a pass.",
+  "summary": "Provider-backed, live-host and browser-engine verification still cannot be executed from this sandbox (no egress, no browser engine). The 2026-12-26 hosted CI run for PR #389 closes part of the gap: Supabase migration dry-run, Supabase Free Plan validation and PostgreSQL booking concurrency pass, and the Cloudflare Preview browser job runs real Chromium/Firefox/WebKit. Provider delivery, two-owner runtime proof, live hostname revision and the hosted exact-SHA release gate are not yet complete.",
   "networkEgress": {
     "method": "getent hosts <host> for DNS and `curl -sS -o /dev/null -m 6 -w '%{http_code}' https://<host>/`",
     "results": [
-      { "host": "api.razorpay.com", "dns": "13.203.11.110", "https": "000 (no connection; sandbox egress allowlist excludes this host)" },
-      { "host": "api.resend.com", "dns": "2606:4700:10::6814:1df2", "https": "000" },
-      { "host": "graph.facebook.com", "dns": "2a03:2880:f36c:8d:face:b00c:0:2", "https": "000" },
-      { "host": "nexorasalon.online", "dns": "2606:4700:3035::6815:2443", "https": "000" },
-      { "host": "zilwgiuiygqqardzutxi.supabase.co", "dns": "172.64.149.246", "https": "000" }
+      {
+        "host": "api.razorpay.com",
+        "dns": "13.203.11.110",
+        "https": "000 (no connection; sandbox egress allowlist excludes this host)"
+      },
+      {
+        "host": "api.resend.com",
+        "dns": "2606:4700:10::6814:1df2",
+        "https": "000"
+      },
+      {
+        "host": "graph.facebook.com",
+        "dns": "2a03:2880:f36c:8d:face:b00c:0:2",
+        "https": "000"
+      },
+      {
+        "host": "nexorasalon.online",
+        "dns": "2606:4700:3035::6815:2443",
+        "https": "000"
+      },
+      {
+        "host": "zilwgiuiygqqardzutxi.supabase.co",
+        "dns": "172.64.149.246",
+        "https": "000"
+      }
     ],
     "implication": "Razorpay Test Mode checkout/webhook/refund, Resend delivery, WhatsApp/Meta template delivery, live Supabase Realtime sockets/Edge Functions, and live Cloudflare hostname checks all require HTTP egress that this environment does not have. DNS resolving proves nothing about reachability."
   },
@@ -21,17 +41,26 @@
     "attempt": "Installed playwright-core 1.65.1 plus the npm-packaged Chromium binary (@sparticuz/chromium 140.0.0) and a local playwright shim, then launched headless Chromium against a synthetic page.",
     "result": "/tmp/chromium: error while loading shared libraries: libnspr4.so: cannot open shared object file: No such file or directory (exit 127)",
     "packageManagerAttempt": "sudo apt-get install -y libnspr4 libnss3 -> E: Unable to locate package libnspr4 / libnss3 (no reachable apt mirror or cached index in the sandbox)",
-    "implication": "Playwright browser suites (cross-browser audit, responsive audit, subscription confirmation E2E, QA cross-browser) cannot run here. They must run in GitHub Actions or on an owner workstation; the recorded Chromium evidence from 2026-12-14/15 is retained as historical, not re-certified."
+    "implication": "Playwright browser suites (cross-browser audit, responsive audit, subscription confirmation E2E, QA cross-browser) cannot run here. They must run in GitHub Actions or on an owner workstation; the recorded Chromium evidence from 2026-12-14/15 is retained as historical, not re-certified.",
+    "hostedBrowserJob": {
+      "check": "Cloudflare exact-commit local browser and health",
+      "run": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935359747/job/160573549611",
+      "status": "in progress at 2026-12-26T10:37Z",
+      "coverage": [
+        "subscription receipt/checkout/cancellation E2E",
+        "responsive 320-1440 px",
+        "interaction responsiveness",
+        "SSR SEO/canonical",
+        "16-template synthetic booking on chromium, firefox and webkit",
+        "cross-browser public routes with mobile viewports",
+        "provider webhook concurrency"
+      ],
+      "note": "If this job passes, the browser-engine blocker is satisfied by hosted evidence bound to the PR head; the sandbox still cannot run a browser."
+    }
   },
   "providerEnvironments": {
     "razorpayTestMode": {
       "status": "BLOCKED",
-      "requiredButAbsent": [
-        "Test-mode key id/secret configured through the approved secret path (Edge Function secrets)",
-        "RAZORPAY_WEBHOOK_SECRET for signature verification",
-        "A permitted public webhook endpoint reachable by Razorpay",
-        "An authorized test payer/UPI or card instrument"
-      ],
       "offlineCoverageThatDidPass": [
         "scripts/verify-razorpay-checkout-readiness.mjs",
         "scripts/verify-razorpay-recurring-event-processing.mjs",
@@ -41,46 +70,102 @@
         "scripts/verify-subscription-event-idempotency.mjs",
         "scripts/verify-subscription-order-status.mjs"
       ],
-      "cannotBeSatisfiedBy": "mocked provider responses, PGlite fixtures, or a browser with the Razorpay script blocked"
+      "cannotBeSatisfiedBy": "mocked provider responses, PGlite fixtures, or a browser with the Razorpay script blocked",
+      "configuredInsteadOfAbsent": {
+        "secret_names": [
+          "RAZORPAY_KEY_ID",
+          "RAZORPAY_KEY_SECRET",
+          "RAZORPAY_WEBHOOK_SECRET",
+          "SUBSCRIPTION_RAZORPAY_KEY_ID",
+          "SUBSCRIPTION_RAZORPAY_KEY_SECRET",
+          "SUBSCRIPTION_RAZORPAY_WEBHOOK_SECRET"
+        ],
+        "mode": "test (SHA-256 digest match, see secretInventory)",
+        "checkout_enabled": true
+      },
+      "stillRequiredForExecution": [
+        "An owner-authorized Test Mode payer/UPI handle (for example success@razorpay)",
+        "A captured payment.captured webhook delivery with HTTP 200 and event id",
+        "A Test Mode refund and the matching reconciliation row",
+        "A recorded run bound to the certified commit (docs/testing/runbooks/2026-12-26-provider-two-owner-and-live-host-proof.md §1)"
+      ]
     },
     "resendTestInbox": {
       "status": "BLOCKED",
-      "requiredButAbsent": [
-        "RESEND_API_KEY scoped to a test/staging sender",
-        "A verified test-domain sender and an owner-authorized recipient mailbox",
-        "Resend delivery webhook secret plus a reachable endpoint to capture delivery events"
-      ],
       "offlineCoverageThatDidPass": [
         "scripts/verify-resend-webhook-runtime.mjs",
         "scripts/verify-resend-auth-email-hook.mjs",
         "scripts/verify-subscription-email-outage.mjs",
         "scripts/verify-subscription-email-attachments.mjs",
         "scripts/verify-subscription-payment-success-email.mjs"
+      ],
+      "configuredInsteadOfAbsent": {
+        "secret_names": [
+          "RESEND_API_KEY",
+          "RESEND_FROM_EMAIL",
+          "RESEND_REPLY_TO",
+          "RESEND_WEBHOOK_SECRET"
+        ],
+        "endpoint": "https://<project-ref>.supabase.co/functions/v1/resend-webhook -> public.studioflow_resend_webhook_events"
+      },
+      "stillRequiredForExecution": [
+        "An owner-authorized recipient mailbox",
+        "A delivered test message plus a captured email.delivered webhook (HTTP 200, event id)",
+        "A real subscription receipt delivery tied to the Test Mode payment"
       ]
     },
     "whatsappSandbox": {
       "status": "BLOCKED",
-      "requiredButAbsent": [
-        "A connected WhatsApp sandbox/test sender (Meta app in test mode)",
-        "An approved message template for subscription receipts/reminders",
-        "An owner-authorized test recipient number with recorded consent",
-        "Provider message-status callbacks to prove delivery (not just acceptance)"
-      ],
       "offlineCoverageThatDidPass": [
         "scripts/verify-nexora-whatsapp-platform.mjs",
         "scripts/verify-nexora-whatsapp-runtime.mjs",
         "scripts/verify-nexora-whatsapp-signup.mjs",
         "scripts/verify-whatsapp-booking-api.mjs",
         "scripts/verify-whatsapp-release-plan.mjs"
+      ],
+      "configuredInsteadOfAbsent": {
+        "secret_names": [
+          "WHATSAPP_API_TOKEN",
+          "NEXORA_WA_ACCESS_TOKEN",
+          "NEXORA_WA_PHONE_NUMBER_ID",
+          "NEXORA_WA_GRAPH_VERSION",
+          "NEXORA_WA_WELCOME_TEMPLATE",
+          "NEXORA_WA_TEMPLATE_LANGUAGE",
+          "BOOKING_WHATSAPP_PHONE_NUMBER_ID",
+          "BOOKING_WHATSAPP_GRAPH_VERSION"
+        ],
+        "endpoint": "https://<project-ref>.supabase.co/functions/v1/nexora-whatsapp-webhook"
+      },
+      "stillRequiredForExecution": [
+        "Confirmation that the configured template is approved (Graph API template list)",
+        "An owner-authorized recipient number with recorded consent",
+        "Captured sent/delivered status callbacks and the resulting wa_messages rows"
       ]
     },
     "supabaseIsolatedProjectSuites": {
-      "status": "BLOCKED",
-      "details": [
-        "verify-supabase.mjs: `throw new Error('A separate disposable STUDIOFLOW_STAGING_REF and STUDIOFLOW_DISPOSABLE_SUPABASE=yes are required')` (exit 1). No staging ref, publishable key or staging DB URL was provided to this session; the production project was not substituted.",
-        "verify-production-schema-parity.mjs: `FAIL: SUPABASE_DB_URL is not set.` (exit 2 by design).",
-        "verify-postgres-booking-concurrency.mjs: `Set STUDIOFLOW_TEST_POSTGRES_URL to a disposable local PostgreSQL server` (exit 1). No local PostgreSQL server or Docker is available in the sandbox.",
-        "A project named studioflow-preview exists in the Supabase organisation, but using it requires credentials that were not provided; no credential was requested or extracted."
+      "status": "PARTIALLY CLOSED BY HOSTED CI",
+      "closedByHostedRuns": [
+        {
+          "check": "Supabase Preview",
+          "run": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935359735",
+          "result": "pass",
+          "detail": "Includes \"Dry-run migrations against the preview database\" and offline SQL/RLS/booking-payment verification."
+        },
+        {
+          "check": "Supabase Free Plan migration validation",
+          "run": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935359816/job/160573549742",
+          "result": "pass"
+        },
+        {
+          "check": "PostgreSQL booking concurrency",
+          "run": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935359816/job/160573549671",
+          "result": "pass",
+          "detail": "Hosted disposable PostgreSQL; the sandbox itself has no PostgreSQL/Docker."
+        }
+      ],
+      "stillNotExecutedHere": [
+        "verify-supabase.mjs: requires a disposable STUDIOFLOW_STAGING_REF and STUDIOFLOW_DISPOSABLE_SUPABASE=yes; production was not substituted.",
+        "verify-production-schema-parity.mjs: requires SUPABASE_DB_URL (read-only); unset in the sandbox."
       ]
     },
     "hostedChecks": {
@@ -96,6 +181,92 @@
   "whatWasRunnableInstead": [
     "Full local `npm test` (328 verification suites, 150 node tests, typecheck, build).",
     "Local Cloudflare Worker runtime smoke on loopback with Wrangler 4.153.0 (real workerd, health + SSR GET/HEAD/404).",
-    "Read-only production Supabase catalog/RLS/entitlement probes through the Arena Supabase connector."
-  ]
+    "Read-only production Supabase catalog/RLS/entitlement probes through the Arena Supabase connector.",
+    "Hosted GitHub Actions checks for PR #389 (see hostedChecks)."
+  ],
+  "supersededObservation": "The initial 2026-12-26T09:26:42Z snapshot recorded provider credentials as absent. A later read-only secret inventory (names and digests only) showed the provider secrets are configured; that section is corrected below.",
+  "secretInventory": {
+    "method": "Arena Supabase connector, read-only. The connector returns a SHA-256 digest per secret value, never plaintext; no plaintext was read, stored or printed.",
+    "project_ref": "zilwgiuiygqqardzutxi",
+    "retrieved_at": "2026-12-26T10:20Z",
+    "names_present": [
+      "SUPABASE_URL",
+      "SUPABASE_ANON_KEY",
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "SUPABASE_DB_URL",
+      "RAZORPAY_KEY_ID",
+      "RAZORPAY_KEY_SECRET",
+      "RAZORPAY_WEBHOOK_SECRET",
+      "SUBSCRIPTION_RAZORPAY_KEY_ID",
+      "SUBSCRIPTION_RAZORPAY_KEY_SECRET",
+      "SUBSCRIPTION_RAZORPAY_WEBHOOK_SECRET",
+      "SUBSCRIPTION_RAZORPAY_MODE",
+      "SUBSCRIPTION_CHECKOUT_ENABLED",
+      "SUBSCRIPTION_STAGING_PROJECT_URL",
+      "RESEND_API_KEY",
+      "RESEND_FROM_EMAIL",
+      "RESEND_REPLY_TO",
+      "RESEND_WEBHOOK_SECRET",
+      "EMAIL_RETRY_WORKER_TOKEN",
+      "SEND_EMAIL_HOOK_SECRET",
+      "WHATSAPP_API_TOKEN",
+      "NEXORA_WA_ACCESS_TOKEN",
+      "NEXORA_WA_PHONE_NUMBER_ID",
+      "NEXORA_WA_GRAPH_VERSION",
+      "NEXORA_WA_WELCOME_TEMPLATE",
+      "NEXORA_WA_TEMPLATE_LANGUAGE",
+      "BOOKING_WHATSAPP_PHONE_NUMBER_ID",
+      "BOOKING_WHATSAPP_GRAPH_VERSION",
+      "TURNSTILE_SECRET_KEY",
+      "VITE_TURNSTILE_SITE_KEY"
+    ],
+    "digest_inferences": [
+      {
+        "secret": "SUBSCRIPTION_RAZORPAY_MODE",
+        "digest_prefix": "9f86d081884c",
+        "known_literal": "test",
+        "meaning": "subscription checkout is configured for Razorpay Test Mode"
+      },
+      {
+        "secret": "SUBSCRIPTION_CHECKOUT_ENABLED",
+        "digest_prefix": "b5bea41b6c62",
+        "known_literal": "true",
+        "meaning": "subscription checkout is enabled"
+      }
+    ],
+    "conclusion": "Provider credentials are configured. The remaining gap is an authorized test payer/recipient, a reachable webhook capture and the recorded run, not missing secrets."
+  },
+  "hostedChecks": {
+    "status": "IN PROGRESS (PR open, no merge)",
+    "pullRequest": "https://github.com/templateapp67-oss/studioflow/pull/389",
+    "head": "eb4f91cb529bb16813f7969a51b71c43f4436ca7",
+    "snapshot_at": "2026-12-26T10:37Z",
+    "counts": {
+      "pass": 9,
+      "pending": 5,
+      "skipping": 1
+    },
+    "pass": [
+      "Gitleaks secret detection",
+      "Semgrep SAST",
+      "High and critical dependency audit",
+      "Cloudflare Bun Verification",
+      "render-bun",
+      "Supabase Preview",
+      "Supabase Free Plan migration validation",
+      "PostgreSQL booking concurrency",
+      "Production release-mode and deploy contract (Windows PowerShell)"
+    ],
+    "pending": [
+      "Lint, typecheck, test and build",
+      "Full QA matrix (PR, scheduled or manual)",
+      "Cloudflare required build and regression",
+      "Cloudflare exact-commit local browser and health",
+      "Release gate"
+    ],
+    "skipping": [
+      "Supabase Preview (dashboard integration duplicate; the workflow run above is the authoritative one)"
+    ],
+    "transitionalNames": "The repository still carries the check identities `Render Preview CI` and `Render Bun verification` because branch protection requires those exact names. The workflows behind them build and validate Cloudflare/local Node artifacts; nothing deploys to Render."
+  }
 }

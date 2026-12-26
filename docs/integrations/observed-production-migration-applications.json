@@ -3,7 +3,7 @@
   "project_ref": "zilwgiuiygqqardzutxi",
   "observed_at": "2026-12-23",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity.",
+  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 the observation ledger was extended with 20261221130000 salon_wa_hub: a read-only schema_migrations query returned one row with 51 stored statements and the local source blob matches. That entry records applied history only and is not owner approval of the SQL text.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -547,6 +547,31 @@
       "approved_source_sha256": "17ca584b3f33e2fbfdc5e071011a82c1972b1402c5ee822885434b69f413854f",
       "prior_approval_reason": "Owner-only and repeat-safe. A review request does not enable enrollment, charge a commission or schedule a payout. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
       "purpose": "Record an explicit, versioned Marketplace Partner agreement acceptance and review reference in the commercial audit ledger."
+    },
+    {
+      "version": "20261221130000",
+      "name": "salon_wa_hub",
+      "file": "20261221130000_salon_wa_hub.sql",
+      "git_blob_sha": "7cd71a974b6b80f3f7149a71db3589f41ec20cf8",
+      "database_statement_count": 51,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-26",
+      "schema_tables": [
+        "wa_settings",
+        "wa_agents",
+        "wa_contacts",
+        "wa_templates",
+        "wa_campaigns",
+        "wa_jobs",
+        "wa_threads",
+        "wa_messages",
+        "wa_payments",
+        "wa_ads",
+        "wa_orders"
+      ],
+      "validation": "A read-only SELECT of supabase_migrations.schema_migrations on 2026-12-26 returned exactly one row for version 20261221130000 with name salon_wa_hub and cardinality(statements)=51; the local source git blob matches the recorded blob sha. The public wa_* tables were confirmed present in the same read-only session. This records migration history and table presence only; stored SQL bytes, policy behaviour and tenant isolation are not inferred.",
+      "evidence_ledger_entry": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json"
     },
     {
       "version": "20261221170000",
