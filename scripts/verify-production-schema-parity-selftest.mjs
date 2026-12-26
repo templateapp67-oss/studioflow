@@ -15,6 +15,9 @@ import { existsSync, readdirSync, readFileSync, mkdtempSync, mkdirSync, symlinkS
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
+import { supabaseDatabaseTlsOptions } from './lib/supabaseDatabaseTls.mjs';
+import { X509Certificate } from 'node:crypto';
+import { createSecureContext } from 'node:tls';
 
 let checks = 0;
 const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
@@ -26,6 +29,18 @@ assert.match(targetSource, /\/\^\[a-z0-9\]\{20\}\$\/\.test/,
   'alphanumeric 20-character Supabase project refs are valid');
 assert.doesNotMatch(paritySource, /sslmode=\(disable\|no-verify\)|ssl=false/,
   'the live schema parity verifier never accepts a TLS opt-out');
+const tlsOptions = supabaseDatabaseTlsOptions();
+assert.equal(tlsOptions.rejectUnauthorized, true);
+assert.deepEqual(Object.keys(tlsOptions).sort(), ['ca', 'rejectUnauthorized'],
+  'no custom hostname override or TLS opt-out is permitted');
+const bundledCA = new X509Certificate(tlsOptions.ca);
+assert.equal(bundledCA.fingerprint256,
+  '80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA');
+assert.ok(bundledCA.ca && bundledCA.checkIssued(bundledCA) && bundledCA.verify(bundledCA.publicKey));
+assert.doesNotThrow(() => createSecureContext(tlsOptions));
+assert.match(paritySource, /const ssl = supabaseDatabaseTlsOptions\(\)/,
+  'live parity verifier must use the official Supabase CA');
+ok('official Supabase CA is pinned and TLS certificate and hostname verification stay enabled');
 const projectRef = 'zilwgiuiygqqardzutxi';
 const direct = validateSupabaseDatabaseTarget(
   `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres`,

@@ -18,6 +18,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 import { createHash } from 'node:crypto';
 import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
+import { supabaseDatabaseTlsOptions } from './lib/supabaseDatabaseTls.mjs';
 
 const url = (process.env.SUPABASE_DB_URL || '').trim();
 const expectedProjectRef = (process.env.SUPABASE_EXPECTED_PROJECT_REF || 'zilwgiuiygqqardzutxi').trim();
@@ -61,12 +62,12 @@ if (typeof injected === 'function') {
   }
   console.log('Validated Supabase database target mode: ' + target.mode);
 
-  // Verify TLS against the system trust store; never accept an untrusted server
-  // certificate for the production catalog audit.
-  const ssl = { rejectUnauthorized: true };
+  // Supabase's private root is not in Node's system trust store. Use the
+  // official pinned provider CA while preserving certificate and hostname checks.
+  const ssl = supabaseDatabaseTlsOptions();
   client = new pg.Client({
     connectionString: url,
-    ssl,
+    ssl: { ...ssl, rejectUnauthorized: true },
     connectionTimeoutMillis: 15_000,
     statement_timeout: 30_000,
     // Enforce read-only transactions in Postgres itself, not only by convention
@@ -79,9 +80,9 @@ if (typeof injected === 'function') {
     console.error('FAIL: cannot connect to the reviewed database endpoint: ' + String(error && error.code || 'connection error'));
     if (/certificate|self.signed|SSL|TLS/i.test(String(error?.message || ''))) {
       console.error(
-        'The server certificate did not validate. Use a connection string whose host '
-        + 'presents a publicly trusted certificate (Supabase does). Do not disable '
-        + 'verification to get past this: the check would then trust whatever answered.',
+        'The server certificate did not validate against the official Supabase CA. '
+        + 'Check the reviewed endpoint and whether Supabase rotated its CA. Do not '
+        + 'disable certificate or hostname verification.',
       );
     }
     process.exit(2);
