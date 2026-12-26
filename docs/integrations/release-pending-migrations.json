@@ -1,6 +1,6 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
+  "purpose": "This ledger tracks not-yet-applied release candidates and their per-migration owner review status. The seven approved candidates retain their exact reviewed SQL hashes and may be applied only through the protected production release workflow; approval is not evidence of application. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
       "version": "20261217110000",
@@ -65,6 +65,151 @@
       "status": "pending_owner_review",
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review"
+      "version": "20261226072641",
+      "file": "20261226072641_studioflow_academy_dependency_repair.sql",
+      "name": "studioflow_academy_dependency_repair",
+      "purpose": "Restore the Academy enquiry table and exact authenticated submit/status RPCs on the current production baseline, without rewriting the template catalogue or touching existing account or booking rows.",
+      "reason": "Restores the three verified absent Academy public dependencies and their private implementations. Reviewed on PR #388 and validated in the isolated migration-chain tests; production apply requires the protected release workflow.",
+      "sha256": "0ed407971d1e363e42a8bac9997a90993866b0fbe05cec80c2d3a3a36a84496a",
+      "git_blob_sha": "ea53ea6e66851163d040d5d140eb0eec2b566eb3",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "ea53ea6e66851163d040d5d140eb0eec2b566eb3"
+      }
+    },
+    {
+      "version": "20261226073022",
+      "file": "20261226073022_studioflow_aura_dependency_repair.sql",
+      "name": "studioflow_aura_dependency_repair",
+      "purpose": "Restore Template 03 editable-salon RPC, tenant-scoped editable sections and filtered public projection; use dedicated scoped media bucket without widening existing shared media policies or deleting old files.",
+      "reason": "Restores the reviewed Aura editing and isolated media scope. Validated in isolated regression tests; production database and storage changes require the protected release workflow.",
+      "sha256": "f9c316ffa4fdba149bccf5d29af79e37d34465096830fd23bb4d51dc1edc8779",
+      "git_blob_sha": "0a512ae57810481a61fc0f3c1fa5317b857d1b1e",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "0a512ae57810481a61fc0f3c1fa5317b857d1b1e"
+      }
+    },
+    {
+      "version": "20261226073453",
+      "file": "20261226073453_studioflow_prism_dependency_repair.sql",
+      "name": "studioflow_prism_dependency_repair",
+      "purpose": "Restore Prism public site, enquiry, moderation, newsletter and owner-scoped offers/subscriber dependencies while preserving existing shared enquiry and review data and access controls.",
+      "reason": "Restores the original Prism dependencies against the production-shaped constraints; reviewed and tested in the isolated chain. Production apply requires the protected release workflow.",
+      "sha256": "083a0ca08cb6ef0cdd3a5f01bdf2197400f706c6a9bd6f209e4e063f6823fe99",
+      "git_blob_sha": "a37e7f196c240e3bddba06594c8acf0be0dc2042",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "a37e7f196c240e3bddba06594c8acf0be0dc2042"
+      }
+    },
+    {
+      "version": "20261226074023",
+      "file": "20261226074023_studioflow_clinic_dependency_repair.sql",
+      "name": "studioflow_clinic_dependency_repair",
+      "purpose": "Restore clinic enquiry and append-only audit dependencies, private/public service projection and booking fee guard, preserving current branch scope and account-name claim safeguards.",
+      "reason": "Restores reviewed Dermacure dependencies and clinic-only published snapshot refresh; isolated chain verified. Execute only through the protected production release workflow.",
+      "sha256": "90fc8cadb6faba79a01dab8eca0d6b99818b06c13d5edf10e186c3933ee5ad8a",
+      "git_blob_sha": "a72ff2a091859e60c8a861000aa07768b2584d8f",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "a72ff2a091859e60c8a861000aa07768b2584d8f"
+      }
+    },
+    {
+      "version": "20261226074246",
+      "file": "20261226074246_studioflow_ink_branch_dependency_repair.sql",
+      "name": "studioflow_ink_branch_dependency_repair",
+      "purpose": "Restore Iron Ink branch availability and booking RPCs with branch foreign keys, true tenant shifts, preserved IST age validation and cross-branch artist lock; leave historic unassigned bookings unchanged. Preserve fresh-owner and repeated template seeding against the new branch-aware conflict index.",
+      "reason": "Restores Iron & Ink with the original optional migration and later IST repair, including branch-aware reseed regression; no guessed historical branch assignment. Execute only through the protected production release workflow.",
+      "sha256": "01e4853d75abf236586d4ac11ec4fef4d9d37d8aef1692d22c3518c178c7491e",
+      "git_blob_sha": "aa136775ad80c5b18752869674982338de2569e0",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "aa136775ad80c5b18752869674982338de2569e0"
+      }
+    },
+    {
+      "version": "20261226074523",
+      "file": "20261226074523_studioflow_accounts_backup_dependency_repair.sql",
+      "name": "studioflow_accounts_backup_dependency_repair",
+      "purpose": "Provision the empty service-only append-only backup destination without duplicating the source primary key or enabling account copying or scheduling.",
+      "reason": "Restores the empty service-only snapshot table with separate identity. Reviewed and tested; actual account copying, retention changes and scheduling remain separately authorized.",
+      "sha256": "547ee6b90b44327d24597364e5cf04c431d0eeb4ecb7ba6aec848ca42cb30350",
+      "git_blob_sha": "2c0300fc90da156eacbf76d68ebd7538550e7cf3",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "2c0300fc90da156eacbf76d68ebd7538550e7cf3"
+      }
+    },
+    {
+      "version": "20261226074803",
+      "file": "20261226074803_studioflow_owner_pos_dependency_repair.sql",
+      "name": "studioflow_owner_pos_dependency_repair",
+      "purpose": "Restore owner walk-in RPC using current plan/MFA gates, published fee and staff, branch-specific slots, existing cross-ledger conflict locks and structured manual payment bookkeeping; allow customerless rows only for manual owner POS. Preserve both current customer notification queues and owner alerts while preventing missing-recipient inserts for guests.",
+      "reason": "Restores the original POS implementation adapted to the current schema, including guest notification protections. Reviewed and tested; no production apply outside the protected release workflow.",
+      "sha256": "833d281be435b9150c56b6307b6b0289da2ba693a1c96870836057834699d629",
+      "git_blob_sha": "78faee7a37e4704e1298bd5509301da22ba561ac",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "78faee7a37e4704e1298bd5509301da22ba561ac"
+      }
     }
   ],
   "deferred_owner_review": [

@@ -12,7 +12,9 @@ const history = JSON.parse(readFileSync('docs/integrations/restored-supabase-his
 const observations = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
 const observedVersions = new Set(observations.migrations.map(item => item.version));
 const ownerReviewVersions = [...new Set([
-  ...(pending.migrations || []).map(item => item.file.slice(0, 14)),
+  ...(pending.migrations || [])
+    .filter(item => item.status !== 'approved_pending_apply' || item.owner_review !== 'approved')
+    .map(item => item.file.slice(0, 14)),
   ...(history.release_pending_migrations || [])
     .filter(item => item.status !== 'approved_pending_apply' || item.owner_review !== 'approved')
     .map(item => item.file.slice(0, 14)),

@@ -221,7 +221,7 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -584,7 +584,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 13px 20px 6px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -820,7 +820,7 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -960,7 +960,7 @@
 
   .nxh-nav__cta {
     padding: 8px 12px;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .nxh-hero__inner {
@@ -1006,7 +1006,7 @@
   .nxh-glass-pill {
     left: 0;
     top: 0;
-    font-size: 9px;
+    font-size: 12px;
   }
 }
 

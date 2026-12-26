@@ -644,3 +644,5 @@ await verifyAdminTenantIsolation(db);
 const {verifyRpcContract}=await import('./fixtures/rpc-contract.mjs');
 await verifyRpcContract(db);
 await db.close();
+// Verify all forward dependency repairs together after the existing catalog suite.
+await import('./verify-production-dependency-chain.mjs');

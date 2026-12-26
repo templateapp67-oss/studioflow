@@ -127,11 +127,32 @@ async function getRenderer(): Promise<Renderer> {
 }
 
 const RESERVED_PATHS = new Set([
-  'about', 'admin', 'api', 'app', 'assets', 'customer-app', 'fonts', 'growth-partner-rewards', 'index.html',
-  'invite', 'login', 'partner-rewards', 'pricing', 'privacy', 'salon-growth',
+  'about', 'admin', 'api', 'app', 'assets', 'contact', 'customer-app', 'fonts', 'growth-partner-rewards', 'index.html',
+  'invite', 'login', 'notifications', 'owner', 'partner-rewards', 'pricing', 'privacy', 'salon-growth',
   'salon-onboarding', 'salon-os', 'sign-in', 'sign-up', 'signup', 'staff', 'template-pages',
-  'templates',
+  'templates', 'terms', 'why-nexora',
 ]);
+
+/**
+ * Platform paths NEXORA does not publish a page for (yet). They must never be
+ * treated as salon slugs: doing so sent /terms and /contact to the published-
+ * salon database lookup, where a lookup error surfaced as
+ * "503 Salon temporarily unavailable" instead of a clean 404. The handler
+ * answers these with a plain 404 and no database access at all, so the
+ * response is the same whether the database is up or down.
+ */
+export const PLATFORM_NOT_FOUND_PATHS = new Set(['contact', 'terms']);
+
+/** First path segment of a request URL, mirroring resolveStorefrontSlug. */
+function firstPathSegment(url: URL): string {
+  const cleanPath = (url.searchParams.get('path') || url.pathname || '/').replace(/^\/+|\/+$/g, '');
+  return cleanPath.split('/')[0]?.toLowerCase() || '';
+}
+
+/** True for platform paths that should get a clean 404, never a salon lookup. */
+export function isPlatformNotFoundPath(url: URL): boolean {
+  return PLATFORM_NOT_FOUND_PATHS.has(firstPathSegment(url));
+}
 const PLATFORM_HOSTS = new Set([
   'nexorasalon.online',
   'www.nexorasalon.online',
@@ -378,6 +399,17 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
 
   const slug = resolveStorefrontSlug(pageUrl, hostname);
   res.setHeader('X-NEXORA-SSR-Slug', slug || 'none');
+  if (!slug && isPlatformNotFoundPath(pageUrl)) {
+    // Known platform path without a published page: a clean 404 with no
+    // database lookup, so it can never degrade into a salon-shaped 503.
+    res.setHeader('X-NEXORA-SSR-Stage', 'platform-not-found');
+    res.status(404);
+    res.setHeader('X-Robots-Tag', 'noindex');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    if (method === 'HEAD') return res.end();
+    return res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Page not found</title></head><body><main><h1>Page not found</h1><p>The page you requested is not available.</p><a href="https://nexorasalon.online/">Open NEXORA</a></main></body></html>');
+  }
   if (!slug) {
     res.setHeader('X-NEXORA-SSR-Stage', 'platform-shell');
     try {
