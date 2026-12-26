@@ -16,6 +16,7 @@
 // exists to close.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
+import { createHash } from 'node:crypto';
 import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
 
 const url = (process.env.SUPABASE_DB_URL || '').trim();
@@ -291,6 +292,76 @@ const liveFunctions = new Set((await query(
   `select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname='public'`)).map((row) => row.proname));
 
+
+const liveRelations = new Map((await query(
+  `select c.relname, c.relkind::text as kind
+     from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public'`)).map((row) => [row.relname, row.kind]));
+
+// A recorded historical absence is resolved only by a reviewed migration that
+// is actually applied and passes exact catalog checks. This is not an exemption
+// from zero debt: before application the absence remains tracked; after
+// application any missing signature, relation, RLS or ACL is hard drift.
+const pendingLedger = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+const observedLedger = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json','utf8'));
+const resolvedRpcs = new Set();
+const resolvedTables = new Set();
+const mappedNames = new Set();
+for (const repair of fixture.dependency_repairs ?? []) {
+  const record = (pendingLedger.migrations ?? []).find(entry=>entry.version===repair.version);
+  const observed = (observedLedger.migrations ?? []).find(entry=>entry.version===repair.version);
+  const evidence = record ?? observed;
+  const localFile = localFiles.find(file=>file.startsWith(repair.version+'_'));
+  const definitions = Object.entries(repair.rpcs ?? {});
+  const tables = Object.entries(repair.tables ?? {});
+  const expectedNames = [...definitions.map(([signature])=>signature.split('(')[0]), ...tables.map(([name])=>name)];
+  const source = localFile ? readFileSync('supabase/migrations/'+localFile,'utf8').replace(/\r\n?/g,'\n') : '';
+  const sha = createHash('sha256').update(source).digest('hex');
+  const blob = createHash('sha1').update('blob '+Buffer.byteLength(source)+'\0').update(source).digest('hex');
+  const mappedOk = expectedNames.length && expectedNames.every(name=>!mappedNames.has(name) &&
+    (TRACKED_ABSENT_RPCS.has(name) || TRACKED_ABSENT_TABLES.has(name) || TRACKED_ABSENT_BACKEND_TABLES.has(name)) &&
+    source.toLowerCase().includes('public.'+name));
+  for (const name of expectedNames) mappedNames.add(name);
+  if (!evidence || !localFile || evidence.file!==localFile || evidence.git_blob_sha!==blob ||
+      (record && record.sha256!==sha) || !mappedOk) {
+    drift('Invalid dependency repair source/ledger mapping', repair.version);
+    continue;
+  }
+  const row=applied.find(entry=>entry.version===repair.version);
+  if (!row) continue; // missing stays tracked, never released by a proposed migration
+  if (row.name!==localFile.slice(15,-4) || (record && (record.status!=='approved_pending_apply' || record.owner_review!=='approved' || !/^\d{4}-\d{2}-\d{2}$/.test(record.approved_at ?? ''))) ||
+      (observed && (observedLedger.project_ref!==expectedProjectRef || observedLedger.status!=='observed_applied_in_production'))) {
+    drift('Dependency repair lacks exact applied migration and owner-review evidence', repair.version);
+    continue;
+  }
+  for (const [signature, anonExpected] of definitions) {
+    const name=signature.split('(')[0];
+    const [proof] = await query(`select p.oid is not null as present,
+      has_function_privilege('anon',p.oid,'EXECUTE') as anon_execute,
+      has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated_execute,
+      exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl where acl.grantee=0 and acl.privilege_type='EXECUTE') as public_execute
+      from pg_proc p where p.oid=to_regprocedure($1)`, ['public.'+signature]);
+    if (!proof?.present || proof.anon_execute!==anonExpected || proof.authenticated_execute!==true || proof.public_execute!==false) {
+      drift('Applied dependency repair RPC signature or ACL differs from reviewed contract', signature);
+    } else {
+      resolvedRpcs.add(name);
+      console.log('RESOLVED: '+signature+' verified applied and role-scoped');
+    }
+  }
+  for (const [name, authenticatedExpected] of tables) {
+    const [proof] = await query(`select c.relkind::text as kind,c.relrowsecurity as rls,
+      array(select has_table_privilege('anon',c.oid,permission) from unnest(array['SELECT','INSERT','UPDATE','DELETE']) permission) as anon_acl,
+      array(select has_table_privilege('authenticated',c.oid,permission) from unnest(array['SELECT','INSERT','UPDATE','DELETE']) permission) as authenticated_acl
+      from pg_class c where c.oid=to_regclass($1)`, ['public.'+name]);
+    if (proof?.kind!=='r' || proof.rls!==true || JSON.stringify(proof.anon_acl)!==JSON.stringify([false,false,false,false]) || JSON.stringify(proof.authenticated_acl)!==JSON.stringify(authenticatedExpected)) {
+      drift('Applied dependency repair relation or RLS/ACL differs from reviewed contract', name);
+    } else {
+      resolvedTables.add(name);
+      console.log('RESOLVED: public.'+name+' verified applied and role-scoped');
+    }
+  }
+}
+
 const missingRpc = [...srcRpcCalls.keys()].filter((name) => !liveFunctions.has(name)).sort();
 const untrackedRpc = missingRpc.filter((name) => !TRACKED_ABSENT_RPCS.has(name));
 const trackedRpc = missingRpc.filter((name) => TRACKED_ABSENT_RPCS.has(name));
@@ -315,7 +386,7 @@ if (trackedRpc.length) {
 
 // The allowlist must not rot. An entry that now exists means the debt was paid
 // and the line has to go, or it will silently excuse a future regression.
-const staleRpcAllowlist = [...TRACKED_ABSENT_RPCS].filter((name) => liveFunctions.has(name));
+const staleRpcAllowlist = [...TRACKED_ABSENT_RPCS].filter((name) => liveFunctions.has(name) && !resolvedRpcs.has(name));
 if (staleRpcAllowlist.length) {
   drift('known_absent_rpcs lists functions that now exist; remove them',
     staleRpcAllowlist);
@@ -336,10 +407,7 @@ if (unusedRpcAllowlist.length) {
 // A relation may be a table, a view or a materialised view. `public_salon_websites`
 // is a VIEW and is perfectly usable; checking only BASE TABLE once produced a
 // false "missing table" report, so the type is resolved rather than assumed.
-const liveRelations = new Map((await query(
-  `select c.relname, c.relkind::text as kind
-     from pg_class c join pg_namespace n on n.oid=c.relnamespace
-    where n.nspname='public'`)).map((row) => [row.relname, row.kind]));
+
 
 const missingTable = [...srcTableReads.keys()]
   .filter((name) => !liveRelations.has(name))
@@ -366,7 +434,7 @@ if (trackedTable.length) {
 }
 
 const staleTableAllowlist = [...TRACKED_ABSENT_TABLES]
-  .filter((name) => liveRelations.has(name));
+  .filter((name) => liveRelations.has(name) && !resolvedTables.has(name));
 if (staleTableAllowlist.length) {
   drift('known_absent_tables lists relations that now exist; remove them',
     staleTableAllowlist.map((name) => `${name} is now ${liveRelations.get(name)}`));
@@ -389,7 +457,7 @@ for (const [name, sourceFile] of BACKEND_ONLY_TABLE_SOURCES) {
     continue;
   }
   if (liveRelations.has(name)) {
-    if (TRACKED_ABSENT_BACKEND_TABLES.has(name)) {
+    if (TRACKED_ABSENT_BACKEND_TABLES.has(name) && !resolvedTables.has(name)) {
       drift(`known_absent_backend_tables lists a relation that now exists; remove it`,
         `${name} is now ${liveRelations.get(name)}`);
     }

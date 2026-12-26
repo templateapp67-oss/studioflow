@@ -11,7 +11,9 @@
 // Run: node scripts/verify-production-schema-parity-selftest.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
 
 let checks = 0;
@@ -146,14 +148,14 @@ function runParityWithUrl(connectionString, expectedProjectRef = 'zilwgiuiygqqar
   }
 }
 
-function runParity(production, requireZeroDebt = false) {
+function runParity(production, requireZeroDebt = false, cwd = process.cwd()) {
   // Drive the real script with an injected query runner. The script reads the
   // live catalog through this function and nothing else.
   const env = { ...process.env, SUPABASE_DB_URL: 'postgres://simulated' };
   if (requireZeroDebt) env.REQUIRE_ZERO_TRACKED_SCHEMA_DEBT = '1';
   else delete env.REQUIRE_ZERO_TRACKED_SCHEMA_DEBT;
   const runner = `
-    globalThis.__PARITY_QUERY__ = (sql) => {
+    globalThis.__PARITY_QUERY__ = (sql, params=[]) => {
       const s = String(sql);
       const p = ${JSON.stringify(production)};
       if (/supabase_migrations\\.schema_migrations/.test(s) && /^select version, name/.test(s.trim())) {
@@ -177,6 +179,12 @@ function runParity(production, requireZeroDebt = false) {
       if (/has_table_privilege\\('authenticated','public\\.notification_preferences'/.test(s)) {
         return Promise.resolve([p.prefs]);
       }
+      if (/p.oid=to_regprocedure/.test(s)) {
+        return Promise.resolve(p.rpcProof?.[params[0]] ? [p.rpcProof[params[0]]] : []);
+      }
+      if (/c.oid=to_regclass/.test(s)) {
+        return Promise.resolve(p.tableProof?.[params[0]] ? [p.tableProof[params[0]]] : []);
+      }
       if (/proname from pg_proc/.test(s)) {
         return Promise.resolve(p.rpcNames.map((proname) => ({ proname })));
       }
@@ -194,6 +202,7 @@ function runParity(production, requireZeroDebt = false) {
   try {
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', runner], {
       encoding: 'utf8',
+      cwd,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -248,10 +257,37 @@ function healthyProduction() {
   assert.equal(result.code, 1,
     `strict release parity must reject tracked missing dependencies, got ${result.code}:\n${result.out}`);
   assert.match(result.out, /release parity requires zero known-absent production dependencies/);
-  assert.ok(result.out.includes('studioflow_save_booking_message'));
-  assert.ok(result.out.includes('studioflow_accounts_backup'));
-  assert.ok(result.out.includes('studioflow_clinic_service_audit'));
+  const inventory = JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'));
+  const trackedNames = [...inventory.known_absent_rpcs, ...inventory.known_absent_tables, ...inventory.known_absent_backend_tables];
+  assert.ok(trackedNames.length > 0, 'this fixture still has genuine tracked dependencies');
+  for (const name of trackedNames) assert.ok(result.out.includes(name), 'strict parity must name ' + name);
   ok('strict release parity blocks known-absent RPCs and relations until the inventory shrinks to zero');
+}
+
+/* --- reconciled objects must never silently re-enter the allowlist ---------- */
+{
+  const inventory = JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'));
+  const resolved = inventory.resolved_catalog_observations;
+  assert.equal(resolved.project_ref, 'zilwgiuiygqqardzutxi');
+  for (const name of resolved.present_rpcs) {
+    assert.ok(!inventory.known_absent_rpcs.includes(name), 'present RPC must not be allowlisted: ' + name);
+    const drifted = healthyProduction();
+    if (!drifted.rpcNames.includes(name)) continue; // only currently referenced RPCs form the source-derived contract
+    drifted.rpcNames = drifted.rpcNames.filter(rpc => rpc !== name);
+    const result = runParity(drifted);
+    assert.equal(result.code, 1, 'a reconciled RPC missing again must fail: ' + name);
+    assert.ok(result.out.includes(name));
+  }
+  for (const name of resolved.present_relations) {
+    assert.ok(!inventory.known_absent_tables.includes(name), 'present relation must not be allowlisted: ' + name);
+    const drifted = healthyProduction();
+    if (!drifted.relations[name]) continue;
+    delete drifted.relations[name];
+    const result = runParity(drifted);
+    assert.equal(result.code, 1, 'a reconciled relation missing again must fail: ' + name);
+    assert.ok(result.out.includes(name));
+  }
+  ok('reconciled catalog dependencies fail closed if they regress');
 }
 
 /* --- a NEWLY ADDED call to a missing RPC must fail ------------------------ */
@@ -390,6 +426,60 @@ function healthyProduction() {
   assert.match(result.out, /cannot mark a notice read/);
   assert.match(result.out, /anon can read the inbox/);
   ok('a missing mark-read grant and an anon read hole are both caught');
+}
+
+
+// Isolated reviewed-release fixture: never edit the actual owner-review ledger.
+// Test the full transition: unapproved live changes fail, actual reviewed
+// migrations and exact ACLs pass, and subsequent regression fails even without
+// strict mode. Neither a proposed migration nor a wrong overload can waive debt.
+{
+  const inv=JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json','utf8'));
+  const ledger=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+  const root=mkdtempSync(join(tmpdir(),'studioflow-parity-reviewed-'));
+  try {
+    for(const path of ['src','server','api','supabase','scripts','backend']) if(existsSync(path)) symlinkSync(resolve(path),join(root,path),'dir');
+    mkdirSync(join(root,'docs','integrations'),{recursive:true});
+    for(const file of ['observed-production-migration-applications.json']) symlinkSync(resolve('docs/integrations',file),join(root,'docs','integrations',file));
+    const ledgerPath=join(root,'docs','integrations','release-pending-migrations.json');
+    const healthy=healthyProduction(); healthy.rpcProof={};healthy.tableProof={};
+    for(const repair of inv.dependency_repairs){
+      const pending=ledger.migrations.find(record=>record.version===repair.version);assert.ok(pending);
+      healthy.migrations.push({version:repair.version,name:pending.name});
+      for (const [sig,anon] of Object.entries(repair.rpcs??{})){
+        healthy.rpcNames.push(sig.split('(')[0]);
+        healthy.rpcProof['public.'+sig]={present:true,anon_execute:anon,authenticated_execute:true,public_execute:false};
+      }
+      for (const [name,acl] of Object.entries(repair.tables??{})){
+        healthy.relations[name]='r';
+        healthy.tableProof['public.'+name]={kind:'r',rls:true,anon_acl:[false,false,false,false],authenticated_acl:acl};
+      }
+    }
+    // Construct an explicitly unapproved fixture even after the real release ledger
+    // has been reviewed. Do not let real approval metadata change this negative test.
+    const unapproved={...ledger,migrations:ledger.migrations.map(record=>{
+      const {approved_at,approved_by,review_evidence,...source}=record;
+      return {...source,status:'pending_owner_review',owner_review:'pending',reconciliation_status:'pending_owner_review'};
+    })};
+    writeFileSync(ledgerPath,JSON.stringify(unapproved));
+    let result=runParity(healthy,true,root);
+    assert.equal(result.code,1);assert.match(result.out,/lacks exact applied migration and owner-review evidence/);
+    const reviewed={...unapproved,migrations:unapproved.migrations.map(record=>({...record,status:'approved_pending_apply',owner_review:'approved',reconciliation_status:'approved_pending_apply',approved_at:'2026-12-26'}))};
+    writeFileSync(ledgerPath,JSON.stringify(reviewed));
+    result=runParity(healthy,true,root);
+    assert.equal(result.code,0,result.out);assert.match(result.out,/strict release parity found zero tracked missing dependencies/);
+    const wrong=structuredClone(healthy);delete wrong.rpcProof['public.studioflow_owner_walk_in(jsonb)'];
+    result=runParity(wrong,false,root);assert.equal(result.code,1);assert.match(result.out,/RPC signature or ACL differs/);
+    const missing=structuredClone(healthy);delete missing.relations.studioflow_accounts_backup;delete missing.tableProof['public.studioflow_accounts_backup'];
+    result=runParity(missing,false,root);assert.equal(result.code,1);assert.match(result.out,/relation or RLS\/ACL differs/);
+    const exposed=structuredClone(healthy);exposed.tableProof['public.studioflow_offers'].rls=false;
+    result=runParity(exposed,false,root);assert.equal(result.code,1);assert.match(result.out,/relation or RLS\/ACL differs/);
+    const unrecorded=structuredClone(healthy);unrecorded.migrations=unrecorded.migrations.filter(row=>row.version!=='20261226074803');
+    result=runParity(unrecorded,true,root);assert.equal(result.code,1);assert.match(result.out,/lists functions that now exist/);
+    reviewed.migrations[0].sha256='0'.repeat(64);writeFileSync(ledgerPath,JSON.stringify(reviewed));
+    result=runParity(healthy,false,root);assert.equal(result.code,1);assert.match(result.out,/Invalid dependency repair source\/ledger mapping/);
+    ok('reviewed dependency repairs must exist with exact signatures, RLS and ACL; unapproved applies, wrong signatures, missing objects and tampered sources all fail');
+  } finally {rmSync(root,{recursive:true,force:true});}
 }
 
 console.log(`\n${checks}/${checks} self-test checks passed.`);

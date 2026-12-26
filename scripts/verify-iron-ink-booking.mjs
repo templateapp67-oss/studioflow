@@ -10,4 +10,4 @@ const testAssets={name:'test-assets',setup(build){
 }};
 const result=await build({entryPoints:['scripts/verify-iron-ink-booking.tsx'],bundle:true,platform:'node',format:'esm',packages:'external',write:false,plugins:[testAssets]});
 const checked=spawnSync(process.execPath,['--input-type=module'],{input:result.outputFiles[0].text,stdio:['pipe','inherit','inherit']});
-if(checked.error)throw checked.error;process.exitCode=checked.status??1;
+if(checked.error)throw checked.error;if(checked.status!==0)process.exitCode=checked.status??1;else await import('./verify-production-ink-branch-dependency.mjs');

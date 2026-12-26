@@ -601,7 +601,9 @@ export function validatePrismEnquiry(input: PrismEnquiryInput): PrismEnquiryErro
   else if (name.length > 120) errors.name = 'Keep your name under 120 characters.';
   if (digits.length < 10 || digits.length > 15) errors.phone = 'Enter a phone number with 10–15 digits.';
   if (email && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) errors.email = 'Enter a valid email address or leave it empty.';
-  if ((input.message || '').length > 1000) errors.message = 'Keep your message under 1000 characters.';
+  const message = (input.message || '').trim();
+  if (message.length > 0 && message.length < 5) errors.message = 'Enter at least 5 characters or leave the message blank.';
+  else if (message.length > 1000) errors.message = 'Keep your message under 1000 characters.';
   if (input.preferredDate) {
     const chosen = new Date(`${input.preferredDate}T00:00:00`);
     if (Number.isNaN(chosen.getTime())) {

@@ -810,7 +810,7 @@ const pendingVersions=new Set([
   ...(supplementalPending.migrations||[]),
 ].map(record=>record.file.split('_',1)[0]).filter(version=>!observedVersions.has(version)));
 const pendingOwnerReview=[...new Set([
-  ...(supplementalPending.migrations||[]).map(record=>record.file.split('_',1)[0]),
+  ...(supplementalPending.migrations||[]).filter(record=>record.status!=='approved_pending_apply'||record.owner_review!=='approved').map(record=>record.file.split('_',1)[0]),
   ...(history.release_pending_migrations||[])
     .filter(record=>record.status!=='approved_pending_apply'||record.owner_review!=='approved')
     .map(record=>record.file.split('_',1)[0]),
@@ -1027,6 +1027,31 @@ try{
     expectedMigrationOutputs(legitimatePendingVersions.length),
     'reconciliation must remove stale payment entries while preserving every reviewed pending migration',
   );
+  // A newly applied pending candidate must be explicitly reviewed and hash
+  // verified. Simulate approval only in this disposable fixture.
+  const candidate=supplementalPending.migrations.find(item=>item.status==='pending_owner_review'&&item.sha256);
+  if(candidate){
+    const pendingPath=join(historyFixtureDirectory,'docs','integrations','release-pending-migrations.json');
+    const outputPath=join(historyFixtureDirectory,'output');
+    const appliedList=baseMigrationList.replace('`'+candidate.version+'` |  | ','`'+candidate.version+'` | `'+candidate.version+'` | ');
+    assert.notEqual(appliedList,baseMigrationList);
+    const runCandidate=(list)=>{writeFileSync(outputPath,'');return spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
+      cwd:historyFixtureDirectory,env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:list,GITHUB_OUTPUT:outputPath,NODE_OPTIONS:''}),encoding:'utf8',windowsHide:true,
+    });};
+    assert.notEqual(runCandidate(appliedList).status,0,'unreviewed remote application must fail closed');
+    const reviewed={...supplementalPending,migrations:supplementalPending.migrations.map(record=>record.version===candidate.version?
+      {...record,status:'approved_pending_apply',owner_review:'approved',approved_at:'2026-12-26'}:record)};
+    writeFileSync(pendingPath,JSON.stringify(reviewed));
+    let checked=runCandidate(baseMigrationList);
+    assert.equal(checked.status,0,checked.stderr);
+    assert.match(readFileSync(outputPath,'utf8'),new RegExp('pending_owner_review_count='+String(pendingOwnerReview.length-1)+'\\n'));
+    checked=runCandidate(appliedList);assert.equal(checked.status,0,checked.stderr);
+    assert.match(readFileSync(outputPath,'utf8'),new RegExp('pending_migrations='+String(pendingVersions.size-1)+'\\n'));
+    assert.match(checked.stdout,/explicitly reviewed, remotely applied migration/);
+    reviewed.migrations.find(record=>record.version===candidate.version).sha256='0'.repeat(64);
+    writeFileSync(pendingPath,JSON.stringify(reviewed));
+    assert.notEqual(runCandidate(appliedList).status,0,'changed approved source must fail closed');
+  }
 } finally {
   rmSync(historyFixtureDirectory,{recursive:true,force:true});
 }
