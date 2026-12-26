@@ -50,7 +50,7 @@ import { isFrameableRootRequest, securityHeaders } from "./server/httpSecurityHe
 import { isForbiddenStaticAsset } from "./server/staticGuard";
 import { safeLogger } from "./server/safeLogger";
 import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
-import storefrontHandler, { resolveStorefrontSlug, shouldUseStorefrontSsr } from "./api/storefront";
+import storefrontHandler, { isPlatformNotFoundPath, resolveStorefrontSlug, shouldUseStorefrontSsr } from "./api/storefront";
 import { bookingDepositHandler } from "./server/bookingDeposit";
 import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
 import { requirePromotionPlan } from "./server/promotionPlanAccess";
@@ -877,9 +877,14 @@ Return strictly valid JSON in this format:
       // vanity flows. The SSR handler preserves app flags and returns the
       // non-indexable platform shell for those flows; without this branch the
       // local preview falls through to index.html and loses SSR stage headers.
-      if (shouldUseStorefrontSsr(url, 'localhost')
+      // Platform paths without a published page (/terms, /contact) also enter
+      // the SSR handler, which answers them with a clean 404 and no database
+      // lookup. Without this they would fall through to the SPA shell (200)
+      // here, or previously to a salon lookup that degraded into a 503.
+      if ((shouldUseStorefrontSsr(url, 'localhost')
         && (!robotsTagForRequest(url.pathname, url.search)
-          || ['app', 'customer', 'customer_ref'].some((key) => url.searchParams.has(key)))) {
+          || ['app', 'customer', 'customer_ref'].some((key) => url.searchParams.has(key))))
+        || isPlatformNotFoundPath(url)) {
         void storefrontHandler(req, res).catch(next);
         return;
       }
