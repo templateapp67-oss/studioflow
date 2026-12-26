@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import './verify-cloudflare-node-dependencies.mjs';
 import './verify-cloudflare-asset-redirects.mjs';
 
-const previewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8');
-const productionAudit = readFileSync('.github/workflows/render-production-audit.yml', 'utf8');
+const previewWorkflow = readFileSync('.github/workflows/cloudflare-preview.yml', 'utf8');
+const productionAudit = readFileSync('.github/workflows/cloudflare-production-audit.yml', 'utf8');
 const production = readFileSync('.github/workflows/production.yml', 'utf8');
 const workerConfig = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
 const workerEntry = readFileSync('worker/index.ts', 'utf8');
@@ -18,7 +18,7 @@ const bookingAudit = readFileSync('scripts/verify-booking-preview-browser.mjs', 
 const migrationHistory = readFileSync('scripts/verify-supabase-migration-history.mjs', 'utf8');
 
 assert.match(previewWorkflow, /^name: Cloudflare Preview CI/m);
-assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main, fix\/render-auth-verification\]/);
+assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main\]/);
 assert.match(previewWorkflow, /^  local_browser:\s*\n\s*name: Cloudflare exact-commit local browser and health\s*\n\s*#/m);
 assert.match(previewWorkflow, /PREVIEW_URL: http:\/\/127\.0\.0\.1:4179/);
 assert.match(previewWorkflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/);
@@ -27,10 +27,10 @@ assert.match(previewWorkflow, /scripts\/verify-booking-preview-browser\.mjs/);
 assert.doesNotMatch(previewWorkflow, /https:\/\/nexorasalon\.online/);
 assert.match(previewWorkflow, /name: Build and validate Cloudflare Worker bundle without deployment/);
 assert.match(previewWorkflow, /npm run build:cloudflare/);
-assert.match(previewWorkflow, /wrangler@4\.44\.0 deploy --dry-run --config wrangler\.jsonc/);
+assert.match(previewWorkflow, /wrangler@4\.153\.0 deploy --dry-run --config wrangler\.jsonc/);
 assert.match(previewWorkflow, /Node-only development dependencies leaked into the Worker bundle/);
 assert.match(previewWorkflow, /name: Start the Cloudflare Worker locally and verify health/);
-assert.match(previewWorkflow, /wrangler@4\.44\.0 dev --local/);
+assert.match(previewWorkflow, /wrangler@4\.153\.0 dev --local/);
 assert.match(previewWorkflow, /--local-protocol https/);
 assert.match(previewWorkflow, /NODE_EXTRA_CA_CERTS/);
 assert.match(previewWorkflow, /https:\/\/127\.0\.0\.1:4180/);
@@ -61,7 +61,7 @@ for (const uses of auditActions) {
 assert.match(production, /^  deploy:\s*\n\s+name: Deploy to Cloudflare Workers/m);
 assert.match(production, /CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}/);
 assert.match(production, /npm run build:cloudflare/);
-assert.match(production, /wrangler@4\.44\.0 deploy/);
+assert.match(production, /wrangler@4\.153\.0 deploy/);
 assert.match(production, /STUDIOFLOW_GIT_COMMIT:\$\{GITHUB_SHA\}/);
 assert.match(production, /scripts\/cloudflare-worker-health\.mjs/);
 assert.doesNotMatch(production, /RENDER_API_KEY|RENDER_SERVICE_ID|Deploy to Render|deploy-render-production\.mjs/,
@@ -100,7 +100,7 @@ assert.match(server, /if \(!isProduction\) \{[\s\S]*?await options\.createDevSer
 assert.match(server, /workerAssetsMiddleware\(options\.assets\)/);
 assert.match(server, /httpServer\.listen\(PORT, \(\) => \{/);
 assert.match(server, /if \(!options\.assets\) installProcessGuards\(\)/, 'Worker isolates must not use Node process exit guards');
-assert.match(server, /STUDIOFLOW_GIT_COMMIT \|\| process\.env\.RENDER_GIT_COMMIT/);
+assert.match(server, /process\.env\.STUDIOFLOW_GIT_COMMIT/);
 assert.doesNotMatch(server, /^startServer\(\);$/m, 'Node startup must be explicit so the Worker can create its own server');
 assert.match(storefront, /export function configureStorefrontRenderer/);
 assert.match(packageJson.scripts.build, /server-entry\.ts/);
