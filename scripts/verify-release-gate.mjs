@@ -73,7 +73,7 @@ const checkAsync = async (label, fn) => {
 // ---------------------------------------------------------------------------
 check('all fixture scenarios decide as specified', () => {
   const passed = runSelfTest();
-  assert.equal(passed, 28, `expected 28 fixture scenarios, ran ${passed}`);
+  assert.equal(passed, 30, `expected 30 fixture scenarios, ran ${passed}`);
   assert.equal(assertPathMatcher(), 14, 'the path-filter matcher matches GitHub semantics');
   const substitution = offlineSubstitutionScenario();
   assert.equal(substitution.verdict, 'BLOCK');

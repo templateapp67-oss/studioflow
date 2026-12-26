@@ -22,13 +22,13 @@ try {
         throw "Production release-mode verification failed with exit code $nodeExitCode."
     }
 
-    Write-Host 'Running the native Windows PowerShell production deployment contract...'
-    & (Join-Path $repoRoot 'scripts/verify-production-deploy-powershell.ps1')
+    Write-Host 'Running the Cloudflare production deployment contract...'
+    & $nodeCommand.Source (Join-Path $repoRoot 'scripts/verify-cloudflare-production-deploy.mjs')
     if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
-        throw "PowerShell production deploy verification failed with exit code $LASTEXITCODE."
+        throw "Cloudflare production deploy verification failed with exit code $LASTEXITCODE."
     }
 }
 finally {
     Pop-Location
 }
-Write-Host 'PASS: production release-mode and native Windows PowerShell deployment contracts.'
+Write-Host 'PASS: production release-mode and Cloudflare deployment contracts.'

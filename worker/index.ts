@@ -35,13 +35,42 @@ export default {
     const headers = new Headers(request.headers);
     headers.set('x-forwarded-proto', url.protocol.slice(0, -1));
     const response = nodeHandler.fetch(new Request(request, { headers }));
-    if (!localAudit || url.pathname !== '/api/health') return response;
+    if (url.pathname !== '/api/health' || !['GET', 'HEAD'].includes(request.method)) return response;
+
+    // Expose the exact Worker revision from the explicit Wrangler binding.
+    // This does not depend on whether process.env population is enabled in the
+    // Cloudflare compatibility runtime.
+    const workerCommit = String(
+      (env as typeof env & { STUDIOFLOW_GIT_COMMIT?: string | number }).STUDIOFLOW_GIT_COMMIT ?? '',
+    ).trim();
+
     // CI must establish that the isolated mode actually started before it
     // sends any storefront request (otherwise that request could hit live DB).
-    return response.then(result => {
-      const headers = new Headers(result.headers);
-      headers.set('X-NEXORA-Worker-Audit', 'local');
-      return new Response(result.body, { status: result.status, statusText: result.statusText, headers });
+    return response.then(async result => {
+      let payload: Record<string, unknown> = {};
+      try {
+        const body = await result.clone().json();
+        if (body && typeof body === 'object' && !Array.isArray(body)) {
+          payload = body as Record<string, unknown>;
+        }
+      } catch {
+        // The health contract is still explicit if the Node adapter returns an
+        // empty or malformed body; a non-2xx HTTP status remains a failure.
+      }
+      const responseHeaders = new Headers(result.headers);
+      responseHeaders.set('content-type', 'application/json; charset=utf-8');
+      responseHeaders.set('cache-control', 'no-store');
+      if (localAudit) responseHeaders.set('X-NEXORA-Worker-Audit', 'local');
+      const health = {
+        ...payload,
+        status: result.ok ? 'ok' : 'error',
+        commit: workerCommit || null,
+      };
+      return new Response(request.method === 'HEAD' ? null : JSON.stringify(health), {
+        status: result.status,
+        statusText: result.statusText,
+        headers: responseHeaders,
+      });
     });
   },
 };

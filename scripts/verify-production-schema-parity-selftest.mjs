@@ -523,7 +523,9 @@ function healthyProduction() {
     result=runParity(exposed,false,root);assert.equal(result.code,1);assert.match(result.out,/relation or RLS\/ACL differs/);
     const unrecorded=structuredClone(healthy);unrecorded.migrations=unrecorded.migrations.filter(row=>row.version!=='20261226074803');
     result=runParity(unrecorded,true,root);assert.equal(result.code,1);assert.match(result.out,/lists functions that now exist/);
-    reviewed.migrations[0].sha256='0'.repeat(64);writeFileSync(ledgerPath,JSON.stringify(reviewed));
+    const dependencyRecord=reviewed.migrations.find(record=>record.version===inv.dependency_repairs[0].version);
+    assert.ok(dependencyRecord,'the tamper control must target an exact dependency-repair ledger record');
+    dependencyRecord.sha256='0'.repeat(64);writeFileSync(ledgerPath,JSON.stringify(reviewed));
     result=runParity(healthy,false,root);assert.equal(result.code,1);assert.match(result.out,/Invalid dependency repair source\/ledger mapping/);
     ok('reviewed dependency repairs must exist with exact signatures, RLS and ACL; unapproved applies, wrong signatures, missing objects and tampered sources all fail');
   } finally {rmSync(root,{recursive:true,force:true});}
