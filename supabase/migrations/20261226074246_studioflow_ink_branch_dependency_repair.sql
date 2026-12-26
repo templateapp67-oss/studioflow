@@ -14,6 +14,21 @@ alter table public.ink_availability add constraint ink_availability_branch_fk fo
 alter table public.ink_availability drop constraint if exists ink_availability_site_id_artist_id_day_of_week_start_time_key;
 create unique index if not exists ink_availability_branch_unique_idx on public.ink_availability(site_id,artist_id,day_of_week,start_time,coalesce(branch_id,'00000000-0000-0000-0000-000000000000'::uuid));
 create index if not exists ink_availability_branch_lookup_idx on public.ink_availability(site_id,branch_id,artist_id,day_of_week) where not is_off;
+
+-- Preserve the deployed seed and its owner-only/default-content behavior;
+-- adjust only the conflict target to match the branch-aware unique index.
+do $seed$
+declare original text:=pg_get_functiondef('public.seed_template12(uuid)'::regprocedure);
+ anchor constant text:='on conflict(site_id,artist_id,day_of_week,start_time) do nothing;';
+ replacement constant text:='on conflict(site_id,artist_id,day_of_week,start_time,(coalesce(branch_id,''00000000-0000-0000-0000-000000000000''::uuid))) do nothing;';
+begin
+ if strpos(original,replacement)>0 then return;end if;
+ if strpos(original,anchor)=0 or strpos(substring(original from strpos(original,anchor)+length(anchor)),anchor)>0 then
+  raise exception 'Unexpected Template 12 seed definition; review before branch migration';
+ end if;
+ execute replace(original,anchor,replacement);
+end $seed$;
+
 alter table public.ink_blocked_dates add column if not exists branch_id uuid;
 alter table public.ink_blocked_dates drop constraint if exists ink_blocked_dates_branch_fk;
 alter table public.ink_blocked_dates add constraint ink_blocked_dates_branch_fk foreign key(site_id,branch_id) references public.branches(site_id,id) on delete cascade;

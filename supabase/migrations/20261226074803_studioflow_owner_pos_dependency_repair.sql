@@ -7,6 +7,38 @@ alter table public.studioflow_bookings drop constraint if exists studioflow_book
 alter table public.studioflow_bookings add constraint studioflow_bookings_guest_pos_only
  check (customer_id is not null or (booking_source='manual' and coalesce(payload->>'origin','')='owner_pos'));
 
+-- Both live customer device queues have NOT NULL recipient IDs. A guest
+-- walk-in has no account; do not queue a fake recipient or abort the ticket.
+-- Preserve the existing Nexora owner alerts, revision lifecycle, preferences
+-- and unrelated growth-partner notifications by patching exact anchors only.
+do $guest_push$
+declare
+ android text:=pg_get_functiondef('studioflow_android_private.enqueue()'::regprocedure);
+ android_anchor constant text:=' if coalesce(current_setting(''studioflow.android_temporary_move'',true),'''')=''yes'' then return new;end if;';
+ android_patch constant text:=' if new.customer_id is null then return new;end if;';
+ nexora text:=pg_get_functiondef('nexora_push_private.enqueue()'::regprocedure);
+ first_anchor constant text:='if new.status=''confirmed'' and (tg_op=''INSERT'' or old.status is distinct from new.status) then';
+ first_patch constant text:='if new.customer_id is not null and new.status=''confirmed'' and (tg_op=''INSERT'' or old.status is distinct from new.status) then';
+ revision_anchor constant text:='elsif new.status=''confirmed'' and old.slot_revision is distinct from new.slot_revision then';
+ revision_patch constant text:='elsif new.customer_id is not null and new.status=''confirmed'' and old.slot_revision is distinct from new.slot_revision then';
+begin
+ if strpos(android,android_patch)=0 then
+  if strpos(android,android_anchor)=0 or strpos(substring(android from strpos(android,android_anchor)+length(android_anchor)),android_anchor)>0 then
+   raise exception 'Unexpected Android customer push definition; review before POS migration';
+  end if;
+  execute replace(android,android_anchor,android_patch||E'\n'||android_anchor);
+ end if;
+ if strpos(nexora,first_patch)=0 or strpos(nexora,revision_patch)=0 then
+  if strpos(nexora,first_anchor)=0 or strpos(nexora,revision_anchor)=0
+    or strpos(substring(nexora from strpos(nexora,first_anchor)+length(first_anchor)),first_anchor)>0
+    or strpos(substring(nexora from strpos(nexora,revision_anchor)+length(revision_anchor)),revision_anchor)>0 then
+   raise exception 'Unexpected Nexora customer push definition; review before POS migration';
+  end if;
+  execute replace(replace(nexora,first_anchor,first_patch),revision_anchor,revision_patch);
+ end if;
+end $guest_push$;
+
+
 create or replace function studioflow_private.owner_walk_in(p_request jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare actor uuid:=auth.uid(); w public.studioflow_websites; svc jsonb; staff jsonb; candidate jsonb;

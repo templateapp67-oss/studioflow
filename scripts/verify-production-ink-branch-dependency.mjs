@@ -46,6 +46,19 @@ grant select on public.studioflow_branch_staff_members to authenticated;
 const helpers=readFileSync('supabase/migrations/20261127143001_booking_slot_availability_repair.sql','utf8');await db.exec(helpers.slice(helpers.indexOf('create or replace function studioflow_private.booking_weekday'),helpers.indexOf('-- A removed/archived service')));
 const candidate=readFileSync('supabase/migrations/20261226074246_studioflow_ink_branch_dependency_repair.sql','utf8');await db.exec(candidate);await db.exec(candidate);
 assert.equal((await db.query('select branch_id from public.ink_bookings where id=$1',[legacy.id])).rows[0].branch_id,null,'historical branch not guessed');
+
+const existingShiftCount=(await db.query('select count(*)::int n from public.ink_availability where site_id=$1',[site])).rows[0].n;
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[site]);await db.exec('set role authenticated');
+await db.query('select public.seed_template12($1)',[site]);await db.query('select public.seed_template12($1)',[site]);await db.exec('reset role');
+assert.equal((await db.query('select count(*)::int n from public.ink_availability where site_id=$1',[site])).rows[0].n,existingShiftCount,'reseed must not duplicate legacy shared shifts');
+const newSite='66666666-6666-4666-8666-666666666666';
+await db.query('insert into auth.users(id,email) values($1,$2)',[newSite,'new-owner@example.test']);
+await db.query('insert into public.studioflow_accounts(user_id) values($1)',[newSite]);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[newSite]);await db.exec('set role authenticated');
+await db.query('select public.seed_template12($1)',[newSite]);await db.query('select public.seed_template12($1)',[newSite]);await db.exec('reset role');
+assert.equal((await db.query('select count(*)::int n from public.ink_availability where site_id=$1 and branch_id is null',[newSite])).rows[0].n,28,'new owner seed after branch migration creates exactly 28 default shifts');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+
 const hours=Array.from({length:7},(_,day)=>({day:String(day),enabled:true,fromTime:'08:00',toTime:'20:00'}));
 await db.query("insert into public.branches(site_id,id,name,is_active,operating_hours) values($1,$2,'Central',true,$3)",[site,a,JSON.stringify(hours)]);
 const slots=async(branch,d=date)=>(await db.query('select * from public.get_branch_available_slots($1,$2,$3,$4,$5)',[site,artist,d,category.duration_min,branch])).rows;

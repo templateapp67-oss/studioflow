@@ -136,6 +136,28 @@ const plan=readFileSync('supabase/migrations/20261204121000_nexora_plan_access.s
 await db.exec(plan.slice(plan.indexOf('create function studioflow_commercial.assert_plan_feature'),plan.indexOf('create function studioflow_commercial.enforce_active_staff_limit')));
 const payment=readFileSync('supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql','utf8');
 await db.exec(payment.slice(0,payment.indexOf('update public.studioflow_bookings')));
+
+// Install both actual production customer push definitions and NOT NULL
+// queues before applying the candidate. The old functions reject a guest POS
+// insert; the repair must preserve genuine owner and known-customer alerts.
+await db.exec(`
+ alter table public.studioflow_bookings add column slot_revision integer not null default 1;
+ create table public.studioflow_customer_preferences(customer_id uuid primary key,notifications_enabled boolean not null default true);
+ create table public.studioflow_android_push_queue(customer_id uuid not null,booking_id uuid not null);
+ create schema nexora_push_private;
+ create table nexora_push_private.outbox(event_key text primary key,kind text,source_id uuid,recipient_id uuid not null,status_label text);
+ create function nexora_push_private.owner_alerts_enabled(uuid,text) returns boolean language sql stable as $$select true$$;
+`);
+const androidPush=readFileSync('supabase/migrations/20261017105841_customer_account_settings.sql','utf8');
+await db.exec(androidPush.slice(androidPush.indexOf('create or replace function studioflow_android_private.enqueue()')));
+const nexoraPush=readFileSync('supabase/migrations/20261210120100_studioflow_booking_lifecycle_push.sql','utf8');
+const pushStart=nexoraPush.indexOf('create or replace function nexora_push_private.enqueue()');
+await db.exec(nexoraPush.slice(pushStart,nexoraPush.indexOf('$fn$;',pushStart)+5));
+await db.exec(`
+ create trigger studioflow_android_booking_push after insert or update of status on public.studioflow_bookings for each row execute function studioflow_android_private.enqueue();
+ create trigger nexora_push_booking after insert or update on public.studioflow_bookings for each row execute function nexora_push_private.enqueue();
+`);
+
 const candidate=readFileSync('supabase/migrations/20261226074803_studioflow_owner_pos_dependency_repair.sql','utf8');
 await db.exec(candidate);await db.exec(candidate);
 const request={serviceId:'thread',stylistId:'qualified',date,time:'09:00',branchId:branch,clientName:'Guest Customer',clientPhone:'9876543210',collectMode:'deposit',posMethod:'cash'};
@@ -157,9 +179,28 @@ await assert.rejects(rpc(request),/unavailable|booked/);
 await db.exec('reset role');
 const row=(await db.query('select customer_id,booking_source,total_amount::text,advance_paid::text,paid_amount::text,remaining_amount::text,payment_status from public.studioflow_bookings where id=$1',[result.id])).rows[0];
 assert.deepEqual(row,{customer_id:null,booking_source:'manual',total_amount:'300.00',advance_paid:'75.00',paid_amount:'75.00',remaining_amount:'225.00',payment_status:'partial_paid'});
+
+assert.equal((await db.query('select count(*)::int n from public.studioflow_android_push_queue')).rows[0].n,0,'guest POS must not enqueue a missing customer');
+assert.deepEqual((await db.query('select kind,recipient_id from nexora_push_private.outbox')).rows,[{kind:'booking_created',recipient_id:owner}],'guest POS preserves the actual owner alert');
+
 await assert.rejects(db.query("insert into public.studioflow_bookings(owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,booking_source,branch_id) values($1,null,'qualified',($2::date+time '09:00') at time zone 'Asia/Kolkata',($2::date+time '09:25') at time zone 'Asia/Kolkata','cancelled','{}','website',$3)",[owner,date,branch]),/guest_pos_only/);
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[customer]);await db.exec('set role authenticated');
 assert.equal((await db.query('select id from public.studioflow_bookings')).rows.length,0,'unrelated customer cannot see manual guest ticket');
 await db.exec('reset role');await db.exec(candidate);
 assert.equal((await db.query('select count(*)::int n from public.studioflow_bookings')).rows[0].n,1);
+
+const known=(await db.query("insert into public.studioflow_bookings(owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,booking_source,branch_id) values($1,$2,'qualified',($3::date+time '10:00') at time zone 'Asia/Kolkata',($3::date+time '10:25') at time zone 'Asia/Kolkata','confirmed','{}','website',$4) returning id",[owner,customer,date,branch])).rows[0];
+assert.deepEqual((await db.query('select customer_id,booking_id from public.studioflow_android_push_queue')).rows,[{customer_id:customer,booking_id:known.id}]);
+assert.equal((await db.query("select count(*)::int n from nexora_push_private.outbox where recipient_id=$1 and kind='booking_confirmed'",[customer])).rows[0].n,1,'known customer receives confirmation');
+
+await db.query('update public.studioflow_bookings set slot_revision=2 where id=$1',[known.id]);
+assert.equal((await db.query("select count(*)::int n from nexora_push_private.outbox where recipient_id=$1 and kind='booking_confirmed'",[customer])).rows[0].n,2,'known customer still receives revision-bound confirmation');
+await db.query('update public.studioflow_bookings set slot_revision=2 where id=$1',[result.id]);
+assert.equal((await db.query("select count(*)::int n from nexora_push_private.outbox where source_id=$1 and kind='booking_created'",[result.id])).rows[0].n,2,'customerless revision still preserves owner alert');
+assert.equal((await db.query("select count(*)::int n from nexora_push_private.outbox where source_id=$1 and kind='booking_confirmed'",[result.id])).rows[0].n,0,'customerless revision cannot enqueue an unidentified recipient');
+
+await db.query("insert into public.studioflow_customer_preferences values($1,false)",[customer]);
+await db.query("update public.studioflow_bookings set status='completed' where id=$1",[known.id]);
+assert.equal((await db.query('select count(*)::int n from public.studioflow_android_push_queue')).rows[0].n,1,'Android opt-out still honored');
+
 console.log('PASS: real POS RPC with current slot engine, explicit owner MFA and plan checks, branch/price scope, duplicate slot rejection, structured manual payments, guest-only null identity and customer RLS; rerun preserved ticket.');await db.close();
