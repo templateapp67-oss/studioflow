@@ -6,8 +6,9 @@ import { resolve } from 'node:path';
 
 const toolsRoot = process.env.PLAYWRIGHT_PACKAGE_ROOT;
 if (!toolsRoot || !process.env.PREVIEW_URL) throw new Error('Set PLAYWRIGHT_PACKAGE_ROOT and PREVIEW_URL for the built-entry smoke test.');
-const origin = new URL(process.env.PREVIEW_URL);
-assert.ok(['http:', 'https:'].includes(origin.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname), 'Only a loopback preview is permitted.');
+const previewOrigin = 'http://127.0.0.1:4179';
+const configuredPreview = new URL(process.env.PREVIEW_URL);
+assert.equal(configuredPreview.origin, previewOrigin, 'The built-entry smoke test only permits its fixed loopback preview origin.');
 const require = createRequire(resolve(toolsRoot, 'package.json'));
 const { chromium } = require('playwright');
 let executablePath;
@@ -24,11 +25,10 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    return url.origin === origin.origin ? route.continue() : route.abort();
+    return url.origin === previewOrigin ? route.continue() : route.abort();
   });
   const id = '8df7831c-fd7f-4b41-b481-150f16782722';
-  const deepLink = `/customer-app?tab=bookings&booking=${id}&site=example-salon`;
-  const response = await page.goto(origin.origin + deepLink, { waitUntil: 'domcontentloaded' });
+  const response = await page.goto('http://127.0.0.1:4179/customer-app?tab=bookings&booking=8df7831c-fd7f-4b41-b481-150f16782722&site=example-salon', { waitUntil: 'domcontentloaded' });
   assert.equal(response.status(), 200);
   await page.locator('.cr-app').waitFor({ timeout: 30000 });
   await page.getByRole('dialog', { name: 'Customer account' }).waitFor({ timeout: 10000 });
@@ -37,7 +37,7 @@ try {
   assert.equal(current.searchParams.get('tab'), 'bookings');
   assert.equal(current.searchParams.get('booking'), id);
   assert.equal(current.searchParams.get('site'), 'example-salon');
-  await page.goto(origin.origin + '/customer-app?site=example-salon', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:4179/customer-app?site=example-salon', { waitUntil: 'domcontentloaded' });
   await page.locator('.cr-app').waitFor({ timeout: 30000 });
   current = new URL(page.url());
   assert.equal(current.searchParams.get('site'), 'example-salon');
