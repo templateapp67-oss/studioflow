@@ -531,7 +531,7 @@ if(bashRuntime.bin){
   try {
     const TOKEN_SENTINEL='opaque_access_token_test_sentinel_not_a_credential';
     const PASS_SENTINEL='db_secret_password_sentinel_do_not_print';
-    const DB_URL_SENTINEL='postgresql://audit:test@db.example.invalid:5432/postgres';
+    const DB_URL_SENTINEL=`postgresql://postgres.${EXPECTED_REF}:fixture-password@aws-0-us-east-1.pooler.supabase.com:5432/postgres`;
     const WRONG_SECRET_SENTINEL='gsahfgwhhpjwtpmhozkm';
 
     const runCredValidation=(overrides={})=>{
@@ -986,7 +986,7 @@ try{
   }));
   const staleResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
     cwd:historyFixtureDirectory,
-    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList}),
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,NODE_OPTIONS:''}),
     encoding:'utf8',
     windowsHide:true,
   });
@@ -1016,7 +1016,7 @@ try{
   writeFileSync(observationPath,JSON.stringify(observedHistory));
   const reconciledResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
     cwd:historyFixtureDirectory,
-    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output')}),
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output'),NODE_OPTIONS:''}),
     encoding:'utf8',
     windowsHide:true,
   });

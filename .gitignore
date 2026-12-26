@@ -10,3 +10,4 @@ coverage/
 .openai/screen-asset-history/
 .tmp-audit/
 .tmp-templates/
+test-results/

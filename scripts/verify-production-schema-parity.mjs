@@ -6,7 +6,8 @@
 // not prove production has the same RPCs, relations, policies or grants. This
 // check reads the live catalog and compares it to source-derived requirements.
 //
-// Run: SUPABASE_DB_URL='postgres://...' node scripts/verify-production-schema-parity.mjs
+// Run with a Supabase direct URI (IPv6) or shared session-pooler URI (IPv4):
+// SUPABASE_DB_URL='postgres://...' node scripts/verify-production-schema-parity.mjs
 //
 // Exit codes: 0 parity holds, 1 drift found, 2 cannot verify.
 //
@@ -15,67 +16,67 @@
 // exists to close.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
+import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
 
 const url = (process.env.SUPABASE_DB_URL || '').trim();
-if (!url) {
-  console.error(
-    'FAIL: SUPABASE_DB_URL is not set.\n'
-    + 'This check compares the repository against live production; it cannot run offline.\n'
-    + 'Set SUPABASE_DB_URL to the protected project connection string to verify parity.',
-  );
-  process.exit(2);
-}
-
-const expectedProjectRef = (process.env.REVIEWED_SUPABASE_PROJECT_REF || '').trim();
-if (expectedProjectRef) {
-  try {
-    const target = new URL(url);
-    const targetIdentity = `${target.hostname} ${decodeURIComponent(target.username)}`;
-    if (!targetIdentity.includes(expectedProjectRef)) {
-      console.error('FAIL: SUPABASE_DB_URL does not identify the reviewed Supabase project by host or username.');
-      process.exit(2);
-    }
-  } catch {
-    console.error('FAIL: SUPABASE_DB_URL is not a valid PostgreSQL connection URL.');
-    process.exit(2);
-  }
-}
+const expectedProjectRef = (process.env.SUPABASE_EXPECTED_PROJECT_REF || 'zilwgiuiygqqardzutxi').trim();
 
 let failures = 0;
 let checks = 0;
-const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
+const ok = (label) => { checks += 1; console.log('PASS: ' + label); };
 const drift = (label, detail) => {
   checks += 1;
   failures += 1;
-  console.error(`DRIFT: ${label}`);
-  for (const line of [].concat(detail).slice(0, 40)) console.error(`       ${line}`);
+  console.error('DRIFT: ' + label);
+  for (const line of [].concat(detail).slice(0, 40)) console.error('       ' + line);
 };
 
-// `__PARITY_QUERY__` lets the test harness (scripts/verify-production-schema-parity
-// -selftest.mjs) inject a query runner so every assertion below can be exercised
-// against a simulated production without a live TCP Postgres. Production runs
-// never set it.
+// The self-test injects deterministic catalog-query responses so the audit can
+// be exercised without opening a socket. Production never sets this hook.
 const injected = globalThis.__PARITY_QUERY__;
 let query;
 let client = null;
 if (typeof injected === 'function') {
   query = injected;
 } else {
-  // TLS is verified against the system trust store. An audit tool that reads the
-  // production catalog must not be the one thing willing to talk to an impostor:
-  // disabling certificate verification would let a MITM feed this check a clean
-  // bill of health, which is precisely the failure mode it exists to catch.
-  // Supabase's certificate chains to a public CA, so verification just works; a
-  // self-signed endpoint is an operator problem to fix, not to switch off here.
-  const ssl = /sslmode=(disable|no-verify)|[?&]ssl=false/.test(url) ? false : {
-    rejectUnauthorized: true,
-  };
-  client = new pg.Client({ connectionString: url, ssl });
+  if (!url) {
+    console.error(
+      'FAIL: SUPABASE_DB_URL is not set.\n'
+      + 'This check compares the repository against a live Supabase project; it cannot run offline.\n'
+      + 'Set the protected Supabase direct or shared session-pooler URI for the expected project.',
+    );
+    process.exit(2);
+  }
+
+  // Validate endpoint and login against the reviewed project before opening a
+  // socket. A malformed or wrong-project URL is an unverified target, not drift.
+  const target = validateSupabaseDatabaseTarget(url, expectedProjectRef);
+  if (!target.ok) {
+    console.error(
+      'FAIL: SUPABASE_DB_URL must be the direct Postgres URI or approved session-pooler URI '
+      + 'for the reviewed project: ' + target.reason,
+    );
+    process.exit(2);
+  }
+  console.log('Validated Supabase database target mode: ' + target.mode);
+
+  // Verify TLS against the system trust store; never accept an untrusted server
+  // certificate for the production catalog audit.
+  const ssl = { rejectUnauthorized: true };
+  client = new pg.Client({
+    connectionString: url,
+    ssl,
+    connectionTimeoutMillis: 15_000,
+    statement_timeout: 30_000,
+    // Enforce read-only transactions in Postgres itself, not only by convention
+    // in this verifier's current SQL text.
+    options: '-c default_transaction_read_only=on',
+  });
   try {
     await client.connect();
   } catch (error) {
-    console.error(`FAIL: cannot connect to production: ${error.message}`);
-    if (/certificate|self.signed|SSL|TLS/i.test(String(error.message))) {
+    console.error('FAIL: cannot connect to the reviewed database endpoint: ' + String(error && error.code || 'connection error'));
+    if (/certificate|self.signed|SSL|TLS/i.test(String(error?.message || ''))) {
       console.error(
         'The server certificate did not validate. Use a connection string whose host '
         + 'presents a publicly trusted certificate (Supabase does). Do not disable '

@@ -16,4 +16,4 @@ assert.equal((server.match(/login\|sign-in\|sign-up\|signup/g) || []).length, 2)
 const api = readFileSync('api/storefront.ts', 'utf8');
 assert.match(api, /'sign-up', 'signup', 'staff'/);
 assert.ok(api.includes("hostname.endsWith('.onrender.com')"));
-console.log('Render signup alias and routing contracts passed');
+console.log('Auth route aliases and retired platform-host protections passed');

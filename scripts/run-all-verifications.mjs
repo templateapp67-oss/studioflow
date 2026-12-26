@@ -30,11 +30,11 @@ const OPTIONAL_ENV = new Map([
   ['verify-booking-preview-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   // Runs as a dedicated required CI job against a throwaway PostgreSQL service.
   ['verify-postgres-booking-concurrency.mjs', ['STUDIOFLOW_TEST_POSTGRES_URL', 'STUDIOFLOW_DISPOSABLE_POSTGRES']],
-  // Compares the repository against LIVE production. It deliberately exits 2
-  // rather than passing when it cannot reach a database, so the offline runner
-  // must skip it explicitly; CI runs it with SUPABASE_DB_URL set. Its own
-  // self-test (verify-production-schema-parity-selftest.mjs) runs offline and
-  // proves the assertions can fail, which is what keeps this honest.
+  // Compares the repository against a live Supabase database. Ordinary PR
+  // CI intentionally has no production database credentials and records this
+  // as an explicit SKIPPED prerequisite. The protected Production workflow
+  // runs it as a required read-only gate with SUPABASE_DB_URL; its self-test
+  // (verify-production-schema-parity-selftest.mjs) runs offline.
   ['verify-production-schema-parity.mjs', staging ? ['STUDIOFLOW_STAGING_DB_URL'] : ['SUPABASE_DB_URL']],
 ]);
 // These suites create/update files inside the repo workspace while running, so
@@ -159,6 +159,7 @@ function runSuite(suite) {
     const env = { ...process.env, NODE_ENV: 'test' };
     if (staging && suite === 'verify-production-schema-parity.mjs') {
       env.SUPABASE_DB_URL = env.STUDIOFLOW_STAGING_DB_URL;
+      env.SUPABASE_EXPECTED_PROJECT_REF = env.STUDIOFLOW_STAGING_REF;
     }
     if (suite !== 'verify-supabase.mjs') {
       for (const name of Object.keys(env)) if (name.startsWith('STUDIOFLOW_STAGING_')) delete env[name];

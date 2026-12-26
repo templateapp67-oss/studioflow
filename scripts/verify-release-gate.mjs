@@ -201,18 +201,18 @@ await checkAsync('release gate waits for complete evidence despite failures and 
   assert.equal(staleResult.report.verdict, 'BLOCK');
   assert.ok(staleResult.report.blockers.some((item) => item.status === 'STALE_PULL_REQUEST_HEAD'));
 
-  const workflowRunObservation = makeGateFixture({
+  const reviewObservation = makeGateFixture({
     omit: ['Full QA matrix (PR, scheduled or manual)'],
   });
-  workflowRunObservation.event = 'pull_request';
-  workflowRunObservation.triggerEvent = 'workflow_run';
-  const workflowRunReport = evaluateGate(workflowRunObservation);
-  assert.equal(workflowRunReport.event, 'workflow_run', 'report records the notifier event');
-  assert.equal(workflowRunReport.sourceEvent, 'pull_request', 'conditional requirements use the originating event');
+  reviewObservation.event = 'pull_request';
+  reviewObservation.triggerEvent = 'pull_request_review';
+  const reviewReport = evaluateGate(reviewObservation);
+  assert.equal(reviewReport.event, 'pull_request_review', 'report records the review notification event');
+  assert.equal(reviewReport.sourceEvent, 'pull_request', 'review events retain pull-request requirement applicability');
   assert.equal(
-    workflowRunReport.checks.find((item) => item.name === 'Full QA matrix (PR, scheduled or manual)')?.status,
+    reviewReport.checks.find((item) => item.name === 'Full QA matrix (PR, scheduled or manual)')?.status,
     'MISSING',
-    'workflow_run re-evaluation preserves the PR-required Full QA matrix',
+    'review-triggered evaluation preserves the PR-required Full QA matrix',
   );
 });
 
@@ -246,7 +246,7 @@ check('the gate CLI fails closed when it cannot evaluate', () => {
 // ---------------------------------------------------------------------------
 /**
  * Minimal, strict workflow inspector (no YAML dependency: adding one would
- * change the frozen `bun.lock` that the `render-bun` required check verifies).
+ * change the frozen `bun.lock` that Cloudflare Bun Verification checks).
  * It understands exactly the subset the inventory needs and throws on anything
  * it cannot decide, so a new exotic workflow fails the suite instead of being
  * silently unclassified.
@@ -362,7 +362,7 @@ check('required checks are unique, non-empty and include every mandatory workflo
     'Semgrep SAST',
     'Gitleaks secret detection',
     'High and critical dependency audit',
-    'Render required build and regression',
+    'Cloudflare required build and regression',
   ]) {
     assert.ok(REQUIRED_CHECK_NAMES.includes(required), `${required} is required`);
   }
@@ -598,7 +598,9 @@ check('the scheduled enforcement probe is report-only unless armed, and strict w
     );
     const summary = join(workspace, 'summary.md');
     writeFileSync(summary, '');
-    const env = { ...process.env, GITHUB_STEP_SUMMARY: summary, GITHUB_REPOSITORY: 'owner/repo' };
+    // This shell fixture changes cwd to a temporary workspace that does not
+    // contain the repository-relative offline-browser preload.
+    const env = { ...process.env, NODE_OPTIONS: '', GITHUB_STEP_SUMMARY: summary, GITHUB_REPOSITORY: 'owner/repo' };
     if (required === undefined) delete env.GATE_ENFORCEMENT_REQUIRED;
     else env.GATE_ENFORCEMENT_REQUIRED = required;
     const result = spawnSync('bash', ['-c', script], { cwd: workspace, env, encoding: 'utf8' });
@@ -652,36 +654,71 @@ check('tamper-guard paths all exist in the repository', () => {
   assert.ok(GATE_CONFIG.overrideLabel.length > 0, 'an override label is documented');
 });
 
-check('Render exact-commit browser evidence starts for every PR independently of regression', () => {
-  const renderWorkflow = parsed.get('render-preview.yml');
-  assert.ok(renderWorkflow.triggers.includes('pull_request'), 'Render Preview CI runs for PRs targeting main');
-  assert.equal(renderWorkflow.jobs.local_browser?.name, 'Render exact-commit local browser and health',
-    'the local-browser job name exactly matches the required check');
-  assert.ok(renderWorkflow.triggers.includes('push'), 'Render Preview CI also runs on pushes');
-  assert.equal(renderWorkflow.jobs.local_browser?.if, null,
+check('Cloudflare exact-commit browser evidence starts independently of regression', () => {
+  const workflow = parsed.get('cloudflare-preview.yml');
+  assert.ok(workflow.triggers.includes('pull_request'), 'Cloudflare Preview CI runs for PRs targeting main');
+  assert.equal(workflow.jobs.local_browser?.name, 'Cloudflare exact-commit local browser and health',
+    'the primary local-browser check uses its Cloudflare name');
+  assert.ok(workflow.triggers.includes('push'), 'Cloudflare Preview CI also runs on pushes');
+  assert.equal(workflow.jobs.local_browser?.if, null,
     'the local-browser job runs unconditionally for both PR and push triggers');
-  const renderSource = read('.github/workflows/render-preview.yml');
-  const localBrowserBlock = renderSource.match(/(?:^|\n)  local_browser:\n([\s\S]*?)(?=\n  [A-Za-z0-9_-]+:\n|$)/)?.[1];
-  assert.ok(localBrowserBlock, 'the local_browser job block exists');
-  assert.doesNotMatch(localBrowserBlock, /^\s+needs:/m,
+  assert.ok(!workflow.jobs.local_browser?.needs,
     'the exact-commit browser check is not hidden behind the regression job');
 
-  const entry = REQUIRED_CHECKS.find((item) => item.name === 'Render exact-commit local browser and health');
-  assert.ok(entry, 'the local-browser check is present in the required manifest');
-  assert.equal(entry.workflow, 'Render Preview CI');
-  assert.equal(entry.workflowFile, '.github/workflows/render-preview.yml');
+  const entry = REQUIRED_CHECKS.find((item) => item.name === 'Cloudflare exact-commit local browser and health');
+  assert.ok(entry, 'the primary local-browser check is present in the required manifest');
+  assert.equal(entry.workflow, 'Cloudflare Preview CI');
+  assert.equal(entry.workflowFile, '.github/workflows/cloudflare-preview.yml');
   assert.equal(entry.job, 'local_browser');
   assert.equal(entry.classification, 'required');
   assert.deepEqual(entry.events, ['pull_request']);
+});
+
+check('Cloudflare primary checks and legacy aliases are fail-closed and synchronized', () => {
+  const bun = parsed.get('cloudflare-bun.yml');
+  const preview = parsed.get('cloudflare-preview.yml');
+  assert.equal(bun.jobs['cloudflare-bun']?.name, 'Cloudflare Bun Verification');
+  assert.equal(preview.jobs.regression?.name, 'Cloudflare required build and regression');
+  for (const [document, alias, primary, legacyName] of [
+    [bun, 'legacy_bun_check', 'cloudflare-bun', 'render-bun'],
+    [preview, 'legacy_regression_check', 'regression', 'Render required build and regression'],
+    [preview, 'legacy_local_browser_check', 'local_browser', 'Render exact-commit local browser and health'],
+  ]) {
+    assert.equal(document.jobs[alias]?.name, legacyName, alias + ' preserves the exact old check name');
+    const workflowSource = document === bun
+      ? read('.github/workflows/cloudflare-bun.yml').replace(/\r\n?/g, '\n')
+      : read('.github/workflows/cloudflare-preview.yml').replace(/\r\n?/g, '\n');
+    const aliasBlock = workflowSource.split(`\n  ${alias}:\n`)[1]?.split(/\n  [A-Za-z0-9_-]+:\n/)[0] || '';
+    assert.ok(aliasBlock.includes(`needs: ${primary}`), alias + ' waits for its primary Cloudflare job in the workflow source');
+    assert.ok((document.jobs[alias]?.if || '').includes('always()'),
+      alias + ' executes its result check even when the primary job fails or skips');
+  }
+  for (const primaryName of [
+    'Cloudflare Bun Verification',
+    'Cloudflare required build and regression',
+    'Cloudflare exact-commit local browser and health',
+  ]) assert.ok(REQUIRED_CHECK_NAMES.includes(primaryName), primaryName + ' is required');
+  for (const legacyName of [
+    'render-bun',
+    'Render required build and regression',
+    'Render exact-commit local browser and health',
+  ]) {
+    assert.ok(!REQUIRED_CHECK_NAMES.includes(legacyName), legacyName + ' is only a compatibility alias');
+    const entry = REQUIRED_CHECKS.find((item) => item.name === legacyName);
+    assert.ok(entry && entry.classification === 'conditional' && entry.events?.includes('pull_request'),
+      legacyName + ' remains a PR-only compatibility requirement for the trusted base transition');
+  }
 });
 
 check('the gate workflow keeps the trusted-definition properties it claims', () => {
   const gate = parsed.get('release-gate.yml');
   assert.ok(gate, '.github/workflows/release-gate.yml exists');
   const triggers = gate.triggers;
+  assert.ok(triggers.includes('push'), 'the recovery branch produces the gate on GitHub App-authored pushes');
   assert.ok(triggers.includes('pull_request'), 'runs on pull_request so the check attaches to the head SHA');
   assert.ok(!triggers.includes('pull_request_target'), 'does not use pull_request_target');
-  assert.ok(triggers.includes('workflow_run'), 're-evaluates after supported upstream workflows complete');
+  assert.ok(!triggers.includes('workflow_run'),
+    'does not create redundant gate executions after each upstream job; the PR gate owns exact-SHA polling');
   assert.ok(triggers.includes('workflow_dispatch'), 'can be verified manually');
   const permissionText = read('.github/workflows/release-gate.yml').split(/\r?\n/)
     .filter((line) => /^\s{2}[a-z-]+:\s*write\s*$/.test(line));
@@ -709,18 +746,19 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   const enforcementText = read('.github/workflows/release-gate-enforcement.yml');
   assert.match(enforcementText, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
   assert.match(enforcementText, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe retains its strict mode');
-  // The pull_request check is authoritative on the PR head. workflow_run is
-  // secondary and must resolve and poll the same exact PR-head SHA.
+
+  // PR-head and review-triggered runs share one concurrency lane for the same
+  // PR revision. This coalesces pending duplicate events; the active gate is
+  // never cancelled, and its replacement must still complete all exact-SHA checks.
   const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
-  assert.ok(concurrencyBlock.includes('github.run_id'), 'each authoritative PR evaluation keeps its own lane');
-  assert.ok(concurrencyBlock.includes('workflow_run.head_sha'), 'workflow_run events are keyed by their tested SHA when PR metadata is absent');
-  assert.match(concurrencyBlock, /group:.*github\.event\.workflow_run\.head_sha.*\$\{\{ github\.run_id \}\}.*\$\{\{ github\.run_attempt \}\}/, 'every notifier and retry has a distinct lane; a shared SHA cannot evict a pending evaluation');
-  assert.ok(concurrencyBlock.includes('$' + '{{ github.event_name }}'), 'PR, manual and scheduled runs use distinct concurrency keys');
+  assert.match(concurrencyBlock,
+    /group:.*github\.event\.pull_request\.number \|\| inputs\.pr.*github\.event\.pull_request\.head\.sha \|\| inputs\.sha \|\| github\.sha/,
+    'PR and manual evaluations are keyed by PR identity and exact revision');
   assert.match(concurrencyBlock, /cancel-in-progress: false/, 'active gate evaluations are never cancelled');
   assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may cancel an active PR gate');
+  assert.doesNotMatch(text, /github\.event\.workflow_run|workflow_run:/,
+    'the workflow has no upstream-completion trigger or stale workflow_run payload dependency');
   assert.match(text, /timeout-minutes: 130/, 'the gate job deadline exceeds the bounded evidence wait');
-  assert.match(text, /github\.event\.workflow_run\.pull_requests\[0\]\.number/,
-    'workflow_run uses PR metadata when GitHub includes it');
   assert.match(text, /Wait for all applicable exact-SHA check runs to finish/,
     'the trusted-base workflow has a preflight barrier even when the base evaluator predates polling support');
   assert.match(text, /import \{ REQUIRED_CHECKS, TRUSTED_PRODUCERS \}/,
@@ -731,16 +769,22 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
     'the preflight honours manifest path filters instead of waiting for unrelated jobs');
   assert.match(text, /RELEASE_GATE_WAIT_SECONDS/,
     'the preflight has a bounded wait');
-  assert.match(text, /github\.event\.workflow_run\.head_sha/,
-    'workflow_run uses its exact source commit rather than the default branch tip');
-  assert.match(text, /GATE_SOURCE_EVENT: \$\{\{ github\.event\.workflow_run\.event \|\| github\.event_name \}\}/,
-    'conditional requirements are evaluated against the upstream workflow source event');
+  assert.match(text, /GATE_PR: \$\{\{ github\.event\.pull_request\.number \|\| inputs\.pr \}\}/,
+    'the preflight uses the PR event or an explicit manual PR input');
+  assert.match(text, /GATE_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| inputs\.sha \}\}/,
+    'the preflight is pinned to the exact PR head or explicitly supplied SHA');
+  assert.match(text, /GATE_SOURCE_EVENT: \$\{\{ github\.event_name == 'pull_request_review' && 'pull_request' \|\| github\.event_name \}\}/,
+    'review events retain pull_request conditional-check applicability');
+  assert.match(text, /GATE_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| inputs\.sha \|\| github\.sha \}\}/,
+    'push-triggered gate runs stay pinned to the exact pushed SHA');
+  assert.match(text, /github\.event_name == 'push' && github\.ref_name == 'arena\/4c4b1ebb-studioflow'/,
+    'push-triggered gate waits for terminal evidence before evaluating the PR');
   assert.match(text, /if \(!repo \|\| !sha \|\| !token\)/,
-    'workflow_run does not require pull_requests metadata to be present in the webhook payload');
+    'the preflight fails closed without repository, exact SHA or API credentials');
   assert.match(text, /associatedPulls\.find/,
-    'workflow_run resolves an empty pull_requests array by exact commit SHA');
+    'manual SHA-only checks can associate an open PR by exact commit SHA');
   assert.doesNotMatch(text, /currentPr\.draft/,
-    'workflow_run evidence collection must not skip draft PRs');
+    'draft PRs are not skipped by the preflight');
   assert.doesNotMatch(text, /steps\.preflight\.outputs\.skip/,
     'draft PRs must reach the trusted evaluator');
   assert.match(text, /grep -Fq "has\('wait-for-evidence'\)" scripts\/release-gate\.mjs/,

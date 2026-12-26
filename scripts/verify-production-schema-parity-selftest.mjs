@@ -12,11 +12,51 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
 
 let checks = 0;
 const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
 
 const PARITY = 'scripts/verify-production-schema-parity.mjs';
+const paritySource = readFileSync(PARITY, 'utf8');
+const targetSource = readFileSync('scripts/lib/supabaseDatabaseTarget.mjs', 'utf8');
+assert.match(targetSource, /\/\^\[a-z0-9\]\{20\}\$\/\.test/,
+  'alphanumeric 20-character Supabase project refs are valid');
+assert.doesNotMatch(paritySource, /sslmode=\(disable\|no-verify\)|ssl=false/,
+  'the live schema parity verifier never accepts a TLS opt-out');
+const projectRef = 'zilwgiuiygqqardzutxi';
+const direct = validateSupabaseDatabaseTarget(
+  `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres`,
+  projectRef,
+);
+assert.deepEqual(direct, {
+  ok: true,
+  mode: 'direct',
+  hostname: `db.${projectRef}.supabase.co`,
+});
+const sessionPooler = validateSupabaseDatabaseTarget(
+  `postgresql://postgres.${projectRef}:fixture-password@aws-0-us-east-1.pooler.supabase.com:5432/postgres`,
+  projectRef,
+);
+assert.deepEqual(sessionPooler, {
+  ok: true,
+  mode: 'session-pooler',
+  hostname: 'aws-0-us-east-1.pooler.supabase.com',
+});
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres.${projectRef}:fixture-password@aws-0-us-east-1.pooler.supabase.com:6543/postgres`,
+  projectRef,
+).ok, false, 'transaction pooler mode cannot preserve the read-only session setting');
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres.wrongproject00000000:fixture-password@aws-0-us-east-1.pooler.supabase.com:5432/postgres`,
+  projectRef,
+).ok, false, 'a session-pooler username for another project is rejected');
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres?sslmode=disable`,
+  projectRef,
+).ok, false, 'TLS opt-out query parameters are rejected');
+ok('direct and IPv4 session-pooler targets are pinned to the expected project; transaction mode and TLS opt-outs are rejected');
+
 
 // A simulated production, described as literal answers to the queries the
 // parity check issues. `overrides` flips individual answers.
@@ -87,6 +127,23 @@ function requiredRelationNames() {
     }
   }
   return [...names];
+}
+
+function runParityWithUrl(connectionString, expectedProjectRef = 'zilwgiuiygqqardzutxi') {
+  try {
+    const out = execFileSync(process.execPath, [PARITY], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SUPABASE_DB_URL: connectionString,
+        SUPABASE_EXPECTED_PROJECT_REF: expectedProjectRef,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { code: 0, out };
+  } catch (error) {
+    return { code: error.status ?? 1, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };
+  }
 }
 
 function runParity(production, requireZeroDebt = false) {
@@ -162,6 +219,19 @@ function healthyProduction() {
   // The view must keep its true kind.
   p.relations.public_salon_websites = 'v';
   return p;
+}
+
+/* --- wrong project and unsafe URL overrides fail before a socket opens --- */
+{
+  const password = 'must-never-appear-in-logs';
+  const result = runParityWithUrl(
+    `postgresql://postgres:${password}@attacker.example:5432/postgres`,
+  );
+  assert.equal(result.code, 2, 'a wrong-project URL must fail as unverified input');
+  assert.match(result.out, /host\/user pair does not identify the reviewed project/);
+  assert.doesNotMatch(result.out, new RegExp(password),
+    'connection credentials must never be echoed in the error output');
+  ok('a DB URL for a different host is rejected before any network connection');
 }
 
 /* --- healthy production must pass ---------------------------------------- */

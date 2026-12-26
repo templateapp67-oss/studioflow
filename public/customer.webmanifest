@@ -3,7 +3,7 @@
   "name":"Nexora — Salon Customer App",
   "short_name":"Nexora",
   "description":"Discover salons, explore services and manage your salon bookings.",
-  "start_url":"/?app=1",
+  "start_url":"/customer-app",
   "scope":"/",
   "display":"standalone",
   "background_color":"#f9f8ff",

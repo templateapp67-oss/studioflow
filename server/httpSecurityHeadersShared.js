@@ -78,6 +78,7 @@ export function contentSecurityPolicy(options = {}) {
   const allowSameOriginFraming = options.allowSameOriginFraming === true;
   const allowOpenAIRealtime = options.allowOpenAIRealtime === true;
   const allowSarvamRealtime = options.allowSarvamRealtime === true;
+  const allowOfflineSupabasePreview = options.allowOfflineSupabasePreview === true;
   const directives = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -100,6 +101,9 @@ export function contentSecurityPolicy(options = {}) {
   ];
   if (allowOpenAIRealtime) connectSrc.push('https://api.openai.com');
   if (allowSarvamRealtime) connectSrc.push('wss://apps.sarvam.ai');
+  // This reserved fixture host is used only by isolated browser previews. It is
+  // omitted from the default and production policies.
+  if (allowOfflineSupabasePreview) connectSrc.push('https://studioflow-preview.invalid');
   const frameSrcIndex = directives.findIndex((directive) => directive.startsWith('frame-src '));
   if (frameSrcIndex >= 0) directives.splice(frameSrcIndex, 0, connectSrc.join(' '));
   else directives.push(connectSrc.join(' '));

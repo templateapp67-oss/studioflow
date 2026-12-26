@@ -3,11 +3,27 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { classifyPreviewDeployError } from './classify-preview-deploy-error.mjs';
 import { countRuntimeLogRecords } from './summarize-preview-runtime-logs.mjs';
 
-const workflows = Object.fromEntries(['production', 'preview', 'ci', 'render-production-audit'].map((name) => [
+const workflows = Object.fromEntries(['production', 'preview', 'ci', 'cloudflare-production-audit'].map((name) => [
   name, readFileSync(`.github/workflows/${name}.yml`, 'utf8').replace(/\r\n?/g, '\n'),
 ]));
 const allWorkflowFiles = readdirSync('.github/workflows')
   .filter((file) => /\.ya?ml$/i.test(file));
+
+const retiredRenderWorkflowPaths = [
+  '.github/workflows/render-preview.yml',
+  '.github/workflows/render-bun.yml',
+  '.github/workflows/render-production-audit.yml',
+];
+const verificationScripts = readdirSync('scripts')
+  .filter((file) => file.endsWith('.mjs') && file !== 'verify-workflow-release-safety.mjs');
+const staleWorkflowReferences = verificationScripts.flatMap((file) => {
+  const source = readFileSync(`scripts/${file}`, 'utf8');
+  return retiredRenderWorkflowPaths
+    .filter((retiredPath) => source.includes(retiredPath))
+    .map((retiredPath) => `${file}: ${retiredPath}`);
+});
+assert.deepEqual(staleWorkflowReferences, [],
+  'verification scripts must not reference retired Render workflow paths');
 /**
  * Duplicate mapping keys inside one YAML mapping. YAML silently keeps the last
  * one, which is how `.github/workflows/preview.yml` carried two
@@ -177,12 +193,12 @@ assert(sitemapHandlerSource.includes('sitemapXml(canonicalOrigin(NEXORA_PUBLIC_O
   'local SEO audits produce the canonical marketing/template sitemap fixture');
 assert(sitemapHandlerSource.includes(': await generateSitemap()'),
   'non-local sitemap requests retain the production published-site catalogue behavior');
-const renderPreviewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8').replace(/\r\n?/g, '\n');
-const renderLocalServerStart = renderPreviewWorkflow
+const cloudflarePreviewWorkflow = readFileSync('.github/workflows/cloudflare-preview.yml', 'utf8').replace(/\r\n?/g, '\n');
+const cloudflareLocalServerStart = cloudflarePreviewWorkflow
   .split('- name: Start exact-commit local app and verify health\n')[1]
   ?.split('\n      - name:')[0] || '';
-assert(renderLocalServerStart.includes("STUDIOFLOW_LOCAL_AUDIT: '1'"),
-  'Render local loopback server must use synthetic SSR fixtures rather than the production published-site catalogue');
+assert(cloudflareLocalServerStart.includes("STUDIOFLOW_LOCAL_AUDIT: '1'"),
+  'Cloudflare local loopback server must use synthetic SSR fixtures rather than the production published-site catalogue');
 const interactionAuditSource = readFileSync('scripts/verify-nexora-interaction-responsiveness.mjs', 'utf8');
 assert(interactionAuditSource.includes("const syntheticSupabaseReads = [];")
   && interactionAuditSource.includes("const unexpectedSupabaseRequests = [];"),
@@ -227,8 +243,8 @@ for (const [name, workflow] of Object.entries(workflows)) {
     `${name}: github-script must use the approved v8 reference or immutable v8.0.0 commit`);
   if (name !== 'ci') assert(refs.length > 0, `${name} must retain its github-script reporting steps`);
 }
-assert.match(workflows['render-production-audit'], /actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8\.0\.0/,
-  'privileged workflow_run audit must pin github-script to an immutable SHA');
+assert.match(workflows['cloudflare-production-audit'], /actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8\.0\.0/,
+  'Cloudflare production audit must pin github-script to an immutable SHA');
 
 assert.equal(classifyPreviewDeployError('Error 429: private token'), 'quota-or-rate-limit');
 assert.equal(classifyPreviewDeployError('The maximum number of functions exceeded'), 'function-limit-or-size');
@@ -284,6 +300,29 @@ assert.equal(countRuntimeLogRecords(''), 0);
 const production = workflows.production;
 const deploy = production.split('\n  deploy:\n')[1];
 assert(deploy, 'production deploy job exists');
+const migrationStart = production.indexOf('\n  migrate:\n');
+const migrationEnd = production.indexOf('\n  deploy_subscription_function:\n', migrationStart + 1);
+const migration = migrationStart >= 0 && migrationEnd > migrationStart
+  ? production.slice(migrationStart, migrationEnd)
+  : '';
+assert(migration, 'protected production database validation job exists');
+assert(migration.includes('npm ci --omit=dev --ignore-scripts'),
+  'production schema parity dependencies are installed without running package scripts');
+assert(migration.includes('for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_DB_URL; do'),
+  'production release requires the separate protected Supabase database URL secret');
+
+const parityStepStart = migration.indexOf('- name: Verify production schema, RLS, RPC and relation parity (read-only)');
+const parityStepEnd = migration.indexOf('\n      - name:', parityStepStart + 1);
+const parityStep = parityStepStart >= 0
+  ? migration.slice(parityStepStart, parityStepEnd > parityStepStart ? parityStepEnd : undefined)
+  : '';
+
+assert(parityStep?.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}'));
+assert(parityStep?.includes('SUPABASE_EXPECTED_PROJECT_REF: ${{ env.REVIEWED_SUPABASE_PROJECT_REF }}'));
+assert(parityStep?.includes('node scripts/verify-production-schema-parity.mjs'));
+assert(migration.indexOf('Verify production schema, RLS, RPC and relation parity (read-only)')
+  < migration.indexOf('Migration dry-run (remote production database)'),
+  'live read-only schema parity must pass before the migration dry-run');
 // Cloudflare production deploy must fail closed, verify the exact SHA and retain live SEO checks.
 assert(deploy.includes('name: Deploy to Cloudflare Workers'));
 assert(!/RENDER_API_KEY|RENDER_SERVICE_ID|deploy-render-production\.mjs|VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploy),
@@ -295,7 +334,10 @@ assert(!tokenGate.includes('continue-on-error: true'));
 const cloudflareBuild = deploy.split('- name: Build Cloudflare Worker and static assets')[1]?.split('\n      - ')[0];
 assert(cloudflareBuild?.includes('npm run build:cloudflare'));
 const cloudflareDeploy = deploy.split('- name: Deploy reviewed commit to Cloudflare Workers')[1]?.split('\n      - ')[0];
-assert(cloudflareDeploy?.includes('wrangler@4.44.0 deploy --config wrangler.jsonc'));
+const pinnedWrangler = workerSmokeSource.match(/const WRANGLER_VERSION = '([^']+)'/)?.[1];
+assert(pinnedWrangler, 'Cloudflare Worker smoke must pin Wrangler');
+assert(cloudflareDeploy?.includes(`wrangler@${pinnedWrangler} deploy --config wrangler.jsonc`),
+  'production deploy must use the Wrangler release exercised by the local Worker smoke');
 assert(cloudflareDeploy.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'));
 assert(cloudflareDeploy.includes('STUDIOFLOW_GIT_COMMIT'));
 assert(!cloudflareDeploy.includes('continue-on-error: true'));

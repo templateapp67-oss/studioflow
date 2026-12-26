@@ -1,338 +1,225 @@
-import React, { useState } from 'react';
-import { Monitor, Tablet, Smartphone, X, Sparkles, Calendar, Star, MapPin, Check } from 'lucide-react';
-import type { SalonTemplate } from '../data/templates';
+import '../app.css';
+import {KeshKraftEditor} from './keshkraft/KeshKraftEditor';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Rocket, Sliders, X } from 'lucide-react';
+import { AppErrorBoundary } from './AppErrorBoundary';
+import {
+  PREVIEW_DEVICES,
+  PreviewViewportControls,
+  UnifiedTemplateActionButton,
+  previewDialogClass,
+  previewFrameClass,
+  previewFrameWidth,
+  previewStageClass,
+  type PreviewDeviceId,
+  type TemplateAction,
+} from './template-preview/TemplatePreviewChrome';
+import { loadScreen } from '../lib/loadScreen';
+import { createPortal } from 'react-dom';
+import { BusinessTypeId, CategoryTemplateConfig, SalonProfile, SalonService, Stylist } from '../types';
+import { CATEGORY_TEMPLATES } from '../categoryTemplates';
+import { INITIAL_SALON_PROFILE } from '../mockData';
+import { ACCENT_PALETTES, DEFAULT_CATEGORY_ACCENTS, getContrastTextColor } from '../themeAccents';
+import { isArchFlutterTemplate, type ArchFlutterCustomizerConfig, type CustomizerWorkspace } from '../lib/archFlutterCustomizer';
+import { isVedaTemplate } from '../lib/vedaSanjeevaniCustomizer';
+import { DEFAULT_EXTRAS } from '../lib/workspaceDefaults';
+import { syncPreviewStyles } from '../lib/previewStyleSync';
+import { TemplateBookingPreview } from '../lib/templateBookingPreview';
+import { nexoraDisplayName, nexoraTemplateMeta, sortTemplatesByPriority } from '../lib/nexoraTemplateCatalogue';
+import { NexoraBrandMark } from './nexora/NexoraBrand';
 
-interface TemplatePreviewModalProps {
-  template: SalonTemplate;
-  templates: SalonTemplate[];
-  onSelectTemplate: (tpl: SalonTemplate) => void;
-  onClose: () => void;
-  onCustomize: (tpl: SalonTemplate) => void;
-}
+const LiveWebsite = lazy(() => loadScreen(() => import('./SalonWebsitePreview').then(m => ({ default: m.SalonWebsitePreview }))));
+/** Template 13 only: the dedicated customizer drawer, loaded on demand. */
+const ArchFlutterCustomizerGate = lazy(() => loadScreen(() => import('./arch-flutter-customizer/ArchFlutterCustomizerGate').then(m => ({ default: m.ArchFlutterCustomizerGate }))));
+/** Template 14 only: the Veda Sanjeevani customizer drawer, loaded on demand. */
+const VedaCustomizerGate = lazy(() => loadScreen(() => import('./veda-sanjeevani/VedaCustomizerGate').then(m => ({ default: m.VedaCustomizerGate }))));
+export type TemplateChooseWorkspace = { profile: SalonProfile; services: SalonService[]; stylists: Stylist[]; loyaltyConfig?:import('../types').LoyaltyConfig };
 
-type ViewportMode = 'desktop' | 'tablet' | 'mobile';
+/** srcdoc shell: a real viewport meta so media queries behave like a device. */
+const PREVIEW_FRAME_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><div id="template-root"></div></body></html>';
 
-export const TemplatePreviewModal: React.FC<TemplatePreviewModalProps> = ({
-  template,
-  templates,
-  onSelectTemplate,
-  onClose,
-  onCustomize,
-}) => {
-  const [viewport, setViewport] = useState<ViewportMode>('desktop');
-  const [bookedService, setBookedService] = useState<string | null>(null);
-
-  const frameMaxWidth =
-    viewport === 'desktop' ? 'max-w-[1160px]' : viewport === 'tablet' ? 'max-w-[780px]' : 'max-w-[400px]';
-
-  const isDarkTemplate =
-    template.accentBg.startsWith('#1') || template.accentBg.startsWith('#0');
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#121420]/75 backdrop-blur-sm p-2 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Interactive preview of ${template.title}`}
-    >
-      {/* Top control bar */}
-      <div className="mx-auto w-full max-w-[1260px] rounded-t-2xl bg-white border-b border-[#e5e7f0] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#2a1e4a] text-white font-bold flex items-center justify-center text-sm shrink-0">
-            N
+export function TemplatePreviewModal({templateId, onSelectPreview, onClose, onChoose, requireAuthToCustomize = false}: {templateId:BusinessTypeId; onSelectPreview:(id:BusinessTypeId)=>void; onClose:()=>void; onChoose:(config?:ArchFlutterCustomizerConfig, workspace?:TemplateChooseWorkspace)=>void; requireAuthToCustomize?:boolean}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [device, setDevice] = useState<PreviewDeviceId>('desktop');
+  /**
+   * Full-page preview mode. Shared by every template: the dialog itself grows
+   * to 100% of the viewport (`previewDialogClass`) and the iframe stage drops
+   * the dashboard padding/framing so the website can be tested full screen.
+   */
+  const [fullPage, setFullPage] = useState(false);
+  const [frameDocument, setFrameDocument] = useState<Document | null>(null);
+  const t = CATEGORY_TEMPLATES[templateId];
+  /** Templates 13 (Arch & Flutter) and 14 (Veda Sanjeevani) ship their own customizer. */
+  const isVeda = isVedaTemplate(templateId);
+  const isMens = templateId==='mens_hair_studio';
+  const hasCustomizer = isArchFlutterTemplate(templateId) || isVeda || isMens;
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [customized, setCustomized] = useState<{ workspace: CustomizerWorkspace; config: ArchFlutterCustomizerConfig } | null>(null);
+  const [vedaWorkspace, setVedaWorkspace] = useState<TemplateChooseWorkspace | null>(null);
+  useEffect(() => { setCustomized(null); setVedaWorkspace(null); setCustomizerOpen(false); }, [templateId]);
+  const fullPageRef = useRef(fullPage);
+  fullPageRef.current = fullPage;
+  /** Escape always leaves full-page mode first; a second Escape closes the preview. */
+  const handleEscape = useCallback(() => {
+    if (fullPageRef.current) { setFullPage(false); return; }
+    onClose();
+  }, [onClose]);
+  useEffect(() => {
+    const el = dialog.current;
+    if (el && !el.open) { if(typeof el.showModal==='function') el.showModal(); else el.setAttribute('open',''); }
+    if(typeof document==='undefined')return;const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const escape = (event:KeyboardEvent) => {
+      if(event.key === 'Escape') { event.preventDefault(); handleEscape(); return; }
+      /* “F” toggles the full-page test view without hunting for the button. */
+      if((event.key === 'f' || event.key === 'F') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const target = event.target as HTMLElement | null;
+        const typing = !!target && typeof target.closest === 'function' && !!target.closest('input, textarea, select, [contenteditable="true"]');
+        if (typing) return;
+        event.preventDefault();
+        setFullPage(value => !value);
+      }
+    };
+    window.addEventListener('keydown', escape);
+    return () => { window.removeEventListener('keydown', escape); document.body.style.overflow = previousOverflow; if(el?.open){if(typeof el.close==='function')el.close();else el.removeAttribute('open');} };
+  }, [handleEscape]);
+  useEffect(() => {
+    if (!frameDocument) return;
+    const escape = (event:KeyboardEvent) => { if(event.key === 'Escape') {event.preventDefault(); handleEscape();} };
+    frameDocument.addEventListener('keydown', escape);
+    return () => frameDocument.removeEventListener('keydown', escape);
+  }, [frameDocument, handleEscape]);
+  /* Live stylesheet mirroring into the iframe. Template websites are
+   * code-split, so their CSS reaches the host <head> only after the lazy
+   * chunk loads — a one-time copy at iframe load misses it and the template
+   * renders as unstyled text. The sync keeps the frame's styles current. */
+  const stopStyleSync = useRef<(() => void) | null>(null);
+  useEffect(() => () => { stopStyleSync.current?.(); stopStyleSync.current = null; }, []);
+  /* Fit-to-stage scaling: the preview keeps its true device viewport width
+   * and is scaled down visually when the stage is narrower, so there is
+   * never a nested horizontal scrollbar and the frame is never clipped. */
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      if (rect) setStageSize({ width: rect.width, height: rect.height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const frame = PREVIEW_DEVICES.find(preset => preset.id === device) ?? PREVIEW_DEVICES[0];
+  /* Full-page desktop is fluid (100% of the viewport); tablet/mobile keep their
+   * true device widths so their responsive layouts stay honest. */
+  const frameWidth = previewFrameWidth({ fullPage, device, stageWidth: stageSize.width, desktopWidth: frame.width });
+  /* A full-page desktop preview is genuinely fluid: the iframe is 100% of the
+   * screen instead of a 1280px viewport scaled to fit. */
+  const fluidDesktop = fullPage && device === 'desktop';
+  const scale = !fluidDesktop && stageSize.width > 0 ? Math.min(1, stageSize.width / frameWidth) : 1;
+  const frameHeight = !fluidDesktop && stageSize.height > 0 ? Math.round(stageSize.height / scale) : undefined;
+  const baseExtras = {...DEFAULT_EXTRAS, gallery: [] as string[]};
+  const profile:SalonProfile = {...INITIAL_SALON_PROFILE, businessType:t.id, businessName:t.title, tagline:t.tagline, about:t.about, ownerName:t.ownerName, ownerRole:t.ownerRole, ownerPhotoUrl:t.ownerPhotoUrl, phone:t.phone, whatsapp:t.whatsapp, coverImageUrl:t.coverImageUrl, themePreset:t.themePreset, themeAccentKey:DEFAULT_CATEGORY_ACCENTS[t.id], city:t.defaultCity, address:t.defaultAddress, postalCode:t.defaultPostalCode, instagramHandle:t.instagramHandle, subdomain:'', requireDeposit:false};
+  const previewProfile: SalonProfile = vedaWorkspace ? vedaWorkspace.profile : customized ? customized.workspace.profile : profile;
+  const previewServices: SalonService[] = vedaWorkspace ? vedaWorkspace.services : customized ? customized.workspace.services : (t.services as SalonService[]);
+  const previewStylists: Stylist[] = vedaWorkspace ? vedaWorkspace.stylists : customized ? customized.workspace.stylists : (t.stylists as Stylist[]);
+  /* Both original header buttons live inside this one merged action, so every
+   * customizer drawer, auth gate and create-website hand-off still triggers —
+   * it is simply organised instead of overlapping. */
+  const customizeAction: TemplateAction = hasCustomizer && !requireAuthToCustomize
+    ? { id: 'customize', label: 'Customize this template', description: 'Open this template’s design studio: brand, sections, services and media.', icon: Sliders, onSelect: () => setCustomizerOpen(true) }
+    : { id: 'customize', label: 'Customize this template', description: requireAuthToCustomize ? 'The preview stays free — sign up when you are ready to customise.' : 'Start the guided setup and tailor this template to your studio.', icon: Sliders, onSelect: () => onChoose() };
+  const buildAction: TemplateAction = {
+    id: 'build',
+    label: 'Create my website with this template',
+    description: customized || vedaWorkspace
+      ? 'Carry your saved customisations into your own salon website.'
+      : 'Set up your own salon website on this template — nothing publishes until you say so.',
+    icon: Rocket,
+    onSelect: () => (hasCustomizer && !requireAuthToCustomize ? onChoose(customized?.config, vedaWorkspace ?? undefined) : onChoose()),
+  };
+  const templateActions = [customizeAction, buildAction];
+  return <dialog ref={dialog} aria-labelledby="template-preview-title" data-preview-mode={fullPage ? 'full-page' : 'windowed'} onCancel={event => {event.preventDefault(); handleEscape();}} className={previewDialogClass(fullPage)}>
+    <div className="h-full flex flex-col bg-slate-100 text-slate-900">
+      <header className={`relative z-30 shrink-0 bg-white border-b border-slate-200 flex flex-wrap items-center gap-x-3 gap-y-2 ${fullPage ? 'px-2.5 py-1.5' : 'px-3 sm:px-5 py-2'}`}>
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="flex items-center gap-2">
+            <NexoraBrandMark size="sm" />
+            <h2 id="template-preview-title" className="font-bold text-sm sm:text-base leading-tight truncate">{nexoraDisplayName(templateId, t.title)}</h2>
+            {fullPage && <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Full page</span>}
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-sm text-[#151c27] truncate">{template.title}</span>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#f4f2fb] text-[#4c3a7a]">
-                {template.id} {template.category}
+          {!fullPage && <>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 font-bold text-slate-700">
+                <span className="font-mono text-[10px] text-slate-500">{nexoraTemplateMeta(templateId)?.templateNumber}</span>
+                {nexoraTemplateMeta(templateId)?.categoryName || t.shortName}
               </span>
-            </div>
-            <p className="text-xs text-[#525b6c] truncate">
-              Explore freely — no account needed to preview · Demo brand: {template.demoBrand}
+              <span className="truncate">{requireAuthToCustomize ? 'Explore freely — no account needed to preview. Sign up only when you customize.' : 'Live template demo with sample content; demo bookings are not submitted'}{!requireAuthToCustomize && hasCustomizer && (customized || vedaWorkspace) ? ' · Your customized demo — nothing is published until you create your website' : ''}</span>
             </p>
-          </div>
+            <p className="mt-0.5 text-[10px] text-slate-400">Salon demo brand: {t.title}</p>
+          </>}
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Switch template"
-            value={template.id}
-            onChange={(e) => {
-              const found = templates.find((t) => t.id === e.target.value);
-              if (found) onSelectTemplate(found);
-            }}
-            className="h-9 rounded-lg border border-[#d6d9e6] bg-white px-2.5 text-xs font-semibold text-[#151c27]"
-          >
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.id} · {t.title}
-              </option>
-            ))}
-          </select>
-
-          <div className="inline-flex rounded-lg border border-[#d6d9e6] bg-[#f8f9fc] p-0.5">
-            {(
-              [
-                { id: 'desktop', label: 'Desktop', Icon: Monitor },
-                { id: 'tablet', label: 'Tablet', Icon: Tablet },
-                { id: 'mobile', label: 'Mobile', Icon: Smartphone },
-              ] as const
-            ).map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setViewport(id)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition ${
-                  viewport === id
-                    ? 'bg-[#15182b] text-white'
-                    : 'text-[#525b6c] hover:text-[#151c27]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
+          <select aria-label="Preview template" value={templateId} onChange={event => onSelectPreview(event.target.value as BusinessTypeId)} className={`min-h-[44px] border border-slate-300 bg-white rounded-lg px-2 text-xs max-w-36 sm:max-w-60 ${fullPage ? 'hidden sm:block' : ''}`}>{sortTemplatesByPriority(Object.values(CATEGORY_TEMPLATES)).map(template => <option key={template.id} value={template.id}>{nexoraDisplayName(template.id, template.shortName)}</option>)}</select>
+          <PreviewViewportControls device={device} onDeviceChange={setDevice} fullPage={fullPage} onToggleFullPage={() => setFullPage(value => !value)} />
+          <UnifiedTemplateActionButton actions={templateActions} badge={customized || vedaWorkspace ? 'Customized' : undefined} />
+          <button type="button" autoFocus onClick={onClose} aria-label={fullPage ? 'Exit full-page preview and close' : 'Close template preview'} title="Close template preview (Esc)" className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white hover:bg-slate-100"><X size={16} aria-hidden="true" /></button>
+        </div>
+      </header>
+      <div className={previewStageClass(fullPage)}>
+        <div ref={stageRef} className="h-full w-full flex justify-center overflow-hidden">
+          <div style={{ width: fluidDesktop ? '100%' : Math.round(frameWidth * scale), height: '100%' }} className={previewFrameClass(fullPage)}>
+            <iframe title={`${nexoraDisplayName(templateId, t.title)} live ${device} preview`} srcDoc={PREVIEW_FRAME_HTML} onLoad={event => {
+              const doc = event.currentTarget.contentDocument;
+              if (!doc) return;
+              stopStyleSync.current?.();
+              stopStyleSync.current = syncPreviewStyles(doc);
+              doc.documentElement.style.fontFamily = 'Inter, sans-serif';
+              doc.documentElement.style.background = '#fff';
+              setFrameDocument(doc);
+            }} style={{width:fluidDesktop ? '100%' : frameWidth,height:frameHeight ?? '100%',border:0,display:'block',transform:scale < 1 ? `scale(${scale})` : undefined,transformOrigin:'top left'}} className="bg-white"/>
           </div>
-
-          <button
-            type="button"
-            onClick={() => onCustomize(template)}
-            className="h-9 px-3.5 rounded-lg border border-[#d6d9e6] bg-white hover:bg-[#f6f6fb] text-xs font-bold text-[#151c27] transition"
-          >
-            Customize this template
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onCustomize(template)}
-            className="h-9 px-4 rounded-lg bg-[#15182b] hover:bg-[#232846] text-xs font-bold text-white transition"
-          >
-            Create my website with this template
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close preview"
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-[#d6d9e6] text-[#525b6c] hover:text-[#151c27] hover:bg-[#f4f5fa]"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
+        {frameDocument?.getElementById('template-root') && createPortal(<AppErrorBoundary resetKey={templateId} onRecover={onClose}><Suspense fallback={<p className="p-8 text-center">Loading live template…</p>}><TemplateBookingPreview.Provider value><LiveWebsite key={`${templateId}-${customized ? 'custom' : 'demo'}`} readOnly previewDocument={frameDocument} profile={previewProfile} services={previewServices} stylists={previewStylists} loyaltyConfig={vedaWorkspace?.loyaltyConfig} onAddAppointment={async () => {throw new Error('This is a template demo. Customize and publish your salon to accept bookings.');}}/></TemplateBookingPreview.Provider></Suspense></AppErrorBoundary>,frameDocument.getElementById('template-root')!)}
       </div>
-
-      {/* Rendered template viewport */}
-      <div className="mx-auto w-full max-w-[1260px] flex-1 overflow-y-auto rounded-b-2xl bg-[#eef0f6] p-3 sm:p-6">
-        <div
-          className={`mx-auto w-full ${frameMaxWidth} rounded-2xl overflow-hidden shadow-2xl border border-black/10 transition-all duration-300`}
-          style={{ backgroundColor: template.accentBg, color: template.accentText }}
-        >
-          {/* Salon site top nav */}
-          <header
-            className="px-6 py-4 flex items-center justify-between gap-4 border-b"
-            style={{
-              borderColor: isDarkTemplate ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
-            }}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className="w-9 h-9 rounded-full border flex items-center justify-center font-bold text-sm shrink-0"
-                style={{
-                  borderColor: isDarkTemplate ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.2)',
-                }}
-              >
-                {template.demoBrand.charAt(0)}
-              </div>
-              <div className="min-w-0">
-                <div className="font-bold text-sm truncate">{template.demoBrand}</div>
-                <div className="text-[11px] opacity-70 flex items-center gap-1">
-                  <MapPin className="w-3 h-3" /> {template.city}
-                </div>
-              </div>
-            </div>
-
-            {viewport !== 'mobile' && (
-              <nav className="hidden md:flex items-center gap-5 text-xs font-semibold opacity-85">
-                <a href="#preview-services" className="hover:opacity-100">Services</a>
-                <a href="#preview-team" className="hover:opacity-100">Specialists</a>
-                <a href="#preview-gallery" className="hover:opacity-100">Gallery</a>
-              </nav>
-            )}
-
-            <a
-              href="#preview-services"
-              className="px-4 py-2 rounded-full text-xs font-bold text-white shrink-0"
-              style={{ backgroundColor: template.accentButton }}
-            >
-              Book Appointment
-            </a>
-          </header>
-
-          {/* Salon site hero */}
-          <section className={`p-6 sm:p-10 grid gap-8 items-center ${viewport === 'mobile' ? 'grid-cols-1' : 'md:grid-cols-2'}`}>
-            <div>
-              <span
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wide uppercase mb-4"
-                style={{ backgroundColor: template.surfaceBg }}
-              >
-                <Sparkles className="w-3 h-3" /> {template.category}
-              </span>
-              <h1 className="nx-heading text-3xl sm:text-4xl font-bold leading-tight mb-4">
-                {template.heroTitle}
-              </h1>
-              <p className="text-sm sm:text-base opacity-80 leading-relaxed mb-6">
-                {template.heroSubtitle}
-              </p>
-
-              <div className="flex flex-wrap gap-3 mb-6">
-                <a
-                  href="#preview-services"
-                  className="px-5 py-2.5 rounded-full text-xs font-bold text-white inline-flex items-center gap-2"
-                  style={{ backgroundColor: template.accentButton }}
-                >
-                  <Calendar className="w-3.5 h-3.5" /> Book Your Visit
-                </a>
-                <a
-                  href="#preview-services"
-                  className="px-5 py-2.5 rounded-full text-xs font-bold border"
-                  style={{
-                    borderColor: isDarkTemplate ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.18)',
-                  }}
-                >
-                  Explore Services
-                </a>
-              </div>
-
-              <div className="grid grid-cols-3 gap-4 pt-5 border-t" style={{ borderColor: isDarkTemplate ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
-                <div>
-                  <div className="text-xl font-bold flex items-center gap-1">
-                    {template.rating} <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                  </div>
-                  <div className="text-[11px] opacity-70">Client Rating</div>
-                </div>
-                <div>
-                  <div className="text-xl font-bold">{template.services.length}+</div>
-                  <div className="text-[11px] opacity-70">Signature Services</div>
-                </div>
-                <div>
-                  <div className="text-xl font-bold">{template.team.length}</div>
-                  <div className="text-[11px] opacity-70">Specialists</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative">
-              <div className="rounded-3xl overflow-hidden aspect-[4/4.3] shadow-lg">
-                <img
-                  src={template.heroImage}
-                  alt={template.demoBrand}
-                  className="w-full h-full object-cover object-top"
-                />
-              </div>
-              <div
-                className="mt-3 sm:mt-0 sm:absolute sm:bottom-4 sm:left-4 sm:right-4 rounded-xl p-3.5 backdrop-blur-md shadow-md border"
-                style={{
-                  backgroundColor: isDarkTemplate ? 'rgba(24,24,28,0.88)' : 'rgba(255,255,255,0.92)',
-                  borderColor: isDarkTemplate ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)',
-                }}
-              >
-                <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
-                  Signature Highlights
-                </div>
-                <div className="text-xs font-semibold mt-0.5">
-                  {template.highlights.join(' · ')}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Services grid */}
-          <section id="preview-services" className="px-6 sm:px-10 py-8">
-            <div className="flex items-end justify-between gap-4 mb-5">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-widest opacity-65">Service Menu</p>
-                <h2 className="nx-heading text-2xl font-bold">Curated Treatments &amp; Pricing</h2>
-              </div>
-              {bookedService && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
-                  <Check className="w-3.5 h-3.5" /> Selected: {bookedService}
-                </div>
-              )}
-            </div>
-
-            <div className={`grid gap-4 ${viewport === 'mobile' ? 'grid-cols-1' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
-              {template.services.map((service) => (
-                <div
-                  key={service.name}
-                  className="rounded-2xl overflow-hidden border flex flex-col"
-                  style={{
-                    backgroundColor: template.surfaceBg,
-                    borderColor: isDarkTemplate ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
-                  }}
-                >
-                  {service.image && (
-                    <img
-                      src={service.image}
-                      alt={service.name}
-                      className="w-full h-40 object-cover"
-                    />
-                  )}
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                    <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="font-bold text-sm">{service.name}</h3>
-                        <span className="font-bold text-sm shrink-0">₹{service.priceInr.toLocaleString('en-IN')}</span>
-                      </div>
-                      <p className="text-xs opacity-75 mt-1">{service.description}</p>
-                    </div>
-                    <div className="flex items-center justify-between pt-2 border-t text-xs" style={{ borderColor: isDarkTemplate ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }}>
-                      <span className="opacity-70">{service.durationMin} mins</span>
-                      <button
-                        type="button"
-                        onClick={() => setBookedService(service.name)}
-                        className="px-3 py-1.5 rounded-lg font-bold text-white"
-                        style={{ backgroundColor: template.accentButton }}
-                      >
-                        Select Slot
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Specialists */}
-          <section id="preview-team" className="px-6 sm:px-10 py-8">
-            <p className="text-[11px] font-bold uppercase tracking-widest opacity-65">Team</p>
-            <h2 className="nx-heading text-2xl font-bold mb-5">Meet Our Specialists</h2>
-            <div className={`grid gap-4 ${viewport === 'mobile' ? 'grid-cols-1' : 'sm:grid-cols-3'}`}>
-              {template.team.map((member) => (
-                <div
-                  key={member.name}
-                  className="rounded-2xl overflow-hidden border p-3 flex items-center gap-3"
-                  style={{
-                    backgroundColor: template.surfaceBg,
-                    borderColor: isDarkTemplate ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)',
-                  }}
-                >
-                  <img
-                    src={member.image}
-                    alt={member.name}
-                    className="w-14 h-14 rounded-xl object-cover shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <div className="font-bold text-sm truncate">{member.name}</div>
-                    <div className="text-xs opacity-75 truncate">{member.role}</div>
-                    <div className="text-[11px] opacity-60 mt-0.5">{member.experience} experience</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      </div>
+      {customizerOpen && isMens && createPortal(<div className="fixed inset-0 z-[120] overflow-y-auto bg-[#f3eee5]" role="dialog" aria-modal="true" aria-label="Customize Template 15"><KeshKraftEditor workspace={{profile:previewProfile,services:previewServices,stylists:previewStylists,loyaltyConfig:vedaWorkspace?.loyaltyConfig}} onSave={next=>setVedaWorkspace(next)} onClose={()=>setCustomizerOpen(false)}/></div>,dialog.current!)}
+      {customizerOpen && isVeda && createPortal(
+        <AppErrorBoundary resetKey="veda-customizer" onRecover={() => setCustomizerOpen(false)}>
+          <Suspense fallback={<p className="p-8 text-center" role="status">Loading the Template 14 customizer…</p>}>
+            <VedaCustomizerGate
+              demoMode
+              siteId=""
+              profile={vedaWorkspace ? vedaWorkspace.profile : profile}
+              services={previewServices}
+              stylists={previewStylists}
+              initialTab="launch"
+              onApply={(next) => setVedaWorkspace({ profile: next.profile, services: next.services, stylists: next.stylists })}
+              onPublish={async () => undefined}
+              onClose={() => setCustomizerOpen(false)}
+            />
+          </Suspense>
+        </AppErrorBoundary>,
+        document.body,
+      )}
+      {customizerOpen && !isVeda && !isMens && hasCustomizer && createPortal(
+        <AppErrorBoundary resetKey="arch-flutter-customizer" onRecover={() => setCustomizerOpen(false)}>
+          <Suspense fallback={<p className="p-8 text-center" role="status">Loading the Template 13 customizer…</p>}>
+            <ArchFlutterCustomizerGate
+              demoMode
+              siteId=""
+              profile={profile}
+              services={previewServices}
+              stylists={previewStylists}
+              extras={customized ? customized.workspace.extras : baseExtras}
+              initialTab="brand"
+              onApply={(workspace, config) => { setCustomized({ workspace, config }); }}
+              onClose={() => setCustomizerOpen(false)}
+            />
+          </Suspense>
+        </AppErrorBoundary>,
+        document.body,
+      )}
     </div>
-  );
-};
+  </dialog>;
+}

@@ -10,4 +10,6 @@ The policy allows the configured Supabase project and its Realtime WebSocket for
 
 `style-src` and `style-src-attr` retain `unsafe-inline` because the current React templates rely on runtime style attributes for theme variables, image crops, and map geometry. This is a scoped compatibility exception: `script-src` and `script-src-attr` remain strict. Uploaded images should use Supabase Storage; a custom external image host must be explicitly reviewed and added to `img-src` (and `connect-src` only if browser-side URL import needs it).
 
+The isolated local-preview server has one narrowly scoped exception: when `STUDIOFLOW_PREVIEW_ISOLATION=1`, its runtime CSP permits the reserved `https://studioflow-preview.invalid` fixture origin in `connect-src` so Playwright can intercept and abort fixture requests before any external network access. This host is absent from the default runtime policy and the static Vercel production policy. Do not add broad `*.invalid`, wildcard, or production Supabase fallback entries.
+
 Keep CSP changes paired with `scripts/verify-security-policy.mjs`. The offline policy verifier exercises public/private root query variants, non-GET requests, customer/app CTA fallbacks, and strict deny headers on all non-root routes. A live browser smoke test is still required to confirm the customer app loads inside all 16 template previews.

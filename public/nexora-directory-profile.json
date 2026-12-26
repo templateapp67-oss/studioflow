@@ -4,7 +4,12 @@
   "@id": "https://nexorasalon.online/#organization",
   "name": "NEXORA Salon OS",
   "url": "https://nexorasalon.online/",
-  "description": "A salon website builder and business-management platform for salons, spas and beauty businesses.",
+  "description": "NEXORA SalonOS is a product brand of Rogentara Technologies Private Limited. It is a salon software platform for salons, spas and beauty studios, with a website builder, customer booking app and salon management tools.",
+  "parentOrganization": {
+    "@type": "Organization",
+    "name": "Rogentara Technologies Private Limited",
+    "url": "https://nexorasalon.online/about"
+  },
   "contactPoint": {
     "@type": "ContactPoint",
     "contactType": "customer support",

@@ -52,6 +52,11 @@ const EXPECTED = [
 ] as const;
 
 assert.equal(NEXORA_TEMPLATE_META.length, 16, 'exactly sixteen NEXORA templates');
+const ownerNavigationSource = readFileSync('src/lib/ownerNavigation.ts', 'utf8');
+assert.match(ownerNavigationSource, /16 templates mein se design choose karein/,
+  'owner onboarding describes all sixteen templates');
+assert.doesNotMatch(ownerNavigationSource, /15 templates mein se/,
+  'owner onboarding does not advertise an incomplete template count');
 assert.equal(Object.keys(CATEGORY_TEMPLATES).length, 16, 'the template registry holds sixteen templates');
 for (const [index, [id, displayName, categoryName, description]] of EXPECTED.entries()) {
   const meta = nexoraTemplateMeta(id)!;
