@@ -26,7 +26,7 @@ export function CustomerExplore({salons,loading,error,refresh,favorites,save,ope
  },[jobsKey,needsSlots]);
  const checking=needsSlots&&(availability.key!==jobsKey||availability.loading),results=needsSlots?checking?[]:base.filter(m=>availability.slots[m.salon.slug]):base;
  const published=results.filter(m=>!m.salon.demoTemplateId).length,demos=results.length-published;
- const treatments=[...new Set(salons.flatMap(s=>menu(s).map(x=>x.category).filter(Boolean)))].sort();
+ const treatments=[...new Set(salons.flatMap(s=>menu(s).map(x=>x.category).filter((category):category is string=>Boolean(category))))].sort();
  const set=<K extends keyof ExploreFilters>(key:K,value:ExploreFilters[K])=>setFilters(f=>({...f,[key]:value}));
  function reset(){setFilters({...DEFAULT_EXPLORE_FILTERS});setDay('any');setPeriod('any');setNotice('')}
  return <div className="cr-explore"><header className="cr-explore-heading"><div><h1>Explore & Discover Salons</h1><p aria-live="polite">{loading?'Loading salons…':checking?'Checking live salon availability…':`${published} published salon${published===1?'':'s'} match your exact requirements`}</p>{demos>0&&<small>{demos} labelled template demo{demos===1?'':'s'} also available</small>}</div><div className="cr-explore-views"><button aria-pressed={view==='list'} onClick={()=>setView('list')}><List size={13}/>List</button><button aria-pressed={view==='map'} onClick={()=>setView('map')}><Map size={13}/>Map View</button></div></header>

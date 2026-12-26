@@ -23,7 +23,7 @@ function readRecoveryFlag(): boolean {
  * synchronously, so the client must not suspend on its lazy App.tsx wrapper
  * while React is hydrating the server HTML.
  */
-export function PublishedSalonHydrationApp() {
+export function PublishedSalonHydrationApp({ slugOverride = '' }: { slugOverride?: string } = {}) {
   const [recovery, setRecovery] = useState(readRecoveryFlag);
   const onRecovery = useCallback(() => {
     try { sessionStorage.setItem('studioflow_recovery', '1'); } catch { /* storage may be unavailable */ }
@@ -40,8 +40,9 @@ export function PublishedSalonHydrationApp() {
       ? payload.slug
       : '';
   } catch {
-    // A malformed or missing SSR payload leaves the route to the app fallback.
+    // Fall back only to a separately validated same-origin site hint.
   }
+  if (!slug && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(slugOverride)) slug = slugOverride;
 
   if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
   if (!slug) return null;

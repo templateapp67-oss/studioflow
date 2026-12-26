@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { normalizeCustomerPhone } from '../../lib/customerPhoneIdentity';
 import { normalizeCustomerLoginIdentifier, type CustomerLoginIdentifier } from '../../lib/customerIdentity';
 import { AuthPage } from '../AuthPage';
+import { customerBookingReturnPath } from '../../lib/bookingDeepLink';
 
 const RESEND_WAIT = 60;
 
@@ -102,7 +103,7 @@ export function CustomerEmailSignIn({
       const response = normalized.kind === 'email'
         ? await supabase.auth.signInWithOtp({
             email: normalized.value,
-            options: { shouldCreateUser: false },
+            options: { shouldCreateUser: false, ...(customerBookingReturnPath(location.search) ? { emailRedirectTo: location.origin + customerBookingReturnPath(location.search) } : {}) },
           })
         : await supabase.auth.signInWithOtp({
             phone: normalized.value,
@@ -248,7 +249,7 @@ export function CustomerEmailSignIn({
   }
 
   if (accountForm) return <div className="cr-email-signin">
-    <AuthPage key={accountForm} compact customerMode initialMode={accountForm}/>
+    <AuthPage key={accountForm} compact customerMode initialMode={accountForm} redirectPathOverride={customerBookingReturnPath(location.search) || undefined}/>
     <button type="button" className="cr-text-button" onClick={() => setAccountForm(null)}>Back to email or phone code</button>
   </div>;
 

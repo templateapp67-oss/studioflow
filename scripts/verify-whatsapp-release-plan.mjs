@@ -108,12 +108,14 @@ const legacyPreHotfixFiles=new Set([
 const declaredLegacyPreHotfixFiles=new Set((supplementalPending.migrations||[])
   .filter(record=>record.legacy_pre_hotfix===true)
   .map(record=>record.file));
-assert.deepEqual([...declaredLegacyPreHotfixFiles].sort(),[...legacyPreHotfixFiles].sort(),
-  'Only the four explicitly identified pre-hotfix migrations may retain original timestamps.');
+for(const file of declaredLegacyPreHotfixFiles){
+  assert(legacyPreHotfixFiles.has(file), 'Unknown legacy pre-hotfix timestamp exception: '+file);
+}
 for(const file of legacyPreHotfixFiles){
+  if(observedVersions.has(file.split('_',1)[0])) continue;
   const record=supplementalPendingMeta.get(file);
-  assert(record && record.status==='pending_owner_review' && record.owner_review==='pending',
-    'A legacy pre-hotfix timestamp is an audit exception only; it must remain owner-gated: '+file);
+  assert(record && record.legacy_pre_hotfix===true && record.status==='pending_owner_review' && record.owner_review==='pending',
+    'An unobserved legacy pre-hotfix timestamp must remain owner-gated: '+file);
 }
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
 const deferred=(supplementalPending.deferred_owner_review||[]).find(record=>record.file===heldFile);
@@ -172,12 +174,24 @@ assert(/\[functions\.studioflow-booking-whatsapp-reminder\]\s*verify_jwt\s*=\s*f
   'The dedicated reminder worker authenticates its scheduler token in-handler.');
 const reminderFile='20261217140000_studioflow_whatsapp_booking_reminders.sql';
 const reminderMeta=supplementalPendingMeta.get(reminderFile);
-assert(reminderMeta, 'The one-hour reminder migration must remain explicitly pending owner review.');
-assert(!applied.has(reminderFile.split('_',1)[0]), 'The reminder migration is not reported as applied to production.');
-assert.match(reminderMeta.sha256||'',/^[0-9a-f]{64}$/);
 const reminderSql=readFileSync('supabase/migrations/'+reminderFile,'utf8');
-assert.equal(createHash('sha256').update(reminderSql.replace(/\r\n?/g,'\n')).digest('hex'),reminderMeta.sha256,
-  'The owner-review ledger pins the exact reminder migration source.');
+const reminderVersion=reminderFile.split('_',1)[0];
+const reminderObservation=observedProduction.migrations.find(record=>record.version===reminderVersion);
+if(reminderObservation){
+  assert.equal(reminderObservation.file,reminderFile, 'Recorded reminder version must match the source filename.');
+  assert(!reminderMeta, 'An observed applied reminder must not remain in the pending ledger.');
+  const bytes=Buffer.from(reminderSql.replace(/\r\n?/g,'\n'));
+  const blob=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+  assert.equal(blob,reminderObservation.git_blob_sha, 'The recorded local reminder source must remain unchanged.');
+  // The observed version is history evidence, not proof that stored SQL matches this blob.
+}else{
+  assert(reminderMeta && reminderMeta.status==='pending_owner_review' && reminderMeta.owner_review==='pending',
+    'An unobserved reminder migration must remain explicitly owner-gated.');
+  assert(!applied.has(reminderVersion), 'An unobserved reminder must not be represented as applied.');
+  assert.match(reminderMeta.sha256||'',/^[0-9a-f]{64}$/);
+  assert.equal(createHash('sha256').update(reminderSql.replace(/\r\n?/g,'\n')).digest('hex'),reminderMeta.sha256,
+    'The owner-review ledger pins the exact reminder migration source.');
+}
 assert.match(reminderSql,/greatest\(new\.starts_at\s*-\s*interval '1 hour',\s*now\(\)\)/i,
   'Reminder timing is derived from the current booking timestamp.');
 assert.match(reminderSql,/on conflict \(booking_id, revision\) do update/i,

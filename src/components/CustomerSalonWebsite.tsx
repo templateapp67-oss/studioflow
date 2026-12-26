@@ -1,5 +1,6 @@
 import {TemplateBookingPreview} from '../lib/templateBookingPreview';
 import {isBookingServiceActive} from '../lib/bookingSelection';
+import {lowestKnownPrice} from '../lib/customerServicePrice';
 import { OwnerDraftBookingPreview } from '../lib/ownerBookingPreview';
 import {KeshKraftWebsite} from './keshkraft/KeshKraftWebsite';
 import {AureliaBeautyWebsite} from './aurelia/AureliaBeautyWebsite';
@@ -98,7 +99,7 @@ import {VedaSanjeevaniWebsite} from './veda-sanjeevani/VedaSanjeevaniWebsite';
 import {LuxuryEditorialWebsite} from './LuxuryEditorialWebsite';
 import {AuraUnisexWebsite} from './AuraUnisexWebsite';
 
-const money=(value:number)=>'₹'+Number(value||0).toLocaleString('en-IN');
+const money=(value:number|null)=>value === null ? 'Price on request' : '₹'+Number(value||0).toLocaleString('en-IN');
 
 function SalonWhatsAppFloatingButton({profile,live}:{profile:SalonWebsitePreviewProps['profile'];live?:boolean}) {
  const salonName=profile.businessName||'the salon';
@@ -210,6 +211,8 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
  const [myBookings,setMyBookings]=useState(false);
  const [viewStaff,setViewStaff]=useState(()=>new URLSearchParams(typeof location==='undefined'?'':location.search).get('stylist')||'');
  const visible=websiteSections(profile),template=CATEGORY_TEMPLATES[profile.businessType]||CATEGORY_TEMPLATES.hair_salon;
+ const sectionVisible=(key:string):boolean => Object.hasOwn(visible,key) && Boolean(visible[key as keyof typeof visible]);
+ const startingPrice=lowestKnownPrice(services);
  const palette=ACCENT_PALETTES[(profile.themeAccentKey||DEFAULT_CATEGORY_ACCENTS[profile.businessType]) as AccentPaletteKey]||ACCENT_PALETTES.slate;
  const barber=profile.businessType==='barber';
  const roopMahal=profile.businessType==='beauty_parlour';
@@ -267,7 +270,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
  const ownerDraftPreview=React.useContext(OwnerDraftBookingPreview);
  const templateBookingPreview=React.useContext(TemplateBookingPreview);
  const clinicTeam=profile.subdomain?team.filter(s=>!['sk-st-1','sk-st-2','sk-st-3'].includes(s.id)).map(s=>s.avatarUrl?.toLowerCase().includes('images.unsplash.com')?{...s,avatarUrl:''}:s):team;
- const clinicBookingAvailable=Boolean(visible.bookings && (ownerDraftPreview || templateBookingPreview || profile.subdomain) && clinicBookable.length && clinicTeam.length && onAddAppointment && (profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false);
+ const clinicBookingAvailable=Boolean(visible.bookings && (ownerDraftPreview || templateBookingPreview || profile.subdomain) && clinicBookable.length && clinicTeam.length && (profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false);
  const pinkyCoreServices=pinkyNails?pinkyServices:pinkyServices;
  const nailCategories=pinkyNails?Array.from(new Set(pinkyCoreServices.map(s=>(s.category||'').trim()).filter(Boolean))):[];
  const reviews=clientExperiences(profile);
@@ -395,7 +398,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
     :!pinkyExt.disableImageFallbacks
   )
  );
- const dock=[['promo','Offers','salon-promo'],['services','Services','services-section'],['stylists','Our Team','salon-team'],['gallery','Lookbook','salon-lookbook'],['testimonials','Reviews','salon-testimonials'],['location','Location','salon-location']].filter(([key,,id])=>visible[key]&&(!roopMahal||roopAvailableTargets.has(id))&&(!pinkyNails||pinkyAvailableTargets.has(id)));
+ const dock=[['promo','Offers','salon-promo'],['services','Services','services-section'],['stylists','Our Team','salon-team'],['gallery','Lookbook','salon-lookbook'],['testimonials','Reviews','salon-testimonials'],['location','Location','salon-location']].filter(([key,,id])=>sectionVisible(key)&&(!roopMahal||roopAvailableTargets.has(id))&&(!pinkyNails||pinkyAvailableTargets.has(id)));
 
  const heading=(key:string,fallback:string)=>profile.sectionHeadings?.[key]||fallback;
  const shared={profile,services:roopMahal?roopServices:services,onBook:(selected?:SalonService)=>book(selected),readOnly:true,policies,onMyBookings:()=>setMyBookings(true),loyaltyConfig,customerSignedIn,onCustomerAccount:()=>customer('signin')};
@@ -477,7 +480,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
       so a template preview never fabricates availability. */}
   <HairSpaWebsite profile={profile} services={keshServices} stylists={team} galleryPhotos={galleryEntries} shared={shared} bookingAvailable={Boolean(ownerDraftPreview || templateBookingPreview || profile.subdomain)} /* Social profiles are rendered by the Template 06 footer, and the page
       hides any owner section that has no saved content. */
-  enabledSections={['hero','services','about','stylists','gallery','testimonials','location','promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])} showPackages={visible.packages} customerSignedIn={customerSignedIn} customerName={customerName} customerPhotoUrl={customerPhotoUrl} onBook={(selected,specialist)=>book(selected,specialist)} onAccount={mode=>customer(mode||'signin')} onMyBookings={()=>setMyBookings(true)} onViewSpecialist={id=>setViewStaff(id)}/>
+  enabledSections={['hero','services','about','stylists','gallery','testimonials','location','promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))} showPackages={visible.packages} customerSignedIn={customerSignedIn} customerName={customerName} customerPhotoUrl={customerPhotoUrl} onBook={(selected,specialist)=>book(selected,specialist)} onAccount={mode=>customer(mode||'signin')} onMyBookings={()=>setMyBookings(true)} onViewSpecialist={id=>setViewStaff(id)}/>
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={services} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
   <CustomerBookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={keshServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
@@ -490,7 +493,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    stylists={team}
    galleryPhotos={galleryEntries}
    shared={shared}
-   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])}
+   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))}
    showPackages={visible.packages}
    customerSignedIn={customerSignedIn}
    customerName={customerName}
@@ -515,7 +518,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    stylists={team}
    galleryPhotos={galleryEntries}
    shared={shared}
-   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])}
+   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))}
    showPackages={visible.packages}
    customerSignedIn={customerSignedIn}
    customerName={customerName}
@@ -542,7 +545,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    stylists={team}
    galleryPhotos={galleryEntries}
    shared={shared}
-   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])}
+   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))}
    showPackages={visible.packages}
    customerSignedIn={customerSignedIn}
    customerName={customerName}
@@ -569,7 +572,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    stylists={team}
    galleryPhotos={galleryEntries}
    shared={shared}
-   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])}
+   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))}
    showPackages={visible.packages}
    customerSignedIn={customerSignedIn}
    customerName={customerName}
@@ -597,7 +600,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    stylists={team}
    galleryPhotos={galleryEntries}
    shared={shared}
-   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])}
+   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))}
    showPackages={visible.packages}
    customerSignedIn={customerSignedIn}
    customerName={customerName}
@@ -630,7 +633,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    stylists={team}
    galleryPhotos={galleryEntries}
    shared={shared}
-   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])}
+   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))}
    showPackages={visible.packages}
    customerSignedIn={customerSignedIn}
    customerName={customerName}
@@ -656,7 +659,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    stylists={team}
    galleryPhotos={galleryEntries}
    shared={shared}
-   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])}
+   enabledSections={['promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))}
    showPackages={visible.packages}
    customerSignedIn={customerSignedIn}
    customerName={customerName}
@@ -684,7 +687,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    stylists={team}
    galleryPhotos={galleryEntries}
    shared={shared}
-   enabledSections={['hero','services','about','stylists','gallery','testimonials','location','promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])}
+   enabledSections={['hero','services','about','stylists','gallery','testimonials','location','promo','videos','social','loyalty','policies','share'].filter(section=>sectionVisible(section))}
    showPackages={visible.packages}
    customerSignedIn={customerSignedIn}
    customerName={customerName}
@@ -723,7 +726,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    {(
    <>
     <div data-layout="hero" id="salon-home">
-     {visible.hero&&(barber?<BarberReferenceHero profile={profile} services={services} team={team} showMetrics={visible.metrics} onBook={book} whatsapp={wa}/>:roopMahal?<RoopMahalHero profile={profile} onBook={roopBookingFlowAvailable?book:undefined} bookingAvailable={roopBookingFlowAvailable} hasServicesTarget={roopHasServicesDestination}/>:pinkyNails?<PinkyNailsHero profile={profile} onBook={pinkyBookingFlowAvailable?book:undefined} bookingAvailable={pinkyBookingFlowAvailable} hasServicesTarget={pinkyAvailableTargets.has('services-section')}/>:<section className="sf-hero"><img className="sf-hero-image" src={profile.coverImageUrl||template.coverImageUrl} alt="Salon studio interior" loading="eager" fetchPriority="high" decoding="async" onError={event=>{if(event.currentTarget.dataset.fallback!=='1'){event.currentTarget.dataset.fallback='1';event.currentTarget.src=SALON_IMAGES.hero;}}}/><div className="sf-hero-overlay"/><div className="sf-container sf-hero-content"><div className="sf-badges"><span><CalendarCheck size={14}/>Appointment requests</span>{profile.city&&<span><MapPin size={14}/>{profile.city}</span>}<span className="sf-mood"><i/>Rich warm mood</span></div><p className="sf-eyebrow">{template.shortName}</p><h1>{profile.businessName||'Your next look starts here.'}</h1><p className="sf-hero-intro">{profile.tagline||'Thoughtful care. Expert technique. A little time for you.'}</p><div className="sf-hero-actions"><button className="sf-button" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'storefront_hero',destination:'booking_modal'});book();}}><CalendarCheck size={18}/>{t('Request Appointment')}<ArrowUpRight size={18}/></button>{wa?<a className="sf-button sf-button-whatsapp" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={18}/>WhatsApp Inquiry</a>:profile.phone&&<a className="sf-button sf-button-outline" href={`tel:${profile.phone}`}>Call the studio</a>}</div><p className="sf-hero-note">Request online · Booking status and any receipt are shown after processing</p>{visible.metrics&&<div className="sf-hero-facts"><span><Clock size={16}/>{profile.workingHoursMonFri||'View studio hours below'}</span>{services.length>0&&<span>{services.length} services · From {money(Math.min(...services.map(s=>s.price)))}</span>}</div>}</div></section>)}
+     {visible.hero&&(barber?<BarberReferenceHero profile={profile} services={services} team={team} showMetrics={visible.metrics} onBook={book} whatsapp={wa}/>:roopMahal?<RoopMahalHero profile={profile} onBook={roopBookingFlowAvailable?book:undefined} bookingAvailable={roopBookingFlowAvailable} hasServicesTarget={roopHasServicesDestination}/>:pinkyNails?<PinkyNailsHero profile={profile} onBook={pinkyBookingFlowAvailable?book:undefined} bookingAvailable={pinkyBookingFlowAvailable} hasServicesTarget={pinkyAvailableTargets.has('services-section')}/>:<section className="sf-hero"><img className="sf-hero-image" src={profile.coverImageUrl||template.coverImageUrl} alt="Salon studio interior" loading="eager" fetchPriority="high" decoding="async" onError={event=>{if(event.currentTarget.dataset.fallback!=='1'){event.currentTarget.dataset.fallback='1';event.currentTarget.src=SALON_IMAGES.hero;}}}/><div className="sf-hero-overlay"/><div className="sf-container sf-hero-content"><div className="sf-badges"><span><CalendarCheck size={14}/>Appointment requests</span>{profile.city&&<span><MapPin size={14}/>{profile.city}</span>}<span className="sf-mood"><i/>Rich warm mood</span></div><p className="sf-eyebrow">{template.shortName}</p><h1>{profile.businessName||'Your next look starts here.'}</h1><p className="sf-hero-intro">{profile.tagline||'Thoughtful care. Expert technique. A little time for you.'}</p><div className="sf-hero-actions"><button className="sf-button" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'storefront_hero',destination:'booking_modal'});book();}}><CalendarCheck size={18}/>{t('Request Appointment')}<ArrowUpRight size={18}/></button>{wa?<a className="sf-button sf-button-whatsapp" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={18}/>WhatsApp Inquiry</a>:profile.phone&&<a className="sf-button sf-button-outline" href={`tel:${profile.phone}`}>Call the studio</a>}</div><p className="sf-hero-note">Request online · Booking status and any receipt are shown after processing</p>{visible.metrics&&<div className="sf-hero-facts"><span><Clock size={16}/>{profile.workingHoursMonFri||'View studio hours below'}</span>{startingPrice!==null&&<span>{services.length} services · From {money(startingPrice)}</span>}</div>}</div></section>)}
     </div>
     {dock.length>0&&<nav data-layout="dock" aria-label="Salon quick actions" className="sf-dock"><div className="sf-container sf-dock-scroll">{dock.map(([,label,id])=><a key={id} href={`#${id}`}>{t(label)}<ArrowUpRight size={13}/></a>)}</div></nav>}
     <AppAnnouncementStrip/>
@@ -910,7 +913,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   {pinkyShowSteps&&<PinkyNailsBookingSteps heading={heading('bookingStepsTitle','Booking Your Visit Is Easy')} showTimeStep={pinkyBookingFlowAvailable} showConfirmStep={pinkyBookingFlowAvailable}/>}
   <div data-layout="experiences">
    {roopMahal?<>{gallerySection}{testimonialsSection}</>:pinkyNails?testimonialsSection:<>{testimonialsSection}{gallerySection}</>}
-   {['videos','loyalty'].filter(section=>visible[section]).map(section=><section className="sf-section sf-standalone-panel" key={section}><div className="sf-container"><WebsiteSections {...shared} sections={[section]}/></div></section>)}
+   {['videos','loyalty'].filter(section=>sectionVisible(section)).map(section=><section className="sf-section sf-standalone-panel" key={section}><div className="sf-container"><WebsiteSections {...shared} sections={[section]}/></div></section>)}
   </div>
   {!roopMahal&&!pinkyNails&&visible.about&&<section id="salon-about" className="sf-section sf-about-section"><div className={`sf-container sf-about-grid${barber||profile.ownerPhotoUrl?' sf-about-with-photo':''}`}>{(barber||profile.ownerPhotoUrl)&&<div className={`sf-about-photo${barber?' sf-barber-about-photo':''}`}><img src={profile.ownerPhotoUrl||BARBER_REFERENCE_IMAGES.aboutPrimary} alt={profile.ownerPhotoUrl?`${profile.ownerName||'Our specialist'} at the studio`:'Barbershop interior'} loading="lazy" decoding="async" onError={event=>{if(event.currentTarget.dataset.fallback!=='1'){event.currentTarget.dataset.fallback='1';event.currentTarget.src=SALON_IMAGES.hero;}}}/></div>}<div><p className="sf-eyebrow">{barber?'The craft':'Our studio'}</p><h2>{barber?<>Old-world craftsmanship,<br/><em>modern</em> standards.</>:'About our studio'}</h2><p>{profile.about||`Welcome to ${profile.businessName||'our studio'}. Explore our services and meet the team behind your next visit.`}</p>{barber&&<div className="sf-barber-pillars">{[['Precision','Care shaped around your preferences.'],['Tradition','Timeless grooming rituals and expert technique.'],['Atmosphere','A comfortable studio and time for yourself.']].map(([title,text])=><article key={title}><Check size={17}/><h3>{title}</h3><p>{text}</p></article>)}</div>}</div></div></section>}
   {roopShowBookingBanner&&<RoopMahalBookingBanner profile={profile} bookingAvailable={roopBookingFlowAvailable} onBook={()=>book()}/>}
@@ -935,7 +938,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   ):(
    <section data-layout="location" id="salon-location" className="sf-section sf-location"><div className="sf-container">{visible.location&&<><div className="sf-section-heading"><div><p className="sf-eyebrow">Make time for yourself</p><h2>{heading('locationTitle',t('Location & Studio Hours'))}</h2></div><a className="sf-button sf-button-outline" href={mapUrl} target="_blank" rel="noreferrer"><MapPin size={17}/>{t('Get directions')}<ArrowUpRight size={15}/></a></div><div className="sf-location-grid"><article><h3>Find our studio</h3><address>{[profile.address,profile.city,profile.postalCode].filter(Boolean).join(', ')||'Contact the studio for its address.'}</address>{profile.landmark&&<p>Near {profile.landmark}</p>}{profile.phone&&<a href={`tel:${profile.phone}`}>{profile.phone}</a>}{wa&&<a href={wa} target="_blank" rel="noreferrer">WhatsApp the studio<ArrowUpRight size={14}/></a>}</article><article><h3>Operating hours</h3><dl>{[['Monday – Friday (except Tuesday)',profile.workingHoursMonFri],['Tuesday',profile.workingHoursTue],['Sunday',profile.workingHoursSun]].map(([day,hours])=><div key={day}><dt>{day}</dt><dd>{hours||'Contact studio for hours'}</dd></div>)}</dl><p className="sf-hours-note">All appointments are scheduled in India Standard Time.</p></article></div></>}</div></section>
   )}
-  {['bookings','policies'].filter(section=>visible[section]).map(section=><section className="sf-section sf-standalone-panel" key={section}><div className="sf-container"><WebsiteSections {...shared} sections={[section]}/></div></section>)}
+  {['bookings','policies'].filter(section=>sectionVisible(section)).map(section=><section className="sf-section sf-standalone-panel" key={section}><div className="sf-container"><WebsiteSections {...shared} sections={[section]}/></div></section>)}
   {(visible.social||visible.share)&&<section className="sf-section sf-connections-section"><div className="sf-container"><WebsiteSections {...shared} sections={['social','share']}/></div></section>}
   <AppInstallSection/>
   {pinkyNails?(pinkyShowFooter&&<PinkyNailsFooter profile={profile} services={pinkyServices} branding={branding} mapUrl={mapUrl} whatsappUrl={wa} hasTeam={Boolean(visible.stylists&&team.length)} availableTargets={pinkyAvailableTargets} bookingAvailable={pinkyBookingFlowAvailable} onBook={pinkyBookingFlowAvailable?book:undefined}/>):roopMahal?(roopShowFooter&&<RoopMahalFooter profile={profile} services={roopServices} branding={branding} mapUrl={mapUrl} whatsappUrl={wa} hasTeam={Boolean(visible.stylists&&team.length)} availableTargets={roopAvailableTargets} bookingAvailable={roopBookingFlowAvailable} onBook={roopBookingFlowAvailable?book:undefined}/>):<footer data-layout="footer" className="sf-footer"><div className="sf-container"><strong>{profile.businessName}</strong><p>{profile.city} · Crafted care, every visit.</p>{branding?.poweredBy&&<small>Powered by {branding.platformName||'NEXORA'}</small>}<a href="#">Back to top ↑</a></div></footer>}
