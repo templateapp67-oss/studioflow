@@ -1,60 +1,7 @@
 {
-  "status": "pending_owner_review",
+  "status": "no_pending_migrations",
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
-  "migrations": [
-    {
-      "version": "20261217110000",
-      "file": "20261217110000_staff_public_projection_and_owner_payroll.sql",
-      "name": "staff_public_projection_and_owner_payroll",
-      "purpose": "Replace broad public staff reads with an explicit presentation-only projection and expose salary and commission fields only through an owner-checked payroll RPC.",
-      "reason": "Legacy pre-hotfix SQL is present in the executable migration folder but is absent from the observed production-applied history. Preserve the original filename and timestamp for audit; this record is not deployment approval. Keep it blocked pending explicit owner review and a separately validated sequence-safe re-baseline.",
-      "sha256": "511bb88ba162eeaf7493460f265b61343229061ee0e48a4b24fb7e161c93e309",
-      "git_blob_sha": "e05670b30bf602aecdacded0aadf212ddf30c3fb",
-      "status": "pending_owner_review",
-      "owner_review": "pending",
-      "reconciliation_status": "pending_owner_review",
-      "legacy_pre_hotfix": true
-    },
-    {
-      "version": "20261217120000",
-      "file": "20261217120000_customer_profile_conflict_count_projection.sql",
-      "name": "customer_profile_conflict_count_projection",
-      "purpose": "Add only the authenticated customer's own legacy phone/WhatsApp conflict count to the Android profile response; never expose conflict phone values or other Auth user IDs.",
-      "reason": "Pending owner review: this legacy pre-hotfix SQL migration is present in the executable migration folder but is absent from observed production-applied history. Preserve its original filename and timestamp for audit; this entry is not deployment approval. Keep it blocked pending a separately validated, sequence-safe re-baseline.",
-      "sha256": "1ca4515ae0a01248fbc7ad0323bf425fc293dc74fb4c0c092d62fa2b00fedf11",
-      "git_blob_sha": "ceccaecaaaffddf187abca7851b465fb1dea38bf",
-      "status": "pending_owner_review",
-      "owner_review": "pending",
-      "reconciliation_status": "pending_owner_review",
-      "legacy_pre_hotfix": true
-    },
-    {
-      "version": "20261217130000",
-      "file": "20261217130000_studioflow_save_booking_message.sql",
-      "name": "studioflow_save_booking_message",
-      "purpose": "Persist an optional consultation/session note on the caller's existing booking before checkout without changing ownership, price, slot, payment or booking state.",
-      "reason": "Legacy pre-hotfix SQL is present in the executable migration folder but is absent from the observed production-applied history. Preserve the original filename and timestamp for audit; this record is not deployment approval. Keep it blocked pending explicit owner review and a separately validated sequence-safe re-baseline.",
-      "sha256": "4dadfd38274294ba620191de36d8e8408eb830005ca080f8bb9434eb1f80f9a1",
-      "git_blob_sha": "3d79cd37c4023031daf8138e37e865792710ab27",
-      "status": "pending_owner_review",
-      "owner_review": "pending",
-      "reconciliation_status": "pending_owner_review",
-      "legacy_pre_hotfix": true
-    },
-    {
-      "version": "20261217140000",
-      "file": "20261217140000_studioflow_whatsapp_booking_reminders.sql",
-      "name": "studioflow_whatsapp_booking_reminders",
-      "purpose": "Add one-hour WhatsApp reminders for explicitly opted-in customers using the salon's connected Meta sender and an approved template; dispatch remains inactive until the separately provisioned Vault worker token exists.",
-      "reason": "Legacy pre-hotfix SQL is present in the executable migration folder but is absent from the observed production-applied history. Preserve the original filename and timestamp for audit; this record is not deployment approval. Keep it blocked pending explicit owner review and a separately validated sequence-safe re-baseline.",
-      "sha256": "fe26807a7e1a8b73fda68a9bd629c10f64d007273d2407c6b8f6986210d45d92",
-      "git_blob_sha": "4595c6799e89f237dfe98b7d8d64d7c997c8cfee",
-      "status": "pending_owner_review",
-      "owner_review": "pending",
-      "reconciliation_status": "pending_owner_review",
-      "legacy_pre_hotfix": true
-    }
-  ],
+  "migrations": [],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
