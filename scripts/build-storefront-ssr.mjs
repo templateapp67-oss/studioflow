@@ -1,12 +1,11 @@
 import { build } from 'esbuild';
-import { mkdir, readFile, unlink } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 
 await mkdir('dist', { recursive: true });
 // The published storefront must use a client entry that never imports AppRouter.
  // The regular index.html remains the platform homepage entry and is hydrated
  // synchronously to preserve its existing CLS behavior.
- const builtStorefrontShellHtml = await readFile('dist/storefront-shell.html', 'utf8');
- await unlink('dist/storefront-shell.html');
+ const builtStorefrontShellHtml = await readFile('storefront-shell.html', 'utf8');
 
 
 // Keep the selected template styled on the server's first paint, even though
