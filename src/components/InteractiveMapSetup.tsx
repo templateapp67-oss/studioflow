@@ -77,7 +77,7 @@ export const InteractiveMapSetup: React.FC<InteractiveMapSetupProps> = ({
   const landmark = profile.landmark || '';
   const fullAddress = profile.address || '';
   const patchAddress = (patch: Partial<SalonProfile>) => {
-    setProfile(prev => Object.entries(patch).every(([key, value]) => prev[key] === value) ? prev : {...prev, ...patch});
+    setProfile(prev => (Object.keys(patch) as (keyof SalonProfile)[]).every(key => prev[key] === patch[key]) ? prev : {...prev, ...patch});
   };
   const setShopFlatNo = (value: string) => patchAddress({shopFlatNo: value});
   const setAreaLocality = (value: string) => patchAddress({areaLocality: value});

@@ -1,7 +1,3 @@
-PR #385 TypeScript diagnostics snapshot
-
-At PR commit b622cfcf the strict project reported 245 diagnostics. The subsequent main merge expanded the TypeScript project and set strict to false; this branch restores strict=true, yielding 246 diagnostics at the merged head after fixing the router export, and 219 after the fixes in this change. The snapshot below is npm test's tsc --noEmit output. No diagnostics were suppressed.
-
 src/components/BarberReferenceHero.tsx(13,2344): error TS18047: 'featured.price' is possibly 'null'.
 src/components/BookingModal.tsx(967,31): error TS18047: 'srv.price' is possibly 'null'.
 src/components/BookingModal.tsx(1368,175): error TS18047: 'service.price' is possibly 'null'.
@@ -134,8 +130,6 @@ src/components/DeployPlatformHeaderLaneway.tsx(1939,68): error TS2531: Object is
 src/components/DeployPlatformHeaderLaneway.tsx(1939,109): error TS2531: Object is possibly 'null'.
 src/components/DeployPlatformHeaderLaneway.tsx(1950,50): error TS7006: Parameter 'e' implicitly has an 'any' type.
 src/components/DeployPlatformHeaderLaneway.tsx(1966,5): error TS7005: Variable 'cleanups' implicitly has an 'any[]' type.
-src/components/InteractiveMapSetup.tsx(80,70): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'SalonProfile'.
-  No index signature with a parameter of type 'string' was found on type 'SalonProfile'.
 src/components/IronInkWebsite.tsx(676,41): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
 src/components/IronInkWebsite.tsx(810,47): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
@@ -202,13 +196,6 @@ src/components/SidePanelCustomizer.tsx(1033,61): error TS7053: Element implicitl
 src/components/TemplatePreviewCards.tsx(37,905): error TS18047: 's.price' is possibly 'null'.
 src/components/arch-flutter-customizer/tabs/BrandTabs.tsx(510,67): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
-src/components/arch-flutter-customizer/tabs/SectionsTab.tsx(60,44): error TS18048: 'spec' is possibly 'undefined'.
-src/components/arch-flutter-customizer/tabs/SectionsTab.tsx(61,72): error TS18048: 'spec' is possibly 'undefined'.
-src/components/arch-flutter-customizer/tabs/SectionsTab.tsx(101,23): error TS18048: 'spec' is possibly 'undefined'.
-src/components/arch-flutter-customizer/tabs/SectionsTab.tsx(105,34): error TS18048: 'spec' is possibly 'undefined'.
-src/components/arch-flutter-customizer/tabs/SectionsTab.tsx(107,52): error TS18048: 'spec' is possibly 'undefined'.
-src/components/arch-flutter-customizer/tabs/SectionsTab.tsx(107,71): error TS18048: 'spec' is possibly 'undefined'.
-src/components/arch-flutter-customizer/tabs/SectionsTab.tsx(111,100): error TS18048: 'spec' is possibly 'undefined'.
 src/components/arch-flutter/ArchFlutterEditor.tsx(411,54): error TS18047: 'service.price' is possibly 'null'.
 src/components/aurelia/AureliaBeautyWebsite.tsx(44,33): error TS2774: This condition will always return true since this function is always defined. Did you mean to call it instead?
 src/components/dermacure/BookingSection.tsx(193,235): error TS18047: 's.price' is possibly 'null'.
@@ -220,7 +207,6 @@ src/components/hair-spa/ServicesSection.tsx(30,56): error TS2345: Argument of ty
 src/components/keshkraft/KeshKraftEditor.tsx(650,18): error TS2532: Object is possibly 'undefined'.
 src/components/keshkraft/KeshKraftWebsite.tsx(466,31): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
-src/components/prism-chroma/PrismChromaOwnerPanel.tsx(334,16): error TS18048: 'count' is possibly 'undefined'.
 src/components/scroll-stack/ScrollStack.tsx(353,38): error TS2345: Argument of type '(event: WheelEvent) => void' is not assignable to parameter of type 'EventListenerOrEventListenerObject'.
   Type '(event: WheelEvent) => void' is not assignable to type 'EventListener'.
     Types of parameters 'event' and 'evt' are incompatible.
@@ -232,18 +218,9 @@ src/components/scroll-stack/ScrollStack.tsx(367,43): error TS2345: Argument of t
 src/components/staff/StaffWorkspacePage.tsx(512,119): error TS2538: Type 'null' cannot be used as an index type.
 src/components/staff/StaffWorkspacePage.tsx(551,32): error TS2538: Type 'null' cannot be used as an index type.
 src/components/staff/StaffWorkspacePage.tsx(593,32): error TS2538: Type 'null' cannot be used as an index type.
-src/components/veda-sanjeevani/VedaCustomizer.tsx(165,24): error TS18048: 'savedEditor' is possibly 'undefined'.
-src/components/veda-sanjeevani/VedaCustomizer.tsx(166,27): error TS18048: 'savedEditor' is possibly 'undefined'.
-src/components/veda-sanjeevani/VedaCustomizer.tsx(167,27): error TS18048: 'savedEditor' is possibly 'undefined'.
-src/components/veda-sanjeevani/VedaCustomizer.tsx(323,18): error TS2345: Argument of type 'null' is not assignable to parameter of type 'SetStateAction<string>'.
 src/lib/archFlutterCustomizer.ts(764,44): error TS18047: 'service.price' is possibly 'null'.
 src/lib/archFlutterCustomizer.ts(765,9): error TS18047: 'service.price' is possibly 'null'.
 src/lib/bookingSelection.ts(13,66): error TS18047: 'service.price' is possibly 'null'.
-src/lib/campaignBanner.ts(11,107): error TS18047: 'ctx' is possibly 'null'.
-src/lib/campaignBanner.ts(11,159): error TS18047: 'ctx' is possibly 'null'.
-src/lib/campaignBanner.ts(11,291): error TS18047: 'ctx' is possibly 'null'.
-src/lib/campaignBanner.ts(11,472): error TS18047: 'ctx' is possibly 'null'.
-src/lib/campaignBanner.ts(11,624): error TS18047: 'ctx' is possibly 'null'.
 src/lib/demoWebsiteContent.ts(13,125): error TS2538: Type 'undefined' cannot be used as an index type.
 src/lib/demoWebsiteContent.ts(13,164): error TS7006: Parameter 'photo' implicitly has an 'any' type.
 src/lib/headerNavigation.ts(18,20): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ header: boolean; hero: boolean; metrics: boolean; about: boolean; services: boolean; packages: boolean; stylists: boolean; testimonials: boolean; gallery: boolean; location: boolean; whatsappFloat: boolean; ... 6 more ...; share: boolean; }'.

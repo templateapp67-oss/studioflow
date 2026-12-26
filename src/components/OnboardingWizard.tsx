@@ -70,7 +70,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [currentStep, setCurrentStep] = useState(() => {
     try {
       const stored = Number(stepStorageKey ? localStorage.getItem(stepStorageKey) : '');
-      return creationSteps.some(step => step.id === stored) ? stored : 3;
+      if (creationSteps.some(step => step.id === stored)) return stored;
       const saved = progressKey ? Number(localStorage.getItem(progressKey)) : NaN;
       return creationSteps.some(step => step.id === saved) ? saved : 3;
     } catch { return 3; }
