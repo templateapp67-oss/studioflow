@@ -446,12 +446,12 @@ jobs:
         run: >-
           supabase functions deploy
           submit-landing-lead
-          nexora-whatsapp-connect nexora-whatsapp-webhook
-          studioflow-payments studioflow-whatsapp-booking studioflow-booking-emails
-          resend-webhook studioflow-auth-email-hook studioflow-email-retry
+          nexora-whatsapp-connect nexora-whatsapp-webhook salon-wa-hub
+          studioflow-whatsapp-booking studioflow-booking-invoices
+          resend-webhook studioflow-auth-email-hook
           nexora-mobile-qr studioflow-service-ai-images studioflow-campaign-whatsapp studioflow-customer-retention
           studioflow-welcome-whatsapp studioflow-tawk-connect
-          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions
+          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
   deploy_subscription_function:

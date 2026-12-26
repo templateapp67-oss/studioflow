@@ -15,7 +15,8 @@
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
       "path": "supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql",
-      "reason": "Quarantined draft: do not apply without owner review and a forward-only migration plan."
+      "reason": "Quarantined draft: do not apply without owner review and a forward-only migration plan.",
+      "git_blob_sha": "ddd469064e9c2a673a6f38187515d4afe10c760b"
     }
   ]
 }
