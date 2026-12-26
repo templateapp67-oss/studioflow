@@ -1,7 +1,20 @@
 {
-  "status": "no_pending_migrations",
+  "status": "pending_owner_review",
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
-  "migrations": [],
+  "migrations": [
+    {
+      "version": "20261226072641",
+      "file": "20261226072641_studioflow_academy_dependency_repair.sql",
+      "name": "studioflow_academy_dependency_repair",
+      "purpose": "Restore the Academy enquiry table and exact authenticated submit/status RPCs on the current production baseline, without rewriting the template catalogue or touching existing account or booking rows.",
+      "reason": "Forward-only candidate derived from the existing verified Academy SQL, after read-only production catalog evidence confirmed all three public dependencies and both private implementations absent. Pending independent owner review and exact-chain Preview. No production apply is authorized by this record.",
+      "sha256": "0ed407971d1e363e42a8bac9997a90993866b0fbe05cec80c2d3a3a36a84496a",
+      "git_blob_sha": "ea53ea6e66851163d040d5d140eb0eec2b566eb3",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
