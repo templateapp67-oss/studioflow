@@ -12,39 +12,48 @@
     "studioflow_prism_enquire",
     "studioflow_prism_moderate_review",
     "studioflow_prism_newsletter",
-    "studioflow_prism_site",
-    "studioflow_save_booking_message",
-    "staff_payroll_owner_staff",
-    "studioflow_ziya_admin_adjust_points",
-    "studioflow_ziya_admin_dashboard",
-    "studioflow_ziya_admin_delete_loyalty_reward",
-    "studioflow_ziya_admin_delete_promotion",
-    "studioflow_ziya_admin_save_loyalty_reward",
-    "studioflow_ziya_admin_save_loyalty_settings",
-    "studioflow_ziya_admin_save_promotion",
-    "studioflow_ziya_public_offers_and_loyalty",
-    "studioflow_ziya_redeem_loyalty_reward",
-    "studioflow_ziya_submit_enquiry",
-    "get_subscription_billing_profile_for_checkout",
-    "get_subscription_invoice_generation_context",
-    "queue_subscription_operational_alert",
-    "record_subscription_recurring_invoice_context",
-    "studioflow_customer_catalog_gstins",
-    "studioflow_owner_has_expense_access",
-    "studioflow_owner_subscription_test_receipts",
-    "studioflow_snapshot_subscription_order",
-    "studioflow_subscription_order_status"
+    "studioflow_prism_site"
   ],
   "known_absent_tables": [
     "studioflow_academy_enquiries",
     "studioflow_clinic_enquiries",
-    "studioflow_enquiries",
     "studioflow_newsletter_subscribers",
     "studioflow_offers",
-    "studioflow_accounts_backup",
-    "studioflow_owner_expenses"
+    "studioflow_accounts_backup"
   ],
   "known_absent_backend_tables": [
     "studioflow_clinic_service_audit"
-  ]
+  ],
+  "resolved_catalog_observations": {
+    "observed_at": "2026-12-26",
+    "project_ref": "zilwgiuiygqqardzutxi",
+    "evidence": "Independent read-only query of pg_proc joined to pg_namespace and pg_class joined to pg_namespace in the reviewed production project found these public object names present. This removes only stale absence classifications; it does not prove behavior, privileges, or release approval. All still-absent dependencies remain listed.",
+    "present_rpcs": [
+      "studioflow_save_booking_message",
+      "staff_payroll_owner_staff",
+      "studioflow_ziya_admin_adjust_points",
+      "studioflow_ziya_admin_dashboard",
+      "studioflow_ziya_admin_delete_loyalty_reward",
+      "studioflow_ziya_admin_delete_promotion",
+      "studioflow_ziya_admin_save_loyalty_reward",
+      "studioflow_ziya_admin_save_loyalty_settings",
+      "studioflow_ziya_admin_save_promotion",
+      "studioflow_ziya_public_offers_and_loyalty",
+      "studioflow_ziya_redeem_loyalty_reward",
+      "studioflow_ziya_submit_enquiry",
+      "get_subscription_billing_profile_for_checkout",
+      "get_subscription_invoice_generation_context",
+      "queue_subscription_operational_alert",
+      "record_subscription_recurring_invoice_context",
+      "studioflow_customer_catalog_gstins",
+      "studioflow_owner_has_expense_access",
+      "studioflow_owner_subscription_test_receipts",
+      "studioflow_snapshot_subscription_order",
+      "studioflow_subscription_order_status"
+    ],
+    "present_relations": [
+      "studioflow_enquiries",
+      "studioflow_owner_expenses"
+    ]
+  }
 }

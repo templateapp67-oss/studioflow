@@ -248,10 +248,37 @@ function healthyProduction() {
   assert.equal(result.code, 1,
     `strict release parity must reject tracked missing dependencies, got ${result.code}:\n${result.out}`);
   assert.match(result.out, /release parity requires zero known-absent production dependencies/);
-  assert.ok(result.out.includes('studioflow_save_booking_message'));
-  assert.ok(result.out.includes('studioflow_accounts_backup'));
-  assert.ok(result.out.includes('studioflow_clinic_service_audit'));
+  const inventory = JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'));
+  const trackedNames = [...inventory.known_absent_rpcs, ...inventory.known_absent_tables, ...inventory.known_absent_backend_tables];
+  assert.ok(trackedNames.length > 0, 'this fixture still has genuine tracked dependencies');
+  for (const name of trackedNames) assert.ok(result.out.includes(name), 'strict parity must name ' + name);
   ok('strict release parity blocks known-absent RPCs and relations until the inventory shrinks to zero');
+}
+
+/* --- reconciled objects must never silently re-enter the allowlist ---------- */
+{
+  const inventory = JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'));
+  const resolved = inventory.resolved_catalog_observations;
+  assert.equal(resolved.project_ref, 'zilwgiuiygqqardzutxi');
+  for (const name of resolved.present_rpcs) {
+    assert.ok(!inventory.known_absent_rpcs.includes(name), 'present RPC must not be allowlisted: ' + name);
+    const drifted = healthyProduction();
+    if (!drifted.rpcNames.includes(name)) continue; // only currently referenced RPCs form the source-derived contract
+    drifted.rpcNames = drifted.rpcNames.filter(rpc => rpc !== name);
+    const result = runParity(drifted);
+    assert.equal(result.code, 1, 'a reconciled RPC missing again must fail: ' + name);
+    assert.ok(result.out.includes(name));
+  }
+  for (const name of resolved.present_relations) {
+    assert.ok(!inventory.known_absent_tables.includes(name), 'present relation must not be allowlisted: ' + name);
+    const drifted = healthyProduction();
+    if (!drifted.relations[name]) continue;
+    delete drifted.relations[name];
+    const result = runParity(drifted);
+    assert.equal(result.code, 1, 'a reconciled relation missing again must fail: ' + name);
+    assert.ok(result.out.includes(name));
+  }
+  ok('reconciled catalog dependencies fail closed if they regress');
 }
 
 /* --- a NEWLY ADDED call to a missing RPC must fail ------------------------ */
