@@ -13,6 +13,18 @@
       "status": "pending_owner_review",
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review"
+    },
+    {
+      "version": "20261226073022",
+      "file": "20261226073022_studioflow_aura_dependency_repair.sql",
+      "name": "studioflow_aura_dependency_repair",
+      "purpose": "Restore Template 03 editable-salon RPC, tenant-scoped editable sections and filtered public projection; use dedicated scoped media bucket without widening existing shared media policies or deleting old files.",
+      "reason": "Forward-only candidate from preserved Aura draft, adapted for the reviewed current production catalog. Pending owner review and isolated exact-chain checks; no database migration or storage bucket creation authorized by this record.",
+      "sha256": "f9c316ffa4fdba149bccf5d29af79e37d34465096830fd23bb4d51dc1edc8779",
+      "git_blob_sha": "0a512ae57810481a61fc0f3c1fa5317b857d1b1e",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
   "deferred_owner_review": [
