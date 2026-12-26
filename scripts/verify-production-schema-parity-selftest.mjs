@@ -16,6 +16,8 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
 import { supabaseDatabaseTlsOptions } from './lib/supabaseDatabaseTls.mjs';
+import { discoverSupabaseSessionPoolerUri } from './lib/supabaseProductionConnection.mjs';
+import pg from 'pg';
 import { X509Certificate } from 'node:crypto';
 import { createSecureContext } from 'node:tls';
 
@@ -42,6 +44,36 @@ assert.match(paritySource, /const ssl = supabaseDatabaseTlsOptions\(\)/,
   'live parity verifier must use the official Supabase CA');
 ok('official Supabase CA is pinned and TLS certificate and hostname verification stay enabled');
 const projectRef = 'zilwgiuiygqqardzutxi';
+// All discovery calls are injected fixtures: no network or actual credentials.
+const fixturePassword = 'fixture-@:#%/?+&= secret';
+const fixtureToken = 'fixture-token-not-a-credential';
+const fixtureHost = 'aws-0-ap-south-1.pooler.supabase.com';
+const primaryPooler = { database_type: 'PRIMARY', db_name: 'postgres', db_host: fixtureHost, db_port: 6543, pool_mode: 'transaction' };
+const poolerInput = { projectRef, accessToken: fixtureToken, password: fixturePassword };
+const fakeResponse = data => async () => ({ ok: true, json: async () => data });
+const discovered = await discoverSupabaseSessionPoolerUri(poolerInput, async (url, options) => {
+  assert.equal(url, `https://api.supabase.com/v1/projects/${projectRef}/config/database/pooler`);
+  assert.equal(options.headers.Authorization, `Bearer ${fixtureToken}`);
+  assert.equal(options.redirect, 'error');
+  assert.ok(!JSON.stringify(options).includes(fixturePassword));
+  return { ok: true, json: async () => [primaryPooler, { ...primaryPooler, database_type: 'READ_REPLICA', db_host: 'replica.pooler.supabase.com' }] };
+});
+const discoveredParams = new pg.Client({ connectionString: discovered }).connectionParameters;
+assert.equal(discoveredParams.password, fixturePassword, 'special characters survive URI construction and node-postgres parsing');
+assert.equal(discoveredParams.user, `postgres.${projectRef}`);
+assert.equal(discoveredParams.host, fixtureHost);
+assert.equal(discoveredParams.database, 'postgres');
+assert.equal(discoveredParams.port, 5432);
+for (const rows of [[], {}, [{ ...primaryPooler, database_type: 'READ_REPLICA' }], [{ ...primaryPooler, db_host: 'attacker.example' }], [{ ...primaryPooler, db_host: 'aws-1.pooler.supabase.com@attacker.example' }], [primaryPooler, { ...primaryPooler, db_host: 'aws-1.pooler.supabase.com' }]]) {
+  await assert.rejects(discoverSupabaseSessionPoolerUri(poolerInput, fakeResponse(rows)), error => !error.message.includes(fixturePassword) && !error.message.includes(fixtureToken));
+}
+await assert.rejects(discoverSupabaseSessionPoolerUri(poolerInput, async () => ({ ok: false, status: 403 })), /unsuccessful/);
+await assert.rejects(discoverSupabaseSessionPoolerUri(poolerInput, async () => { throw new Error(fixtureToken); }), error => !error.message.includes(fixtureToken));
+await assert.rejects(discoverSupabaseSessionPoolerUri({ ...poolerInput, projectRef: '../wrong' }, async () => { assert.fail('invalid reference must not reach the network'); }), /reviewed project/);
+assert.match(paritySource, /process\.argv\.includes\('--discover-pooler'\)/);
+assert.match(paritySource, /url = await discoverSupabaseSessionPoolerUri/);
+ok('official primary pooler discovery, canonical credentials, special characters and fail-closed destination checks');
+
 const direct = validateSupabaseDatabaseTarget(
   `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres`,
   projectRef,

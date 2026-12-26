@@ -308,8 +308,9 @@ const migration = migrationStart >= 0 && migrationEnd > migrationStart
 assert(migration, 'protected production database validation job exists');
 assert(migration.includes('npm ci --omit=dev --ignore-scripts'),
   'production schema parity dependencies are installed without running package scripts');
-assert(migration.includes('for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_DB_URL; do'),
-  'production release requires the separate protected Supabase database URL secret');
+assert(migration.includes('for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do'),
+  'production release requires the existing protected token and database password');
+assert(!migration.includes('secrets.SUPABASE_DB_URL'), 'production must not require a duplicate hand-encoded password');
 
 const parityStepStart = migration.indexOf('- name: Verify production schema, RLS, RPC and relation parity (read-only)');
 const parityStepEnd = migration.indexOf('\n      - name:', parityStepStart + 1);
@@ -317,9 +318,10 @@ const parityStep = parityStepStart >= 0
   ? migration.slice(parityStepStart, parityStepEnd > parityStepStart ? parityStepEnd : undefined)
   : '';
 
-assert(parityStep?.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}'));
+assert(parityStep?.includes('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}'));
+assert(parityStep?.includes('SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}'));
 assert(parityStep?.includes('SUPABASE_EXPECTED_PROJECT_REF: ${{ env.REVIEWED_SUPABASE_PROJECT_REF }}'));
-assert(parityStep?.includes('node scripts/verify-production-schema-parity.mjs'));
+assert(parityStep?.includes('node scripts/verify-production-schema-parity.mjs --discover-pooler'));
 assert(migration.indexOf('Verify production schema, RLS, RPC and relation parity (read-only)')
   < migration.indexOf('Migration dry-run (remote production database)'),
   'live read-only schema parity must pass before the migration dry-run');

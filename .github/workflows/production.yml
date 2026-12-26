@@ -166,7 +166,6 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_PROJECT_REF_VAR: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_PROJECT_REF_SECRET: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
@@ -193,16 +192,13 @@ jobs:
                 echo ""
                 echo "$reason"
                 echo ""
-                echo "Set SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD and SUPABASE_DB_URL"
+                echo "Set SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD"
                 echo "(and optionally SUPABASE_PROJECT_REF) as environment secrets on"
                 echo "Settings -> Environments -> production-db."
                 echo ""
-                echo "For GitHub Actions on the Supabase Free plan, use the shared Session pooler URI"
-                echo "copied from Supabase Dashboard -> Connect -> Session pooler:"
-                echo "user postgres.<project-ref>, the exact pooler host shown by Supabase,"
-                echo "database postgres, port 5432. Do not use transaction mode (6543)."
-                echo "A direct db.<project-ref>.supabase.co URI is accepted only where IPv6"
-                echo "or the project's IPv4 add-on is available. Do not add URL query overrides."
+                echo "The shared session pooler host is discovered from the official Supabase API"
+                echo "for the reviewed project; the existing database password is used once."
+                echo "The connection uses database postgres and session port 5432 with verified TLS."
                 echo ""
                 echo "This enables the read-only schema, RLS, RPC and relation parity"
                 echo "audit, migration history check, private-schema preflight and dry-run."
@@ -216,7 +212,7 @@ jobs:
           }
 
           missing_list=""
-          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_DB_URL; do
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
               if [[ -n "$missing_list" ]]; then missing_list+=", "; fi
               missing_list+="$name"
@@ -411,9 +407,10 @@ jobs:
       - name: Verify production schema, RLS, RPC and relation parity (read-only)
         if: steps.supabase_credentials.outputs.configured == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_EXPECTED_PROJECT_REF: ${{ env.REVIEWED_SUPABASE_PROJECT_REF }}
-        run: node scripts/verify-production-schema-parity.mjs
+        run: node scripts/verify-production-schema-parity.mjs --discover-pooler
 
       - name: Migration dry-run (remote production database)
         if: steps.supabase_credentials.outputs.configured == 'true'
@@ -481,10 +478,11 @@ jobs:
               (inputs.release_mode == 'apply_and_deploy' || inputs.release_mode == 'deploy_only'))
           )
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_EXPECTED_PROJECT_REF: ${{ env.REVIEWED_SUPABASE_PROJECT_REF }}
           REQUIRE_ZERO_TRACKED_SCHEMA_DEBT: '1'
-        run: node scripts/verify-production-schema-parity.mjs
+        run: node scripts/verify-production-schema-parity.mjs --discover-pooler
 
       - name: Deploy reviewed Edge Functions (manual apply_and_deploy only)
         if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
