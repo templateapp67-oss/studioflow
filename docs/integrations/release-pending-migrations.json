@@ -37,6 +37,18 @@
       "status": "pending_owner_review",
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review"
+    },
+    {
+      "version": "20261226074023",
+      "file": "20261226074023_studioflow_clinic_dependency_repair.sql",
+      "name": "studioflow_clinic_dependency_repair",
+      "purpose": "Restore clinic enquiry and append-only audit dependencies, private/public service projection and booking fee guard, preserving current branch scope and account-name claim safeguards.",
+      "reason": "Forward-only candidate adapted from original Dermacure source with reviewed current workspace and catalogue definitions. Requires independent owner review and isolated Preview; includes clinic-only published snapshot refresh during approved release, never direct production execution.",
+      "sha256": "90fc8cadb6faba79a01dab8eca0d6b99818b06c13d5edf10e186c3933ee5ad8a",
+      "git_blob_sha": "a72ff2a091859e60c8a861000aa07768b2584d8f",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
   "deferred_owner_review": [

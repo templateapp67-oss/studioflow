@@ -25,4 +25,5 @@ const checked = spawnSync(process.execPath, ["--input-type=module"], {
   stdio: ["pipe", "inherit", "inherit"],
 });
 if (checked.error) throw checked.error;
-process.exitCode = checked.status ?? 1;
+if (checked.status !== 0) process.exitCode = checked.status ?? 1;
+else await import('./verify-production-clinic-dependency.mjs');
