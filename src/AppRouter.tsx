@@ -106,7 +106,7 @@ const NexoraCustomerAppRoute = lazy(() =>
 );
 
 const FullApplication = lazy(() =>
-  loadScreen(() => import('./App').then((module) => ({ default: module.App }))),
+  loadScreen(() => import('./App').then((module) => ({ default: module.default }))),
 );
 
 // The shared Supabase Auth adapter keeps browser sessions across restarts.

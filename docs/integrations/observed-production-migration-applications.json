@@ -3,8 +3,184 @@
   "project_ref": "zilwgiuiygqqardzutxi",
   "observed_at": "2026-12-23",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity.",
+  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. Earlier direct read-only history observations for 21 additional versions were retained from the PR branch; they record version, name and statement count, not stored-SQL or full-schema equivalence.",
   "migrations": [
+    {
+      "version": "20261204152000",
+      "name": "studioflow_subscription_payment_success_email",
+      "file": "20261204152000_studioflow_subscription_payment_success_email.sql",
+      "git_blob_sha": "518f3d1b76558974f4e41c487f5746d0005cc1a2",
+      "database_statement_count": 39,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261207163500",
+      "name": "first_publish_booking_readiness",
+      "file": "20261207163500_first_publish_booking_readiness.sql",
+      "git_blob_sha": "624cbd26b5c0f20beb37193d9db364a6e608ee4d",
+      "database_statement_count": 6,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261208040000",
+      "name": "studioflow_auto_booking_confirmation_email",
+      "file": "20261208040000_studioflow_auto_booking_confirmation_email.sql",
+      "git_blob_sha": "0b9ad9927de2b0ab78f85273d611552f78bbb8f2",
+      "database_statement_count": 10,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261208160000",
+      "name": "studioflow_booking_confirmation_coverage",
+      "file": "20261208160000_studioflow_booking_confirmation_coverage.sql",
+      "git_blob_sha": "f60e7479a5df3b1032fa0b5ac07343c7119b1201",
+      "database_statement_count": 14,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261208160100",
+      "name": "studioflow_customer_booking_pass",
+      "file": "20261208160100_studioflow_customer_booking_pass.sql",
+      "git_blob_sha": "fec0c6fa23b00b195e353a46d990e7a7d8b6d670",
+      "database_statement_count": 12,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261208170000",
+      "name": "studioflow_email_retry_schedule",
+      "file": "20261208170000_studioflow_email_retry_schedule.sql",
+      "git_blob_sha": "386b2f05e24009151fe6cabf4e89cd0e9cf0bebd",
+      "database_statement_count": 14,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261208180000",
+      "name": "marketplace_route_preparation",
+      "file": "20261208180000_marketplace_route_preparation.sql",
+      "git_blob_sha": "056d843f391484024ed00d54d2a09286d6d9c4ae",
+      "database_statement_count": 16,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261209000100",
+      "name": "studioflow_booking_reference_reconciliation",
+      "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
+      "git_blob_sha": "83a056cba2005e58dba86f6b3b9542c80f28fcf8",
+      "database_statement_count": 10,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261209010000",
+      "name": "studioflow_booking_invoice_documents",
+      "file": "20261209010000_studioflow_booking_invoice_documents.sql",
+      "git_blob_sha": "d1209140c686f858e05db8ce52e6b622c5c8d833",
+      "database_statement_count": 62,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261209010100",
+      "name": "booking_invoice_owner_settings_rpc",
+      "file": "20261209010100_booking_invoice_owner_settings_rpc.sql",
+      "git_blob_sha": "f90fe29e263359a10562909ff70d37ad7db1f03e",
+      "database_statement_count": 8,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261209010200",
+      "name": "booking_invoice_auto_queue",
+      "file": "20261209010200_booking_invoice_auto_queue.sql",
+      "git_blob_sha": "426c0dff2eda94abe571621a9b68f3680a40c87c",
+      "database_statement_count": 43,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261209010300",
+      "name": "booking_invoice_recipient_details",
+      "file": "20261209010300_booking_invoice_recipient_details.sql",
+      "git_blob_sha": "11a8eda94aebdea591df4da1b55ef9337c005525",
+      "database_statement_count": 10,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261210110000",
+      "name": "studioflow_customer_pass_strict_ownership",
+      "file": "20261210110000_studioflow_customer_pass_strict_ownership.sql",
+      "git_blob_sha": "778ad3b6037da795107a4bebc2337ece5159bfdb",
+      "database_statement_count": 3,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261210120000",
+      "name": "studioflow_booking_slot_lifecycle",
+      "file": "20261210120000_studioflow_booking_slot_lifecycle.sql",
+      "git_blob_sha": "3242ea28817b7f04b00226928f8312b1962e9240",
+      "database_statement_count": 48,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261210120100",
+      "name": "studioflow_booking_lifecycle_push",
+      "file": "20261210120100_studioflow_booking_lifecycle_push.sql",
+      "git_blob_sha": "4be2f861562b6069bbb71e8dd61c3d83725a1ef9",
+      "database_statement_count": 3,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261210120200",
+      "name": "studioflow_booking_reminder_schedule",
+      "file": "20261210120200_studioflow_booking_reminder_schedule.sql",
+      "git_blob_sha": "8af63665110a675e5d6b6bc93c63d7a2efb36fcf",
+      "database_statement_count": 14,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
     {
       "version": "20261210120300",
       "name": "harden_public_social_video_publication",
@@ -175,6 +351,50 @@
       "direct_sql_verification": "A read-only query on project zilwgiuiygqqardzutxi returned exactly one row from supabase_migrations.schema_migrations for version 20261214090000 and name unified_customer_auth_identity, with cardinality(statements)=46 and created_by=NULL. The protected production workflow's Supabase CLI v3 migration list also showed this version in the Remote column. No production writes, migration repair, or schema changes were performed.",
       "observed_at": "2026-12-16",
       "validation": "Exact-version production migration history and stored statement count were verified with a read-only Supabase SQL query; the remote CLI migration list independently confirms the version is applied. The source Git blob matches the tracked migration file. This records migration history and source identity only; it does not claim full production schema parity or identify who executed the migration."
+    },
+    {
+      "version": "20261217110000",
+      "name": "staff_public_projection_and_owner_payroll",
+      "file": "20261217110000_staff_public_projection_and_owner_payroll.sql",
+      "git_blob_sha": "e05670b30bf602aecdacded0aadf212ddf30c3fb",
+      "database_statement_count": 17,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261217120000",
+      "name": "customer_profile_conflict_count_projection",
+      "file": "20261217120000_customer_profile_conflict_count_projection.sql",
+      "git_blob_sha": "ceccaecaaaffddf187abca7851b465fb1dea38bf",
+      "database_statement_count": 6,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261217130000",
+      "name": "studioflow_save_booking_message",
+      "file": "20261217130000_studioflow_save_booking_message.sql",
+      "git_blob_sha": "3d79cd37c4023031daf8138e37e865792710ab27",
+      "database_statement_count": 6,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
+    },
+    {
+      "version": "20261217140000",
+      "name": "studioflow_whatsapp_booking_reminders",
+      "file": "20261217140000_studioflow_whatsapp_booking_reminders.sql",
+      "git_blob_sha": "4595c6799e89f237dfe98b7d8d64d7c997c8cfee",
+      "database_statement_count": 37,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
     },
     {
       "version": "20261218131716",
@@ -547,6 +767,17 @@
       "approved_source_sha256": "17ca584b3f33e2fbfdc5e071011a82c1972b1402c5ee822885434b69f413854f",
       "prior_approval_reason": "Owner-only and repeat-safe. A review request does not enable enrollment, charge a commission or schedule a payout. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
       "purpose": "Record an explicit, versioned Marketplace Partner agreement acceptance and review reference in the commercial audit ledger."
+    },
+    {
+      "version": "20261221130000",
+      "name": "salon_wa_hub",
+      "file": "20261221130000_salon_wa_hub.sql",
+      "git_blob_sha": "7cd71a974b6b80f3f7149a71db3589f41ec20cf8",
+      "database_statement_count": 51,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "Read-only query returned exact version, name and statement count. Stored SQL text and live schema were not compared.",
+      "observed_at": "2026-12-16",
+      "validation": "Read-only project migration history query established the version, name and nonzero statement count; the local blob is recorded separately and is not proof of stored SQL identity."
     },
     {
       "version": "20261221170000",

@@ -1,82 +1,7 @@
 PR #385 TypeScript diagnostics snapshot
 
-Baseline at PR head 54c2853f versus origin/main: 273 diagnostics; 0 in files changed by the PR, 273 in files unchanged from main. At commit e89fc833 there were 265 diagnostics. This snapshot records 245 diagnostics after the customer price and storefront type fixes. No diagnostics were suppressed. This is npm test's tsc --noEmit output.
+At PR commit b622cfcf the strict project reported 245 diagnostics. The subsequent main merge expanded the TypeScript project and set strict to false; this branch restores strict=true, yielding 246 diagnostics at the merged head after fixing the router export, and 219 after the fixes in this change. The snapshot below is npm test's tsc --noEmit output. No diagnostics were suppressed.
 
-src/categoryTemplates.ts(1477,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1492,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1507,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1522,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1537,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1552,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1567,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1582,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1597,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1612,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1627,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1642,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1657,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1672,5): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
-src/categoryTemplates.ts(1681,315): error TS2322: Type '{ name: string; price: number | null; duration: number; category: string; }[]' is not assignable to type '{ name: string; price: number; duration: number; category: string; }[]'.
-  Type '{ name: string; price: number | null; duration: number; category: string; }' is not assignable to type '{ name: string; price: number; duration: number; category: string; }'.
-    Types of property 'price' are incompatible.
-      Type 'number | null' is not assignable to type 'number'.
-        Type 'null' is not assignable to type 'number'.
 src/components/BarberReferenceHero.tsx(13,2344): error TS18047: 'featured.price' is possibly 'null'.
 src/components/BookingModal.tsx(967,31): error TS18047: 'srv.price' is possibly 'null'.
 src/components/BookingModal.tsx(1368,175): error TS18047: 'service.price' is possibly 'null'.
@@ -223,6 +148,14 @@ src/components/IronInkWebsite.tsx(1395,60): error TS2345: Argument of type 'numb
   Type 'null' is not assignable to type 'number'.
 src/components/IronInkWebsite.tsx(1560,84): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
+src/components/LandingPage.tsx(162,13): error TS2322: Type 'CategoryTemplateConfig[]' is not assignable to type 'NexoraTemplateCardData[]'.
+  Type 'CategoryTemplateConfig' is not assignable to type 'NexoraTemplateCardData'.
+    Types of property 'services' are incompatible.
+      Type 'SalonService[]' is not assignable to type '{ id?: string | undefined; name: string; category?: string | undefined; price?: number | undefined; }[]'.
+        Type 'SalonService' is not assignable to type '{ id?: string | undefined; name: string; category?: string | undefined; price?: number | undefined; }'.
+          Types of property 'price' are incompatible.
+            Type 'number | null' is not assignable to type 'number | undefined'.
+              Type 'null' is not assignable to type 'number | undefined'.
 src/components/LuxuryEditorialWebsite.tsx(1156,34): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
 src/components/LuxuryEditorialWebsite.tsx(1228,40): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
@@ -236,8 +169,6 @@ src/components/LuxuryEditorialWebsite.tsx(1932,47): error TS2345: Argument of ty
 src/components/LuxuryEditorialWebsite.tsx(2082,27): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
 src/components/LuxuryEditorialWebsite.tsx(2083,43): error TS18047: 'activeBookingService.price' is possibly 'null'.
-src/components/OnboardingWizard.tsx(74,63): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
-  Type 'undefined' is not assignable to type 'string'.
 src/components/OwnerPosPanel.tsx(141,191): error TS18047: 's.price' is possibly 'null'.
 src/components/PinkyNailsSections.tsx(296,43): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
@@ -250,8 +181,6 @@ src/components/PromoStudio.tsx(217,396): error TS2322: Type 'number | null' is n
 src/components/PromoStudio.tsx(349,34): error TS18047: 'srv.price' is possibly 'null'.
 src/components/PromoStudio.tsx(361,21): error TS18047: 'selectedService.price' is possibly 'null'.
 src/components/PromoStudio.tsx(671,27): error TS18047: 'selectedService.price' is possibly 'null'.
-src/components/PublicHomepage.tsx(563,13): error TS2322: Type '{ templateId: BusinessTypeId; onSelectPreview: Dispatch<SetStateAction<BusinessTypeId | null>>; onClose: () => void; onChoose: () => void; requireAuthToCustomize: true; }' is not assignable to type 'IntrinsicAttributes & TemplatePreviewModalProps'.
-  Property 'templateId' does not exist on type 'IntrinsicAttributes & TemplatePreviewModalProps'. Did you mean 'template'?
 src/components/SalonWebsitePreview.tsx(1126,382): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ header: boolean; hero: boolean; metrics: boolean; about: boolean; services: boolean; packages: boolean; stylists: boolean; testimonials: boolean; gallery: boolean; location: boolean; whatsappFloat: boolean; ... 6 more ...; share: boolean; }'.
   No index signature with a parameter of type 'string' was found on type '{ header: boolean; hero: boolean; metrics: boolean; about: boolean; services: boolean; packages: boolean; stylists: boolean; testimonials: boolean; gallery: boolean; location: boolean; whatsappFloat: boolean; ... 6 more ...; share: boolean; }'.
 src/components/SalonWebsitePreview.tsx(1233,63): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
@@ -266,12 +195,10 @@ src/components/SidePanelCustomizer.tsx(203,18): error TS2345: Argument of type '
           Type 'undefined' is not assignable to type 'string'.
 src/components/SidePanelCustomizer.tsx(821,25): error TS2322: Type 'number | null' is not assignable to type 'string | number | readonly string[] | undefined'.
   Type 'null' is not assignable to type 'string | number | readonly string[] | undefined'.
-src/components/SidePanelCustomizer.tsx(1032,63): error TS7053: Element implicitly has an 'any' type because expression of type 'keyof SectionVisibilityState' can't be used to index type 'Record<"header" | "services" | "bookings" | "gallery" | "about" | "videos" | "share" | "social" | "hero" | "metrics" | "packages" | "stylists" | "testimonials" | "location" | "whatsappFloat" | "promo" | "loyalty" | "policies", string>'.
-  No index signature with a parameter of type 'string' was found on type 'Record<"header" | "services" | "bookings" | "gallery" | "about" | "videos" | "share" | "social" | "hero" | "metrics" | "packages" | "stylists" | "testimonials" | "location" | "whatsappFloat" | "promo" | "loyalty" | "policies", string>'.
-src/components/SidePanelCustomizer.tsx(1033,61): error TS7053: Element implicitly has an 'any' type because expression of type 'keyof SectionVisibilityState' can't be used to index type 'Record<"header" | "services" | "bookings" | "gallery" | "about" | "videos" | "share" | "social" | "hero" | "metrics" | "packages" | "stylists" | "testimonials" | "location" | "whatsappFloat" | "promo" | "loyalty" | "policies", string>'.
-  No index signature with a parameter of type 'string' was found on type 'Record<"header" | "services" | "bookings" | "gallery" | "about" | "videos" | "share" | "social" | "hero" | "metrics" | "packages" | "stylists" | "testimonials" | "location" | "whatsappFloat" | "promo" | "loyalty" | "policies", string>'.
-src/components/StarBorderWrap.tsx(10,24): error TS7016: Could not find a declaration file for module './StarBorder'. '/home/user/studioflow/src/components/StarBorder.jsx' implicitly has an 'any' type.
-src/components/TemplatePreviewCards.tsx(8,15): error TS2305: Module '"./TemplatePreviewModal"' has no exported member 'TemplateChooseWorkspace'.
+src/components/SidePanelCustomizer.tsx(1032,63): error TS7053: Element implicitly has an 'any' type because expression of type 'keyof SectionVisibilityState' can't be used to index type 'Record<"about" | "gallery" | "videos" | "share" | "social" | "header" | "hero" | "metrics" | "services" | "packages" | "stylists" | "testimonials" | "location" | "whatsappFloat" | "promo" | "loyalty" | "policies" | "bookings", string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<"about" | "gallery" | "videos" | "share" | "social" | "header" | "hero" | "metrics" | "services" | "packages" | "stylists" | "testimonials" | "location" | "whatsappFloat" | "promo" | "loyalty" | "policies" | "bookings", string>'.
+src/components/SidePanelCustomizer.tsx(1033,61): error TS7053: Element implicitly has an 'any' type because expression of type 'keyof SectionVisibilityState' can't be used to index type 'Record<"about" | "gallery" | "videos" | "share" | "social" | "header" | "hero" | "metrics" | "services" | "packages" | "stylists" | "testimonials" | "location" | "whatsappFloat" | "promo" | "loyalty" | "policies" | "bookings", string>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<"about" | "gallery" | "videos" | "share" | "social" | "header" | "hero" | "metrics" | "services" | "packages" | "stylists" | "testimonials" | "location" | "whatsappFloat" | "promo" | "loyalty" | "policies" | "bookings", string>'.
 src/components/TemplatePreviewCards.tsx(37,905): error TS18047: 's.price' is possibly 'null'.
 src/components/arch-flutter-customizer/tabs/BrandTabs.tsx(510,67): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
@@ -293,13 +220,6 @@ src/components/hair-spa/ServicesSection.tsx(30,56): error TS2345: Argument of ty
 src/components/keshkraft/KeshKraftEditor.tsx(650,18): error TS2532: Object is possibly 'undefined'.
 src/components/keshkraft/KeshKraftWebsite.tsx(466,31): error TS2345: Argument of type 'number | null' is not assignable to parameter of type 'number'.
   Type 'null' is not assignable to type 'number'.
-src/components/nexora-landing/NexoraEcosystemPage.tsx(11,29): error TS7016: Could not find a declaration file for module '../AnimatedContent'. '/home/user/studioflow/src/components/AnimatedContent.jsx' implicitly has an 'any' type.
-src/components/nexora-landing/NexoraGrowthPartnerRewardsPage.tsx(1,29): error TS7016: Could not find a declaration file for module '../AnimatedContent'. '/home/user/studioflow/src/components/AnimatedContent.jsx' implicitly has an 'any' type.
-src/components/nexora-landing/NexoraPartnerRewardsPage.tsx(11,29): error TS7016: Could not find a declaration file for module '../AnimatedContent'. '/home/user/studioflow/src/components/AnimatedContent.jsx' implicitly has an 'any' type.
-src/components/nexora-landing/NexoraPricingLandingPage.tsx(3,29): error TS7016: Could not find a declaration file for module '../AnimatedContent'. '/home/user/studioflow/src/components/AnimatedContent.jsx' implicitly has an 'any' type.
-src/components/nexora-landing/NexoraSalonLandingPage.tsx(2,29): error TS7016: Could not find a declaration file for module '../AnimatedContent'. '/home/user/studioflow/src/components/AnimatedContent.jsx' implicitly has an 'any' type.
-src/components/nexora-landing/NexoraWhyPage.tsx(5,29): error TS7016: Could not find a declaration file for module '../AnimatedContent'. '/home/user/studioflow/src/components/AnimatedContent.jsx' implicitly has an 'any' type.
-src/components/nexora-landing/ecosystem/useNexoraTitleDemote.ts(174,11): error TS2801: This condition will always return true since this 'Promise<FontFaceSet>' is always defined.
 src/components/prism-chroma/PrismChromaOwnerPanel.tsx(334,16): error TS18048: 'count' is possibly 'undefined'.
 src/components/scroll-stack/ScrollStack.tsx(353,38): error TS2345: Argument of type '(event: WheelEvent) => void' is not assignable to parameter of type 'EventListenerOrEventListenerObject'.
   Type '(event: WheelEvent) => void' is not assignable to type 'EventListener'.
@@ -326,8 +246,6 @@ src/lib/campaignBanner.ts(11,472): error TS18047: 'ctx' is possibly 'null'.
 src/lib/campaignBanner.ts(11,624): error TS18047: 'ctx' is possibly 'null'.
 src/lib/demoWebsiteContent.ts(13,125): error TS2538: Type 'undefined' cannot be used as an index type.
 src/lib/demoWebsiteContent.ts(13,164): error TS7006: Parameter 'photo' implicitly has an 'any' type.
-src/lib/googleOAuth.ts(54,7): error TS2322: Type 'number | undefined' is not assignable to type 'number'.
-  Type 'undefined' is not assignable to type 'number'.
 src/lib/headerNavigation.ts(18,20): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ header: boolean; hero: boolean; metrics: boolean; about: boolean; services: boolean; packages: boolean; stylists: boolean; testimonials: boolean; gallery: boolean; location: boolean; whatsappFloat: boolean; ... 6 more ...; share: boolean; }'.
   No index signature with a parameter of type 'string' was found on type '{ header: boolean; hero: boolean; metrics: boolean; about: boolean; services: boolean; packages: boolean; stylists: boolean; testimonials: boolean; gallery: boolean; location: boolean; whatsappFloat: boolean; ... 6 more ...; share: boolean; }'.
 src/lib/keshkraft.ts(383,38): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'MensConfig'.
@@ -336,7 +254,8 @@ src/lib/keshkraft.ts(383,50): error TS7053: Element implicitly has an 'any' type
   No index signature with a parameter of type 'string' was found on type 'MensConfig'.
 src/lib/keshkraft.ts(383,59): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'MensConfig'.
   No index signature with a parameter of type 'string' was found on type 'MensConfig'.
-src/lib/loyaltyTheme.ts(25,32): error TS2538: Type 'undefined' cannot be used as an index type.
+src/lib/loyaltyTheme.ts(25,42): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type 'Record<AccentPaletteKey, ThemeAccentConfig>'.
+  No index signature with a parameter of type 'string' was found on type 'Record<AccentPaletteKey, ThemeAccentConfig>'.
 src/lib/normalizeWorkspace.ts(33,90): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ requireDeposit: boolean; depositPercentage: number; onboardingGeneratedTagline: undefined; onboardingSeededAbout: undefined; mensStudio?: MensConfig | undefined; aureliaBeauty?: AureliaBeautyConfig | undefined; ... 79 more ...; workingHoursSun?: string | undefined; }'.
   No index signature with a parameter of type 'string' was found on type '{ requireDeposit: boolean; depositPercentage: number; onboardingGeneratedTagline: undefined; onboardingSeededAbout: undefined; mensStudio?: MensConfig | undefined; aureliaBeauty?: AureliaBeautyConfig | undefined; ... 79 more ...; workingHoursSun?: string | undefined; }'.
 src/lib/normalizeWorkspace.ts(33,115): error TS7053: Element implicitly has an 'any' type because expression of type 'string' can't be used to index type '{ requireDeposit: boolean; depositPercentage: number; onboardingGeneratedTagline: undefined; onboardingSeededAbout: undefined; mensStudio?: MensConfig | undefined; aureliaBeauty?: AureliaBeautyConfig | undefined; ... 79 more ...; workingHoursSun?: string | undefined; }'.
