@@ -16,19 +16,21 @@ interface PromoStudioProps {
   onAdReady?: (ad:CampaignAd|null) => void;
 }
 
+type PricedService = SalonService & { price: number };
+const hasKnownPrice = (service: SalonService): service is PricedService => typeof service.price === 'number' && Number.isFinite(service.price) && service.price >= 0;
+
 type AspectRatioType = '1:1' | '9:16' | '16:9';
 type AestheticStyle = 'luxury_gold' | 'minimalist_chic' | 'festive_glow' | 'botanical_zen' | 'modern_studio';
 type TemplateTheme = 'flash_discount' | 'luxury_pamper' | 'festive_special' | 'vip_welcome';
 
 export const PromoStudio: React.FC<PromoStudioProps> = (props) => {
-  if (props.profile.businessType === 'skincare_clinic') {
-    const confirmed = clinicPublicServices(props.profile,props.services).filter(clinicPriceIsVerified);
-    if (!confirmed.length) return <section className="workspace-card"><h2>Clinic promotions</h2><p>Confirm and publish a service and its fee before creating a priced promotion.</p></section>;
-    return <PromoStudioBody {...props} services={confirmed}/>;
-  }
-  return <PromoStudioBody {...props}/>;
+  const eligible = props.profile.businessType === 'skincare_clinic'
+    ? clinicPublicServices(props.profile, props.services).filter(clinicPriceIsVerified).filter(hasKnownPrice)
+    : props.services.filter(hasKnownPrice);
+  if (!eligible.length && (props.services.length > 0 || props.profile.businessType === 'skincare_clinic')) return <section className="workspace-card"><h2>Promotions</h2><p>Confirm a service and its fee before creating a priced promotion.</p></section>;
+  return <PromoStudioBody {...props} services={eligible}/>;
 };
-const PromoStudioBody: React.FC<PromoStudioProps> = ({
+const PromoStudioBody: React.FC<Omit<PromoStudioProps, 'services'> & {services: PricedService[]}> = ({
   profile,
   setProfile,
   services,

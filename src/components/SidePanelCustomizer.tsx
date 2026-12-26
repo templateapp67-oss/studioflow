@@ -200,7 +200,8 @@ export const SidePanelCustomizer: React.FC<SidePanelCustomizerProps> = ({
     }
 
     if (result.dataUrl) {
-      setProfile((prev) => ({ ...prev, coverImageUrl: result.dataUrl }));
+      const dataUrl = result.dataUrl;
+      setProfile((prev) => ({ ...prev, coverImageUrl: dataUrl }));
       setCustomHeroUrlInput(result.dataUrl);
       showToast(`Banner optimized (${result.compressedSizeKb} KB, -${result.compressionRatio}%) & applied!`);
     }
@@ -818,7 +819,7 @@ export const SidePanelCustomizer: React.FC<SidePanelCustomizerProps> = ({
                       <span className="text-slate-400">Price (₹):</span>
                       <input
                         type="number"
-                        value={srv.price}
+                        value={srv.price ?? ''}
                         onChange={(e) => {
                           const val = Number(e.target.value);
                           setServices?.((prev) => prev.map((s) => s.id === srv.id ? { ...s, price: val } : s));
@@ -1027,7 +1028,7 @@ export const SidePanelCustomizer: React.FC<SidePanelCustomizerProps> = ({
 
             <div className="flex flex-col gap-2">
               {Object.keys(WEBSITE_SECTIONS).map(key => {
-                const section = key as keyof SectionVisibilityState;
+                const section = key as keyof typeof WEBSITE_SECTIONS;
                 return <div key={section} className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-3">
                   <span className="font-bold text-slate-900">{SECTION_LABELS[section]}</span>
                   <button type="button" aria-label={`Show ${SECTION_LABELS[section]}`} aria-pressed={sectionVisibility[section]} onClick={() => handleToggleSection(section)} className={`p-2 rounded-lg ${sectionVisibility[section] ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-400'}`}>

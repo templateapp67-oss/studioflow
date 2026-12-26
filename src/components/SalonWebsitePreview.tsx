@@ -1,3 +1,4 @@
+import { lowestKnownPrice } from '../lib/customerServicePrice';
 import { patchOwnerCopy } from '../lib/copyProvenance';
 import {photoGallery,type PhotoCategory} from '../lib/photoGallery';
 import {updateInlineService} from '../lib/serviceCatalogue';
@@ -261,6 +262,7 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
   const setProfile = setProfileProp || setInternalProfile;
 
   const activeServices = (readOnly || setServicesProp) ? services : internalServices;
+  const lowestPrice = lowestKnownPrice(activeServices);
   const setServices = setServicesProp || setInternalServices;
 
   const activeStylists = (readOnly || setStylistsProp) ? stylists : internalStylists;
@@ -1123,7 +1125,7 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
                 </button>
               </StarBorderWrap>
             </div>
-            <nav aria-label="Salon website sections" className="w-full flex flex-wrap gap-x-5 gap-y-3 border-t border-current/10 pt-3 text-xs font-semibold">{[['promo','Offers'],['videos','Videos & reels'],['testimonials','Client experiences'],['social','Social media'],['bookings','Bookings & calendar'],['share','Share & referral'],['policies','Salon policies']].filter(([key])=>sectionVisibility[key]).map(([key,label])=><a key={key} className="hover:underline" href={`#salon-${key}`}>{label}</a>)}</nav>
+            <nav aria-label="Salon website sections" className="w-full flex flex-wrap gap-x-5 gap-y-3 border-t border-current/10 pt-3 text-xs font-semibold">{([['promo','Offers'],['videos','Videos & reels'],['testimonials','Client experiences'],['social','Social media'],['bookings','Bookings & calendar'],['share','Share & referral'],['policies','Salon policies']] as const).filter(([key])=>sectionVisibility[key]).map(([key,label])=><a key={key} className="hover:underline" href={`#salon-${key}`}>{label}</a>)}</nav>
           </header>
         )}
 
@@ -1230,7 +1232,7 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
                     <div>
                       <div className={`${heroAIStyling.metricsLabelColor} font-mono text-[10px] uppercase`}>Services from</div>
                       <div className={`text-xl font-bold font-mono ${heroAIStyling.metricsValueColor}`}>
-                        {activeServices.length ? `₹${Math.min(...activeServices.map(s=>s.price))}` : 'Menu coming soon'}
+                        {lowestPrice !== null ? `₹${lowestPrice}` : activeServices.length ? 'Price on request' : 'Menu coming soon'}
                       </div>
                     </div>
                     <div>
@@ -1570,11 +1572,12 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
                           isDarkCanvas ? 'text-emerald-400' : 'text-emerald-700'
                         }`}>
                           <InlineEditable
-                            value={srv.price}
+                            value={srv.price ?? ''}
+                            placeholder="Price on request"
                             onSave={(val) => handleUpdateServicePrice(srv.id, Number(val))}
                             isEditingActive={isEditMode}
                             type="price"
-                            prefix="₹"
+                            prefix={srv.price === null ? '' : '₹'}
                             label="Service Price (INR)"
                             className="font-mono font-extrabold"
                           />

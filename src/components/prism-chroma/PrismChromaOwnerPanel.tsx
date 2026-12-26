@@ -320,7 +320,7 @@ export function PrismChromaOwnerPanel({ slug }: { slug?: string }) {
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Colour studio inbox sections">
         {TABS.map((item) => {
-          const count = item.id === 'enquiries' ? inbox?.enquiries.filter((row) => row.status === 'new').length : item.id === 'reviews' ? pendingReviews.length : 0;
+          const count = item.id === 'enquiries' ? (inbox?.enquiries.filter((row) => row.status === 'new').length ?? 0) : item.id === 'reviews' ? pendingReviews.length : 0;
           return (
             <button
               key={item.id}

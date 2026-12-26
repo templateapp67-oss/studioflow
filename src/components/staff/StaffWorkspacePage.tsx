@@ -509,7 +509,7 @@ export function StaffWorkspacePage() {
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#900c3f]">NEXORA SalonOS · Staff</p>
             <h1 className="truncate text-lg font-extrabold text-slate-900">{workspace?.profile?.businessName || context.salonName || 'Salon workspace'}</h1>
             <p className="mt-0.5 text-xs text-slate-600">
-              {context.staffName || 'Team member'} · <strong className="font-bold text-purple-700">{ROLE_SHORT_LABELS[role]}</strong>
+              {context.staffName || 'Team member'} · <strong className="font-bold text-purple-700">{(role ? ROLE_SHORT_LABELS[role] : 'Unknown role')}</strong>
               {' · '}
               {context.allBranches
                 ? 'All branches'
@@ -548,7 +548,7 @@ export function StaffWorkspacePage() {
         {accessChanged ? (
           <p role="status" className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm font-semibold text-sky-900">
             The salon owner updated your access. This screen has been refreshed — your role is now{' '}
-            {ROLE_SHORT_LABELS[role]}.{' '}
+            {(role ? ROLE_SHORT_LABELS[role] : 'Unknown role')}.{' '}
             <button type="button" className="font-bold underline" onClick={() => setAccessChanged(false)}>Dismiss</button>
           </p>
         ) : null}
@@ -590,7 +590,7 @@ export function StaffWorkspacePage() {
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4">
           <h2 className="text-sm font-extrabold text-slate-900">What your access covers</h2>
           <p className="mt-1 text-xs text-slate-600">
-            {ROLE_SHORT_LABELS[role]} · your workspace is filtered by this list, and the salon database enforces the same rules.
+            {(role ? ROLE_SHORT_LABELS[role] : 'Unknown role')} · your workspace is filtered by this list, and the salon database enforces the same rules.
           </p>
           <ul className="mt-2 grid gap-1 sm:grid-cols-2">
             {context.permissions.map((permission) => (

@@ -14,3 +14,31 @@ export function resolveOwnedBooking<T extends {id: string; payload?: {demo?: boo
   if (!signedIn || !id) return undefined;
   return bookings.find(booking => booking.id.toLowerCase() === id && !booking.payload?.demo);
 }
+
+/** Return to a same-origin storefront, never an arbitrary URL from the query. */
+export function customerHomePath(search: string): string {
+  const sites = new URLSearchParams(search).getAll('site');
+  const slug = sites.length === 1 ? sites[0].trim() : '';
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(slug)
+    ? '/?site=' + encodeURIComponent(slug) : '/';
+}
+
+/** Retain only validated navigation hints for authentication redirects. */
+export function customerBookingReturnPath(search: string): string {
+  const booking = requestedBookingId(search);
+  if (!booking) return '';
+  const params = new URLSearchParams({tab: 'bookings', booking});
+  const home = customerHomePath(search);
+  if (home !== '/') params.set('site', new URLSearchParams(home.slice(2)).get('site')!);
+  return '/customer-app?' + params.toString();
+}
+
+/** Build a same-origin password recovery callback for a validated booking. */
+export function customerBookingRecoveryPath(path: string): string {
+  let url: URL;
+  try { url = new URL(path, 'https://nexora.invalid'); } catch { return ''; }
+  if (url.origin !== 'https://nexora.invalid' || url.pathname !== '/customer-app') return '';
+  const target = customerBookingReturnPath(url.search);
+  if (!target) return '';
+  return target + '&role=customer&recovery=1';
+}

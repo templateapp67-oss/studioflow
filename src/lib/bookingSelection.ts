@@ -7,7 +7,12 @@ export function toggleBookingService(ids: string[], id: string): string[] {
   return ids.length < MAX_BOOKING_SERVICES ? [...ids, id] : ids;
 }
 
-export function summarizeBookingServices(services: SalonService[]) {
+/** Unquoted services must never be presented or charged as free. */
+export function hasBookablePrice(service: SalonService | undefined): service is SalonService & {price: number} {
+  return !!service && typeof service.price === 'number' && Number.isFinite(service.price) && service.price >= 0;
+}
+
+export function summarizeBookingServices(services: ReadonlyArray<SalonService & {price: number}>) {
   return {
     serviceName: services.map(service => service.name).join(' + '),
     subtotal: Math.round(services.reduce((sum, service) => sum + service.price, 0) * 100) / 100,

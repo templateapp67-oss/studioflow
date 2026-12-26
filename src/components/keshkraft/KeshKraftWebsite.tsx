@@ -41,7 +41,7 @@ import { BookingModal } from "../BookingModal";
 import { SalonBookingsDialog } from "../SalonBookingsDialog";
 import { supabase } from "../../lib/supabase";
 import "./keshkraft.css";
-const inr = (n: number) => `₹${Number(n).toLocaleString("en-IN")}`;
+const inr = (n: number | null) => n === null ? "Price on request" : `₹${Number(n).toLocaleString("en-IN")}`;
 export function MensImage({
   src,
   alt,

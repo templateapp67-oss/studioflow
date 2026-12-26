@@ -648,7 +648,7 @@ export function KeshKraftEditor({
                 </div>
                 <h4>Working hours</h4>
                 {(
-                  s.schedule || (MENS_DEFAULTS.hours as Stylist["schedule"])
+                  s.schedule || MENS_DEFAULTS.hours
                 ).map((day, i) => (
                   <div className="kk-edit-grid" key={day.day}>
                     {check(day.day, day.enabled, (v) =>
