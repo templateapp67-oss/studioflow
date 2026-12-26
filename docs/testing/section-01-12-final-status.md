@@ -1,13 +1,14 @@
 # Sections 01–12 implementation and verification status
 
-**Status: NOT VERIFIED — release verdict NO-GO.** This is a local-candidate handoff plus read-only production evidence, not release approval or an independent Section 12 certification. No merge, production migration, production data mutation, provider delivery/charge, Edge/Worker deployment or PR was performed.
+**Status: NOT VERIFIED — release verdict NO-GO.** This is a local-candidate handoff plus read-only production evidence, not release approval or an independent Section 12 certification. This session opened PR #389 and ran its hosted CI (all 17 reported checks pass at `924db29`); no merge, production migration, production data mutation, provider delivery/charge or Edge/Worker deployment was performed.
 
 Superseding detail: [`../audits/2026-12-26-release-readiness-final-audit.md`](../audits/2026-12-26-release-readiness-final-audit.md). Scenario-level rows: [`nexora-section11-test-matrix.md`](nexora-section11-test-matrix.md).
 
 ## Candidate identity
 
-- Branch: `arena/ff1b3c47-studioflow` (active; base and head `0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8`).
-- This pass changed documentation and evidence files only; application source, tests and migrations are unchanged from the base commit.
+- Branch: `arena/ff1b3c47-studioflow`; base `0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8`, audited head `924db2937f50885c0d15baf4abd326eca8e8c5de`.
+- Pull request: [#389](https://github.com/templateapp67-oss/studioflow/pull/389) — open, unmerged.
+- This pass changed documentation, evidence and migration-ledger records only; application source, tests and migration SQL are unchanged from the base commit.
 - Local environment: sandbox Linux, Node v22.22.3, `npm ci` lockfile install.
 - No independent reviewer was available, so Section 12's full-application audit remains incomplete.
 
@@ -26,13 +27,13 @@ Superseding detail: [`../audits/2026-12-26-release-readiness-final-audit.md`](..
 | `cloudflare-worker-smoke.mjs` | **PASS** | real local workerd, health/SSR on loopback, nothing deployed |
 | `verify-production-schema-parity.mjs` | **BLOCKED** | exit 2, `SUPABASE_DB_URL` unset |
 | `verify-supabase.mjs` | **BLOCKED** | disposable staging target unset |
-| `verify-postgres-booking-concurrency.mjs` | **BLOCKED** | no disposable PostgreSQL |
-| Playwright suites | **BLOCKED** | no runnable browser (`libnspr4.so` missing) |
-| Hosted exact-SHA checks | **BLOCKED** | no PR/run for this branch |
+| `verify-postgres-booking-concurrency.mjs` | **PASS (hosted)** | hosted disposable PostgreSQL, job 160574876972 on `924db29`; no local PostgreSQL |
+| Playwright suites | **PASS (hosted)** | Chromium + Firefox + WebKit on the exact commit, [job 160574877161](https://github.com/templateapp67-oss/studioflow/actions/runs/51935783246/job/160574877161); sandbox browser still blocked |
+| Hosted exact-SHA checks | **PASS** | PR #389: 17 checks pass (plus one duplicate dashboard `Supabase Preview` line reporting `skipping`), including the Release gate ([run 51935783285](https://github.com/templateapp67-oss/studioflow/actions/runs/51935783285)); one duplicate dashboard `Supabase Preview` line reports `skipping` |
 
 The 10 skipped suites are prerequisite-gated, not passes: `verify-supabase`, `verify-booking-preview-browser`, `verify-live-seo-http`, `verify-nexora-interaction-responsiveness`, `verify-nexora-responsive-browser`, `verify-nexora-subscription-browser-e2e`, `verify-postgres-booking-concurrency`, `verify-preview-browser-e2e`, `verify-production-schema-parity`, `verify-qa-cross-browser`.
 
-Evidence: [`evidence/2026-12-26-local-verification-run.json`](evidence/2026-12-26-local-verification-run.json).
+Evidence: [`evidence/2026-12-26-local-verification-run.json`](evidence/2026-12-26-local-verification-run.json); hosted snapshot [`evidence/2026-12-26-hosted-ci-pr389.json`](evidence/2026-12-26-hosted-ci-pr389.json).
 
 ## Read-only production evidence (project `zilwgiuiygqqardzutxi`)
 
@@ -53,25 +54,23 @@ Limits: two **real** owners, Realtime socket delivery, signed-URL download and r
 ## Issue closure and accounting
 
 - **`S12-P2-001` (owner Expense Management) — CLOSED.** Implementation option retained: owner-only module 39, create/edit/delete UI, Supabase table under RLS, trigger-enforced Grow/Standard/Premium entitlement, live in production. Full record: [`../nexora-expense-management.md`](../nexora-expense-management.md).
-- **Release-ledger drift — OPEN (bookkeeping).** Four migrations listed `pending_owner_review` in `docs/integrations/release-pending-migrations.json` are recorded applied in production with live objects (`20261217110000`, `20261217120000`, `20261217130000`, `20261217140000`). `20261221130000 salon_wa_hub` is applied but missing from the observed-ledger file. This review changed no status and claims no approval; the release owner must confirm authorization and reconcile both ledgers.
+- **Release-ledger drift — PARTIALLY RECONCILED (bookkeeping).** `20261221130000 salon_wa_hub` (51 statements) is now recorded in `docs/integrations/observed-production-migration-applications.json` with its git blob and evidence pointer (42 observed applications). The four applied-but-unreviewed records (`20261217110000`, `20261217120000`, `20261217130000`, `20261217140000`) now carry `production_application_observed` evidence and an explicit `owner_sign_off_required` field list, but keep `pending_owner_review` because no human attested the executed bytes. Owner sign-off remains open; PR #388 carries the full ledger move.
 - Baseline unique confirmed issues, newly confirmed totals, deduplicated totals, independently verified fixes and P0–P3 distribution remain **UNKNOWN**: there is no canonical, independently reviewed issue ledger.
 
 ## Section 11 / 12 coverage summary
 
-- Section 11 matrix: **35 rows (34 original + 1 new Cloudflare hosting row)** — 20 PASS (isolated/local), 15 BLOCKED; two PASS rows rely on historical browser evidence that could not be re-run; 0 product-assertion failures. Partial live evidence upgrades the *evidence quality* of MSG-04/SEC-03 but does not upgrade them to PASS because delivery is unverified.
+- Section 11 matrix: **35 rows** — **23 PASS / 12 BLOCKED**, 0 product-assertion failures. The 2026-12-26 hosted three-engine run upgraded `UI-01`, `UI-02`, `UI-03`, `MSG-01`, `INV-02` and `OPS-02` from historical/local-only or blocked to hosted exact-commit evidence. `MSG-04`/`SEC-03` keep their partial live evidence (configuration PASS, runtime delivery still unverified).
 - Section 12: 20 modules enumerated; local/offline evidence covers many controls, but authentication-provider flows, provider delivery, live Realtime, browsers beyond Chromium, assistive technology, PDF/print artifacts, production parity (script), hosted revision and branch protection remain unverified or blocked. Do not infer that all modules pass.
 
 ## Remaining manual blockers (owner actions)
 
-1. Razorpay Test Mode checkout → webhook → refund → reconciliation with provider IDs and redacted callbacks.
-2. Resend test delivery to an authorized mailbox plus captured delivery webhook.
-3. WhatsApp sandbox approved-template delivery to an authorized recipient with status callbacks.
+1. Razorpay Test Mode checkout → webhook → refund → reconciliation with provider IDs and redacted callbacks (credentials configured; see runbook §1).
+2. Resend test delivery to an authorized mailbox plus captured delivery webhook (runbook §2).
+3. WhatsApp approved-template delivery to an authorized recipient with status callbacks (runbook §3).
 4. Two-owner disposable-identity isolation run: Realtime inbox delivery, signed invoice download, cross-tenant denial, revoked/expired session rejection.
-5. Browser-engine E2E run on a host with real browsers (confirmation, responsive, cross-browser, accessibility).
-6. Hosted release gate on the exact commit (open a PR with authorization; no merge implied) and record the run.
-7. Cloudflare live host verification after an authorized deploy (`/api/health` exact commit, apex/`www` TLS and redirects).
-8. Release-ledger reconciliation described above.
+5. Cloudflare live host verification after an authorized deploy (`/api/health` exact commit, apex/`www` TLS and redirects) — runbook §5.
+6. Owner attestation for the four applied migrations (`reconciliation_status`, `reconciled_by`, `reconciled_at`, `approval_reference`, `approved_source_sha256`, `evidence`) — runbook §6.
 
 ## Final classification
 
-**NO-GO.** All local correctness gates pass and the parent migrations plus the expense entitlement are present in production, but mandatory provider delivery, runtime multi-tenant isolation, browser-engine certification, live host revision proof and hosted exact-SHA checks are absent, and the release ledger disagrees with production history. No production change of any kind was made.
+**NO-GO.** All local correctness gates pass, hosted CI is fully green at the audited head (including three real browser engines, hosted PostgreSQL and the Release gate), and the parent migrations plus the expense entitlement are present in production. Still missing and mandatory: provider-backed delivery, two-owner runtime isolation with a revoked session, the live Cloudflare hostname revision, and owner attestation for four applied-but-unreviewed migrations. No production change of any kind was made.

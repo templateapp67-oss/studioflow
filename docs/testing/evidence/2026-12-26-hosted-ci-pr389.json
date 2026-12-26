@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "kind": "hosted-ci-snapshot",
+  "observedAt": "2026-12-26T10:56:31Z",
+  "pullRequest": "https://github.com/templateapp67-oss/studioflow/pull/389",
+  "head": "924db2937f50885c0d15baf4abd326eca8e8c5de",
+  "base": "0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8",
+  "runs": [
+    {
+      "id": "51935783232",
+      "workflow": "CI",
+      "url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935783232"
+    },
+    {
+      "id": "51935783246",
+      "workflow": "Cloudflare Preview CI",
+      "url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935783246"
+    },
+    {
+      "id": "51935783285",
+      "workflow": "Release gate",
+      "url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935783285"
+    },
+    {
+      "id": "51935783293",
+      "workflow": "Security scans",
+      "url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935783293"
+    },
+    {
+      "id": "51935783328",
+      "workflow": "StudioFlow dependency audit",
+      "url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935783328"
+    },
+    {
+      "id": "51935783290",
+      "workflow": "Cloudflare Bun Verification",
+      "url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935783290"
+    },
+    {
+      "id": "51935783229",
+      "workflow": "Supabase Preview",
+      "url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935783229"
+    }
+  ],
+  "checks": [
+    {
+      "name": "Gitleaks secret detection",
+      "result": "pass",
+      "run": "51935783293"
+    },
+    {
+      "name": "Semgrep SAST",
+      "result": "pass",
+      "run": "51935783293"
+    },
+    {
+      "name": "High and critical dependency audit",
+      "result": "pass",
+      "run": "51935783328"
+    },
+    {
+      "name": "Cloudflare Bun Verification",
+      "result": "pass",
+      "run": "51935783290"
+    },
+    {
+      "name": "render-bun (branch-protection alias)",
+      "result": "pass",
+      "run": "51935783290"
+    },
+    {
+      "name": "Supabase Preview",
+      "result": "pass",
+      "run": "51935783229",
+      "detail": "Includes the preview-database migration dry-run."
+    },
+    {
+      "name": "Supabase Preview (dashboard integration duplicate)",
+      "result": "skipping",
+      "detail": "Not configured for this project/ref; the workflow run above is authoritative."
+    },
+    {
+      "name": "Supabase Free Plan migration validation",
+      "result": "pass",
+      "run": "51935783232"
+    },
+    {
+      "name": "PostgreSQL booking concurrency",
+      "result": "pass",
+      "run": "51935783232",
+      "detail": "Hosted disposable PostgreSQL; the sandbox itself has no server or Docker."
+    },
+    {
+      "name": "Production release-mode and deploy contract (Windows PowerShell)",
+      "result": "pass",
+      "run": "51935783232"
+    },
+    {
+      "name": "Lint, typecheck, test and build",
+      "result": "pass",
+      "run": "51935783232"
+    },
+    {
+      "name": "Full QA matrix (PR, scheduled or manual)",
+      "result": "pass",
+      "run": "51935783232"
+    },
+    {
+      "name": "Cloudflare required build and regression",
+      "result": "pass",
+      "run": "51935783246",
+      "job": "160574877494"
+    },
+    {
+      "name": "Render required build and regression (alias of the Cloudflare regression)",
+      "result": "pass",
+      "run": "51935783246",
+      "job": "160576883864"
+    },
+    {
+      "name": "Cloudflare exact-commit local browser and health",
+      "result": "pass",
+      "run": "51935783246",
+      "job": "160574877161"
+    },
+    {
+      "name": "Render exact-commit local browser and health (alias)",
+      "result": "pass",
+      "run": "51935783246",
+      "job": "160579980852"
+    }
+  ],
+  "exactCommitBrowserProof": {
+    "job": "https://github.com/templateapp67-oss/studioflow/actions/runs/51935783246/job/160574877161",
+    "commit_bound": "`git rev-parse HEAD` == GITHUB_SHA check inside the job, and /api/health returns the exact checked-out commit",
+    "steps_all_success": [
+      "Initialize exact-commit QA evidence directory",
+      "Install dependencies and build exact PR commit",
+      "Start exact-commit local app and verify health",
+      "Install pinned browsers",
+      "Verify subscription receipt, checkout and cancellation browser journey",
+      "Verify Nexora responsive layout and hydration",
+      "Verify Nexora interaction responsiveness",
+      "Verify local SSR SEO, sitemap and canonical routes",
+      "Verify 16 templates and synthetic booking (chromium)",
+      "Verify 16 templates and synthetic booking (firefox)",
+      "Verify 16 templates and synthetic booking (webkit)",
+      "Audit public routes across Chromium, Firefox, WebKit and mobile viewports",
+      "Provider webhook concurrency and QA plan coverage gate"
+    ],
+    "whatItProves": "Real browser engines (Chromium, Firefox, WebKit) execute the production build of this exact commit on a loopback host with offline fixtures: confirmation receipt rendering, responsive layout 320-1440 px, interaction responsiveness, SSR SEO/canonical routes, 16 templates with synthetic booking, and cross-browser mobile viewports.",
+    "whatItDoesNotProve": "No real Razorpay checkout, Resend delivery, WhatsApp/Meta delivery, live Realtime socket, production write or deployed-hostname revision. Providers were intercepted/offline by design."
+  },
+  "artifactDownload": {
+    "attempted": "gh run download 51935783246 -n cloudflare-preview-qa-evidence",
+    "result": "blocked",
+    "cause": "The artifact redirects to productionresultssa4.blob.core.windows.net, which is outside this sandbox egress allowlist (EOF while downloading).",
+    "fallback": "Step-level conclusions from the GitHub API are recorded above; the artifact remains available to the owner for 14 days from the run."
+  },
+  "writes": "No migration, deployment, provider call or repository write outside this docs/evidence commit was performed by the run."
+}
