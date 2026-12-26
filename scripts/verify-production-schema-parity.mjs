@@ -67,7 +67,7 @@ if (typeof injected === 'function') {
   const ssl = supabaseDatabaseTlsOptions();
   client = new pg.Client({
     connectionString: url,
-    ssl,
+    ssl: { ...ssl, rejectUnauthorized: true },
     connectionTimeoutMillis: 15_000,
     statement_timeout: 30_000,
     // Enforce read-only transactions in Postgres itself, not only by convention
