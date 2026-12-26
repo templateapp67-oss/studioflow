@@ -22,8 +22,8 @@ export const LOYALTY_THEMES:Record<BusinessTypeId,RewardTheme>={
 };
 export function loyaltyTheme(profile:SalonProfile){
  const base=LOYALTY_THEMES[profile.businessType]||LOYALTY_THEMES.hair_salon;
- const palette=(profile.themeAccentKey ? ACCENT_PALETTES[profile.themeAccentKey] : undefined)||ACCENT_PALETTES[DEFAULT_CATEGORY_ACCENTS[profile.businessType]]||ACCENT_PALETTES.slate;
- const accent=/^#[0-9a-f]{6}$/i.test(profile.customAccentColor||'')?profile.customAccentColor:profile.businessType==='barber'?'#c49a6c':palette.primaryHex;
+ const palette=(profile.themeAccentKey && Object.hasOwn(ACCENT_PALETTES, profile.themeAccentKey) ? ACCENT_PALETTES[profile.themeAccentKey as keyof typeof ACCENT_PALETTES] : undefined)||ACCENT_PALETTES[DEFAULT_CATEGORY_ACCENTS[profile.businessType]]||ACCENT_PALETTES.slate;
+ const accent=profile.customAccentColor && /^#[0-9a-f]{6}$/i.test(profile.customAccentColor)?profile.customAccentColor:profile.businessType==='barber'?'#c49a6c':palette.primaryHex;
  const dark=profile.businessType==='barber'||(profile.darkCanvas??(base.dark||profile.themeAccentKey==='obsidian'));
  const theme=dark===base.dark?base:dark?{...base,surface:'#101216',card:'#1b1e24',text:'#f8fafc',muted:'#c1cad6',border:'#495260'}:{...base,surface:'#faf7f2',card:'#ffffff',text:'#292420',muted:'#655d54',border:'#d8cfc5'};
  return {dark,accent,style:{'--loyalty-surface':theme.surface,'--loyalty-card':theme.card,'--loyalty-text':theme.text,'--loyalty-muted':theme.muted,'--loyalty-border':theme.border,'--loyalty-radius':theme.radius,'--loyalty-font':theme.font,'--loyalty-accent':accent,'--loyalty-accent-text':(getLuminance(accent)>.179?'#000000':'#ffffff')}};

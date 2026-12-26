@@ -319,7 +319,7 @@ export function offerSavingINR(offer: SalonOffer, service?: SalonService): numbe
   if (offer.originalPriceINR > 0 && offer.offerPriceINR > 0) return Math.max(0, Math.round((offer.originalPriceINR - offer.offerPriceINR) * 100) / 100);
   if (offer.offerType === 'flat') return Math.max(0, offer.discountValue);
   if (offer.offerType === 'free_addon') return Math.max(0, offer.discountValue);
-  if (offer.offerType === 'percent' && service && service.price > 0) return Math.round(service.price * (offer.discountValue / 100) * 100) / 100;
+  if (offer.offerType === 'percent' && service && service.price !== null && service.price > 0) return Math.round(service.price * (offer.discountValue / 100) * 100) / 100;
   return 0;
 }
 

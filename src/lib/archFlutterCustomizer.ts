@@ -761,8 +761,8 @@ export function validateCustomizerConfig(config: ArchFlutterCustomizerConfig): C
   const seenServiceIds = new Set<string>();
   for (const service of config.services) {
     if (!service.name.trim()) push('menu', 'services', 'Every service needs a name.');
-    if (!Number.isFinite(service.price) || service.price < 0) push('menu', 'services', `“${service.name || 'Untitled service'}” needs a price of ₹0 or more.`);
-    if (service.price > 10_000_000) push('menu', 'services', `“${service.name}” looks too expensive. Please check the ₹ price.`);
+    if (service.price === null || !Number.isFinite(service.price) || service.price < 0) push('menu', 'services', `“${service.name || 'Untitled service'}” needs a price of ₹0 or more.`);
+    if (service.price !== null && service.price > 10_000_000) push('menu', 'services', `“${service.name}” looks too expensive. Please check the ₹ price.`);
     if (!Number.isInteger(service.durationMinutes) || service.durationMinutes < 1 || service.durationMinutes > 720) {
       push('menu', 'services', `“${service.name || 'Untitled service'}” needs a duration between 1 and 720 minutes.`);
     }

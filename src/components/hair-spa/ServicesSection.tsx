@@ -27,7 +27,7 @@ function ServiceMeta({ service }: { service: SalonService }) {
           {service.durationMinutes} min
         </span>
       )}
-      {service.price > 0 && <strong>{model.formatMoney(service.price)}</strong>}
+      {service.price !== null && service.price > 0 && <strong>{model.formatMoney(service.price)}</strong>}
     </div>
   );
 }

@@ -408,7 +408,7 @@ export function ArchFlutterEditor({
                               checked={checked}
                               onChange={() => patchOffer(offer, { applicableServices: checked ? offer.applicableServices.filter((id) => id !== service.id) : [...offer.applicableServices, service.id] })}
                             />
-                            <span>{service.name} · ₹{service.price.toLocaleString('en-IN')}</span>
+                            <span>{service.name} · {service.price === null ? 'Price on request' : `₹${service.price.toLocaleString('en-IN')}`}</span>
                           </label>
                         );
                       })}

@@ -7,6 +7,7 @@
  */
 'use client'
 import { gsap } from 'gsap'
+import type * as Three from 'three'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 
@@ -718,8 +719,8 @@ export default function DeployPlatformHeaderLaneway() {
   return <Scene key={run} onReplay={() => setRun((n) => n + 1)} />
 }
 
-function Scene({ onReplay }) {
-  const ref = useRef(null)
+function Scene({ onReplay }: { onReplay: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     FONTS.forEach((href) => {
       if (document.querySelector(`link[href="${href}"]`)) return
@@ -727,6 +728,7 @@ function Scene({ onReplay }) {
       l.rel = 'stylesheet'; l.href = href
       document.head.appendChild(l)
     })
+    if (!ref.current) return
     return runHero(ref.current, onReplay)
   }, [])
   return (
@@ -743,31 +745,31 @@ function Scene({ onReplay }) {
    old <html>/<body> is this component's root, and every listener, timer and
    animation frame is released when the component unmounts.
    ===================================================================== */
-function runHero(rootEl, onReplay) {
+function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
   let alive = true
-  const cleanups = [], timers = new Set<ReturnType<typeof globalThis.setTimeout>>()
+  const cleanups: Array<() => void> = [], timers = new Set<ReturnType<typeof globalThis.setTimeout> | number>()
   const G = globalThis, D = G.document
   const __replay = () => { G.scrollTo(0, 0); onReplay() }
-  const addEventListener = (t, f, o) => { G.addEventListener(t, f, o); cleanups.push(() => G.removeEventListener(t, f, o)) }
-  const removeEventListener = (t, f, o) => G.removeEventListener(t, f, o)
-  const requestAnimationFrame = (f) => (alive ? G.requestAnimationFrame(f) : 0)
-  const cancelAnimationFrame = (id) => G.cancelAnimationFrame(id)
-  const setTimeout = (f, ms, ...a) => { const id = G.setTimeout(() => { timers.delete(id); if (alive) f(...a) }, ms); timers.add(id); return id }
-  const setInterval = (f, ms, ...a) => { const id = G.setInterval(() => { if (alive) f(...a) }, ms); timers.add(id); return id }
-  const clearTimeout = (id) => { timers.delete(id); G.clearTimeout(id) }
-  const clearInterval = (id) => { timers.delete(id); G.clearInterval(id) }
-  const isRootSel = (s) => /^\s*(html|body|:root)\s*$/.test(s)
+  const addEventListener = (t: string, f: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => { G.addEventListener(t, f, o); cleanups.push(() => G.removeEventListener(t, f, o)) }
+  const removeEventListener = (t: string, f: EventListenerOrEventListenerObject, o?: boolean | EventListenerOptions) => G.removeEventListener(t, f, o)
+  const requestAnimationFrame = (f: FrameRequestCallback) => (alive ? G.requestAnimationFrame(f) : 0)
+  const cancelAnimationFrame = (id: number) => G.cancelAnimationFrame(id)
+  const setTimeout = (f: () => void, ms: number) => { const id = G.setTimeout(() => { timers.delete(id); if (alive) f() }, ms); timers.add(id); return id }
+  const setInterval = (f: () => void, ms: number) => { const id = G.setInterval(() => { if (alive) f() }, ms); timers.add(id); return id }
+  const clearTimeout = (id: ReturnType<typeof globalThis.setTimeout> | number) => { timers.delete(id); G.clearTimeout(id) }
+  const clearInterval = (id: ReturnType<typeof globalThis.setInterval>) => { timers.delete(id); G.clearInterval(id) }
+  const isRootSel = (s: string) => /^\s*(html|body|:root)\s*$/.test(s)
   const document = new Proxy(D, {
     get(t, k) {
       switch (k) {
         case 'documentElement': case 'body': return rootEl
-        case 'querySelector': return (s) => (isRootSel(s) ? rootEl : rootEl.querySelector(s))
-        case 'querySelectorAll': return (s) => rootEl.querySelectorAll(s)
-        case 'getElementById': return (id) => rootEl.querySelector('#' + CSS_ESCAPE(id))
-        case 'getElementsByClassName': return (c) => rootEl.getElementsByClassName(c)
-        case 'getElementsByTagName': return (n) => rootEl.getElementsByTagName(n)
-        case 'addEventListener': return (ty, f, o) => { t.addEventListener(ty, f, o); cleanups.push(() => t.removeEventListener(ty, f, o)) }
-        case 'createElement': return (tag, o) => { const el = t.createElement(tag, o); if (String(tag).toLowerCase() === 'img') el.crossOrigin = 'anonymous'; return el }
+        case 'querySelector': return (s: string) => (isRootSel(s) ? rootEl : rootEl.querySelector(s))
+        case 'querySelectorAll': return (s: string) => rootEl.querySelectorAll(s)
+        case 'getElementById': return (id: string) => rootEl.querySelector('#' + CSS_ESCAPE(id))
+        case 'getElementsByClassName': return (c: string) => rootEl.getElementsByClassName(c)
+        case 'getElementsByTagName': return (n: string) => rootEl.getElementsByTagName(n)
+        case 'addEventListener': return (ty: string, f: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => { t.addEventListener(ty, f, o); cleanups.push(() => t.removeEventListener(ty, f, o)) }
+        case 'createElement': return (tag: string, o?: ElementCreationOptions) => { const el = t.createElement(tag, o); if (el instanceof HTMLImageElement) el.crossOrigin = 'anonymous'; return el }
       }
       const v = Reflect.get(t, k)
       return typeof v === 'function' ? v.bind(t) : v
@@ -776,7 +778,7 @@ function runHero(rootEl, onReplay) {
   const LIBS = { gsap }
   const window = new Proxy(G, {
     get(t, k) {
-      if (k in LIBS) return LIBS[k]
+      if (k === 'gsap') return LIBS.gsap
       switch (k) {
         case 'document': return document
         case 'addEventListener': return addEventListener
@@ -794,34 +796,38 @@ function runHero(rootEl, onReplay) {
   })
   const self = window
   // CDN images are CORS-enabled: ask for it so canvases/WebGL can read them
-  const Image = function (w, h) { const i = new G.Image(w, h); i.crossOrigin = 'anonymous'; return i }
-  const CSS_ESCAPE = (s) => (G.CSS && G.CSS.escape ? G.CSS.escape(s) : s);
+  const Image = function (w?: number, h?: number) { const i = new G.Image(w, h); i.crossOrigin = 'anonymous'; return i }
+  const CSS_ESCAPE = (s: string) => (G.CSS && G.CSS.escape ? G.CSS.escape(s) : s);
   ;
 
   /* classic (non-module) scripts share this scope, like globals on a page */
 
   ;
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const $ = <T extends HTMLElement = HTMLElement>(selector: string, root: ParentNode = document): T => {
+    const element = root.querySelector<T>(selector);
+    if (!element) throw new Error(`Missing Laneway element: ${selector}`);
+    return element;
+  };
+  const $$ = (selector: string, root: ParentNode = document): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(selector)];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---------- accessible mobile navigation ---------- */
   const nav = $('#nav');
-  const burger = $('.burger');
+  const burger = $<HTMLButtonElement>('.burger');
   const mobileMenu = $('#mobileMenu');
   // Use the live viewport width for the same inclusive breakpoint as the CSS.
   // This avoids a stale MediaQueryList snapshot when the page is resized/reloaded
   // between responsive browser checks.
   const isMobileNavigationViewport = () => window.innerWidth <= 900;
-  function setMenuOpen(open, focusFirst = false) {
+  function setMenuOpen(open: boolean, focusFirst = false) {
     const nextOpen = Boolean(open && isMobileNavigationViewport());
     mobileMenu.hidden = !nextOpen;
     burger.setAttribute('aria-expanded', String(nextOpen));
     burger.setAttribute('aria-label', nextOpen ? 'Close navigation menu' : 'Open navigation menu');
-    if (nextOpen && focusFirst) mobileMenu.querySelector('a[href]')?.focus();
+    if (nextOpen && focusFirst) mobileMenu.querySelector<HTMLAnchorElement>('a[href]')?.focus();
   }
-  const onBurgerClick = (event) => setMenuOpen(burger.getAttribute('aria-expanded') !== 'true', event.detail === 0);
-  let pendingMenuHash = null;
+  const onBurgerClick = (event: MouseEvent) => setMenuOpen(burger.getAttribute('aria-expanded') !== 'true', event.detail === 0);
+  let pendingMenuHash: string | null = null;
   let menuFocusFrame = 0;
   const restoreMenuFocus = () => {
     if (menuFocusFrame) cancelAnimationFrame(menuFocusFrame);
@@ -838,7 +844,7 @@ function runHero(rootEl, onReplay) {
       restoreMenuFocus();
     }
   };
-  const onMobileMenuClick = (event) => {
+  const onMobileMenuClick = (event: MouseEvent) => {
     if (!(event.target instanceof Element)) return;
     const link = event.target.closest('a[href]');
     if (!(link instanceof HTMLAnchorElement)) return;
@@ -854,10 +860,10 @@ function runHero(rootEl, onReplay) {
       restoreMenuFocus();
     }
   };
-  const onOutsideMenuPointerDown = (event) => {
+  const onOutsideMenuPointerDown = (event: PointerEvent) => {
     if (event.target instanceof Node && !nav.contains(event.target)) setMenuOpen(false);
   };
-  const onMobileMenuKeyDown = (event) => {
+  const onMobileMenuKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || mobileMenu.hidden) return;
     event.preventDefault();
     setMenuOpen(false);
@@ -884,9 +890,9 @@ function runHero(rootEl, onReplay) {
 
   /* ---------- tabs ---------- */
   const tabs = $$('.tab');
-  const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls')));
-  let tabI = 0, tabTween = null, autoplay = true;
-  function selectTab(i, stopAuto = false) {
+  const panels = tabs.map((tab) => { const id = tab.getAttribute('aria-controls'); return id ? document.getElementById(id) : null; });
+  let tabI = 0, tabTween: gsap.core.Tween | null = null, autoplay = true;
+  function selectTab(i: number, stopAuto = false) {
     tabI = Math.min(Math.max(Number(i) || 0, 0), tabs.length - 1);
     tabs.forEach((t, k) => {
       const active = k === tabI;
@@ -913,7 +919,7 @@ function runHero(rootEl, onReplay) {
   function startTabs() { if (autoplay) runBar(); }
   tabs.forEach((t, k) => {
     const onTabClick = () => selectTab(k, true);
-    const onTabKeyDown = (event) => {
+    const onTabKeyDown = (event: KeyboardEvent) => {
       let next = -1;
       if (event.key === 'ArrowRight') next = (k + 1) % tabs.length;
       else if (event.key === 'ArrowLeft') next = (k - 1 + tabs.length) % tabs.length;
@@ -948,7 +954,7 @@ function runHero(rootEl, onReplay) {
         // render loop, shader compilation or a Three.js download.
         const THREE = reduced ? null : await import('three').catch(() => null);
         if (!alive) return;
-        const __m_city = (() => {
+        const __m_city = THREE ? ((THREE: typeof import('three')) => {
         /* Laneway — city.js
          * The code-built background: a dusk avenue the camera drives down forever.
          *
@@ -974,10 +980,10 @@ function runHero(rootEl, onReplay) {
         const CRUISE = 6;                                   // units / second (a slow drive)
         const BOOST = 90;                                   // extra speed at state.boost = 1
 
-        const hex = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
-        const v3 = (h) => new THREE.Vector3(...hex(h));
+        const hex = (h: string): [number, number, number] => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+        const v3 = (h: string) => new THREE.Vector3(...hex(h));
 
-        function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+        function mulberry(a: number) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
         /* ---------- shared GLSL: sky gradient + fog colour (so buildings melt into the sky) ---------- */
         const SKY_GLSL = /* glsl */`
@@ -1054,7 +1060,7 @@ function runHero(rootEl, onReplay) {
 
         function createCity(canvas: HTMLCanvasElement, opts: { reduced?: boolean; branches?: string[]; signFont?: string } = {}) {
           const state = { introT: 1, boost: 0, px: 0, py: 0, scroll: 0, reduced: !!opts.reduced };
-          let renderer;
+          let renderer: Three.WebGLRenderer;
           try {
             // Check the original context attributes before constructing the renderer.
             // Unsupported devices retain the existing CSS sky.
@@ -1159,10 +1165,11 @@ function runHero(rootEl, onReplay) {
 
           /* ---------- buildings ---------- */
           const rnd = mulberry(4821);
-          const R = (a, b) => a + (b - a) * rnd();
-          const bld = [];      // [cx, y0, cz, sx, sy, sz, albedoIndex, colW, style]
+          const R = (a: number, b: number) => a + (b - a) * rnd();
+          type Prop = [number, number, number, number, number, number, string, number?];
+          const bld: Array<[number, number, number, number, number, number, string, number, number]> = [];      // [cx, y0, cz, sx, sy, sz, albedoIndex, colW, style]
           const tanks = [];    // [x, y, z, r]
-          const roofBoxes = []; // AC units, stair bulkheads, antennas: [x,y,z, sx,sy,sz, hex]
+          const roofBoxes: Prop[] = []; // AC units, stair bulkheads, antennas: [x,y,z, sx,sy,sz, hex]
           // style: 0 brick, 1 limestone, 2 concrete ribbon, 3 glass curtain wall, 4 plain trim (cornice ledges)
           const ALB = [
             ['#8b5847', '#9a6450', '#7a4e42', '#a06a55', '#86604f'],
@@ -1171,8 +1178,8 @@ function runHero(rootEl, onReplay) {
             ['#4f5761', '#5d6570', '#454c55'],
             ['#d2c8b6'],
           ];
-          const pickStyle = (tall) => { const r = rnd(); return tall ? (r < 0.45 ? 3 : r < 0.75 ? 2 : 1) : (r < 0.4 ? 0 : r < 0.72 ? 1 : r < 0.9 ? 2 : 3); };
-          const pickAlb = (st) => ALB[st][Math.floor(rnd() * ALB[st].length)];
+          const pickStyle = (tall: boolean) => { const r = rnd(); return tall ? (r < 0.45 ? 3 : r < 0.75 ? 2 : 1) : (r < 0.4 ? 0 : r < 0.72 ? 1 : r < 0.9 ? 2 : 3); };
+          const pickAlb = (st: number) => ALB[st][Math.floor(rnd() * ALB[st].length)];
           for (let b = 0; b < NB; b++) {
             const zNear = -(b * BLOCK + CROSS), zFar = -((b + 1) * BLOCK);
             for (const side of [-1, 1]) {
@@ -1402,7 +1409,7 @@ function runHero(rootEl, onReplay) {
                 gl_FragColor = vec4(c, 1.0);
               }`,
           });
-          function instanced(geo, items, emit = 0) {   // items: [x,y,z, sx,sy,sz, hexColor, rotY]
+          function instanced(geo: Three.BufferGeometry, items: Prop[], emit = 0) {   // items: [x,y,z, sx,sy,sz, hexColor, rotY]
             const mat = propMat.clone(); mat.uniforms = U({ uEmit: { value: emit } });
             const mesh = new THREE.InstancedMesh(geo, mat, items.length * 2);
             const col = new Float32Array(items.length * 6);
@@ -1429,8 +1436,8 @@ function runHero(rootEl, onReplay) {
           instanced(unitBox(), roofBoxes);
 
           // street trees, lamps, mast arms with traffic lights and branch-name signs
-          const clumps = [], trunks = [], boughs = [], grates = [], posts = [], arms = [], heads = [], glows = [];
-          const masts = [], mastArms = [], lights = [], signPos = [];
+          const clumps: number[][] = [], trunks: Array<[number, number, number, number]> = [], boughs: Array<[number, number, number, number, number, number]> = [], grates: Prop[] = [], posts: Prop[] = [], arms: Prop[] = [], heads: Prop[] = [], glows: number[] = [];
+          const masts: Prop[] = [], mastArms: Prop[] = [], lights: Prop[] = [], signPos: number[][] = [];
           for (let b = 0; b < NB; b++) {
             const z0 = -(b * BLOCK + CROSS);
             for (const side of [-1, 1]) {
@@ -1490,7 +1497,7 @@ function runHero(rootEl, onReplay) {
           const trunkGeo = new THREE.CylinderGeometry(0.17, 0.3, 1, 8); trunkGeo.translate(0, 0.5, 0);
           const boughGeo = new THREE.CylinderGeometry(0.05, 0.11, 1, 6); boughGeo.translate(0, 0.5, 0);
           const Y = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3();
-          function bark(geo, list, build) {
+          function bark<T>(geo: Three.BufferGeometry, list: T[], build: (item: T, copy: number) => void) {
             const mesh = new THREE.InstancedMesh(geo, barkMat, list.length * 2);
             const col = new Float32Array(list.length * 6);
             list.forEach((it, i) => { for (let k = 0; k < 2; k++) { build(it, k); mesh.setMatrixAt(i * 2 + k, M); col.set(hex('#4b4039'), (i * 2 + k) * 3); } });
@@ -1597,8 +1604,9 @@ function runHero(rootEl, onReplay) {
           /* ---------- street signs: branch names on green street-sign plates ---------- */
           const BRANCHES = opts.branches || ['jaipur-flagship', 'c-scheme-studio', 'vaishali-lounge', 'malviya-nagar', 'jhotwara', 'nexora-salonos', 'rajasthan', 'jaipur-salon'];
           const signFont = opts.signFont || '600 54px "JetBrains Mono", monospace';
-          function drawSign(cv, name) {
+          function drawSign(cv: HTMLCanvasElement, name: string) {
             const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+            if (!g) return;
             g.clearRect(0, 0, W, H);
             g.fillStyle = '#1f6a49'; roundRect(g, 4, 4, W - 8, H - 8, 18); g.fill();
             g.strokeStyle = '#f2f5ef'; g.lineWidth = 7; roundRect(g, 14, 14, W - 28, H - 28, 12); g.stroke();
@@ -1607,15 +1615,15 @@ function runHero(rootEl, onReplay) {
             while (g.measureText(name).width > W - 80 && size > 24) { size -= 2; g.font = signFont.replace(/\d+px/, size + 'px'); }
             g.fillText(name, W / 2, H / 2 + 3);
           }
-          function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-          const signMat = (tex) => new THREE.ShaderMaterial({
+          function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+          const signMat = (tex: Three.Texture) => new THREE.ShaderMaterial({
             uniforms: U({ uTex: { value: tex } }), transparent: true,
             vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
             fragmentShader: SKY_GLSL + `uniform sampler2D uTex; varying vec2 vUv; varying vec3 vW;
               void main(){ vec4 t = texture2D(uTex, vUv); if (t.a < 0.05) discard; vec3 c = t.rgb * vec3(0.88, 0.9, 0.92);
                 c = fogMix(c, vW); gl_FragColor = vec4(c, t.a); }`,
           });
-          const signs = [];   // {cv, tex, meshes:[a,b], z}
+          const signs: Array<{cv: HTMLCanvasElement; tex: Three.CanvasTexture; meshes: Three.Mesh[]; z: number; name?: string}> = [];   // {cv, tex, meshes:[a,b], z}
           const signGeo = new THREE.PlaneGeometry(6.4, 1.3);
           signPos.forEach((p, i) => {
             const cv = document.createElement('canvas'); cv.width = 640; cv.height = 130;
@@ -1630,7 +1638,7 @@ function runHero(rootEl, onReplay) {
 
           /* ---------- drive loop ---------- */
           let camZ = -40, last = performance.now(), raf = 0, running = false, w = 1, h = 1;
-          let spx = 0, spy = 0, fps = [], pr = Math.min(window.devicePixelRatio || 1, 1.6);
+          let spx = 0, spy = 0, fps: number[] = [], pr = Math.min(window.devicePixelRatio || 1, 1.6);
           const tgt = new THREE.Vector3();
 
           function resize() {
@@ -1644,8 +1652,8 @@ function runHero(rootEl, onReplay) {
           const ro = new ResizeObserver(resize); ro.observe(canvas);
           resize();
 
-          const easeIO = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-          function frame(now) {
+          const easeIO = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          function frame(now: number) {
             raf = requestAnimationFrame(frame);
             const dt = Math.min((now - last) / 1000, 0.05); last = now;
             const k = easeIO(Math.min(Math.max(state.introT, 0), 1));
@@ -1682,12 +1690,12 @@ function runHero(rootEl, onReplay) {
           function stop() { running = false; cancelAnimationFrame(raf); }
 
           /* Repaint the nearest sign at least minAhead units ahead; returns its distance. */
-          function renameNextSign(name, minAhead = 70) {
+          function renameNextSign(name: string, minAhead = 70) {
             let best = null, bestD = 1e9;
-            signs.forEach((s) => s.meshes.forEach((m) => {
-              let d = camZ - m.position.z;            // positive = ahead
+            for (const s of signs) for (const m of s.meshes) {
+              const d = camZ - m.position.z;            // positive = ahead
               if (d > minAhead && d < bestD) { bestD = d; best = s; }
-            }));
+            }
             if (!best) return 0;
             best.name = name; drawSign(best.cv, name); best.tex.needsUpdate = true;
             return bestD;
@@ -1695,7 +1703,13 @@ function runHero(rootEl, onReplay) {
 
           function dispose() {
             stop(); ro.disconnect();
-            scene.traverse((o) => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose(); });
+            scene.traverse((o) => {
+              if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+                o.geometry.dispose();
+                const materials = Array.isArray(o.material) ? o.material : [o.material];
+                materials.forEach(material => material.dispose());
+              }
+            });
             signs.forEach((s) => s.tex.dispose());
             renderer.dispose();
           }
@@ -1704,7 +1718,7 @@ function runHero(rootEl, onReplay) {
         }
 
         return { createCity };
-        })();
+        })(THREE) : null;
         /* Laneway — app.js
          * Timeline (seconds from load), from the beat list:
          *   0.00  no loader: camera swoops from aerial down to street level (city.state.introT 0→1
@@ -1717,13 +1731,13 @@ function runHero(rootEl, onReplay) {
          *   the Previews tab replays its deploy log for that branch.
          * Logo click replays the intro.
          */
-        const { createCity } = __m_city;
+        const createCity = __m_city?.createCity;
 
         const root = $('#laneway');
         const stage = $('#stage');
-        const canvas = $('#city');
-        let city = null;
-        if (THREE) {
+        const canvas = $<HTMLCanvasElement>('#city');
+        let city: ReturnType<NonNullable<typeof createCity>> = null;
+        if (createCity) {
           try { city = createCity(canvas, { reduced }); } catch (e) { console.warn('city failed', e); }
         }
         if (!city) canvas.style.display = 'none';
@@ -1741,11 +1755,11 @@ function runHero(rootEl, onReplay) {
 
         /* ---------- title words ---------- */
         $$('#title > span').forEach((el) => {
-          el.innerHTML = el.textContent.trim().split(/\s+/).map((w) => `<span class="w"><span class="wi">${w}</span></span>`).join(' ');
+          el.innerHTML = (el.textContent ?? '').trim().split(/\s+/).map((w) => `<span class="w"><span class="wi">${w}</span></span>`).join(' ');
         });
 
         /* ---------- intro ---------- */
-        let introTl = null;
+        let introTl: gsap.core.Timeline | null = null;
         function intro() {
           introTl && introTl.kill();
           gsap.killTweensOf(S, 'boost');
@@ -1812,7 +1826,7 @@ function runHero(rootEl, onReplay) {
             if (spike) b.className = spike;
             hist.appendChild(b);
           }
-          $$('.runs').forEach((r) => { r.innerHTML = [...r.dataset.runs].map((c) => `<i class="${c === '1' ? 'ok' : 'bad'}"></i>`).join(''); });
+          $$('.runs').forEach((r) => { r.innerHTML = [...(r.dataset.runs ?? '')].map((c) => `<i class="${c === '1' ? 'ok' : 'bad'}"></i>`).join(''); });
         })();
 
         /* ---------- nav rail chip + deep-link state ---------- */
@@ -1830,10 +1844,10 @@ function runHero(rootEl, onReplay) {
         railLinks.forEach((a) => {
           a.addEventListener('mouseenter', () => {
             railLinks.forEach((x) => x.classList.toggle('is-hot', x === a));
-            chip.style.left = a.offsetLeft + 'px'; chip.style.width = a.offsetWidth + 'px'; chip.style.opacity = 1;
+            chip.style.left = a.offsetLeft + 'px'; chip.style.width = a.offsetWidth + 'px'; chip.style.opacity = '1';
           });
         });
-        rail.addEventListener('mouseleave', () => { chip.style.opacity = 0; railLinks.forEach((x) => x.classList.remove('is-hot')); });
+        rail.addEventListener('mouseleave', () => { chip.style.opacity = '0'; railLinks.forEach((x) => x.classList.remove('is-hot')); });
         window.addEventListener('hashchange', updateRailCurrent);
         window.addEventListener('popstate', updateRailCurrent);
         updateRailCurrent();
@@ -1843,7 +1857,7 @@ function runHero(rootEl, onReplay) {
         });
 
         /* ---------- command box ---------- */
-        const cmd = $('#cmd'), input = $('#cmdInput'), ph = $('#ph');
+        const cmd = $('#cmd'), input = $<HTMLTextAreaElement>('#cmdInput'), ph = $('#ph');
         const PH = [
           'nexora-salonos demo jaipur/flagship',
           'Preview Nexora SalonOS storefront themes',
@@ -1879,7 +1893,7 @@ function runHero(rootEl, onReplay) {
         $('#repo').addEventListener('click', () => { repoI = (repoI + 1) % repos.length; $('#repoName').textContent = repos[repoI]; });
 
         /* turn whatever was typed into a branch name for the street sign */
-        function toBranch(text) {
+        function toBranch(text: string) {
           const m = text.match(/([a-z0-9._-]+\/[a-z0-9._\/-]+)/i);
           if (m) return m[1].toLowerCase().slice(0, 30);
           if (/^laneway\s/i.test(text) || /\bmain\b/i.test(text)) return 'main';
@@ -1896,7 +1910,8 @@ function runHero(rootEl, onReplay) {
           const branch = toBranch(text);
           cmd.classList.add('is-shipping');
           const go = $('#go'); const goHTML = go.innerHTML;
-          go.querySelector('span').textContent = 'Running demo…';
+          const goLabel = go.querySelector('span');
+          if (goLabel) goLabel.textContent = 'Running demo…';
           // repaint the next sign that is still off in the haze, then surge just enough to arrive
           // ~25 units short of it as the boost fades. The profile (0.5s up, 3s down) integrates to
           // ~1.17s of full boost = ~105 units per 1.0 of peak (BOOST 90 in city.js); cruise adds ~21.
@@ -1920,8 +1935,8 @@ function runHero(rootEl, onReplay) {
           () => ['Loaded services and staff', '18.4s', 820],
           () => ['Prepared sample booking slots', '0.8s', 420],
         ];
-        let logTimers = [];
-        function playLog(branch, text) {
+        let logTimers: ReturnType<typeof setTimeout>[] = [];
+        function playLog(branch: string, text: string) {
           logTimers.forEach(clearTimeout); logTimers = [];
           $('#prBranch').textContent = branch;
           const title = /^laneway\s/i.test(text) ? branch.replace(/^(\w+)\//, '$1: ').replace(/-/g, ' ') : text.slice(0, 48);
@@ -1936,7 +1951,7 @@ function runHero(rootEl, onReplay) {
               const li = document.createElement('li'); li.className = 'is-run';
               li.innerHTML = `<b>›</b> ${html}<em>…</em>`;
               log.appendChild(li);
-              logTimers.push(setTimeout(() => { li.className = ''; li.querySelector('b').textContent = '✓'; li.querySelector('em').textContent = time; }, dur));
+              logTimers.push(setTimeout(() => { li.className = ''; const icon = li.querySelector('b'), elapsed = li.querySelector('em'); if (icon) icon.textContent = '✓'; if (elapsed) elapsed.textContent = time; }, dur));
             }, t));
             t += dur + 60;
           });
@@ -1948,9 +1963,13 @@ function runHero(rootEl, onReplay) {
 
         // rollbacks: clicking a row makes it the live deploy (event delegation, rows get rebuilt)
         $('.demo-rb').addEventListener('click', (e) => {
+          if (!(e.target instanceof Element)) return;
           const b = e.target.closest('button'); if (!b) return;
-          const row = b.closest('.rb'), list = row.parentElement, live = $('.rb.now', list);
-          live.classList.remove('now'); live.querySelector('em').outerHTML = '<button type="button">View demo</button>';
+          const row = b.closest<HTMLElement>('.rb'), list = row?.parentElement;
+          if (!row || !list) return;
+          const live = $('.rb.now', list);
+          live.classList.remove('now'); const marker = live.querySelector('em');
+          if (marker) marker.outerHTML = '<button type="button">View demo</button>';
           row.classList.add('now'); b.outerHTML = '<em>selected</em>';
           list.prepend(row);
         });

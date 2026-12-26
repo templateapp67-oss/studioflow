@@ -11,7 +11,7 @@ export interface NexoraTemplateCardData {
   coverImageUrl: string;
   /** Owner-workspace cards may also provide their live sample menu/location. */
   defaultCity?: string;
-  services?: Array<{ id?: string; name: string; category?: string; price?: number }>;
+  services?: Array<{ id?: string; name: string; category?: string; price?: number | null }>;
   subCategories?: string[];
 }
 

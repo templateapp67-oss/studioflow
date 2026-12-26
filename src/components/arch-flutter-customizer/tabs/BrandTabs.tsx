@@ -15,6 +15,7 @@ import {
   sanitizeText,
 } from '../../../lib/archFlutterCustomizer';
 import { ARCH_FLUTTER_DEFAULT_COLORS } from '../../../lib/archFlutter';
+import { lowestKnownPrice } from '../../../lib/customerServicePrice';
 import type { ArchFlutterColors, ArchFlutterFonts, ArchFlutterHeroAction } from '../../../types';
 import { AddButton, Card, DeleteButton, Field, ImageField, Notice, SelectField, TextArea, TextField } from '../CustomizerFields';
 import { IssueList, PanelHead, issueFor, issuesForTab, type TabProps } from './shared';
@@ -328,6 +329,7 @@ export function HeroTab({ config, update, issues }: TabProps) {
   const hero = config.hero;
   const set = (patch: Partial<typeof hero>) => update((draft) => ({ ...draft, hero: { ...draft.hero, ...patch } }));
   const stats = config.stats || [];
+  const lowestPrice = lowestKnownPrice(config.services || []);
 
   return (
     <div className="afc-panel">
@@ -507,7 +509,7 @@ export function HeroTab({ config, update, issues }: TabProps) {
 
       {config.services?.length > 0 && (
         <Notice tone="success">
-          Lowest price on your menu today: <b>{formatInr(Math.min(...config.services.map((service) => service.price)))}</b> —
+          Lowest price on your menu today: <b>{lowestPrice === null ? 'Price on request' : formatInr(lowestPrice)}</b> —
           the hero shows this automatically.
         </Notice>
       )}

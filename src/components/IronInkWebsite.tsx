@@ -78,7 +78,7 @@ const image = (url?: string) => url?.trim() || fallback;
 /** Lower-cases only real strings; undefined, null, numbers and objects become "". */
 const safeLower = (value: unknown): string =>
   typeof value === "string" ? value.toLowerCase() : "";
-const money = (n: number) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+const money = (n: number | null) => n === null ? "Price on request" : `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
 export function IronInkWebsite({
   profile: profileProp,

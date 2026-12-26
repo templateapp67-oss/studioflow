@@ -2,7 +2,7 @@ import type {SalonProfile} from '../types';
 import {websiteSections} from './websiteContent';
 export type HeaderLinkId='home'|'services'|'packages'|'gallery'|'about'|'contact'|'bookings';
 export type HeaderLinkSetting={id:HeaderLinkId;enabled:boolean};
-export const HEADER_LINKS:[HeaderLinkId,string,string,string][]=[
+export const HEADER_LINKS:[HeaderLinkId,string,string,keyof ReturnType<typeof websiteSections>][]=[
  ['home','Home','salon-home','hero'],['services','Services','services-section','services'],['packages','Packages','salon-packages','packages'],['gallery','Gallery','salon-lookbook','gallery'],['about','About','salon-about','about'],['contact','Contact','salon-location','location'],['bookings','My Bookings','','bookings']
 ];
 export function headerSettings(profile:SalonProfile):HeaderLinkSetting[]{

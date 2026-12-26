@@ -10,7 +10,8 @@ export function clientExperiences(profile:SalonProfile):Testimonial[]{
 }
 export function lookbookPhotos(profile:SalonProfile,gallery:string[]=[]):string[]{
  if(gallery.length){
-  if(profile.demoGalleryType&&profile.demoGalleryType!==profile.businessType&&gallery.every(url=>CATEGORY_STANDARDIZED_DATA[profile.demoGalleryType]?.gallery.some(photo=>photo.url===url)))return CATEGORY_STANDARDIZED_DATA[profile.businessType].gallery.slice(0,6).map(photo=>photo.url);
+  const demoGalleryType=profile.demoGalleryType;
+  if(demoGalleryType&&demoGalleryType!==profile.businessType&&gallery.every(url=>CATEGORY_STANDARDIZED_DATA[demoGalleryType]?.gallery.some(photo=>photo.url===url)))return CATEGORY_STANDARDIZED_DATA[profile.businessType].gallery.slice(0,6).map(photo=>photo.url);
   return gallery;
  }
  return profile.demoGalleryInitialized?[]:(CATEGORY_STANDARDIZED_DATA[profile.businessType]?.gallery||[]).slice(0,6).map(photo=>photo.url);
