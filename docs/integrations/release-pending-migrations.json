@@ -73,6 +73,18 @@
       "status": "pending_owner_review",
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review"
+    },
+    {
+      "version": "20261226074803",
+      "file": "20261226074803_studioflow_owner_pos_dependency_repair.sql",
+      "name": "studioflow_owner_pos_dependency_repair",
+      "purpose": "Restore owner walk-in RPC using current plan/MFA gates, published fee and staff, branch-specific slots, existing cross-ledger conflict locks and structured manual payment bookkeeping; allow customerless rows only for manual owner POS.",
+      "reason": "Forward-only original POS implementation adapted to current live schema, with no payment provider, refund or notification guard replacement. Independent owner review and isolated Preview required; production remains untouched.",
+      "sha256": "fc681d158c243c25b2189d3fa4a12d5d997be6a9458e58cb12d284829d3bc81c",
+      "git_blob_sha": "b5258fd10cb59eb0ff26d163383cbdc198035ac2",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
   "deferred_owner_review": [
