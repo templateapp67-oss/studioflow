@@ -455,10 +455,16 @@ function healthyProduction() {
         healthy.tableProof['public.'+name]={kind:'r',rls:true,anon_acl:[false,false,false,false],authenticated_acl:acl};
       }
     }
-    writeFileSync(ledgerPath,JSON.stringify(ledger));
+    // Construct an explicitly unapproved fixture even after the real release ledger
+    // has been reviewed. Do not let real approval metadata change this negative test.
+    const unapproved={...ledger,migrations:ledger.migrations.map(record=>{
+      const {approved_at,approved_by,review_evidence,...source}=record;
+      return {...source,status:'pending_owner_review',owner_review:'pending',reconciliation_status:'pending_owner_review'};
+    })};
+    writeFileSync(ledgerPath,JSON.stringify(unapproved));
     let result=runParity(healthy,true,root);
     assert.equal(result.code,1);assert.match(result.out,/lacks exact applied migration and owner-review evidence/);
-    const reviewed={...ledger,migrations:ledger.migrations.map(record=>({...record,status:'approved_pending_apply',owner_review:'approved',approved_at:'2026-12-26'}))};
+    const reviewed={...unapproved,migrations:unapproved.migrations.map(record=>({...record,status:'approved_pending_apply',owner_review:'approved',reconciliation_status:'approved_pending_apply',approved_at:'2026-12-26'}))};
     writeFileSync(ledgerPath,JSON.stringify(reviewed));
     result=runParity(healthy,true,root);
     assert.equal(result.code,0,result.out);assert.match(result.out,/strict release parity found zero tracked missing dependencies/);
