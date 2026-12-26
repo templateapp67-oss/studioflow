@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "kind": "release-blocking-evidence-provider-browser-host",
+  "observedAt": "2026-12-26T09:26:42Z",
+  "branch": "arena/ff1b3c47-studioflow",
+  "candidateHead": "0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8",
+  "summary": "Provider-backed, live-host and browser-engine verification cannot be executed from this sandbox. Every item below is therefore BLOCKED with an exact cause, not a silent skip and not a pass.",
+  "networkEgress": {
+    "method": "getent hosts <host> for DNS and `curl -sS -o /dev/null -m 6 -w '%{http_code}' https://<host>/`",
+    "results": [
+      { "host": "api.razorpay.com", "dns": "13.203.11.110", "https": "000 (no connection; sandbox egress allowlist excludes this host)" },
+      { "host": "api.resend.com", "dns": "2606:4700:10::6814:1df2", "https": "000" },
+      { "host": "graph.facebook.com", "dns": "2a03:2880:f36c:8d:face:b00c:0:2", "https": "000" },
+      { "host": "nexorasalon.online", "dns": "2606:4700:3035::6815:2443", "https": "000" },
+      { "host": "zilwgiuiygqqardzutxi.supabase.co", "dns": "172.64.149.246", "https": "000" }
+    ],
+    "implication": "Razorpay Test Mode checkout/webhook/refund, Resend delivery, WhatsApp/Meta template delivery, live Supabase Realtime sockets/Edge Functions, and live Cloudflare hostname checks all require HTTP egress that this environment does not have. DNS resolving proves nothing about reachability."
+  },
+  "browserEngines": {
+    "status": "BLOCKED",
+    "attempt": "Installed playwright-core 1.65.1 plus the npm-packaged Chromium binary (@sparticuz/chromium 140.0.0) and a local playwright shim, then launched headless Chromium against a synthetic page.",
+    "result": "/tmp/chromium: error while loading shared libraries: libnspr4.so: cannot open shared object file: No such file or directory (exit 127)",
+    "packageManagerAttempt": "sudo apt-get install -y libnspr4 libnss3 -> E: Unable to locate package libnspr4 / libnss3 (no reachable apt mirror or cached index in the sandbox)",
+    "implication": "Playwright browser suites (cross-browser audit, responsive audit, subscription confirmation E2E, QA cross-browser) cannot run here. They must run in GitHub Actions or on an owner workstation; the recorded Chromium evidence from 2026-12-14/15 is retained as historical, not re-certified."
+  },
+  "providerEnvironments": {
+    "razorpayTestMode": {
+      "status": "BLOCKED",
+      "requiredButAbsent": [
+        "Test-mode key id/secret configured through the approved secret path (Edge Function secrets)",
+        "RAZORPAY_WEBHOOK_SECRET for signature verification",
+        "A permitted public webhook endpoint reachable by Razorpay",
+        "An authorized test payer/UPI or card instrument"
+      ],
+      "offlineCoverageThatDidPass": [
+        "scripts/verify-razorpay-checkout-readiness.mjs",
+        "scripts/verify-razorpay-recurring-event-processing.mjs",
+        "scripts/verify-subscription-webhook-ingress.mjs",
+        "scripts/verify-subscription-webhook-queue.mjs",
+        "scripts/verify-subscription-webhook-rpc.mjs",
+        "scripts/verify-subscription-event-idempotency.mjs",
+        "scripts/verify-subscription-order-status.mjs"
+      ],
+      "cannotBeSatisfiedBy": "mocked provider responses, PGlite fixtures, or a browser with the Razorpay script blocked"
+    },
+    "resendTestInbox": {
+      "status": "BLOCKED",
+      "requiredButAbsent": [
+        "RESEND_API_KEY scoped to a test/staging sender",
+        "A verified test-domain sender and an owner-authorized recipient mailbox",
+        "Resend delivery webhook secret plus a reachable endpoint to capture delivery events"
+      ],
+      "offlineCoverageThatDidPass": [
+        "scripts/verify-resend-webhook-runtime.mjs",
+        "scripts/verify-resend-auth-email-hook.mjs",
+        "scripts/verify-subscription-email-outage.mjs",
+        "scripts/verify-subscription-email-attachments.mjs",
+        "scripts/verify-subscription-payment-success-email.mjs"
+      ]
+    },
+    "whatsappSandbox": {
+      "status": "BLOCKED",
+      "requiredButAbsent": [
+        "A connected WhatsApp sandbox/test sender (Meta app in test mode)",
+        "An approved message template for subscription receipts/reminders",
+        "An owner-authorized test recipient number with recorded consent",
+        "Provider message-status callbacks to prove delivery (not just acceptance)"
+      ],
+      "offlineCoverageThatDidPass": [
+        "scripts/verify-nexora-whatsapp-platform.mjs",
+        "scripts/verify-nexora-whatsapp-runtime.mjs",
+        "scripts/verify-nexora-whatsapp-signup.mjs",
+        "scripts/verify-whatsapp-booking-api.mjs",
+        "scripts/verify-whatsapp-release-plan.mjs"
+      ]
+    },
+    "supabaseIsolatedProjectSuites": {
+      "status": "BLOCKED",
+      "details": [
+        "verify-supabase.mjs: `throw new Error('A separate disposable STUDIOFLOW_STAGING_REF and STUDIOFLOW_DISPOSABLE_SUPABASE=yes are required')` (exit 1). No staging ref, publishable key or staging DB URL was provided to this session; the production project was not substituted.",
+        "verify-production-schema-parity.mjs: `FAIL: SUPABASE_DB_URL is not set.` (exit 2 by design).",
+        "verify-postgres-booking-concurrency.mjs: `Set STUDIOFLOW_TEST_POSTGRES_URL to a disposable local PostgreSQL server` (exit 1). No local PostgreSQL server or Docker is available in the sandbox.",
+        "A project named studioflow-preview exists in the Supabase organisation, but using it requires credentials that were not provided; no credential was requested or extracted."
+      ]
+    },
+    "hostedChecks": {
+      "status": "BLOCKED",
+      "details": [
+        "`gh run list --branch arena/ff1b3c47-studioflow` returns no runs; no pull request is open for this branch.",
+        "Hosted required checks (CI, Cloudflare Preview CI, Supabase Preview, release gate) therefore have no exact-candidate result.",
+        "Opening the PR is an owner-authorized action; it was not taken in this session."
+      ],
+      "transitionalNames": "The repository still carries the check identities `Render Preview CI` and `Render Bun verification` because branch protection requires those exact names. The workflows behind them build and validate Cloudflare/local Node artifacts; nothing deploys to Render."
+    }
+  },
+  "whatWasRunnableInstead": [
+    "Full local `npm test` (328 verification suites, 150 node tests, typecheck, build).",
+    "Local Cloudflare Worker runtime smoke on loopback with Wrangler 4.153.0 (real workerd, health + SSR GET/HEAD/404).",
+    "Read-only production Supabase catalog/RLS/entitlement probes through the Arena Supabase connector."
+  ]
+}

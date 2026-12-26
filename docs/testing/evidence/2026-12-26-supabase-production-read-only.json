@@ -1,0 +1,253 @@
+{
+  "schemaVersion": 1,
+  "kind": "supabase-production-read-only-verification",
+  "observedAt": "2026-12-26T09:26:42Z",
+  "branch": "arena/ff1b3c47-studioflow",
+  "candidateHead": "0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8",
+  "project": {
+    "ref": "zilwgiuiygqqardzutxi",
+    "name": "NEW FINAL TEMLETE APP",
+    "status": "ACTIVE_HEALTHY",
+    "region": "ap-northeast-1",
+    "databaseVersion": "17.6.1.155",
+    "role": "production"
+  },
+  "method": "Arena Supabase connector, read-only. Every statement was a SELECT against catalogs or a SELECT inside an explicit BEGIN ... ROLLBACK block after `set local role`. No migration, DDL, DML, storage write, Edge Function deployment, project change or secret access was performed.",
+  "notPerformed": [
+    "No Supabase migration was applied, retimestamped or repaired.",
+    "No row was inserted, updated or deleted; role/claim probes were wrapped in ROLLBACK.",
+    "No API key, service-role key, database password or provider credential was read or recorded.",
+    "No Edge Function or Worker was deployed."
+  ],
+  "migrationLedger": {
+    "source": "supabase_migrations.schema_migrations (read-only SELECT)",
+    "observedAppliedVersions": {
+      "20261218135530": {
+        "name": "subscription_order_status_lookup",
+        "statements": 9
+      },
+      "20261218135533": {
+        "name": "subscription_activation_contract",
+        "statements": 11
+      },
+      "20261218135537": {
+        "name": "subscription_operational_alerts",
+        "statements": 5
+      },
+      "20261218135538": {
+        "name": "studioflow_owner_expense_records",
+        "statements": 17
+      },
+      "20261221130000": {
+        "name": "salon_wa_hub",
+        "statements": 51
+      },
+      "20261221170000": {
+        "name": "owner_promotions_rewards_enquiries",
+        "statements": 159
+      }
+    },
+    "retimestampMappingVerifiedAgainstGit": {
+      "20261214105000_subscription_order_status_lookup.sql": "20261218135530 (git blob f0cd27fd9d7973551698af06559c0b82ef9cfd39 matches the local file and the observed-ledger record)",
+      "20261214120000_subscription_activation_contract.sql": "20261218135533 (git blob e7c25d80253814bd6fb03c03068a00b6e345dbf4 matches the local file and the observed-ledger record)",
+      "20261214180000_subscription_operational_alerts.sql": "20261218135537 (git blob 7eb219b702cf1bcdddb78816725e9db65a7adaa2 matches the local file and the observed-ledger record)",
+      "20261214200000_studioflow_owner_expense_records.sql": "20261218135538 (git blob c2afab7d6b5ad3e9993fb580d2034db7e541e956 matches the local file and the observed-ledger record)"
+    },
+    "archivedOriginalIntegrity": "The reconciled originals under supabase/reconciled-migrations/ hash to the sha256 values recorded in restored-supabase-history.retimestamped_applied_migrations for all four files checked.",
+    "ledgerDriftFinding": {
+      "summary": "Four migrations that docs/integrations/release-pending-migrations.json still lists as pending_owner_review are recorded as applied in production, and their objects exist live.",
+      "versions": [
+        {
+          "version": "20261217110000",
+          "name": "staff_public_projection_and_owner_payroll",
+          "statements": 17,
+          "liveObject": "public.staff_payroll_owner_staff() present"
+        },
+        {
+          "version": "20261217120000",
+          "name": "customer_profile_conflict_count_projection",
+          "statements": 6,
+          "liveObject": "studioflow_android_private functions present (schema exists)"
+        },
+        {
+          "version": "20261217130000",
+          "name": "studioflow_save_booking_message",
+          "statements": 6,
+          "liveObject": "public.studioflow_save_booking_message() present"
+        },
+        {
+          "version": "20261217140000",
+          "name": "studioflow_whatsapp_booking_reminders",
+          "statements": 37,
+          "liveObject": "public.studioflow_booking_whatsapp_reminders table plus claim/finish/preference functions present"
+        }
+      ],
+      "implication": "The release ledger and the live database disagree. This is not proof that the reviewed SQL text is what ran, and it is not an approval. A release owner must confirm authorization and then reconcile the ledger; this verification intentionally left every status field unchanged.",
+      "alsoMissingFromObservedLedgerFile": "docs/integrations/observed-production-migration-applications.json has no entry for 20261221130000 salon_wa_hub even though the production ledger records it (51 statements) and the wa_* tables exist."
+    },
+    "versionParity": {
+      "localExecutableMigrationFiles": 329,
+      "productionAppliedVersions": 329,
+      "localFilesNotApplied": [],
+      "productionVersionsWithoutLocalFile": [],
+      "method": "Compared the 14-digit version prefixes of supabase/migrations/*.sql with the read-only SELECT of supabase_migrations.schema_migrations (count 329, string_agg of versions).",
+      "note": "Version parity only. It proves every local migration version is recorded applied and that no production version is missing from the repository; it does not prove the stored SQL text is byte-identical to the file."
+    }
+  },
+  "catalogChecks": {
+    "expenseTable": {
+      "relation": "public.studioflow_owner_expenses",
+      "rowLevelSecurity": true,
+      "forceRowLevelSecurity": false,
+      "policyCount": 1,
+      "policy": "studioflow_owner_expenses_owner_access (ALL, to authenticated) using/with check: owner_id = auth.uid() AND EXISTS (SELECT 1 FROM studioflow_accounts a WHERE a.user_id = auth.uid())",
+      "grants": {
+        "anon": {
+          "select": false,
+          "insert": false,
+          "delete": false
+        },
+        "authenticated": {
+          "select": true,
+          "insert": true,
+          "delete": true
+        },
+        "service_role": {
+          "select": true,
+          "insert": true,
+          "delete": true
+        }
+      }
+    },
+    "expenseEntitlementFunctions": {
+      "studioflow_owner_has_expense_access": {
+        "securityDefiner": true,
+        "searchPathPinned": true,
+        "owner": "postgres"
+      },
+      "studioflow_commercial.assert_plan_feature": {
+        "present": true
+      },
+      "plan_access_arguments": "p_plan text",
+      "plan_access_expenses": {
+        "lite": null,
+        "grow": "included",
+        "standard": "included",
+        "premium": "included"
+      }
+    },
+    "subscriptionFunctions": [
+      {
+        "name": "studioflow_subscription_order_status",
+        "securityDefiner": true,
+        "searchPathPinned": true
+      },
+      {
+        "name": "studioflow_activate_paid_subscription",
+        "securityDefiner": false,
+        "searchPathPinned": true
+      },
+      {
+        "name": "studioflow_owner_billing",
+        "securityDefiner": true,
+        "searchPathPinned": true
+      },
+      {
+        "name": "get_subscription_payment_receipt_context",
+        "securityDefiner": true,
+        "searchPathPinned": true
+      },
+      {
+        "name": "queue_subscription_operational_alert",
+        "securityDefiner": true,
+        "searchPathPinned": true
+      }
+    ],
+    "realtimePublication": {
+      "publication": "supabase_realtime",
+      "subscriptionRelevantMembers": [
+        "public.in_app_notifications",
+        "public.studioflow_bookings",
+        "public.payment_transactions",
+        "public.bookings"
+      ],
+      "note": "in_app_notifications is the owner-scoped inbox table consumed by the subscription confirmation UI. Publication membership is a configuration prerequisite; it is not proof of socket delivery."
+    },
+    "inAppNotificationsPolicies": [
+      {
+        "name": "notifications_select_owner",
+        "cmd": "SELECT",
+        "roles": [
+          "authenticated"
+        ],
+        "using": "owner_id = auth.uid()"
+      },
+      {
+        "name": "notifications_update_owner",
+        "cmd": "UPDATE",
+        "roles": [
+          "authenticated"
+        ],
+        "using": "owner_id = auth.uid() AND read_at IS NULL"
+      }
+    ],
+    "storage": {
+      "buckets": [
+        {
+          "id": "studioflow-media",
+          "public": true
+        },
+        {
+          "id": "salon-media",
+          "public": true
+        },
+        {
+          "id": "studioflow-booking-invoices",
+          "public": false
+        },
+        {
+          "id": "subscription-invoices",
+          "public": false
+        }
+      ],
+      "subscriptionInvoiceBucketPolicies": "none",
+      "note": "subscription-invoices has no authenticated object policy, so it is deny-by-default for clients and reachable only through server/Edge signed URLs. studioflow-media keeps owner-scoped insert/update/delete/select policies for authenticated users."
+    }
+  },
+  "rlsProbes": [
+    {
+      "id": "RLS-PROD-01",
+      "role": "authenticated",
+      "identity": "synthetic non-owner UUID 00000000-0000-4000-8000-000000000000 set via request.jwt.claims; no account row",
+      "statement": "select count(*) from public.studioflow_owner_expenses inside BEGIN ... ROLLBACK",
+      "result": "0 rows visible",
+      "interpretation": "Default deny holds for an authenticated identity that owns nothing."
+    },
+    {
+      "id": "RLS-PROD-02",
+      "role": "authenticated",
+      "identity": "same synthetic non-owner UUID",
+      "statement": "select public.studioflow_owner_has_expense_access() plus counts of public.in_app_notifications and storage.objects (bucket subscription-invoices) inside BEGIN ... ROLLBACK",
+      "result": {
+        "expense_access": false,
+        "inbox_rows": 0,
+        "subscription_invoice_objects": 0
+      },
+      "interpretation": "Entitlement gate returns false without raising, and both the Realtime inbox table and the private invoice bucket expose nothing to a non-owner session."
+    },
+    {
+      "id": "RLS-PROD-03",
+      "role": "anon",
+      "statement": "select count(*) from public.studioflow_owner_expenses inside BEGIN ... ROLLBACK",
+      "result": "ERROR 42501: permission denied for table studioflow_owner_expenses",
+      "interpretation": "Anonymous role has no table grant; the request fails closed before RLS is evaluated."
+    }
+  ],
+  "limitations": [
+    "These probes prove catalog/RLS/grant configuration and default-deny behaviour for a synthetic non-owner. They do not prove behaviour for two real owner accounts, and no production identity or row was created.",
+    "A live Supabase Realtime socket subscription was not exercised: client HTTPS/WebSocket egress is blocked in this sandbox (see 2026-12-26-provider-and-host-blocking-evidence.json).",
+    "Storage isolation was read from pg_policies and an empty select, not from a real signed-URL download.",
+    "Stale/revoked-session rejection is covered only by the isolated endpoint/PGlite suites; no live JWT was minted or revoked."
+  ],
+  "verdict": "PASS for read-only production schema/RLS/entitlement presence and default-deny configuration; BLOCKED for live two-owner Realtime/Storage delivery and stale-session behaviour."
+}

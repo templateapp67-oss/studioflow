@@ -88,7 +88,17 @@
       "previous_reconciliation_status": "approved_pending_apply",
       "current_release_gate": "owner_review_required",
       "current_release_gate_set_at": "2026-12-17",
-      "reconciled_at": "2026-12-16"
+      "reconciled_at": "2026-12-16",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135529",
+        "applied_file": "20261218135529_customer_unified_identity.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "version": "20261214110000",
@@ -98,7 +108,17 @@
       "purpose": "Create the private service-role-only issuer billing profile used by booking tax-invoice settings and the customer receipt GSTIN projection.",
       "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review.",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-16"
+      "reconciled_at": "2026-12-16",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135531",
+        "applied_file": "20261218135531_customer_receipt_billing_profile.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "version": "20261214110001",
@@ -108,7 +128,17 @@
       "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
       "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review.",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-16"
+      "reconciled_at": "2026-12-16",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135532",
+        "applied_file": "20261218135532_customer_receipt_gstin_projection.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "version": "20261215202500",
@@ -118,56 +148,136 @@
       "purpose": "Let authenticated salon owners recover their own verified sandbox payment receipts from the existing isolated test ledger.",
       "reason": "Additive read-only migration pending owner review and protected release.",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-16"
+      "reconciled_at": "2026-12-16",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135540",
+        "applied_file": "20261218135540_studioflow_subscription_test_receipt_history.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "file": "20261214105000_subscription_order_status_lookup.sql",
       "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
       "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-17"
+      "reconciled_at": "2026-12-17",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135530",
+        "applied_file": "20261218135530_subscription_order_status_lookup.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "file": "20261214120000_subscription_activation_contract.sql",
       "purpose": "Return canonical purchased plan/version/entitlements and server-derived renewal mode from owner billing and payment receipts; keep verified recurring-debit display tied to a live charge mapping.",
       "git_blob_sha": "e7c25d80253814bd6fb03c03068a00b6e345dbf4",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-17"
+      "reconciled_at": "2026-12-17",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135533",
+        "applied_file": "20261218135533_subscription_activation_contract.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "file": "20261214140000_subscription_invoice_context_snapshot.sql",
       "purpose": "Expose capture-, order-, recurring-charge-, term- and plan-matched context; freeze recurring recipient/tax snapshots and keep checkout-profile and invoice RPCs service-role-only.",
       "git_blob_sha": "9e3e0d99154d115dfbec232fe7c0be4afb0b9ab8",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-17"
+      "reconciled_at": "2026-12-17",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135534",
+        "applied_file": "20261218135534_subscription_invoice_context_snapshot.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
       "purpose": "Create one owner-scoped, deduplicated in-app inbox notification for each verified Razorpay subscription capture; separate transactional payment notification from lifecycle reminders.",
       "git_blob_sha": "9b9af49e22f5fe8dcac1dabbbbabb8ebaac8276b",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-17"
+      "reconciled_at": "2026-12-17",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135535",
+        "applied_file": "20261218135535_studioflow_subscription_payment_in_app_notification.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
       "purpose": "Add explicit opt-in renewal reminder settings and five deduplicated in-app term offsets; re-check consent and current term before dispatch, suppress obsolete work, and never create payment or mandate state.",
       "git_blob_sha": "9bfc441bd0989e6e89e8bcd3585bcad5ba6bf646",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-17"
+      "reconciled_at": "2026-12-17",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135536",
+        "applied_file": "20261218135536_studioflow_subscription_renewal_reminders.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "file": "20261214180000_subscription_operational_alerts.sql",
       "purpose": "Rate-limit and deduplicate PII-free alerts for invalid live webhook signatures and captured-but-not-active subscription payments using the existing transactional email outbox.",
       "git_blob_sha": "7eb219b702cf1bcdddb78816725e9db65a7adaa2",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-17"
+      "reconciled_at": "2026-12-17",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135537",
+        "applied_file": "20261218135537_subscription_operational_alerts.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "file": "20261214200000_studioflow_owner_expense_records.sql",
       "purpose": "Add an owner-scoped INR expense log with authenticated RLS, owner-only writes, and server-side enforcement of the approved Grow-and-higher expenses entitlement. No receipt, GST, tax-deductibility, or accounting workflow is included.",
       "git_blob_sha": "c2afab7d6b5ad3e9993fb580d2034db7e541e956",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-17"
+      "reconciled_at": "2026-12-17",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135538",
+        "applied_file": "20261218135538_studioflow_owner_expense_records.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "version": "20261215100000",
@@ -178,7 +288,17 @@
       "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. The same guard is enforced by both order RPC wrappers before insertion and by table triggers as the final race guard. Apply only through the protected production release workflow after review.",
       "git_blob_sha": "165c2b935ee6557a4003ac386b42f5f0b8b79323",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-17"
+      "reconciled_at": "2026-12-17",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135539",
+        "applied_file": "20261218135539_nexora_active_subscription_checkout_lock.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "version": "20261217050000",
@@ -189,7 +309,17 @@
       "reason": "Pending owner review; not recorded in reviewed applied history. Requires explicit approval before production application.",
       "git_blob_sha": "d5a5259bf8ac9ef8e515269c8d3ad6e3fc9bebcc",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-18"
+      "reconciled_at": "2026-12-18",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135541",
+        "applied_file": "20261218135541_preserve_existing_workspace_name_claims.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "version": "20261217100500",
@@ -200,7 +330,17 @@
       "reason": "New additive trigger-guard adjustment for existing customer profile reads. Not applied to staging or production; pending owner review and protected release. The exception is limited to the same user ID and exact pre-inventoried legacy contact; it does not merge accounts or verify/transfer phone ownership.",
       "git_blob_sha": "319d9d35b1fd197df52b553a70ccf2cc4edfbc3d",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-18"
+      "reconciled_at": "2026-12-18",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135542",
+        "applied_file": "20261218135542_allow_legacy_customer_contact_profile_hydration.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "version": "20261217133000",
@@ -211,7 +351,17 @@
       "reason": "Additive defense-in-depth hardening for customer identity conflict metadata. Not applied to staging or production; pending owner review and protected release. Does not alter Auth identities, phone ownership, bookings or customer records.",
       "git_blob_sha": "199066fc0b95d2c27cb216c687a324c1362aa1fb",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-18"
+      "reconciled_at": "2026-12-18",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135543",
+        "applied_file": "20261218135543_harden_customer_phone_conflict_inventory.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     },
     {
       "version": "20261217161300",
@@ -222,7 +372,146 @@
       "reason": "Additive bidirectional trigger-function correction; not applied to staging or production. Pending owner review and exact-chain validation. Existing Auth UID, phone/WhatsApp identity guards, trigger-only function ACLs, and contact-change propagation remain intact.",
       "git_blob_sha": "ce7b99e0ebef976e3d5dec872f9db1f0e9a6ef6e",
       "reconciliation_status": "approved_pending_apply",
-      "reconciled_at": "2026-12-18"
+      "reconciled_at": "2026-12-18",
+      "production_application_observed": {
+        "state": "applied_in_production",
+        "applied_version": "20261218135544",
+        "applied_file": "20261218135544_customer_dob_sync_only_changed_contacts.sql",
+        "observed_at": "2026-12-26",
+        "evidence_ledger_entry": "docs/integrations/observed-production-migration-applications.json",
+        "evidence": "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+        "source_blob_matches_local": true,
+        "note": "Read-only observation. Status fields were intentionally left unchanged by the 2026-12-26 review; this is not an approval."
+      }
     }
-  ]
+  ],
+  "review_2026_12_26": {
+    "reviewed_at": "2026-12-26",
+    "method": "Read-only review: production supabase_migrations.schema_migrations SELECT, catalog/RLS probes, and the repository reconciliation ledgers. No migration was applied, retimestamped or edited.",
+    "requested_files_status": {
+      "20261214105000_subscription_order_status_lookup.sql": "alias for applied 20261218135530 (9 statements)",
+      "20261214120000_subscription_activation_contract.sql": "alias for applied 20261218135533 (11 statements)",
+      "20261214180000_subscription_operational_alerts.sql": "alias for applied 20261218135537 (5 statements)",
+      "20261214200000_studioflow_owner_expense_records.sql": "alias for applied 20261218135538 (17 statements)"
+    },
+    "archive_entries_reconciled": [
+      {
+        "file": "20261214100000_customer_unified_identity.sql",
+        "applied_version": "20261218135529"
+      },
+      {
+        "file": "20261214110000_customer_receipt_billing_profile.sql",
+        "applied_version": "20261218135531"
+      },
+      {
+        "file": "20261214110001_customer_receipt_gstin_projection.sql",
+        "applied_version": "20261218135532"
+      },
+      {
+        "file": "20261215202500_studioflow_subscription_test_receipt_history.sql",
+        "applied_version": "20261218135540"
+      },
+      {
+        "file": "20261214105000_subscription_order_status_lookup.sql",
+        "applied_version": "20261218135530"
+      },
+      {
+        "file": "20261214120000_subscription_activation_contract.sql",
+        "applied_version": "20261218135533"
+      },
+      {
+        "file": "20261214140000_subscription_invoice_context_snapshot.sql",
+        "applied_version": "20261218135534"
+      },
+      {
+        "file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
+        "applied_version": "20261218135535"
+      },
+      {
+        "file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
+        "applied_version": "20261218135536"
+      },
+      {
+        "file": "20261214180000_subscription_operational_alerts.sql",
+        "applied_version": "20261218135537"
+      },
+      {
+        "file": "20261214200000_studioflow_owner_expense_records.sql",
+        "applied_version": "20261218135538"
+      },
+      {
+        "file": "20261215100000_nexora_active_subscription_checkout_lock.sql",
+        "applied_version": "20261218135539"
+      },
+      {
+        "file": "20261217050000_preserve_existing_workspace_name_claims.sql",
+        "applied_version": "20261218135541"
+      },
+      {
+        "file": "20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
+        "applied_version": "20261218135542"
+      },
+      {
+        "file": "20261217133000_harden_customer_phone_conflict_inventory.sql",
+        "applied_version": "20261218135543"
+      },
+      {
+        "file": "20261217161300_customer_dob_sync_only_changed_contacts.sql",
+        "applied_version": "20261218135544"
+      }
+    ],
+    "registry_drift": {
+      "summary": "Four entries in \"migrations\" are still marked pending_owner_review but are recorded applied in production with live objects.",
+      "versions": [
+        {
+          "version": "20261217110000",
+          "name": "staff_public_projection_and_owner_payroll",
+          "statements": 17,
+          "live_object": "public.staff_payroll_owner_staff()"
+        },
+        {
+          "version": "20261217120000",
+          "name": "customer_profile_conflict_count_projection",
+          "statements": 6,
+          "live_object": "studioflow_android_private schema/functions"
+        },
+        {
+          "version": "20261217130000",
+          "name": "studioflow_save_booking_message",
+          "statements": 6,
+          "live_object": "public.studioflow_save_booking_message()"
+        },
+        {
+          "version": "20261217140000",
+          "name": "studioflow_whatsapp_booking_reminders",
+          "statements": 37,
+          "live_object": "public.studioflow_booking_whatsapp_reminders + 3 functions"
+        }
+      ],
+      "owner_action": "Confirm authorization for these four versions, then reconcile this registry and docs/integrations/observed-production-migration-applications.json. A ledger row does not prove the reviewed SQL text executed.",
+      "status_fields_changed": false
+    },
+    "observed_but_unlisted": [
+      {
+        "version": "20261221130000",
+        "name": "salon_wa_hub",
+        "statements": 51,
+        "note": "Applied in production and present in restored history; missing from observed-production-migration-applications.json."
+      }
+    ],
+    "evidence": [
+      "docs/testing/evidence/2026-12-26-supabase-production-read-only.json",
+      "docs/testing/evidence/2026-12-26-local-verification-run.json",
+      "docs/audits/2026-12-26-release-readiness-final-audit.md"
+    ],
+    "no_sql_applied": true,
+    "no_status_changed": true,
+    "version_parity": {
+      "local_executable_migrations": 329,
+      "production_applied_versions": 329,
+      "local_not_applied": [],
+      "production_without_local_file": [],
+      "note": "Version-level parity from the 2026-12-26 read-only ledger read. Every local migration version is recorded applied; every production version exists in the repository. Stored SQL text equality is not implied."
+    }
+  }
 }
