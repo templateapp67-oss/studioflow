@@ -65,6 +65,8 @@
       "status": "pending_owner_review",
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review"
+    },
+    {
       "version": "20261226072641",
       "file": "20261226072641_studioflow_academy_dependency_repair.sql",
       "name": "studioflow_academy_dependency_repair",
