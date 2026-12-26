@@ -25,6 +25,18 @@
       "status": "pending_owner_review",
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review"
+    },
+    {
+      "version": "20261226073453",
+      "file": "20261226073453_studioflow_prism_dependency_repair.sql",
+      "name": "studioflow_prism_dependency_repair",
+      "purpose": "Restore Prism public site, enquiry, moderation, newsletter and owner-scoped offers/subscriber dependencies while preserving existing shared enquiry and review data and access controls.",
+      "reason": "Forward-only candidate adapted from original Prism SQL and verified against existing production-shaped constraints. Pending independent owner review and isolated Preview; no production apply authorized.",
+      "sha256": "083a0ca08cb6ef0cdd3a5f01bdf2197400f706c6a9bd6f209e4e063f6823fe99",
+      "git_blob_sha": "a37e7f196c240e3bddba06594c8acf0be0dc2042",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
   "deferred_owner_review": [
