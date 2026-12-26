@@ -49,6 +49,18 @@
       "status": "pending_owner_review",
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review"
+    },
+    {
+      "version": "20261226074246",
+      "file": "20261226074246_studioflow_ink_branch_dependency_repair.sql",
+      "name": "studioflow_ink_branch_dependency_repair",
+      "purpose": "Restore Iron Ink branch availability and booking RPCs with branch foreign keys, true tenant shifts, preserved IST age validation and cross-branch artist lock; leave historic unassigned bookings unchanged.",
+      "reason": "Forward-only candidate from the original optional migration and newer applied IST repair; no guessed historical branch assignment. Requires independent owner review and isolated Preview; no production apply authorized.",
+      "sha256": "7a850dcada989594dd28211b8dff081478b8f47df7ed2254510dd4b4b94f2c95",
+      "git_blob_sha": "503ba8751825a056d023f6a3166a0304a90fcc78",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
   "deferred_owner_review": [
