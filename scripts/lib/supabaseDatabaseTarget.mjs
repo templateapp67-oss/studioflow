@@ -15,10 +15,10 @@ export function validateSupabaseDatabaseTarget(rawUrl, expectedProjectRef) {
     || (connectionString.startsWith("'") && connectionString.endsWith("'"))) {
     return { ok: false, reason: 'connection URL must be stored as the raw URI without surrounding quotes' };
   }
-  if (!/^postgres(?:ql)?:\\/\\//i.test(connectionString)) {
+  if (!/^postgres(?:ql)?:\/\//i.test(connectionString)) {
     return { ok: false, reason: 'connection URL must start with postgres:// or postgresql://; do not include a psql command or placeholder' };
   }
-  if (/[\\u0000-\\u0020\\u007f]/.test(connectionString)) {
+  if (/[\u0000-\u0020\u007f]/.test(connectionString)) {
     return { ok: false, reason: 'connection URL contains whitespace or control characters; store it as a single-line URI' };
   }
 
@@ -45,10 +45,10 @@ export function validateSupabaseDatabaseTarget(rawUrl, expectedProjectRef) {
   }
 
   const hostname = target.hostname.toLowerCase();
-  const direct = hostname === `db.${expectedProjectRef}.supabase.co`
+  const direct = hostname === \`db.\${expectedProjectRef}.supabase.co\`
     && target.username === 'postgres';
   const sessionPooler = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.pooler\.supabase\.com$/.test(hostname)
-    && target.username === `postgres.${expectedProjectRef}`;
+    && target.username === \`postgres.\${expectedProjectRef}\`;
 
   if (direct) return { ok: true, mode: 'direct', hostname };
   if (sessionPooler) return { ok: true, mode: 'session-pooler', hostname };
