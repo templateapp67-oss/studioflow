@@ -5,14 +5,18 @@
  */
 import {
   isFrameableRootRequest,
+  isDograhLandingRequest,
   securityHeaders,
 } from './server/httpSecurityHeadersShared.js';
 
 function withSecurityHeaders(response, requestUrl, method) {
   const headers = new Headers(response.headers);
+  const allowDograhWidget = isDograhLandingRequest(requestUrl, requestUrl.hostname, method);
   const policy = securityHeaders({
     upgradeInsecureRequests: true,
     allowSameOriginFraming: isFrameableRootRequest(requestUrl, method),
+    allowMicrophone: allowDograhWidget,
+    allowDograhWidget,
   });
   for (const [name, value] of Object.entries(policy)) headers.set(name, value);
 
