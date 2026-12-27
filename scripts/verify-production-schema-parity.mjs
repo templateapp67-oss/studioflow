@@ -11,15 +11,17 @@
 //
 // Exit codes: 0 parity holds, 1 drift found, 2 cannot verify.
 //
-// Exit 2 is deliberate and important: with no SUPABASE_DB_URL this check FAILS
+// Exit 2 is deliberate and important: without usable connection credentials this check FAILS
 // instead of passing. A silent skip would recreate the exact blind spot it
 // exists to close.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 import { createHash } from 'node:crypto';
 import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
+import { supabaseDatabaseTlsOptions } from './lib/supabaseDatabaseTls.mjs';
+import { discoverSupabaseSessionPoolerUri } from './lib/supabaseProductionConnection.mjs';
 
-const url = (process.env.SUPABASE_DB_URL || '').trim();
+let url = (process.env.SUPABASE_DB_URL || '').trim();
 const expectedProjectRef = (process.env.SUPABASE_EXPECTED_PROJECT_REF || 'zilwgiuiygqqardzutxi').trim();
 
 let failures = 0;
@@ -40,6 +42,20 @@ let client = null;
 if (typeof injected === 'function') {
   query = injected;
 } else {
+  // Only the protected production workflow opts into official host discovery.
+  // Local/manual and staging URI inputs retain the existing strict validation.
+  if (process.argv.includes('--discover-pooler')) {
+    try {
+      url = await discoverSupabaseSessionPoolerUri({
+        projectRef: expectedProjectRef,
+        accessToken: process.env.SUPABASE_ACCESS_TOKEN,
+        password: process.env.SUPABASE_DB_PASSWORD,
+      });
+    } catch (error) {
+      console.error('FAIL: could not discover the reviewed Supabase primary session pooler: ' + error.message);
+      process.exit(2);
+    }
+  }
   if (!url) {
     console.error(
       'FAIL: SUPABASE_DB_URL is not set.\n'
@@ -61,12 +77,12 @@ if (typeof injected === 'function') {
   }
   console.log('Validated Supabase database target mode: ' + target.mode);
 
-  // Verify TLS against the system trust store; never accept an untrusted server
-  // certificate for the production catalog audit.
-  const ssl = { rejectUnauthorized: true };
+  // Supabase's private root is not in Node's system trust store. Use the
+  // official pinned provider CA while preserving certificate and hostname checks.
+  const ssl = supabaseDatabaseTlsOptions();
   client = new pg.Client({
     connectionString: url,
-    ssl,
+    ssl: { ...ssl, rejectUnauthorized: true },
     connectionTimeoutMillis: 15_000,
     statement_timeout: 30_000,
     // Enforce read-only transactions in Postgres itself, not only by convention
@@ -79,9 +95,9 @@ if (typeof injected === 'function') {
     console.error('FAIL: cannot connect to the reviewed database endpoint: ' + String(error && error.code || 'connection error'));
     if (/certificate|self.signed|SSL|TLS/i.test(String(error?.message || ''))) {
       console.error(
-        'The server certificate did not validate. Use a connection string whose host '
-        + 'presents a publicly trusted certificate (Supabase does). Do not disable '
-        + 'verification to get past this: the check would then trust whatever answered.',
+        'The server certificate did not validate against the official Supabase CA. '
+        + 'Check the reviewed endpoint and whether Supabase rotated its CA. Do not '
+        + 'disable certificate or hostname verification.',
       );
     }
     process.exit(2);

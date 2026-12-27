@@ -460,8 +460,9 @@ const getMigrateStep=(labelPrefix)=>{
 
 const credStep=getMigrateStep('Validate Supabase migration credentials');
 assert(credStep.includes('id: supabase_credentials'),'credential validation step must expose step id');
-assert(credStep.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}'),
-  'credential validation must require the protected database URL used by strict schema parity');
+assert(credStep.includes('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}'));
+assert(credStep.includes('SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}'));
+assert(!migrateJob.includes('secrets.SUPABASE_DB_URL'), 'production must not require a second copy of the password');
 assert(credStep.includes('SUPABASE_PROJECT_REF_VAR: ${{ vars.SUPABASE_PROJECT_REF }}'));
 assert(credStep.includes('SUPABASE_PROJECT_REF_SECRET: ${{ secrets.SUPABASE_PROJECT_REF }}'));
 
@@ -471,9 +472,10 @@ assert.doesNotMatch(migrateJob, /\bsupabase\s+link\b/, 'Hosted commands use expl
 const parityStep=getMigrateStep('Require zero tracked production schema dependencies before release');
 assert(parityStep.includes("REQUIRE_ZERO_TRACKED_SCHEMA_DEBT: '1'"),
   'the production release parity step must fail closed while any tracked dependency debt remains');
-assert(parityStep.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}'),
-  'the production release parity step must use the protected database URL');
-assert(parityStep.includes('run: node scripts/verify-production-schema-parity.mjs'),
+assert(parityStep.includes('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}'));
+assert(parityStep.includes('SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}'));
+assert(parityStep.includes('SUPABASE_EXPECTED_PROJECT_REF: ${{ env.REVIEWED_SUPABASE_PROJECT_REF }}'));
+assert(parityStep.includes('run: node scripts/verify-production-schema-parity.mjs --discover-pooler'),
   'the release gate must run the source-derived production schema parity checker');
 assert(parityStep.includes("steps.supabase_credentials.outputs.configured == 'true'"),
   'the release parity step must only run after credentials validate');
@@ -624,8 +626,7 @@ if(bashRuntime.bin){
     for(const [label,overrides,expectedSnippet] of [
       ['missing SUPABASE_ACCESS_TOKEN',{SUPABASE_ACCESS_TOKEN:''},'did not provide SUPABASE_ACCESS_TOKEN'],
       ['missing SUPABASE_DB_PASSWORD',{SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_DB_PASSWORD'],
-      ['missing SUPABASE_DB_URL',{SUPABASE_DB_URL:''},'did not provide SUPABASE_DB_URL'],
-      ['missing all required migration credentials',{SUPABASE_ACCESS_TOKEN:'',SUPABASE_DB_PASSWORD:'',SUPABASE_DB_URL:''},'did not provide SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_DB_URL'],
+      ['missing all required migration credentials',{SUPABASE_ACCESS_TOKEN:'',SUPABASE_DB_PASSWORD:'',SUPABASE_DB_URL:''},'did not provide SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD'],
     ]){
       const res=runCredValidation(overrides);
       assert.equal(res.status,0,`${label} must skip cleanly instead of failing: ${res.detail}`);
@@ -637,6 +638,10 @@ if(bashRuntime.bin){
       assert(res.combined.includes(expectedSnippet),`${label} expected "${expectedSnippet}", got: ${res.detail}`);
       assert(!res.combined.includes('::error::'),`${label} must not report an error annotation: ${res.combined}`);
     }
+
+    const withoutDuplicateUrl = runCredValidation({ SUPABASE_DB_URL: '' });
+    assert.equal(withoutDuplicateUrl.status, 0);
+    assert(withoutDuplicateUrl.outputContent.includes('configured=true\n'), 'existing protected token/password suffice; duplicate URI is unnecessary');
 
     // 3. End-to-end propagation: normalize "\tzilwgiuiygqqardzutxi\r\n" once and execute every hosted step's shell command against a mock supabase CLI.
     // Keep the mock implementation in an explicit .cjs file invoked via a POSIX
