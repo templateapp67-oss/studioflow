@@ -26,7 +26,7 @@ Configure and publish the agent in the private Dograh dashboard, not in GitHub A
 
 ## Website embed
 
-The current PR branch loads `public/dograh-widget-loader.js` only for the exact host `nexorasalon.online`. It uses the existing Dograh-generated embed URL and sends only the public origin/path plus the India-local date as initial context. It deliberately does not send URL query parameters or fragments.
+The current PR branch loads `public/dograh-widget-loader.js` only for the HTTPS public home document on the exact host `nexorasalon.online`, without query parameters. Storefront, customer, owner, and other paths remain excluded. The browser loader also refuses auth callback fragments, persisted or legacy auth storage keys, and unavailable storage. It uses the existing Dograh-generated embed URL and sends only the public origin/path plus the India-local date as initial context. It deliberately does not send URL query parameters or fragments.
 
 In Dograh Settings → Add to Website → Configure Widget, verify and save:
 

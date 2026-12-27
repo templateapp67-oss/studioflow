@@ -111,7 +111,7 @@ assert.match(profileConflictProjectionMigration, /normalize_phone_e164\(p\.phone
 assert.doesNotMatch(profileConflictProjectionMigration, /ziya/i, 'the Ziya loyalty migration is not part of this change');
 const releasePending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
 const restoredHistory = JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
-assert.equal(releasePending.status, 'pending_owner_review');
+if (releasePending.migrations.length) assert.equal(releasePending.status, 'pending_owner_review');
 assert.equal(releasePending.migrations.some(record => record.version === '20261217100500'), false,
   'the archived pre-hotfix hydration filename must not re-enter the executable pending ledger');
 const observedHistory = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
@@ -137,7 +137,17 @@ assert.ok(hydrationRetimestamp && hydrationRetimestamp.archived_file ===
   'supabase/reconciled-migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql',
   'the original hydration source must remain archived and hash-reconciled');
 const projectionGate = releasePending.migrations.find(record => record.version === '20261217120000');
-assert.ok(projectionGate && /pending owner review/i.test(projectionGate.reason), 'profile projection remains owner-gated');
+const projectionObservation = observedHistory.migrations.find(record => record.version === '20261217120000');
+assert.equal(Number(Boolean(projectionGate)) + Number(Boolean(projectionObservation)), 1,
+  'Profile projection must have exactly one release state.');
+if (projectionGate) {
+  assert.equal(projectionGate.owner_review, 'pending');
+  assert.match(projectionGate.reason, /pending owner review/i);
+} else {
+  assert.equal(projectionObservation.file, '20261217120000_customer_profile_conflict_count_projection.sql');
+  assert.equal(projectionObservation.sha256, createHash('sha256').update(profileConflictProjectionMigration.replace(/\r\n?/g, '\n')).digest('hex'));
+  assert(Number.isInteger(projectionObservation.database_statement_count) && projectionObservation.database_statement_count > 0);
+}
 const unifiedIdentityGate = releasePending.reconciliation_archive.find(record => record.version === '20261214100000');
 assert.ok(unifiedIdentityGate && /owner review/i.test(unifiedIdentityGate.reason), 'unified identity remains owner-gated');
 assert.equal(unifiedIdentityGate.current_release_gate, 'owner_review_required');

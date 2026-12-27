@@ -21,7 +21,7 @@ that will produce the evidence.
 | Browser coverage was Chromium-only; mobile was header-layout only; accessibility was static; performance was not gated | `scripts/verify-qa-cross-browser.mjs` audits 11 public routes in Chromium/Firefox/WebKit at 360/390/414/1280/1440 px for a11y, SEO, layout and Core Web Vitals budgets |
 | Local Cloudflare Worker smoke was an inline CI-only step and could drift away from shared QA modes | `scripts/cloudflare-worker-smoke.mjs` runs in regression/full mode, verifies loopback health isolation before fixture probes, then checks published GET/HEAD and missing-salon 404 |
 | Webhook replay protection was proven for sequential deliveries only | `scripts/verify-provider-webhook-concurrency.mjs` proves exactly-once claiming under duplicate bursts, reclaim storms and real parallel PostgreSQL sessions |
-| CI kept console logs only | `ci.yml` and `render-preview.yml` upload `test-results/qa/` on pass and on failure |
+| CI kept console logs only | `ci.yml` and `cloudflare-preview.yml` upload `test-results/qa/` on pass and on failure |
 
 New and changed files:
 
@@ -36,7 +36,7 @@ New and changed files:
 | `scripts/run-all-verifications.mjs` | Registers the three new suites (serial browser phase, optional-until-strict prerequisites) |
 | `package.json` | `qa:full`, `qa:targeted`, `qa:regression`, `qa:plan`, `qa:browser`, `qa:webhooks` |
 | `.github/workflows/ci.yml` | PR gate runs `qa:regression`; new scheduled/manual `qa-full` job; webhook concurrency inside the existing disposable-PostgreSQL job; QA evidence artifacts |
-| `.github/workflows/render-preview.yml` | Cross-engine + mobile audit and provider concurrency gate on the exact PR commit; QA evidence artifacts |
+| `.github/workflows/cloudflare-preview.yml` | Cross-engine + mobile audit and provider concurrency gate on the exact PR commit; QA evidence artifacts |
 | `.gitignore` | `test-results/` (generated evidence never enters version control) |
 
 ---
@@ -118,6 +118,22 @@ explicit manual release gate; no mode pretends to cover it.
 
 No secret value is ever written to a report; only the prerequisite token name.
 
+The protected post-merge Production workflow has one additional database prerequisite that is
+outside PR QA modes: the `production-db` GitHub Environment must provide
+`SUPABASE_DB_URL` alongside `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`.
+For GitHub Actions on the Supabase Free plan, use the shared **Session pooler** URI
+copied from Supabase Dashboard → Connect → Session pooler. The username must be
+`postgres.<project-ref>`, the host must be the exact pooler hostname supplied by Supabase,
+and the database/port must be `postgres:5432`. Do not use transaction-pooler mode
+(port `6543`). The direct `db.<project-ref>.supabase.co` endpoint is also accepted only
+where IPv6 or the project's IPv4 add-on is available. No query/SSL overrides are accepted.
+
+The workflow runs `verify-production-schema-parity.mjs` as a read-only migration-ledger,
+application RPC/relation, notification RLS/grant and preference-contract check before the
+Supabase migration dry-run. A missing or mismatched connection does not pass: the migration
+job marks the target unconfigured and the production Worker deploy remains blocked. No SQL
+is applied by this parity step.
+
 ---
 
 ## 5. Reports
@@ -182,7 +198,7 @@ Companion evidence written by the suites themselves:
   explicitly not field INP or real-device data.
 
 Engine handling: `QA_REQUIRE_ALL_BROWSERS=1` (set in the `qa-full` job and in
-`render-preview.yml`) turns an engine that cannot launch into a failure; without it a missing
+`cloudflare-preview.yml`) turns an engine that cannot launch into a failure; without it a missing
 engine is recorded as `UNAVAILABLE`/`SKIPPED` so a laptop with one engine still gets signal.
 `@sparticuz/chromium` is honoured when installed beside Playwright, matching the other browser
 suites.
@@ -235,7 +251,7 @@ same id independently. Run it with `--postgres-only`. It also runs inside the ex
 | [`.github/workflows/ci.yml`](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `check` (PR / `workflow_call`) | `npm run qa:regression` after the exact-commit SSR health check | `test-results/qa/regression.json` + `test-results/qa-verifications.json` + `test-results/qa/` uploaded as `ci-quality-verifications` (`if: always()`) |
 | [`.github/workflows/ci.yml`](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `qa-full` (schedule `0 2 * * 1-5`, `workflow_dispatch`) | pinned `playwright@1.65.1` with Chromium **and** Firefox **and** WebKit, plus Lighthouse, then `node scripts/run-qa.mjs --mode=full --skip=build --strict` | `ci-qa-full` artifact: `test-results/qa/` and `test-results/qa-verifications.json`, 14-day retention |
 | [`.github/workflows/ci.yml`](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `postgres-booking-concurrency` | `node scripts/verify-provider-webhook-concurrency.mjs --postgres-only` | `ci-provider-webhook-concurrency` artifact |
-| [`.github/workflows/render-preview.yml`](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-preview.yml) | `local_browser` (PR) | `node scripts/verify-qa-cross-browser.mjs` with `QA_BROWSERS=chromium,firefox,webkit`, then `node scripts/run-qa.mjs --mode=targeted --strict --only=qa-plan-coverage,contract-webhook-security,provider-webhook-concurrency` | `render-preview-qa-evidence` artifact (`test-results/qa/`) |
+| [`.github/workflows/cloudflare-preview.yml`](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/cloudflare-preview.yml) | `local_browser` (PR) | `node scripts/verify-qa-cross-browser.mjs` with `QA_BROWSERS=chromium,firefox,webkit`, then `node scripts/run-qa.mjs --mode=targeted --strict --only=qa-plan-coverage,contract-webhook-security,provider-webhook-concurrency` | `cloudflare-preview-qa-evidence` artifact (`test-results/qa/`) |
 
 CI environment for the gate: `PREVIEW_URL` / `LIVE_SEO_URL` = `http://127.0.0.1:4179`,
 `PLAYWRIGHT_PACKAGE_ROOT` / `BROWSER_TOOLS_ROOT` = the pinned browser install,
@@ -331,7 +347,7 @@ The machine-readable result, not this table, is authoritative:
 | Q-03-01 | Pricing feature list text `Included` / `Not included` measures 4.43:1 against its background on `/pricing`, below the WCAG AA 4.5:1 normal-text floor | `a11y.contrast` warnings, all five viewports | AA near-miss |
 | Q-03-02 | Onboarding eyebrow labels (`FIND YOUR SALON LOOK`, `EVERYTHING IN ONE PLACE`, …) measure 3.58–4.11:1 on `/salon-onboarding` at phone widths, below 4.5:1 (they pass the 3:1 large-text floor, so they do not fail the gate) | `a11y.contrast` warnings, `phoneSmall`/`phone`/`phoneLarge` | AA near-miss |
 | Q-03-03 | Webhook concurrency is only proven for parallel PostgreSQL in CI; the sandbox cannot host PostgreSQL | `SKIPPED` records in `provider-webhook-concurrency.json` | coverage limitation, tracked |
-| Q-03-04 | Firefox and WebKit rendering, and Lighthouse budgets, execute only in the `qa-full` / `render-preview` jobs | `engineAvailability` in `cross-browser.json` | coverage limitation, tracked |
+| Q-03-04 | Firefox and WebKit rendering, and Lighthouse budgets, execute only in the `qa-full` / `cloudflare-preview` jobs | `engineAvailability` in `cross-browser.json` | coverage limitation, tracked |
 
 ---
 

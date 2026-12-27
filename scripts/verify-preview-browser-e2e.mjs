@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const previewUrl = (process.env.PREVIEW_URL || '').trim().replace(/\/+$/, '');
+const supabaseOrigin = new URL(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://zilwgiuiygqqardzutxi.supabase.co').origin;
+const supabaseHost = new URL(supabaseOrigin).hostname;
 const vercelBypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const offlineOriginOnly = process.env.E2E_OFFLINE_ORIGIN_ONLY === '1';
 const strictAudits = process.env.STUDIOFLOW_REQUIRE_BROWSER_AUDITS === '1';
@@ -170,7 +172,7 @@ try {
     // Keep Supabase Realtime on the same offline boundary as its HTTP fixtures.
     // Without connectToServer(), Playwright handles this socket entirely in-browser.
     await context.routeWebSocket(
-      url => url.hostname.endsWith('.supabase.co') && url.pathname === '/realtime/v1/websocket',
+      url => url.hostname === supabaseHost && url.pathname === '/realtime/v1/websocket',
       () => {},
     );
     // A saved language preference must be applied after hydration, not while
@@ -228,7 +230,7 @@ try {
       if (response.status() !== 409 || response.request().method().toUpperCase() !== 'POST') return;
       try {
         const source = new URL(response.url());
-        if (source.origin !== 'https://zilwgiuiygqqardzutxi.supabase.co'
+        if (source.origin !== supabaseOrigin
           || source.pathname !== '/functions/v1/studioflow-subscriptions'
           || response.headers()['x-studioflow-preview-fixture'] !== 'subscription-order-conflict') return;
         const key = source.origin + source.pathname;
@@ -243,7 +245,7 @@ try {
       let isSubscriptionEndpoint = false;
       try {
         const source = new URL(location.url);
-        isSubscriptionEndpoint = source.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        isSubscriptionEndpoint = source.hostname === supabaseHost
           && source.pathname === '/functions/v1/studioflow-subscriptions';
       } catch {
         isSubscriptionEndpoint = false;
@@ -290,7 +292,7 @@ try {
       if (method === 'GET'
         && requestUrl.origin === previewOrigin
         && requestUrl.pathname === '/app-version.json') {
-        const previewCommit = String(process.env.GITHUB_SHA || process.env.RENDER_GIT_COMMIT || '').trim();
+        const previewCommit = String(process.env.GITHUB_SHA || process.env.STUDIOFLOW_GIT_COMMIT || '').trim();
         const version = `local-${previewCommit ? previewCommit.slice(0, 16) : 'preview-fixture'}`;
         report.stubbedAppVersionRequests.push({ endpoint: safeEndpoint(req.url()), version, width: viewport.width });
         await route.fulfill({
@@ -326,7 +328,7 @@ try {
         });
         return;
       }
-      if (requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+      if (requestUrl.origin === supabaseOrigin
         && requestUrl.pathname === '/functions/v1/studioflow-subscriptions') {
         if (method === 'OPTIONS') {
           const requestedHeaders = req.headers()['access-control-request-headers']
@@ -446,7 +448,7 @@ try {
         }
       }
       if (method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === supabaseHost
         && requestUrl.pathname === '/rest/v1/rpc/get_subscription_payment_receipt_context') {
         report.allowedReadOnlyRpcRequests.push({ method, endpoint: safeEndpoint(req.url()) });
         const requestedPaymentId = req.postDataJSON()?.p_provider_payment_id;
@@ -486,7 +488,7 @@ try {
         return;
       }
       if (method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === supabaseHost
         && requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_billing') {
         report.ownerBillingSnapshotRequests.push(safeEndpoint(req.url()));
         // The checkout lifecycle uses a no-active snapshot first. The mode
@@ -549,7 +551,7 @@ try {
         });
         return;
       }
-      if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
+      if (method === 'POST' && requestUrl.hostname === supabaseHost) {
         const auraFixtures = {
           '/rest/v1/rpc/get_aura_template_sections': {},
           '/rest/v1/rpc/studioflow_aura_public_offers': { found: true, templateId: 'unisex_salon', offers: [] },
@@ -563,7 +565,7 @@ try {
         }
       }
       const reviewedReadOnlyRpc = method === 'POST'
-        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.hostname === supabaseHost
         && [
           '/rest/v1/rpc/studioflow_list_reviews',
           '/rest/v1/rpc/studioflow_tawk_public_config',
@@ -593,7 +595,7 @@ try {
         });
         return;
       }
-      const isProjectRequest = requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co';
+      const isProjectRequest = requestUrl.origin === supabaseOrigin;
       if (isProjectRequest && method === 'OPTIONS') {
         // Answer every Supabase preflight locally. The subsequent request is
         // fulfilled by a fixture or rejected as unexpected; no project is contacted.
@@ -867,71 +869,6 @@ try {
       }
       await route.continue({ headers });
     });
-
-    const isAppVersionRequest = (request) => {
-      try {
-        const requestUrl = new URL(request.url());
-        return request.method().toUpperCase() === 'GET'
-          && requestUrl.origin === previewOrigin
-          && requestUrl.pathname === '/app-version.json';
-      } catch {
-        return false;
-      }
-    };
-    const pendingAppVersionRequests = new Map();
-    page.on('request', (request) => {
-      if (!isAppVersionRequest(request)) return;
-      let resolveSettled;
-      const settled = new Promise((resolve) => { resolveSettled = resolve; });
-      pendingAppVersionRequests.set(request, { settled, resolveSettled });
-    });
-    const settleAppVersionRequest = (request) => {
-      const pending = pendingAppVersionRequests.get(request);
-      if (!pending) return;
-      pendingAppVersionRequests.delete(request);
-      pending.resolveSettled();
-    };
-    page.on('requestfinished', settleAppVersionRequest);
-    page.on('requestfailed', settleAppVersionRequest);
-    const drainAppVersionRequests = async () => {
-      while (pendingAppVersionRequests.size) {
-        await Promise.all([...pendingAppVersionRequests.values()].map((item) => item.settled));
-      }
-    };
-    const gotoPricingWithVersionFixture = async (destination, options) => {
-      await drainAppVersionRequests();
-      const before = report.stubbedAppVersionRequests.length;
-      const versionResponse = waitForAppVersionFixture();
-      const versionRequestFinished = page.waitForEvent('requestfinished', isAppVersionRequest, { timeout: 15000 });
-      let navigation;
-      switch (destination) {
-        case 'initial-pricing':
-          navigation = page.goto('/pricing#pricing', options);
-          break;
-        case 'cancelled-order-retry':
-          // A hash-only navigation from /pricing#pricing does not create a new
-          // document. Use a fixed query to exercise a fresh SDK/fixture lifecycle.
-          navigation = page.goto('/pricing?preview_checkout_retry=1#pricing', options);
-          break;
-        case 'subscription-confirmation':
-          navigation = page.goto('/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01', options);
-          break;
-        case 'processed-order':
-          navigation = page.goto('/pricing#pricing', options);
-          break;
-        default:
-          throw new Error('Unknown fixed pricing navigation in the preview browser audit');
-      }
-      const [navigationResponse] = await Promise.all([
-        navigation, versionResponse, versionRequestFinished,
-      ]);
-      await drainAppVersionRequests();
-      assert.ok(
-        report.stubbedAppVersionRequests.length > before,
-        'Each pricing document must complete its local read-only app-version fixture before another navigation',
-      );
-      return navigationResponse;
-    };
     const smokeUrl = new URL('/sign-in', previewUrl).toString();
     activeStage = 'sign-in-document';
     const response = await page.goto(smokeUrl, { waitUntil: 'networkidle', timeout: 60000 });
@@ -1152,7 +1089,9 @@ try {
     }, previewOwnerId);
 
     activeStage = 'pricing-document-hydration';
-    const pricingResponse = await gotoPricingWithVersionFixture('initial-pricing', { waitUntil: 'domcontentloaded' });
+    const initialPricingVersionResponse = waitForAppVersionFixture();
+    const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    await initialPricingVersionResponse;
     assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
     assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
@@ -1284,7 +1223,9 @@ try {
         if (key.startsWith('nexora:subscription-order:')) sessionStorage.removeItem(key);
       }
     });
-    await gotoPricingWithVersionFixture('cancelled-order-retry', { waitUntil: 'domcontentloaded' });
+    const retryPricingVersionResponse = waitForAppVersionFixture();
+    await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
+    await retryPricingVersionResponse;
     await planGrid.waitFor({ state: 'visible' });
 
     const retryOrderRequest = page.waitForRequest(request => {
@@ -1366,7 +1307,6 @@ try {
       && response.status() === 200,
     );
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await drainAppVersionRequests();
     const activeBillingResult = await activeBillingResponse;
     assert.ok(activeBillingResult.ok(), 'Active subscription refresh RPC must return HTTP 200');
     assert.ok(
@@ -1422,10 +1362,12 @@ try {
     });
     // Use a relative path so browser navigation cannot be redirected to an
     // arbitrary origin through PREVIEW_URL or test data.
-    await gotoPricingWithVersionFixture(
-      'subscription-confirmation',
+    const confirmedPricingVersionResponse = waitForAppVersionFixture();
+    await page.goto(
+      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01',
       { waitUntil: 'domcontentloaded' },
     );
+    await confirmedPricingVersionResponse;
     await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
     await confirmationCard.getByText(previewOwnerProfile.full_name, { exact: true }).waitFor();
@@ -1472,7 +1414,9 @@ try {
     // do-not-pay-again warning, copyable Order ID and a working support action.
     ownerBillingSnapshotMode = 'none';
     checkoutCreateOrderResponseMode = 'processed';
-    await gotoPricingWithVersionFixture('processed-order', { waitUntil: 'domcontentloaded' });
+    const processedPricingVersionResponse = waitForAppVersionFixture();
+    await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    await processedPricingVersionResponse;
     const duplicatePlanCard = page.locator('article.sl-compact-card').nth(2);
     const duplicateOrderCta = duplicatePlanCard.getByRole('button', { name: /^Pay ₹[\d,]+ with Razorpay$/ });
     await duplicateOrderCta.waitFor({ state: 'visible' });

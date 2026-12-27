@@ -425,7 +425,7 @@ export function PrismChromaEditor({
                 />
                 <span>
                   <span className="block text-xs font-bold text-slate-800">{field.label}</span>
-                  <span className="block text-[11px] text-slate-500">{field.hint} · {config.colors[field.key]}</span>
+                  <span className="block text-xs text-slate-500">{field.hint} · {config.colors[field.key]}</span>
                 </span>
               </label>
             ))}

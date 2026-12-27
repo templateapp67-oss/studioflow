@@ -3,8 +3,9 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  # GitHub App-authored branch pushes must still produce exact-SHA CI evidence.
   push:
-    branches: [arena/06f365c7-studioflow]
+    branches: [arena/4c4b1ebb-studioflow]
   # Pull requests, manual runs and the schedule execute the full QA matrix
   # in addition to the required per-PR CI gate; see the qa-full job below.
   workflow_dispatch:
@@ -34,6 +35,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
+
       # This contract test runs on the PR head (unlike the trusted aggregate
       # gate, which intentionally executes the base-branch implementation).
       # It covers synchronization, timeout fail-closed behavior, source-event
@@ -42,6 +46,7 @@ jobs:
         run: node scripts/verify-release-gate.mjs
 
       - name: Install locked dependencies
+        id: install
         run: npm ci
 
       # Resolve the exact local Worker CLI while setup still has registry access.
@@ -65,8 +70,8 @@ jobs:
       - name: Build production SSR preview for PR verification
         run: npm run build
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
 
       - name: Start disposable PostgreSQL 17 for regression QA
         run: |
@@ -106,6 +111,8 @@ jobs:
           BROWSER_TOOLS_ROOT: /tmp/pw-customer
           STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
           STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          SUPABASE_URL: https://studioflow-preview.invalid
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           E2E_OFFLINE_ORIGIN_ONLY: '1'
           QA_REPORT_PATH: test-results/qa-verifications.json
@@ -117,8 +124,8 @@ jobs:
           SEO_REPORT_PATH: test-results/local-preview-seo.json
           RESPONSIVE_REPORT_PATH: test-results/local-preview-responsive.json
           E2E_ARTIFACTS_DIR: test-results/local-preview-browser
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
         run: |
           set -euo pipefail
           mkdir -p test-results
@@ -126,7 +133,7 @@ jobs:
           export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
           # Fail early if the exact cached CLI cannot start without network access.
           npx --yes wrangler@4.153.0 --version
-          nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
+          nohup env NODE_ENV=production PORT=4179 STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
             >/tmp/studioflow-ci-preview-server.log 2>&1 </dev/null &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
@@ -167,7 +174,7 @@ jobs:
         run: docker rm -f studioflow-regression-test-pg || true
 
       - name: Upload quality suite results
-        if: always()
+        if: always() && steps.install.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-quality-verifications
@@ -202,6 +209,7 @@ jobs:
       QA_REQUIRE_ALL_BROWSERS: '1'
       STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
       STUDIOFLOW_LOCAL_AUDIT: '1'
+      STUDIOFLOW_PREVIEW_ISOLATION: '1'
       STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
       E2E_OFFLINE_ORIGIN_ONLY: '1'
       QA_REPORT_PATH: test-results/qa-verifications.json
@@ -213,8 +221,9 @@ jobs:
       E2E_ARTIFACTS_DIR: test-results/qa/preview-browser
       STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
       STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
-      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_SUPABASE_URL: https://studioflow-preview.invalid
+      VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+      SUPABASE_URL: https://studioflow-preview.invalid
     steps:
       - uses: actions/checkout@v5
         with:
@@ -225,7 +234,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
+
       - name: Install locked dependencies
+        id: install
         run: npm ci
 
       # Resolve the exact local Worker CLI while setup still has registry access.
@@ -263,7 +276,7 @@ jobs:
           export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
           # Fail early if the exact cached CLI cannot start without network access.
           npx --yes wrangler@4.153.0 --version
-          nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
+          nohup env NODE_ENV=production PORT=4179 STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
             >/tmp/studioflow-qa-preview-server.log 2>&1 </dev/null &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
@@ -334,7 +347,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
       - name: Install locked dependencies
+        id: install
         run: npm ci
       # Host networking keeps the actual PostgreSQL server address loopback,
       # which the destructive disposable-server harness requires. A bridged
@@ -382,7 +399,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
+
       - name: Install locked dependencies for Windows build
+        id: install
         shell: pwsh
         run: npm.cmd ci
 
@@ -396,8 +417,8 @@ jobs:
       - name: Build application with Windows toolchain
         shell: pwsh
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
         run: npm.cmd run build
 
   supabase-free-plan:
@@ -414,7 +435,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
+
       - name: Install locked dependencies
+        id: install
         run: npm ci
 
       # Free Plan has no GitHub PR preview database. Validate the same

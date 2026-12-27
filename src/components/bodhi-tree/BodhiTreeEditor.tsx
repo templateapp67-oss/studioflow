@@ -191,7 +191,7 @@ export function BodhiTreeEditor({
     <section className="border border-emerald-900/20 rounded-2xl p-4 sm:p-5 bg-white space-y-5" aria-labelledby="bt-editor-heading">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
-          <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full mb-1.5">
+          <span className="inline-block text-xs font-bold uppercase tracking-widest text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full mb-1.5">
             Template 09 · Bodhi Tree
           </span>
           <h3 id="bt-editor-heading" className="text-lg font-bold text-slate-900">
@@ -448,7 +448,7 @@ export function BodhiTreeEditor({
                 />
                 <span>
                   <span className="block text-xs font-bold text-slate-800">{field.label}</span>
-                  <span className="block text-[11px] text-slate-500">{field.hint} · {resolved.colors[field.key]}</span>
+                  <span className="block text-xs text-slate-500">{field.hint} · {resolved.colors[field.key]}</span>
                 </span>
               </label>
             ))}

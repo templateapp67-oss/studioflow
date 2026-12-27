@@ -76,9 +76,20 @@ assert.equal(missing.code, 404);
 assert.equal(missing.headers['X-Robots-Tag'], 'noindex');
 for (const slug of ['outage', 'redirect', 'duplicate']) {
   const failed = await request('/?site=' + slug);
-  assert.equal(failed.code, 503);
-  assert.equal(failed.headers['Cache-Control'], 'no-store');
+  assert.equal(failed.code, 503, slug + ' Supabase lookup failure is surfaced as application HTTP 503');
+  assert.equal(failed.headers['X-NEXORA-SSR-Stage'], 'public-database-error',
+    slug + ' must identify the failure as an application-level public database lookup');
+  assert.equal(failed.headers['X-Robots-Tag'], 'noindex',
+    slug + ' failure responses must not be indexed');
+  assert.equal(failed.headers['Cache-Control'], 'no-store',
+    slug + ' transient failures must not be cached');
+  assert.match(failed.body, /Salon temporarily unavailable/,
+    slug + ' must return the generic outage page without exposing backend details');
 }
+const failedHead = await request('/?site=outage', 'HEAD');
+assert.equal(failedHead.code, 503, 'HEAD reports the same application-level lookup failure status');
+assert.equal(failedHead.body, '', 'HEAD does not return the HTML response body');
+assert.equal(failedHead.headers['X-NEXORA-SSR-Stage'], 'public-database-error');
 assert.equal((await request('/?site=fixture')).code, 200, 'failed request does not poison later requests');
 releaseAbandoned(Response.json([]));
 assert.equal((await abandoned).code, 404);

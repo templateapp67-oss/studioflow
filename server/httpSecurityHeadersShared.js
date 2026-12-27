@@ -53,6 +53,18 @@ export function isFrameableRootRequest(rawUrl, method = 'GET') {
   return Boolean(validSlug(requestedSlug));
 }
 
+// The vendor script is allowed only on the public marketing home document.
+export function isDograhLandingRequest(rawUrl, hostname, method = 'GET') {
+  if (String(hostname).toLowerCase() !== 'nexorasalon.online') return false;
+  if (!['GET', 'HEAD'].includes(String(method).toUpperCase())) return false;
+  try {
+    const url = new URL(rawUrl, 'https://nexorasalon.online');
+    return url.origin === 'https://nexorasalon.online' && url.pathname === '/' && !url.search;
+  } catch {
+    return false;
+  }
+}
+
 /** Permissions-Policy stays deny-by-default; delegation only to real embeds. */
 export const PERMISSIONS_POLICY = [
   'accelerometer=()',
@@ -79,6 +91,7 @@ export function contentSecurityPolicy(options = {}) {
   const allowOpenAIRealtime = options.allowOpenAIRealtime === true;
   const allowSarvamRealtime = options.allowSarvamRealtime === true;
   const allowDograhWidget = options.allowDograhWidget === true;
+  const allowOfflineSupabasePreview = options.allowOfflineSupabasePreview === true;
   const directives = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -102,6 +115,9 @@ export function contentSecurityPolicy(options = {}) {
   if (allowOpenAIRealtime) connectSrc.push('https://api.openai.com');
   if (allowSarvamRealtime) connectSrc.push('wss://apps.sarvam.ai');
   if (allowDograhWidget) connectSrc.push('https://api.dograh.com', 'wss://api.dograh.com');
+  // This reserved fixture host is used only by isolated browser previews. It is
+  // omitted from the default and production policies.
+  if (allowOfflineSupabasePreview) connectSrc.push('https://studioflow-preview.invalid');
   const frameSrcIndex = directives.findIndex((directive) => directive.startsWith('frame-src '));
   if (frameSrcIndex >= 0) directives.splice(frameSrcIndex, 0, connectSrc.join(' '));
   else directives.push(connectSrc.join(' '));

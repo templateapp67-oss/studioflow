@@ -335,7 +335,7 @@
 
 .ngr-brand__tag {
   display: none;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.2em;
   white-space: nowrap;
@@ -638,7 +638,7 @@
 /* The journey illustration. Its parts are placed with the --x, --y and --d
    percentages set on each stop, all relative to this fixed-ratio box. */
 .ngr-climb {
-  --ngr-climb-target: clamp(10px, 2.9vw, 14px); /* size of the targets under the baseline */
+  --ngr-climb-target: clamp(12px, 2.9vw, 14px); /* size of the targets under the baseline; never below 12px */
   position: relative;
   width: 100%;
   max-width: 460px;
@@ -696,8 +696,8 @@
 
 .ngr-climb__crown {
   position: absolute;
-  right: -5%;
-  top: -5%;
+  right: -3%;
+  top: -3%;
   display: grid;
   place-items: center;
   width: 32%;
@@ -724,17 +724,19 @@
   line-height: 1;
   white-space: nowrap;
   color: var(--ngr-gold-soft);
-  transform: translateX(-50%);
+  /* --tx stays in -50% except the first/last stops, whose labels are nudged
+     inwards so they cannot spill past the scene edges on narrow screens. */
+  transform: translateX(var(--tx, -50%));
 }
 
 .ngr-climb__axis {
   position: absolute;
   right: 1.7%;
-  top: calc(88.3% + var(--ngr-climb-target) + 12px);
+  top: calc(88.3% + var(--ngr-climb-target) + 6px);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: clamp(9px, 2.5vw, 11px);
+  font-size: clamp(12px, 2.5vw, 13px);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.18em;
@@ -763,9 +765,9 @@
 }
 
 .ngr-climb__note-kicker {
-  font-size: clamp(9px, 2.5vw, 11px);
+  font-size: clamp(12px, 2.5vw, 13px);
   font-weight: 800;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.1em;
   white-space: nowrap;
   color: var(--ngr-gold-soft);
 }
@@ -782,6 +784,29 @@
   }
 }
 
+/* Narrow screens: the floating note badge and the axis label sit over the
+   chart, so they get room to wrap instead of spilling out of the badge or
+   past the bottom of the scene (320px and 375px viewports). */
+@media (max-width: 1023px) {
+  .ngr-climb {
+    padding-bottom: 10px;
+  }
+
+  .ngr-climb__note {
+    max-width: 66%;
+    padding: 9px 12px;
+  }
+
+  .ngr-climb__note-kicker {
+    letter-spacing: 0.07em;
+    white-space: normal;
+  }
+
+  .ngr-climb__axis {
+    letter-spacing: 0.1em;
+  }
+}
+
 /* Side by side. The illustration is sized from the viewport, which keeps the
    hero about a third as tall as the viewport is wide up to 1440px; its
    lettering scales with it. */
@@ -795,18 +820,19 @@
   }
 
   .ngr-climb {
-    --ngr-climb-target: clamp(11px, 0.97vw, 14px);
+    --ngr-climb-target: clamp(12px, 0.97vw, 14px);
     width: clamp(350px, 31vw, 450px);
     max-width: none;
   }
 
   .ngr-climb__note {
+    max-width: 62%;
     padding: 8px 12px;
   }
 
   .ngr-climb__note-kicker,
   .ngr-climb__axis {
-    font-size: clamp(9px, 0.76vw, 11px);
+    font-size: clamp(12px, 0.76vw, 13px);
   }
 
   .ngr-climb__note-text {
@@ -967,7 +993,7 @@
 .ngr-card__unit {
   display: block;
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1283,7 +1309,7 @@
 
   .ngr-card__unit {
     margin-top: 5px;
-    font-size: 10px;
+    font-size: 12px;
     letter-spacing: 0.06em;
   }
 
@@ -1300,7 +1326,7 @@
 
   .ngr-media__caption {
     padding: 6px 4px 0;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .ngr-card__body {
@@ -1308,7 +1334,7 @@
   }
 
   .ngr-card__kicker {
-    font-size: 10px;
+    font-size: 12px;
     letter-spacing: 0.1em;
   }
 
@@ -1542,7 +1568,7 @@
 }
 
 .ngr-process__label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   line-height: 1.3;
   letter-spacing: 0.18em;

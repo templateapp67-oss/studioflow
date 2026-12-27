@@ -194,15 +194,15 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       </div>
                       <div className="flex flex-col pr-4">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-white font-bold">
+                          <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-slate-900 text-white font-bold">
                             {bt.rank}
                           </span>
                           <span className="font-display text-sm font-bold">{bt.title}</span>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-normal">
+                          <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-normal">
                             {bt.paletteName}
                           </span>
                         </div>
-                        <div className="text-[11px] text-gray-500 line-clamp-2 mt-0.5">
+                        <div className="text-xs text-gray-500 line-clamp-2 mt-0.5">
                           {bt.aestheticDescription || bt.description}
                         </div>
                       </div>

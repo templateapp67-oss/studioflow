@@ -2,7 +2,7 @@
 // survive alongside it. This does not claim to replace browser smoke tests.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
+import { contentSecurityPolicy, securityHeaders, isDograhLandingRequest } from '../server/httpSecurityHeadersShared.js';
 
 const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const globalHeaders = config.headers.find((entry) => entry.source === '/:path(.+)');
@@ -31,6 +31,12 @@ assert.doesNotMatch(permissionsPolicy, /(?:^|[,( ]+)https:\/\//, 'external origi
 assert.doesNotMatch(permissionsPolicy, /\bbrowsing-topics=/, 'omit the retired Chromium directive');
 
 const csp = header('Content-Security-Policy');
+assert.ok(!csp.includes('studioflow-preview.invalid'), 'the static production CSP must never include the offline preview fixture host');
+const defaultRuntimeCsp = contentSecurityPolicy();
+assert.ok(!defaultRuntimeCsp.includes('studioflow-preview.invalid'), 'the default runtime CSP must not allow the offline preview fixture host');
+const isolatedPreviewCsp = contentSecurityPolicy({ allowOfflineSupabasePreview: true });
+const isolatedPreviewConnect = isolatedPreviewCsp.split(';').map((part) => part.trim()).find((part) => part.startsWith('connect-src '));
+assert.ok(isolatedPreviewConnect?.split(/\s+/).includes('https://studioflow-preview.invalid'), 'isolated preview mode must allow only the reserved fixture origin through connect-src');
 assert.ok(csp, 'CSP must be enforcing, not report-only');
 assert.equal(header('Content-Security-Policy-Report-Only'), undefined);
 const directives = new Map(csp.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
@@ -115,8 +121,21 @@ assert.ok(dograhLoader.includes("const DOGRAH_WIDGET_HOST = 'nexorasalon.online'
 assert.ok(dograhLoader.includes('https://app.dograh.com/embed/dograh-widget.js?token='), 'the generated Dograh widget URL must be preserved');
 assert.ok(dograhLoader.includes('data-dograh-context'), 'the loader must pass page context to Dograh');
 const serverSecuritySource = readFileSync('server.ts', 'utf8');
-assert.ok(serverSecuritySource.includes("const allowDograhWidget = hostname === 'nexorasalon.online';"), 'Dograh CSP and microphone permission must be enabled only for the canonical host');
-assert.ok(serverSecuritySource.includes('allowMicrophone: allowlistedTestStorefront || allowDograhWidget'), 'microphone access must remain scoped to the existing test surface or canonical Dograh host');
+assert.ok(serverSecuritySource.includes('isDograhLandingRequest(requestUrl, hostname, req.method)'), 'Dograh CSP and microphone permission must be enabled only for the canonical public home document');
+for (const [path, hostname, method, expected] of [
+  ['/', 'nexorasalon.online', 'GET', true],
+  ['/', 'nexorasalon.online', 'HEAD', true],
+  ['/?owner=1', 'nexorasalon.online', 'GET', false],
+  ['/?site=salon', 'nexorasalon.online', 'GET', false],
+  ['/?app=customer', 'nexorasalon.online', 'GET', false],
+  ['/pricing', 'nexorasalon.online', 'GET', false],
+  ['/api/health', 'nexorasalon.online', 'GET', false],
+  ['/', 'preview.nexorasalon.online', 'GET', false],
+  ['/', 'nexorasalon.online', 'POST', false],
+]) {
+  assert.equal(isDograhLandingRequest(path, hostname, method), expected, `Dograh route policy mismatch: ${hostname} ${method} ${path}`);
+}
+assert.ok(serverSecuritySource.includes('allowMicrophone: allowlistedTestStorefront || allowDograhWidget'), 'microphone access must remain scoped to the existing test surface or canonical public Dograh landing');
 assert.ok(csp.includes('upgrade-insecure-requests'), 'CSP must upgrade insecure requests behind Vercel TLS');
 
 // The policy must match the actual runtime loaders, not just a wishlist.
@@ -386,6 +405,7 @@ for (const route of ['/salon-os', '/pricing', '/privacy', '/salon-onboarding', '
   );
 }
 const server = readFileSync('server.ts', 'utf8');
+assert.ok(server.includes("allowOfflineSupabasePreview: process.env.STUDIOFLOW_PREVIEW_ISOLATION === '1'"), 'the fixture origin is enabled only by the explicit preview-isolation flag');
 for (const route of [
   '/api/health', '/api/generate-bio', '/api/generate-promo-image', '/api/generate-promo-copy',
   '/api/veda-website-content', '/api/ai-recommendations', '/api/email-service-status', '/api/send-booking-email',

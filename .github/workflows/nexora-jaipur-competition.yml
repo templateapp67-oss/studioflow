@@ -1,6 +1,9 @@
 name: NEXORA Jaipur Competition CI
 
 on:
+  push:
+    branches:
+      - arena/4c4b1ebb-studioflow
   pull_request:
     branches:
       - main
@@ -18,8 +21,6 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/nexora-jaipur-competition.yml"
-  push:
-    branches: [arena/06f365c7-studioflow]
   workflow_dispatch:
 
 permissions:

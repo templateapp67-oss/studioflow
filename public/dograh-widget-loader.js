@@ -5,6 +5,20 @@
 (() => {
   const DOGRAH_WIDGET_HOST = 'nexorasalon.online';
   if (window.location.hostname.toLowerCase() !== DOGRAH_WIDGET_HOST) return;
+  if (window.location.protocol !== 'https:' || window.location.pathname !== '/' || window.location.search) return;
+  // An auth callback fragment or stored session can cause the root router to
+  // hydrate into a private workspace. Never introduce vendor JS in that case.
+  if (window.location.hash && !/^#[a-z][a-z0-9_-]*$/i.test(window.location.hash)) return;
+  try {
+    for (const storage of [window.localStorage, window.sessionStorage]) {
+      for (let index = 0; index < storage.length; index++) {
+        const key = storage.key(index) || '';
+        if (/^(studioflow_supabase_session|sb-[a-z0-9]+-auth-token)(?:$|[.-])/i.test(key)) return;
+      }
+    }
+  } catch {
+    return; // Fail closed when browser storage is unavailable.
+  }
   if (document.getElementById('dograh-widget')) return;
 
   const widgetScript = document.createElement('script');

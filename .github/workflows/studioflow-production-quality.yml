@@ -2,7 +2,7 @@ name: StudioFlow dependency audit
 
 on:
   push:
-    branches: [main, arena/06f365c7-studioflow]
+    branches: [main, arena/4c4b1ebb-studioflow]
   pull_request:
     branches: [main]
   workflow_dispatch:

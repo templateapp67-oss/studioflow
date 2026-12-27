@@ -11,12 +11,101 @@
 // Run: node scripts/verify-production-schema-parity-selftest.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
+import { supabaseDatabaseTlsOptions } from './lib/supabaseDatabaseTls.mjs';
+import { discoverSupabaseSessionPoolerUri } from './lib/supabaseProductionConnection.mjs';
+import pg from 'pg';
+import { X509Certificate } from 'node:crypto';
+import { createSecureContext } from 'node:tls';
 
 let checks = 0;
 const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
 
 const PARITY = 'scripts/verify-production-schema-parity.mjs';
+const paritySource = readFileSync(PARITY, 'utf8');
+const targetSource = readFileSync('scripts/lib/supabaseDatabaseTarget.mjs', 'utf8');
+assert.match(targetSource, /\/\^\[a-z0-9\]\{20\}\$\/\.test/,
+  'alphanumeric 20-character Supabase project refs are valid');
+assert.doesNotMatch(paritySource, /sslmode=\(disable\|no-verify\)|ssl=false/,
+  'the live schema parity verifier never accepts a TLS opt-out');
+const tlsOptions = supabaseDatabaseTlsOptions();
+assert.equal(tlsOptions.rejectUnauthorized, true);
+assert.deepEqual(Object.keys(tlsOptions).sort(), ['ca', 'rejectUnauthorized'],
+  'no custom hostname override or TLS opt-out is permitted');
+const bundledCA = new X509Certificate(tlsOptions.ca);
+assert.equal(bundledCA.fingerprint256,
+  '80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA');
+assert.ok(bundledCA.ca && bundledCA.checkIssued(bundledCA) && bundledCA.verify(bundledCA.publicKey));
+assert.doesNotThrow(() => createSecureContext(tlsOptions));
+assert.match(paritySource, /const ssl = supabaseDatabaseTlsOptions\(\)/,
+  'live parity verifier must use the official Supabase CA');
+ok('official Supabase CA is pinned and TLS certificate and hostname verification stay enabled');
+const projectRef = 'zilwgiuiygqqardzutxi';
+// All discovery calls are injected fixtures: no network or actual credentials.
+const fixturePassword = 'fixture-@:#%/?+&= secret';
+const fixtureToken = 'fixture-token-not-a-credential';
+const fixtureHost = 'aws-0-ap-south-1.pooler.supabase.com';
+const primaryPooler = { database_type: 'PRIMARY', db_name: 'postgres', db_host: fixtureHost, db_port: 6543, pool_mode: 'transaction' };
+const poolerInput = { projectRef, accessToken: fixtureToken, password: fixturePassword };
+const fakeResponse = data => async () => ({ ok: true, json: async () => data });
+const discovered = await discoverSupabaseSessionPoolerUri(poolerInput, async (url, options) => {
+  assert.equal(url, `https://api.supabase.com/v1/projects/${projectRef}/config/database/pooler`);
+  assert.equal(options.headers.Authorization, `Bearer ${fixtureToken}`);
+  assert.equal(options.redirect, 'error');
+  assert.ok(!JSON.stringify(options).includes(fixturePassword));
+  return { ok: true, json: async () => [primaryPooler, { ...primaryPooler, database_type: 'READ_REPLICA', db_host: 'replica.pooler.supabase.com' }] };
+});
+const discoveredParams = new pg.Client({ connectionString: discovered }).connectionParameters;
+assert.equal(discoveredParams.password, fixturePassword, 'special characters survive URI construction and node-postgres parsing');
+assert.equal(discoveredParams.user, `postgres.${projectRef}`);
+assert.equal(discoveredParams.host, fixtureHost);
+assert.equal(discoveredParams.database, 'postgres');
+assert.equal(discoveredParams.port, 5432);
+for (const rows of [[], {}, [{ ...primaryPooler, database_type: 'READ_REPLICA' }], [{ ...primaryPooler, db_host: 'attacker.example' }], [{ ...primaryPooler, db_host: 'aws-1.pooler.supabase.com@attacker.example' }], [primaryPooler, { ...primaryPooler, db_host: 'aws-1.pooler.supabase.com' }]]) {
+  await assert.rejects(discoverSupabaseSessionPoolerUri(poolerInput, fakeResponse(rows)), error => !error.message.includes(fixturePassword) && !error.message.includes(fixtureToken));
+}
+await assert.rejects(discoverSupabaseSessionPoolerUri(poolerInput, async () => ({ ok: false, status: 403 })), /unsuccessful/);
+await assert.rejects(discoverSupabaseSessionPoolerUri(poolerInput, async () => { throw new Error(fixtureToken); }), error => !error.message.includes(fixtureToken));
+await assert.rejects(discoverSupabaseSessionPoolerUri({ ...poolerInput, projectRef: '../wrong' }, async () => { assert.fail('invalid reference must not reach the network'); }), /reviewed project/);
+assert.match(paritySource, /process\.argv\.includes\('--discover-pooler'\)/);
+assert.match(paritySource, /url = await discoverSupabaseSessionPoolerUri/);
+ok('official primary pooler discovery, canonical credentials, special characters and fail-closed destination checks');
+
+const direct = validateSupabaseDatabaseTarget(
+  `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres`,
+  projectRef,
+);
+assert.deepEqual(direct, {
+  ok: true,
+  mode: 'direct',
+  hostname: `db.${projectRef}.supabase.co`,
+});
+const sessionPooler = validateSupabaseDatabaseTarget(
+  `postgresql://postgres.${projectRef}:fixture-password@aws-0-us-east-1.pooler.supabase.com:5432/postgres`,
+  projectRef,
+);
+assert.deepEqual(sessionPooler, {
+  ok: true,
+  mode: 'session-pooler',
+  hostname: 'aws-0-us-east-1.pooler.supabase.com',
+});
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres.${projectRef}:fixture-password@aws-0-us-east-1.pooler.supabase.com:6543/postgres`,
+  projectRef,
+).ok, false, 'transaction pooler mode cannot preserve the read-only session setting');
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres.wrongproject00000000:fixture-password@aws-0-us-east-1.pooler.supabase.com:5432/postgres`,
+  projectRef,
+).ok, false, 'a session-pooler username for another project is rejected');
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres?sslmode=disable`,
+  projectRef,
+).ok, false, 'TLS opt-out query parameters are rejected');
+ok('direct and IPv4 session-pooler targets are pinned to the expected project; transaction mode and TLS opt-outs are rejected');
+
 
 // A simulated production, described as literal answers to the queries the
 // parity check issues. `overrides` flips individual answers.
@@ -89,14 +178,31 @@ function requiredRelationNames() {
   return [...names];
 }
 
-function runParity(production, requireZeroDebt = false) {
+function runParityWithUrl(connectionString, expectedProjectRef = 'zilwgiuiygqqardzutxi') {
+  try {
+    const out = execFileSync(process.execPath, [PARITY], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SUPABASE_DB_URL: connectionString,
+        SUPABASE_EXPECTED_PROJECT_REF: expectedProjectRef,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { code: 0, out };
+  } catch (error) {
+    return { code: error.status ?? 1, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };
+  }
+}
+
+function runParity(production, requireZeroDebt = false, cwd = process.cwd()) {
   // Drive the real script with an injected query runner. The script reads the
   // live catalog through this function and nothing else.
   const env = { ...process.env, SUPABASE_DB_URL: 'postgres://simulated' };
   if (requireZeroDebt) env.REQUIRE_ZERO_TRACKED_SCHEMA_DEBT = '1';
   else delete env.REQUIRE_ZERO_TRACKED_SCHEMA_DEBT;
   const runner = `
-    globalThis.__PARITY_QUERY__ = (sql) => {
+    globalThis.__PARITY_QUERY__ = (sql, params=[]) => {
       const s = String(sql);
       const p = ${JSON.stringify(production)};
       if (/supabase_migrations\\.schema_migrations/.test(s) && /^select version, name/.test(s.trim())) {
@@ -120,6 +226,12 @@ function runParity(production, requireZeroDebt = false) {
       if (/has_table_privilege\\('authenticated','public\\.notification_preferences'/.test(s)) {
         return Promise.resolve([p.prefs]);
       }
+      if (/p.oid=to_regprocedure/.test(s)) {
+        return Promise.resolve(p.rpcProof?.[params[0]] ? [p.rpcProof[params[0]]] : []);
+      }
+      if (/c.oid=to_regclass/.test(s)) {
+        return Promise.resolve(p.tableProof?.[params[0]] ? [p.tableProof[params[0]]] : []);
+      }
       if (/proname from pg_proc/.test(s)) {
         return Promise.resolve(p.rpcNames.map((proname) => ({ proname })));
       }
@@ -137,6 +249,7 @@ function runParity(production, requireZeroDebt = false) {
   try {
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', runner], {
       encoding: 'utf8',
+      cwd,
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -164,6 +277,19 @@ function healthyProduction() {
   return p;
 }
 
+/* --- wrong project and unsafe URL overrides fail before a socket opens --- */
+{
+  const password = 'must-never-appear-in-logs';
+  const result = runParityWithUrl(
+    `postgresql://postgres:${password}@attacker.example:5432/postgres`,
+  );
+  assert.equal(result.code, 2, 'a wrong-project URL must fail as unverified input');
+  assert.match(result.out, /host\/user pair does not identify the reviewed project/);
+  assert.doesNotMatch(result.out, new RegExp(password),
+    'connection credentials must never be echoed in the error output');
+  ok('a DB URL for a different host is rejected before any network connection');
+}
+
 /* --- healthy production must pass ---------------------------------------- */
 {
   const result = runParity(healthyProduction());
@@ -178,10 +304,37 @@ function healthyProduction() {
   assert.equal(result.code, 1,
     `strict release parity must reject tracked missing dependencies, got ${result.code}:\n${result.out}`);
   assert.match(result.out, /release parity requires zero known-absent production dependencies/);
-  assert.ok(result.out.includes('studioflow_save_booking_message'));
-  assert.ok(result.out.includes('studioflow_accounts_backup'));
-  assert.ok(result.out.includes('studioflow_clinic_service_audit'));
+  const inventory = JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'));
+  const trackedNames = [...inventory.known_absent_rpcs, ...inventory.known_absent_tables, ...inventory.known_absent_backend_tables];
+  assert.ok(trackedNames.length > 0, 'this fixture still has genuine tracked dependencies');
+  for (const name of trackedNames) assert.ok(result.out.includes(name), 'strict parity must name ' + name);
   ok('strict release parity blocks known-absent RPCs and relations until the inventory shrinks to zero');
+}
+
+/* --- reconciled objects must never silently re-enter the allowlist ---------- */
+{
+  const inventory = JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'));
+  const resolved = inventory.resolved_catalog_observations;
+  assert.equal(resolved.project_ref, 'zilwgiuiygqqardzutxi');
+  for (const name of resolved.present_rpcs) {
+    assert.ok(!inventory.known_absent_rpcs.includes(name), 'present RPC must not be allowlisted: ' + name);
+    const drifted = healthyProduction();
+    if (!drifted.rpcNames.includes(name)) continue; // only currently referenced RPCs form the source-derived contract
+    drifted.rpcNames = drifted.rpcNames.filter(rpc => rpc !== name);
+    const result = runParity(drifted);
+    assert.equal(result.code, 1, 'a reconciled RPC missing again must fail: ' + name);
+    assert.ok(result.out.includes(name));
+  }
+  for (const name of resolved.present_relations) {
+    assert.ok(!inventory.known_absent_tables.includes(name), 'present relation must not be allowlisted: ' + name);
+    const drifted = healthyProduction();
+    if (!drifted.relations[name]) continue;
+    delete drifted.relations[name];
+    const result = runParity(drifted);
+    assert.equal(result.code, 1, 'a reconciled relation missing again must fail: ' + name);
+    assert.ok(result.out.includes(name));
+  }
+  ok('reconciled catalog dependencies fail closed if they regress');
 }
 
 /* --- a NEWLY ADDED call to a missing RPC must fail ------------------------ */
@@ -320,6 +473,60 @@ function healthyProduction() {
   assert.match(result.out, /cannot mark a notice read/);
   assert.match(result.out, /anon can read the inbox/);
   ok('a missing mark-read grant and an anon read hole are both caught');
+}
+
+
+// Isolated reviewed-release fixture: never edit the actual owner-review ledger.
+// Test the full transition: unapproved live changes fail, actual reviewed
+// migrations and exact ACLs pass, and subsequent regression fails even without
+// strict mode. Neither a proposed migration nor a wrong overload can waive debt.
+{
+  const inv=JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json','utf8'));
+  const ledger=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+  const root=mkdtempSync(join(tmpdir(),'studioflow-parity-reviewed-'));
+  try {
+    for(const path of ['src','server','api','supabase','scripts','backend']) if(existsSync(path)) symlinkSync(resolve(path),join(root,path),'dir');
+    mkdirSync(join(root,'docs','integrations'),{recursive:true});
+    for(const file of ['observed-production-migration-applications.json']) symlinkSync(resolve('docs/integrations',file),join(root,'docs','integrations',file));
+    const ledgerPath=join(root,'docs','integrations','release-pending-migrations.json');
+    const healthy=healthyProduction(); healthy.rpcProof={};healthy.tableProof={};
+    for(const repair of inv.dependency_repairs){
+      const pending=ledger.migrations.find(record=>record.version===repair.version);assert.ok(pending);
+      healthy.migrations.push({version:repair.version,name:pending.name});
+      for (const [sig,anon] of Object.entries(repair.rpcs??{})){
+        healthy.rpcNames.push(sig.split('(')[0]);
+        healthy.rpcProof['public.'+sig]={present:true,anon_execute:anon,authenticated_execute:true,public_execute:false};
+      }
+      for (const [name,acl] of Object.entries(repair.tables??{})){
+        healthy.relations[name]='r';
+        healthy.tableProof['public.'+name]={kind:'r',rls:true,anon_acl:[false,false,false,false],authenticated_acl:acl};
+      }
+    }
+    // Construct an explicitly unapproved fixture even after the real release ledger
+    // has been reviewed. Do not let real approval metadata change this negative test.
+    const unapproved={...ledger,migrations:ledger.migrations.map(record=>{
+      const {approved_at,approved_by,review_evidence,...source}=record;
+      return {...source,status:'pending_owner_review',owner_review:'pending',reconciliation_status:'pending_owner_review'};
+    })};
+    writeFileSync(ledgerPath,JSON.stringify(unapproved));
+    let result=runParity(healthy,true,root);
+    assert.equal(result.code,1);assert.match(result.out,/lacks exact applied migration and owner-review evidence/);
+    const reviewed={...unapproved,migrations:unapproved.migrations.map(record=>({...record,status:'approved_pending_apply',owner_review:'approved',reconciliation_status:'approved_pending_apply',approved_at:'2026-12-26'}))};
+    writeFileSync(ledgerPath,JSON.stringify(reviewed));
+    result=runParity(healthy,true,root);
+    assert.equal(result.code,0,result.out);assert.match(result.out,/strict release parity found zero tracked missing dependencies/);
+    const wrong=structuredClone(healthy);delete wrong.rpcProof['public.studioflow_owner_walk_in(jsonb)'];
+    result=runParity(wrong,false,root);assert.equal(result.code,1);assert.match(result.out,/RPC signature or ACL differs/);
+    const missing=structuredClone(healthy);delete missing.relations.studioflow_accounts_backup;delete missing.tableProof['public.studioflow_accounts_backup'];
+    result=runParity(missing,false,root);assert.equal(result.code,1);assert.match(result.out,/relation or RLS\/ACL differs/);
+    const exposed=structuredClone(healthy);exposed.tableProof['public.studioflow_offers'].rls=false;
+    result=runParity(exposed,false,root);assert.equal(result.code,1);assert.match(result.out,/relation or RLS\/ACL differs/);
+    const unrecorded=structuredClone(healthy);unrecorded.migrations=unrecorded.migrations.filter(row=>row.version!=='20261226074803');
+    result=runParity(unrecorded,true,root);assert.equal(result.code,1);assert.match(result.out,/lists functions that now exist/);
+    reviewed.migrations[0].sha256='0'.repeat(64);writeFileSync(ledgerPath,JSON.stringify(reviewed));
+    result=runParity(healthy,false,root);assert.equal(result.code,1);assert.match(result.out,/Invalid dependency repair source\/ledger mapping/);
+    ok('reviewed dependency repairs must exist with exact signatures, RLS and ACL; unapproved applies, wrong signatures, missing objects and tampered sources all fail');
+  } finally {rmSync(root,{recursive:true,force:true});}
 }
 
 console.log(`\n${checks}/${checks} self-test checks passed.`);

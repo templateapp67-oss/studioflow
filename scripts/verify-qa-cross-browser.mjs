@@ -457,7 +457,7 @@ function sameOriginOnly(request) {
 }
 
 // Reviewed read-only fixture endpoints, shared with the existing preview E2E contract.
-const fixtureHost = 'zilwgiuiygqqardzutxi.supabase.co';
+const fixtureHost = new URL(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://zilwgiuiygqqardzutxi.supabase.co').hostname;
 const publicReadTables = new Set([
   'site_settings', 'landing_sections', 'navigation_items', 'business_categories',
   'feature_categories', 'features', 'pricing_plans', 'promotional_creatives',
@@ -541,7 +541,7 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
         return routeHandler.fulfill(fixture);
       }
       const url = new URL(request.url());
-      if (url.hostname.endsWith('.supabase.co')) {
+      if (url.hostname.toLowerCase().endsWith('.supabase.co')) {
         unexpectedSupabaseRequests.push(request.method() + ' ' + url.pathname);
       }
       blockedExternal.push(url.origin);

@@ -14,6 +14,7 @@ const playwrightRoot = process.env.PLAYWRIGHT_PACKAGE_ROOT;
 assert.ok(previewUrl, 'PREVIEW_URL is required');
 assert.ok(playwrightRoot, 'PLAYWRIGHT_PACKAGE_ROOT is required');
 const preview = new URL(previewUrl);
+const supabaseHost = new URL(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://zilwgiuiygqqardzutxi.supabase.co').hostname;
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(preview.hostname), 'browser E2E must use a local isolated preview');
 const requireFromTools = createRequire(resolve(playwrightRoot, 'package.json'));
 const { chromium } = requireFromTools('playwright');
@@ -204,7 +205,6 @@ try {
     };
   }, session);
 
-  const supabaseHost = 'zilwgiuiygqqardzutxi.supabase.co';
   await context.route('**/*', async (route) => {
     const requestUrl = new URL(route.request().url());
     if (requestUrl.origin === preview.origin) return route.continue();

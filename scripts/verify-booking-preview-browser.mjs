@@ -33,6 +33,7 @@ if (local) {
   assert.ok(/(?:^|\.)vercel\.app$/i.test(origin.hostname) || ((process.env.STUDIOFLOW_CLOUDFLARE_AUDIT === '1' || process.env.STUDIOFLOW_RENDER_AUDIT === '1') && origin.hostname === 'nexorasalon.online'), 'browser audit is restricted to approved preview hosts');
 }
 const base = origin.origin;
+const supabaseHost = new URL(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://zilwgiuiygqqardzutxi.supabase.co').hostname.toLowerCase();
 const require = createRequire(resolve(toolsRoot, 'package.json'));
 const playwright = require('playwright');
 const engine = process.env.QA_BROWSER || 'chromium';
@@ -139,7 +140,7 @@ try {
       deniedWrites.push(`${method} ${url.pathname}`);
       return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"blocked by browser audit"}' });
     }
-    if (/\.supabase\.co$/i.test(url.hostname)) {
+    if (url.hostname.toLowerCase() === supabaseHost) {
       supabaseCalls.push(`${method} ${url.pathname}`);
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' });
       if (directoryPhase && method === 'GET' && url.pathname === '/functions/v1/studioflow-payments') {

@@ -31,6 +31,7 @@ if (chromiumPackage && existsSync(join(libraryDirectory, 'libnspr4.so'))) {
     .join(':');
 }
 const origin = new URL(process.env.PREVIEW_URL ?? 'http://127.0.0.1:4174').origin;
+const supabaseOrigin = new URL(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://zilwgiuiygqqardzutxi.supabase.co').origin;
 const vercelBypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET ?? '').trim();
 const launchOptions = { headless: true };
 if (chromium) {
@@ -51,7 +52,6 @@ async function routeToPreview(route) {
     return route.abort();
   }
 
-  const supabaseOrigin = 'https://zilwgiuiygqqardzutxi.supabase.co';
   if (requestUrl.origin === supabaseOrigin) {
     const corsHeaders = {
       'access-control-allow-origin': origin,
@@ -1302,12 +1302,12 @@ try {
   assert.equal(await page.locator('[data-nexora-whatsapp-cta]').count(), 0, 'marketing WhatsApp CTAs do not leak into a salon storefront');
 
   activeRoute = '/ signed-in owner homepage';
-  await page.addInitScript(() => {
+  await page.addInitScript((supabaseIssuer) => {
     const now = Math.floor(Date.now() / 1000);
     const encode = (value) => window.btoa(JSON.stringify(value))
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
     const accessToken = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
-      iss: 'https://zilwgiuiygqqardzutxi.supabase.co/auth/v1',
+      iss: supabaseIssuer,
       sub: 'audit-owner',
       aud: 'authenticated',
       role: 'authenticated',
@@ -1337,7 +1337,7 @@ try {
         created_at: new Date().toISOString(),
       },
     }));
-  });
+  }, `${supabaseOrigin}/auth/v1`);
 
   const signedInHomeResponse = await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(signedInHomeResponse?.status(), 200, 'an authenticated owner can open the platform root');

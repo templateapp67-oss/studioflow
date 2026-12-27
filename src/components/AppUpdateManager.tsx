@@ -24,6 +24,13 @@ export function AppUpdateManager({currentBuild=CURRENT_BUILD,checkEveryMs=45000,
  },[currentBuild,checkEveryMs]);
  useEffect(()=>{
   if(!version)return;
+  // Any pointer/keyboard interaction restarts the countdown. Without this, a
+  // click-driven flow that never focuses a form field or opens a dialog
+  // (opening/closing billing history, choosing a plan) looked "idle", so the
+  // automatic reload fired mid-flow and interrupted the user's click/action.
+  const interact=()=>{safeSince.current=0};
+  document.addEventListener('pointerdown',interact,true);
+  document.addEventListener('keydown',interact,true);
   const tick=()=>{
    const now=Date.now(),state=navigator.onLine===false?{busy:true,safe:false,reason:'Internet offline hai. Connection lautne par update hoga.'}:updateReadiness(dirty.current);setStatus(state);
    if(now<snoozeUntil.current){setSnoozed(true);safeSince.current=0;return}setSnoozed(false);
@@ -32,7 +39,7 @@ export function AppUpdateManager({currentBuild=CURRENT_BUILD,checkEveryMs=45000,
    const left=Math.max(0,Math.ceil((autoAfterMs-(now-safeSince.current))/1000));setSeconds(left);
    if(!left&&!reloading.current){reloading.current=true;reload(version);}
   };
-  tick();const timer=setInterval(tick,500);return()=>clearInterval(timer);
+  tick();const timer=setInterval(tick,500);return()=>{clearInterval(timer);document.removeEventListener('pointerdown',interact,true);document.removeEventListener('keydown',interact,true)};
  },[version,autoAfterMs,reload]);
  if(!version||snoozed)return null;
  const ownerSettings=document.getElementById?.('owner-app-update-settings');

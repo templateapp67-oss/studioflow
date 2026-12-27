@@ -46,11 +46,11 @@ import {
   BOOKING_DEPOSIT_SCHEMA,
 } from "./server/httpValidation";
 import { canonicalHostRedirect } from "./server/canonicalHost";
-import { isFrameableRootRequest, securityHeaders } from "./server/httpSecurityHeaders";
+import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest } from "./server/httpSecurityHeaders";
 import { isForbiddenStaticAsset } from "./server/staticGuard";
 import { safeLogger } from "./server/safeLogger";
 import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
-import storefrontHandler, { resolveStorefrontSlug, shouldUseStorefrontSsr } from "./api/storefront";
+import storefrontHandler, { isPlatformNotFoundPath, resolveStorefrontSlug, shouldUseStorefrontSsr } from "./api/storefront";
 import { bookingDepositHandler } from "./server/bookingDeposit";
 import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
 import { requirePromotionPlan } from "./server/promotionPlanAccess";
@@ -148,7 +148,7 @@ export async function startServer(options: ServerStartOptions = {}) {
   // path, matching the `redirects` rule in vercel.json. Preview/ephemeral hosts
   // (`.vercel.app`, `.e2b.app`, localhost, IPs) are never redirected.
   app.use(canonicalHostRedirect());
-  if (process.env.STUDIOFLOW_RENDER_PREVIEW === '1') {
+  if (process.env.STUDIOFLOW_PREVIEW_MODE === '1') {
     app.use((_req, res, next) => {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       next();
@@ -171,13 +171,14 @@ export async function startServer(options: ServerStartOptions = {}) {
       && isVoiceSalonAllowed(storefrontSlug),
     );
     const allowSameOriginFraming = isFrameableRootRequest(req.originalUrl, req.method);
-    const allowDograhWidget = hostname === 'nexorasalon.online';
+    const allowDograhWidget = isDograhLandingRequest(requestUrl, hostname, req.method);
     const headerOptions = {
       allowSameOriginFraming,
       allowMicrophone: allowlistedTestStorefront || allowDograhWidget,
       allowDograhWidget,
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
       allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam') && isSarvamBrowserSdkReady(),
+      allowOfflineSupabasePreview: process.env.STUDIOFLOW_PREVIEW_ISOLATION === '1',
     };
     for (const [name, value] of Object.entries(securityHeaders(headerOptions))) {
       res.setHeader(name, value);
@@ -262,7 +263,7 @@ export async function startServer(options: ServerStartOptions = {}) {
   // API Routes
   app.get("/api/health", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const revision = process.env.STUDIOFLOW_GIT_COMMIT || process.env.RENDER_GIT_COMMIT || "";
+    const revision = process.env.STUDIOFLOW_GIT_COMMIT || "";
     res.json({ status: "ok", app: "StudioFlow White-label Salon OS", commit: /^[a-f0-9]{40}$/i.test(revision) ? revision : null });
   });
 
@@ -878,9 +879,14 @@ Return strictly valid JSON in this format:
       // vanity flows. The SSR handler preserves app flags and returns the
       // non-indexable platform shell for those flows; without this branch the
       // local preview falls through to index.html and loses SSR stage headers.
-      if (shouldUseStorefrontSsr(url, 'localhost')
+      // Platform paths without a published page (/terms, /contact) also enter
+      // the SSR handler, which answers them with a clean 404 and no database
+      // lookup. Without this they would fall through to the SPA shell (200)
+      // here, or previously to a salon lookup that degraded into a 503.
+      if ((shouldUseStorefrontSsr(url, 'localhost')
         && (!robotsTagForRequest(url.pathname, url.search)
-          || ['app', 'customer', 'customer_ref'].some((key) => url.searchParams.has(key)))) {
+          || ['app', 'customer', 'customer_ref'].some((key) => url.searchParams.has(key))))
+        || isPlatformNotFoundPath(url)) {
         void storefrontHandler(req, res).catch(next);
         return;
       }
