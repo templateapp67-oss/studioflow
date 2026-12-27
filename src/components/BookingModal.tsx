@@ -132,6 +132,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const {t}=useWebsiteLanguage();
   const reducedMotion=useReducedMotion();
   const [serverTotal,setServerTotal]=useState<number|null>(null);
+  // Keep one request ID for every retry of this open booking; explicit reset/reopen rotates it.
   const bookingRequest=useRef(crypto.randomUUID());
   const didTrackBookingStart=useRef(false);
   const bookingAccent=/^#[0-9a-f]{6}$/i.test(themeAccentHex)?themeAccentHex:'#0f172a';
@@ -580,6 +581,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     });
     setIsSubmitting(true); setSubmitError('');
     try {
+    const requestId = bookingRequest.current;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+      throw new Error('Booking session expired. Close this form and start a new booking.');
+    }
     const cleanPhone = sanitizeIndianPhone(guestPhone);
     const cityCode = profile.city?.toUpperCase().includes('BENGALURU') ? 'BLR'
       : profile.city?.toUpperCase().includes('MUMBAI') ? 'BOM'
@@ -608,7 +613,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       serviceName,
       servicePrice: totalPrice,
       couponCode:coupon.quote?.code,couponExpectedTotal:coupon.quote?.finalPrice,
-      addOnIds:bookingServiceIds.slice(1),requestId:bookingRequest.current,
+      addOnIds:bookingServiceIds.slice(1),requestId,
       stylistId: selectedStylist.id,
       stylistName: selectedStylist.name,
       date: bookingDate,
