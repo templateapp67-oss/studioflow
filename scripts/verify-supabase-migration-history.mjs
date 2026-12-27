@@ -32,13 +32,15 @@ const pendingInReleaseOrder=[
 const pendingFiles=new Set(pendingInReleaseOrder);
 assert.equal(pendingFiles.size,pendingInReleaseOrder.length,'Duplicate active pending migration files.');
 assert.equal(new Set(pendingInReleaseOrder.map(file=>file.split('_',1)[0])).size,pendingInReleaseOrder.length,'Duplicate active pending migration versions.');
-for(const record of history.release_pending_migrations||[]){
+const approvedPendingVersions=new Set();
+for(const record of [...(history.release_pending_migrations||[]),...(supplementalReleasePending.migrations||[])]){
   if(record.status!=='approved_pending_apply') continue;
   assert.equal(record.owner_review,'approved','Reviewed pending migration requires owner approval: '+record.file);
   assert.match(record.approved_at||'',/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
   assert.equal(record.file,record.version+'_'+record.name+'.sql');
   assert.match(record.sha256||'',/^[a-f0-9]{64}$/);
   assert.equal(recordedSha256('supabase/migrations/'+record.file),record.sha256,'Approved pending migration source changed: '+record.file);
+  approvedPendingVersions.add(record.version);
 }
 
 
@@ -131,12 +133,24 @@ const declaredLegacyPreHotfixFiles=new Set((supplementalReleasePending.migration
 for(const file of declaredLegacyPreHotfixFiles){
   assert(legacyPreHotfixFiles.has(file), 'Unknown legacy pre-hotfix timestamp exception: '+file);
 }
+const stillPendingLegacyFiles=[...legacyPreHotfixFiles].filter(file=>!observedVersionSet.has(file.split('_',1)[0]));
+assert.deepEqual([...declaredLegacyPreHotfixFiles].sort(),stillPendingLegacyFiles.sort(),
+  'Only explicitly identified, unobserved pre-hotfix migrations may retain their original timestamps.');
 for(const file of legacyPreHotfixFiles){
   const version=file.split('_',1)[0];
   if(observedVersionSet.has(version)) continue;
   const record=pendingMeta.get(file);
   assert(record && record.legacy_pre_hotfix===true && record.status==='pending_owner_review' && record.owner_review==='pending',
     'An unobserved legacy pre-hotfix timestamp must remain owner-gated: '+file);
+  const appliedRecord=observedApplications.find(entry=>entry.file===file);
+  if(appliedRecord){
+    assert(!record,'Observed legacy migration must not remain pending: '+file);
+    assert(Number.isInteger(appliedRecord.database_statement_count) && appliedRecord.database_statement_count>0,
+      'Observed legacy migration requires recorded statement count: '+file);
+  }else{
+    assert(record && record.status==='pending_owner_review' && record.owner_review==='pending',
+      'An unobserved legacy pre-hotfix timestamp is an audit exception only; it must remain owner-gated: '+file);
+  }
 }
 const newestApplied=[...appliedVersions].sort().at(-1)||'';
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
@@ -214,11 +228,16 @@ const remoteSet=new Set(cliRemote);
 const remoteOnly=cliRemote.filter(version=>!localSet.has(version));
 const localOnly=uniqueSorted(localVersions.filter(version=>!remoteSet.has(version)));
 
-assert.deepEqual(localOnly,listedPending,
+// An actual protected release can apply explicitly reviewed pending versions.
+ // Keep their recorded approval/source hash intact until the observed ledger is
+ // reconciled; never accept a newly applied unapproved pending entry.
+ const appliedAfterReview=listedPending.filter(version=>remoteSet.has(version)&&approvedPendingVersions.has(version));
+ const genuinelyPending=listedPending.filter(version=>!appliedAfterReview.includes(version));
+ assert.deepEqual(localOnly,genuinelyPending,
   [
     'Local/remote migration history is not aligned with the reviewed release plan.',
     'Local-only (pending) versions: '+(localOnly.join(', ')||'(none)'),
-    'Listed pending versions (not evidence of production approval): '+(listedPending.join(', ')||'(none)')
+    'Listed pending versions (excluding exact reviewed versions now present remotely): '+(genuinelyPending.join(', ')||'(none)')
   ].join('\n'));
 
 assert.deepEqual(remoteOnly,[],
@@ -238,7 +257,7 @@ for(const record of postExport){
 }
 
 const ownerReviewVersions=new Set([
-  ...(supplementalReleasePending.migrations||[]).map(record=>record.file.split('_',1)[0]),
+  ...(supplementalReleasePending.migrations||[]).filter(record=>!approvedPendingVersions.has(record.version)).map(record=>record.file.split('_',1)[0]),
   ...(history.release_pending_migrations||[])
     .filter(record=>record.status!=='approved_pending_apply'||record.owner_review!=='approved')
     .map(record=>record.file.split('_',1)[0]),
@@ -255,5 +274,6 @@ if(process.env.GITHUB_OUTPUT){
 console.log(
   'PASS: '+localSet.size+' local migration sources match '+remoteSet.size+
   ' remote applied versions; '+localOnly.length+' genuinely pending migrations; '+
-  observedVersions.length+' exact-version production-history observations are excluded from the pending ledger.'
+  observedVersions.length+' exact-version production-history observations are excluded from the pending ledger; '+
+  appliedAfterReview.length+' explicitly reviewed, remotely applied migration(s) await ledger bookkeeping.'
 );

@@ -111,11 +111,23 @@ const declaredLegacyPreHotfixFiles=new Set((supplementalPending.migrations||[])
 for(const file of declaredLegacyPreHotfixFiles){
   assert(legacyPreHotfixFiles.has(file), 'Unknown legacy pre-hotfix timestamp exception: '+file);
 }
+const stillPendingLegacyFiles=[...legacyPreHotfixFiles].filter(file=>!observedVersions.has(file.split('_',1)[0]));
+assert.deepEqual([...declaredLegacyPreHotfixFiles].sort(),stillPendingLegacyFiles.sort(),
+  'Only explicitly identified, unobserved pre-hotfix migrations may retain their original timestamps.');
 for(const file of legacyPreHotfixFiles){
   if(observedVersions.has(file.split('_',1)[0])) continue;
   const record=supplementalPendingMeta.get(file);
   assert(record && record.legacy_pre_hotfix===true && record.status==='pending_owner_review' && record.owner_review==='pending',
     'An unobserved legacy pre-hotfix timestamp must remain owner-gated: '+file);
+  const appliedRecord=observedProduction.migrations.find(entry=>entry.file===file);
+  if(appliedRecord){
+    assert(!record,'Observed legacy migration must not remain pending: '+file);
+    assert(Number.isInteger(appliedRecord.database_statement_count) && appliedRecord.database_statement_count>0,
+      'Observed legacy migration requires recorded statement count: '+file);
+  }else{
+    assert(record && record.status==='pending_owner_review' && record.owner_review==='pending',
+      'An unobserved legacy pre-hotfix timestamp is an audit exception only; it must remain owner-gated: '+file);
+  }
 }
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
 const deferred=(supplementalPending.deferred_owner_review||[]).find(record=>record.file===heldFile);
@@ -191,6 +203,21 @@ if(reminderObservation){
   assert.match(reminderMeta.sha256||'',/^[0-9a-f]{64}$/);
   assert.equal(createHash('sha256').update(reminderSql.replace(/\r\n?/g,'\n')).digest('hex'),reminderMeta.sha256,
     'The owner-review ledger pins the exact reminder migration source.');
+const reminderObservation=observedProduction.migrations.find(record=>record.file===reminderFile);
+const reminderSql=readFileSync('supabase/migrations/'+reminderFile,'utf8');
+const reminderNormalized=reminderSql.replace(/\r\n?/g,'\n');
+const reminderHash=createHash('sha256').update(reminderNormalized).digest('hex');
+assert.equal(Number(Boolean(reminderMeta))+Number(Boolean(reminderObservation)),1,
+  'The reminder migration must have exactly one release state.');
+if(reminderMeta){
+  assert(!applied.has(reminderFile.split('_',1)[0]));
+  assert.equal(reminderMeta.status,'pending_owner_review');
+  assert.equal(reminderMeta.owner_review,'pending');
+  assert.equal(reminderMeta.sha256,reminderHash,'Pending reminder source must remain pinned.');
+}else{
+  assert(applied.has(reminderFile.split('_',1)[0]));
+  assert.equal(reminderObservation.sha256,reminderHash,'Observed reminder source must remain pinned.');
+  assert(Number.isInteger(reminderObservation.database_statement_count) && reminderObservation.database_statement_count>0);
 }
 assert.match(reminderSql,/greatest\(new\.starts_at\s*-\s*interval '1 hour',\s*now\(\)\)/i,
   'Reminder timing is derived from the current booking timestamp.');
