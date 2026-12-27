@@ -165,7 +165,7 @@
       "version": "20261227171000",
       "file": "20261227171000_nexora_staff_schedule_privacy.sql",
       "name": "nexora_staff_schedule_privacy",
-      "git_blob_sha": null,
+      "git_blob_sha": "28538d547318429bf32a1d1f9b07b60f25e11a78",
       "purpose": "Section 02 SEC-01: keep staff schedules and staff-service mappings private behind tenant-scoped RLS while preserving the published availability RPC path.",
       "sha256": "376c66a009ca22aa435ecc04188955d8b235199a8215b08b1ae0dac17d210ace",
       "status": "pending_owner_review",
