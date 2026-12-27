@@ -18,7 +18,7 @@ declare
   end_time timestamptz;
   payload jsonb;
   bid uuid := gen_random_uuid();
-  request_id uuid;
+  v_request_id uuid;
   fingerprint text;
   existing public.studioflow_android_requests;
   existing_payload jsonb;
@@ -34,7 +34,7 @@ begin
   if coalesce(p_request->>'requestId', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
     raise exception 'A valid booking request ID is required' using errcode = '22023';
   end if;
-  request_id := (p_request->>'requestId')::uuid;
+  v_request_id := (p_request->>'requestId')::uuid;
 
   select * into w
   from public.studioflow_websites
@@ -91,10 +91,10 @@ begin
   -- Serialize the same customer's retries before reading the shared ledger.
   -- The lookup deliberately precedes availability checks: the first request
   -- has already occupied the slot, but its identical retry must still replay.
-  perform pg_advisory_xact_lock(hashtextextended(actor::text || request_id::text, 8));
+  perform pg_advisory_xact_lock(hashtextextended(actor::text || v_request_id::text, 8));
   select * into existing
   from public.studioflow_android_requests
-  where customer_id = actor and request_id = request_id;
+  where customer_id = actor and request_id = v_request_id;
 
   if existing.booking_id is not null then
     if existing.fingerprint is distinct from fingerprint then
@@ -222,7 +222,7 @@ begin
   returning sb.payload into payload;
 
   insert into public.studioflow_android_requests(customer_id, request_id, fingerprint, booking_id)
-  values (actor, request_id, fingerprint, bid);
+  values (actor, v_request_id, fingerprint, bid);
 
   return payload;
 end

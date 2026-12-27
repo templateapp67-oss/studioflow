@@ -204,7 +204,7 @@ try {
 
   // Website writer: a sequential retry with the same UUID and fingerprint
   // returns the original payload; a changed payload under that UUID is rejected.
-  await clearBoth();
+  await clean();
   const websiteRetry=websiteRequest(crypto.randomUUID(),'09:00');
   const websiteFirst=(await websiteRpc(a,websiteRetry)).rows[0].value;
   const websiteReplay=(await websiteRpc(a,websiteRetry)).rows[0].value;
@@ -223,7 +223,7 @@ try {
 
   // Two sessions submitting one request ID concurrently must serialize at the
   // request advisory lock; exactly one booking/ledger row is committed.
-  await clearBoth();
+  await clean();
   await auth(b,alice);
   const concurrentWebsiteRequest=websiteRequest(crypto.randomUUID(),'09:00');
   await a.query('begin');
