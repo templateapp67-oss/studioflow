@@ -7,11 +7,29 @@ export function validateSupabaseDatabaseTarget(rawUrl, expectedProjectRef) {
     return { ok: false, reason: 'expected project reference must be 20 lowercase alphanumeric characters' };
   }
 
+  const connectionString = String(rawUrl ?? '').trim();
+  if (!connectionString) {
+    return { ok: false, reason: 'connection URL is empty; set the raw Supabase Postgres URI in the production-db environment' };
+  }
+  if ((connectionString.startsWith('"') && connectionString.endsWith('"'))
+    || (connectionString.startsWith("'") && connectionString.endsWith("'"))) {
+    return { ok: false, reason: 'connection URL must be stored as the raw URI without surrounding quotes' };
+  }
+  if (!/^postgres(?:ql)?:\\/\\//i.test(connectionString)) {
+    return { ok: false, reason: 'connection URL must start with postgres:// or postgresql://; do not include a psql command or placeholder' };
+  }
+  if (/[\\u0000-\\u0020\\u007f]/.test(connectionString)) {
+    return { ok: false, reason: 'connection URL contains whitespace or control characters; store it as a single-line URI' };
+  }
+
   let target;
   try {
-    target = new URL(String(rawUrl || '').trim());
+    target = new URL(connectionString);
   } catch {
-    return { ok: false, reason: 'connection URL is invalid' };
+    return {
+      ok: false,
+      reason: 'connection URL syntax is invalid; copy the raw URI from Supabase Connect and percent-encode reserved characters in the username or password',
+    };
   }
 
   if (!['postgres:', 'postgresql:'].includes(target.protocol)
