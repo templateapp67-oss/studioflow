@@ -18,7 +18,7 @@ const API_BASE = `${(process.env.DOGRAH_API_URL || "https://api.dograh.com").rep
 const WORKFLOW_ID = 16972;
 const EMBED_HOST = "nexorasalon.online";
 const PROVIDER_NAME = "NEXORA Google AI Studio";
-const MODEL_CONFIGURATION_NAME = "NEXORA Salon Gemini 3.8 Live";
+const MODEL_CONFIGURATION_NAME = "NEXORA Salon Gemini 3.8 Live + 3.1 Flash Lite";
 const KNOWLEDGE_FILENAME = "Nexora-Salon-verified-information.md";
 const KNOWLEDGE_MARKER = "This document is a verified-information boundary, not a substitute for owner-approved salon facts.";
 
@@ -59,7 +59,7 @@ async function verifyGoogleModelAccess() {
   let textModelResponse;
   try {
     textModelResponse = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
       {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
@@ -123,7 +123,7 @@ function responseArray(value, key, label) {
 
 async function preflightDograhState() {
   const loader = await readFile("public/dograh-widget-loader.js", "utf8");
-  const tokenMatch = loader.match(/[?&]token=([^&'"\\s]+)/);
+  const tokenMatch = loader.match(/[?&]token=([^&'"\s]+)/);
   must(tokenMatch?.[1], "Could not find the current Dograh embed token in the public loader.");
   const expectedToken = tokenMatch[1];
 
@@ -213,7 +213,7 @@ async function ensureRealtimeModelConfiguration(providerConnectionUuid) {
     mode: "realtime",
     llm: {
       provider_connection_uuid: providerConnectionUuid,
-      settings: { model: "gemini-3.5-flash", temperature: 0.1 },
+      settings: { model: "gemini-3.1-flash-lite", temperature: 0.1 },
     },
     realtime: {
       provider_connection_uuid: providerConnectionUuid,
@@ -258,7 +258,7 @@ async function ensureRealtimeModelConfiguration(providerConnectionUuid) {
     "Dograh model resolver did not confirm gemini-3.8-live.",
   );
   must(
-    JSON.stringify(effective).includes("gemini-3.5-flash"),
+    JSON.stringify(effective).includes("gemini-3.1-flash-lite"),
     "Dograh model resolver did not confirm the background Gemini Flash LLM.",
   );
   return named;
@@ -500,7 +500,7 @@ async function publishSavedWorkflow() {
     method: "POST",
     label: "publish Nexora Salon Gemini workflow",
     body: {
-      version_name: "NEXORA Gemini 3.8 Live",
+      version_name: "NEXORA Gemini 3.8 Live + 3.1 Flash Lite",
       change_description: "Connect Gemini Realtime, attach the verified-information boundary, and remove unsupported appointment submission or confirmation claims.",
     },
   });
