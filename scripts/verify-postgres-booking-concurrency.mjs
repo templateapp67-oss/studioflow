@@ -129,6 +129,7 @@ try {
     create policy staff_services_service_test on public.staff_services
       for all to service_role using(true) with check(true);
     grant select on public.staff_schedules,public.staff_services to public,anon,authenticated,service_role;
+    grant select on public.staff,public.salons to authenticated;
 
     create or replace function studioflow_private.mfa_session_allowed()
       returns boolean language sql stable security definer set search_path=''
@@ -236,6 +237,7 @@ try {
   assert.equal(concurrentWebsiteReplay.value.rows[0].value.id,concurrentWebsiteFirst.id);
   assert.equal(await count(),1,'concurrent duplicate creates one active booking');
   assert.equal(Number((await setup.query('select count(*) n from public.studioflow_android_requests where customer_id=$1 and request_id=$2',[alice,concurrentWebsiteRequest.requestId])).rows[0].n),1);
+  await setup.query("insert into public.studioflow_payment_orders(booking_id,order_id,amount_paise) values($1,'section02-payment-worker-check',100)",[concurrentWebsiteFirst.id]);
   await auth(b,bob);
   console.log('PASS: concurrent duplicate website submissions serialize to one booking and one request-ledger row.');
 
@@ -282,7 +284,7 @@ try {
   await assert.rejects(setup.query('select * from public.studioflow_payment_orders'),/permission denied/i);
   await setup.query('reset role');
   await setup.query('set role service_role');
-  assert.ok(Number((await setup.query('select count(*) n from public.studioflow_payment_orders')).rows[0].n)>=0,
+  assert.ok(Number((await setup.query('select count(*) n from public.studioflow_payment_orders')).rows[0].n)>0,
     'service-role payment worker can still read its private payment-order ledger');
   await setup.query('reset role');
   console.log('PASS: anon/authenticated cannot read payment orders, MFA policy is RESTRICTIVE, and service_role ACLs remain intact.');
