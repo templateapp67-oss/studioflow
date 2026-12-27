@@ -10,6 +10,10 @@ declare
   column_name text;
 begin
   foreach target_table in array array['staff_schedules', 'staff_services'] loop
+    -- These tables contain tenant-specific data. Fail closed even if a target
+    -- environment drifted and had RLS disabled before this migration.
+    execute format('alter table public.%I enable row level security', target_table);
+
     -- Remove every anonymous/PUBLIC SELECT policy whose predicate is the
     -- unconditional TRUE rule, including historical policy-name variants.
     for target_policy in
