@@ -227,16 +227,9 @@ begin
   return payload;
 end
 $function$;
-
--- The public wrapper keeps its existing signature and authentication model.
-create or replace function public.studioflow_book(p_slug text, p_request jsonb)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $function$
-  select studioflow_private.book(p_slug, p_request)
-$function$;
+-- Keep the existing public wrappers pointed at book_with_addons/coupon_book.
+-- Their multi-service and coupon paths already delegate to the shared request
+-- ledger; the no-add-on branch now benefits from the idempotent book() above.
 
 revoke all on function studioflow_private.book(text, jsonb) from public, anon;
 grant execute on function studioflow_private.book(text, jsonb) to authenticated;
