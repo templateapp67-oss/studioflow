@@ -514,6 +514,22 @@ async function enableAndVerifyWidget(expectedToken) {
   must(saved.settings?.embedMode === "floating", "Dograh did not save Floating Widget mode.");
   must(saved.settings?.buttonText === "Talk to Nexora", "Dograh did not save the configured widget label.");
 
+  // Confirm persistence with a fresh authenticated read, not only the POST response.
+  const persisted = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
+    label: "fresh authenticated read of saved Nexora Salon embedding configuration",
+  });
+  must(persisted?.is_active === true, "Fresh Dograh API read did not confirm embedding remains enabled.");
+  must(persisted.token === expectedToken, "Fresh Dograh API read returned a different embed token.");
+  must(
+    Array.isArray(persisted.allowed_domains) &&
+      persisted.allowed_domains.length === 1 &&
+      persisted.allowed_domains[0] === EMBED_HOST,
+    "Fresh Dograh API read did not confirm the exact saved production domain.",
+  );
+  must(persisted.settings?.widgetType === "voice", "Fresh Dograh API read did not confirm Voice Agent mode.");
+  must(persisted.settings?.embedMode === "floating", "Fresh Dograh API read did not confirm Floating Widget mode.");
+  must(persisted.settings?.buttonText === "Talk to Nexora", "Fresh Dograh API read did not confirm the saved widget label.");
+
   const liveConfig = await fetch(`${API_BASE}/public/embed/config/${expectedToken}`, {
     headers: { Origin: `https://${EMBED_HOST}` },
   });
