@@ -86,4 +86,19 @@ assert.ok(!loader.includes("window.location.href"), "The full visitor URL must n
 has(guide, "no verified salon information", "The PR documentation must disclose the missing approved salon information.");
 has(guide, "No verified booking API", "The PR documentation must disclose the absent booking integration.");
 
-console.log("PASS: Dograh agent configuration is secret-safe, pinned to workflow 16972, avoids invented salon facts, and makes no unsupported booking or notification claims.");
+const evidenceTemplatePath = "docs/integrations/DOGRAH-PR384-TEST-EVIDENCE-TEMPLATE.md";
+assert.equal(existsSync(evidenceTemplatePath), true, "Desktop/Android evidence template must be present.");
+const evidenceTemplate = readFileSync(evidenceTemplatePath, "utf8");
+for (const required of [
+  "Desktop Chrome — real microphone/WebRTC",
+  "Android Chrome — real microphone/WebRTC",
+  "Hindi conversation",
+  "English conversation",
+  "Hinglish/code-switching",
+  "Allowed-domain enforcement",
+  "Enable Embedding",
+  "Release decision: NOT APPROVED",
+]) {
+  has(evidenceTemplate, required, `Evidence template is missing required coverage: ${required}`);
+}
+console.log("PASS: Dograh configuration is secret-safe and workflow-pinned; desktop/Android language, WebRTC, privacy, persistence and release-evidence coverage is present.");
