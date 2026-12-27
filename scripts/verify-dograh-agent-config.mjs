@@ -34,9 +34,9 @@ function expectRefusal(args, env, message) {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, message);
 }
-expectRefusal(["--apply"], { CI: "true" }, /Dograh publishing is disabled in CI/);
-expectRefusal(["--apply"], { GITHUB_ACTIONS: "true" }, /Dograh publishing is disabled in CI/);
-expectRefusal([], {}, /Dograh publishing requires explicit --apply/);
+expectRefusal(["--publish"], { CI: "true" }, /Dograh administration is disabled in CI/);
+expectRefusal(["--publish"], { GITHUB_ACTIONS: "true" }, /Dograh administration is disabled in CI/);
+expectRefusal([], {}, /Choose exactly one operation: --preflight, --configure, --publish, or --enable-widget/);
 const loader = readFileSync("public/dograh-widget-loader.js", "utf8");
 const guide = readFileSync("docs/integrations/DOGRAH-NEXORA-SALONOS-VOICE-AGENT.md", "utf8");
 
@@ -57,7 +57,7 @@ has(config, "const WORKFLOW_ID = 16972;", "Only existing Dograh workflow 16972 m
 has(config, 'const EMBED_HOST = "nexorasalon.online";', "The allowed host must remain exact.");
 has(config, 'const PROVIDER_NAME = "NEXORA Google AI Studio";', "Use the named Google provider connection.");
 has(config, 'model: "gemini-3.8-live"', "The configured voice model must be Gemini 3.8 Live.");
-has(config, 'model: "gemini-3.5-flash"', "The Realtime configuration must retain a separate Gemini Flash LLM.");
+has(config, 'model: "gemini-3.1-flash-lite"', "The Realtime configuration must retain a separate Gemini Flash LLM.");
 has(config, 'voice: "Kore"', "The selected realtime voice must be in Dograh's supported list.");
 has(config, 'language: "hi"', "The realtime language default must be Hindi.");
 has(config, '"/model-connections/resolve"', "Dograh must validate the named model configuration before publish.");
