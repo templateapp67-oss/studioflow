@@ -126,6 +126,10 @@ for (const [path, hostname, method, expected] of [
   ['/', 'nexorasalon.online', 'GET', true],
   ['/', 'nexorasalon.online', 'HEAD', true],
   ['/?owner=1', 'nexorasalon.online', 'GET', false],
+  ['/?utm_source=google&utm_campaign=winter', 'nexorasalon.online', 'GET', true],
+  ['/?ref=partner-123', 'nexorasalon.online', 'GET', true],
+  ['/?owner=1', 'nexorasalon.online', 'GET', false],
+  ['/?gclid=abc&app=customer', 'nexorasalon.online', 'GET', false],
   ['/?site=salon', 'nexorasalon.online', 'GET', false],
   ['/?app=customer', 'nexorasalon.online', 'GET', false],
   ['/pricing', 'nexorasalon.online', 'GET', false],
@@ -136,6 +140,14 @@ for (const [path, hostname, method, expected] of [
   assert.equal(isDograhLandingRequest(path, hostname, method), expected, `Dograh route policy mismatch: ${hostname} ${method} ${path}`);
 }
 assert.ok(serverSecuritySource.includes('allowMicrophone: allowlistedTestStorefront || allowDograhWidget'), 'microphone access must remain scoped to the existing test surface or canonical public Dograh landing');
+
+const campaignMiddlewareResponse = routeStorefrontRequest(new Request('https://nexorasalon.online/?utm_source=google&utm_campaign=winter'));
+assert.ok(campaignMiddlewareResponse.headers.get('Content-Security-Policy')?.includes('https://app.dograh.com'), 'canonical campaign landing must receive the Dograh script CSP allowance');
+assert.ok(campaignMiddlewareResponse.headers.get('Content-Security-Policy')?.includes('https://api.dograh.com'), 'canonical campaign landing must receive the Dograh API CSP allowance');
+assert.ok(campaignMiddlewareResponse.headers.get('Permissions-Policy')?.includes('microphone=(self)'), 'canonical campaign landing must delegate microphone access');
+const privateMiddlewareResponse = routeStorefrontRequest(new Request('https://nexorasalon.online/?app=customer'));
+assert.ok(!privateMiddlewareResponse.headers.get('Content-Security-Policy')?.includes('https://app.dograh.com'), 'private app routes must not receive Dograh script permission');
+assert.ok(privateMiddlewareResponse.headers.get('Permissions-Policy')?.includes('microphone=()'), 'private app routes must keep microphone denied');
 assert.ok(csp.includes('upgrade-insecure-requests'), 'CSP must upgrade insecure requests behind Vercel TLS');
 
 // The policy must match the actual runtime loaders, not just a wishlist.

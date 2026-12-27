@@ -45,6 +45,7 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
     Date: FixedDate,
     Intl,
     JSON,
+    URLSearchParams,
   };
   vm.runInNewContext(source, context, { filename: 'dograh-widget-loader.js' });
   return { appended, created };
@@ -100,6 +101,13 @@ for (const href of [
   'http://nexorasalon.online/',
 ]) {
   assert.equal(executeLoader({ href }).appended.length, 0, 'non-home document must not load Dograh');
+}
+
+for (const href of [
+  'https://nexorasalon.online/?utm_source=google&utm_campaign=winter',
+  'https://nexorasalon.online/?ref=partner-123',
+]) {
+  assert.equal(executeLoader({ href }).appended.length, 1, 'public campaign and referral URLs must retain the widget');
 }
 
 for (const options of [
