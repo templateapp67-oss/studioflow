@@ -2,7 +2,7 @@ import React from 'react';
 import { strict as assert } from 'node:assert';
 import { act, create } from 'react-test-renderer';
 import { AuraImage } from '../src/components/aura/AuraImage';
-import { createAuraSiteContent, loadPublicAuraSections, uploadAuraMedia } from '../src/lib/auraTemplateSections';
+import { createAuraSiteContent, loadPublicAuraSections, uploadAuraMedia, removeUnusedAuraMedia } from '../src/lib/auraTemplateSections';
 import { pngFile } from './fakeImages';
 import { AURA_UNISEX_IMAGES } from '../src/lib/auraUnisex';
 import { CATEGORY_TEMPLATES } from '../src/categoryTemplates';
@@ -26,12 +26,19 @@ await act(async () => renderer.unmount());
 
 const salonId = '12345678-1234-1234-1234-123456789abc';
 let storedPath = '';
+const removals: Array<{bucket: string; paths: string[]}> = [];
 const client = {
   storage: { from: (bucket: string) => {
-    assert.equal(bucket, 'studioflow-media');
     return {
-      upload: async (path: string, _file: any, options: any) => { storedPath = path; assert.equal(options.upsert, false); return { data: { path }, error: null }; },
-      getPublicUrl: (path: string) => ({ data: { publicUrl: `https://example.com/storage/v1/object/public/studioflow-media/${path}` } }),
+      upload: async (path: string, _file: any, options: any) => {
+        assert.equal(bucket, 'studioflow-aura-media', 'new Aura uploads must use the dedicated scoped bucket');
+        storedPath = path; assert.equal(options.upsert, false); return { data: { path }, error: null };
+      },
+      getPublicUrl: (path: string) => {
+        assert.equal(bucket, 'studioflow-aura-media');
+        return { data: { publicUrl: `https://example.com/storage/v1/object/public/${bucket}/${path}` } };
+      },
+      remove: async (paths: string[]) => { removals.push({bucket,paths}); return {error:null}; },
     };
   } },
   rpc: async (_name: string, { p_slug }: any) => ({ data: rows[p_slug], error: null }),
@@ -41,6 +48,17 @@ await assert.rejects(() => uploadAuraMedia(new File([], 'empty.png', { type: 'im
 await assert.rejects(() => uploadAuraMedia(file, 'image', '------------------------------------', client), /salon media folder/);
 const uploaded = await uploadAuraMedia(file, 'image', salonId, client);
 assert.match(storedPath, new RegExp(`^${salonId}/template-03/images/.*\\.png$`));
+assert.match(uploaded.url, /\/studioflow-aura-media\//);
+const legacyAsset = {...uploaded, url: uploaded.url.replace('/studioflow-aura-media/', '/studioflow-media/')};
+assert.equal(await removeUnusedAuraMedia(uploaded, salonId, [{ sectionContent: { saved: uploaded } } as any], client), false, 'referenced asset may not be deleted');
+assert.equal(await removeUnusedAuraMedia(uploaded, '87654321-4321-4321-4321-cba987654321', [], client), false, 'foreign media folder may not be deleted');
+assert.deepEqual(removals, []);
+assert.equal(await removeUnusedAuraMedia(uploaded, salonId, [], client), true);
+assert.equal(await removeUnusedAuraMedia(legacyAsset, salonId, [], client), true);
+assert.deepEqual(removals, [
+  {bucket:'studioflow-aura-media', paths:[uploaded.path]},
+  {bucket:'studioflow-media', paths:[uploaded.path]},
+], 'new assets and existing legacy URLs must delete only in their original bucket');
 const rows: any = { aura: {
   hero_media: { content: { main: { ...uploaded, srcSet: AURA_UNISEX_IMAGES.heroMain.srcSet } } },
   gallery: { content: { items: [{ id: 'photo', title: 'Owner photo', image: uploaded, visible: true }] } },
@@ -57,7 +75,7 @@ for (let i = 0; i < 2; i++) {
   assert.equal(site.gallery[0].src, uploaded.url);
   assert.equal(site.gallery[0].srcSet, '');
 }
-console.log('PASS: Template 03 image loading, fallback/reset, upload path and saved media reload');
+console.log('PASS: Template 03 image loading, fallback/reset, dedicated upload path, safe legacy deletion and saved media reload');
 
 // Real manager interaction against a fake durable section store; no real uploads or publication.
 const { AuraContentManager } = await import('../src/components/aura/AuraContentManager');

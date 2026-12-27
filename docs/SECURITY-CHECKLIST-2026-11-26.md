@@ -215,14 +215,14 @@ Object-level scoping is enforced server-side everywhere we checked:
   `STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT=1` reverts to per-process memory
   if ever set — unset it in production.
 
-### 8. Passwords — already satisfy the requirement (Supabase Auth)
+### 8. Passwords — local policy updated; hosted minimum still needs alignment
 
 - Password handling exists only inside hosted Supabase Auth. The repo contains
   no password storage, no password hashing code, no default credentials and no
   seed-admin script (re-verified by scan; see `docs/SECRETS-AND-TOKENS-HARDENING.md`).
-- `supabase/config.toml` pins `minimum_password_length = 12`; hosted Auth
-  settings (12+ char policy, bcrypt costing, breach checks) are an operator
-  checklist item documented in `docs/auth-access-hardening.md`.
+- `supabase/config.toml` pins `minimum_password_length = 8`. The linked hosted
+  Auth setting was read as 6 characters on 2026-12-11 and must be changed to 8
+  separately in the dashboard (see `docs/auth-access-hardening.md`).
 
 ### 9. MFA — already satisfies the requirement
 
@@ -456,7 +456,7 @@ Reviewed every `console.*` in `server/`, `server.ts`, `api/`,
    is removed.
 2. Keep the previously documented hosted settings from
    `docs/SECRETS-AND-TOKENS-HARDENING.md` / `docs/auth-access-hardening.md`
-   (JWT/service-role rotation review, hosted minimum password length 12, Auth
+   (JWT/service-role rotation review, change hosted minimum password length from 6 to 8, Auth
    rate limits 25/20, TOTP enabled, `LANDING_LEAD_RATE_LIMIT_SALT`,
    `RESEND_FROM_EMAIL` verified domain, Turnstile keys).
 2b. Apply `20261126130000_revoke_nexora_food_super_admin_bootstrap.sql` via

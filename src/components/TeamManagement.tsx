@@ -354,7 +354,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                 <h2 className="font-display font-bold text-xl text-gray-900">
                   Team & Stylists Management
                 </h2>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
                   {stylists.length} {stylists.length === 1 ? 'Specialist' : 'Specialists'}
                 </span>
               </div>
@@ -392,7 +392,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
         <div className="flex items-center gap-2 mb-3">
           <Shield className="w-4 h-4 text-[#900C3F]" />
           <h3 className="font-bold text-sm text-gray-900">Role-level permissions</h3>
-          <span className="text-[11px] text-gray-500">App Access Role controls what each team member can do in the portal. The owner account always has full access.</span>
+          <span className="text-xs text-gray-500">App Access Role controls what each team member can do in the portal. The owner account always has full access.</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {STAFF_ACCESS_ROLES.map((role, index) => {
@@ -401,12 +401,12 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
               <div key={role} className="rounded-xl border border-gray-200 bg-white p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-xs text-gray-900">{index + 1}. {ROLE_SHORT_LABELS[role]}</span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-100">{count} {count === 1 ? 'member' : 'members'}</span>
+                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-100">{count} {count === 1 ? 'member' : 'members'}</span>
                 </div>
-                <p className="text-[11px] text-gray-500 mt-1">{ROLE_DESCRIPTIONS[role]}</p>
+                <p className="text-xs text-gray-500 mt-1">{ROLE_DESCRIPTIONS[role]}</p>
                 <ul className="mt-2 space-y-0.5">
                   {ROLE_PERMISSIONS[role].map((permission) => (
-                    <li key={permission} className="flex items-center gap-1.5 text-[11px] text-gray-600">
+                    <li key={permission} className="flex items-center gap-1.5 text-xs text-gray-600">
                       <Check className="w-3 h-3 text-emerald-600 shrink-0" />
                       <span>{PERMISSION_LABELS[permission]}</span>
                     </li>
@@ -416,7 +416,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
             );
           })}
         </div>
-        <p className="text-[11px] text-gray-500 mt-3">Change a member's role from their Edit profile. Staff without a saved role default to Service Provider (least privilege).</p>
+        <p className="text-xs text-gray-500 mt-3">Change a member's role from their Edit profile. Staff without a saved role default to Service Provider (least privilege).</p>
       </section>
 
       {/* Search & Filter Controls */}
@@ -442,7 +442,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
         {allUniqueSpecialties.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 text-xs">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider shrink-0 mr-1">
+            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider shrink-0 mr-1">
               Filter:
             </span>
             <button
@@ -534,7 +534,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                     <h3 className="font-bold text-sm text-gray-900 truncate">
                       {st.name}
                     </h3>
-                    <div className="flex items-center gap-1 bg-amber-50 border border-amber-200/60 px-1.5 py-0.5 rounded-md text-[11px] font-bold text-amber-800 shrink-0">
+                    <div className="flex items-center gap-1 bg-amber-50 border border-amber-200/60 px-1.5 py-0.5 rounded-md text-xs font-bold text-amber-800 shrink-0">
                       <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                       <span>{st.rating.toFixed(1)}</span>
                     </div>
@@ -546,18 +546,18 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
                   {/* Metadata Row: Access Role, Status, Commission */}
                   <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-100" title={normalizeAccessRole(st.accessRole)}>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-100" title={normalizeAccessRole(st.accessRole)}>
                       {ROLE_SHORT_LABELS[normalizeAccessRole(st.accessRole)]}
                     </span>
 
                     {st.commissionRate !== undefined && (
-                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100">
+                      <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-100">
                         {st.commissionRate}% comm.
                       </span>
                     )}
 
                     {st.hidePhone && (
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-gray-100 text-gray-500 flex items-center gap-0.5">
+                      <span className="text-xs font-medium px-1.5 py-0.5 rounded-md bg-gray-100 text-gray-500 flex items-center gap-0.5">
                         <EyeOff className="w-2.5 h-2.5" />
                         <span>Private</span>
                       </span>
@@ -568,7 +568,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
               {/* Assigned Services / Specialties */}
               <div className="pt-2 border-t border-gray-100 flex flex-col gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <span className="text-xs font-bold uppercase tracking-wider text-gray-400">
                   Specialties & Expertise
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -576,18 +576,18 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                     st.specialties.map((spec, i) => (
                       <span
                         key={i}
-                        className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 border border-gray-200/70"
+                        className="text-xs font-medium px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 border border-gray-200/70"
                       >
                         {spec}
                       </span>
                     ))
                   ) : (
-                    <span className="text-[11px] text-gray-400 italic">General Salon Services</span>
+                    <span className="text-xs text-gray-400 italic">General Salon Services</span>
                   )}
                 </div>
 
                 {st.assignedServices && st.assignedServices.length > 0 && (
-                  <div className="mt-1 flex items-center gap-1 text-[11px] text-gray-500">
+                  <div className="mt-1 flex items-center gap-1 text-xs text-gray-500">
                     <Layers className="w-3 h-3 text-gray-400" />
                     <span>{st.assignedServices.length} Assigned Services</span>
                   </div>
@@ -597,7 +597,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
               {/* Card Actions */}
               <div className="pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
-                <span className="text-[10px] font-mono text-gray-400">
+                <span className="text-xs font-mono text-gray-400">
                   ID: {st.id.slice(-6)}
                 </span>
 
@@ -780,10 +780,10 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                     <option key={role} value={role}>{role}</option>
                   ))}
                 </select>
-                <p className="text-[11px] text-gray-500 mt-1.5">{ROLE_DESCRIPTIONS[formData.accessRole]}</p>
+                <p className="text-xs text-gray-500 mt-1.5">{ROLE_DESCRIPTIONS[formData.accessRole]}</p>
                 <ul className="mt-1.5 space-y-0.5" aria-label={`Permissions for ${formData.accessRole}`}>
                   {ROLE_PERMISSIONS[formData.accessRole].map((permission) => (
-                    <li key={permission} className="flex items-center gap-1.5 text-[11px] text-gray-600">
+                    <li key={permission} className="flex items-center gap-1.5 text-xs text-gray-600">
                       <Check className="w-3 h-3 text-emerald-600 shrink-0" />
                       <span>{PERMISSION_LABELS[permission]}</span>
                     </li>
@@ -873,11 +873,11 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
                 {formData.specialties.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-gray-100">
-                    <span className="text-[11px] text-gray-400 font-bold mr-1 self-center">Assigned:</span>
+                    <span className="text-xs text-gray-400 font-bold mr-1 self-center">Assigned:</span>
                     {formData.specialties.map((spec) => (
                       <span
                         key={spec}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md"
+                        className="inline-flex items-center gap-1 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md"
                       >
                         <span>{spec}</span>
                         <button

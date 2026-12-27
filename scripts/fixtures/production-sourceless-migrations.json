@@ -1,5 +1,5 @@
 {
-  "_comment": "Point-in-time production dependency inventory for project zilwgiuiygqqardzutxi. 'versions' records applied migrations with no local source (currently empty). 'known_absent_rpcs' and 'known_absent_tables' record referenced public dependencies confirmed absent in production; the parity verifier derives code references from src/, server/, api/, and primary supabase/functions/ (excluding the separate Veda app), then uses these lists only to distinguish tracked deployment debt from newly introduced drift. The allowlists may only shrink. A tracked absence is not release approval: production deployment remains blocked until the owning feature is migrated or gated. 'known_absent_backend_tables' records the separate backend-only clinic audit relation and is checked against its SQL source and the live catalog.",
+  "_comment": "Point-in-time production dependency inventory for project zilwgiuiygqqardzutxi. 'versions' records applied migrations with no local source (currently empty). 'known_absent_rpcs' and 'known_absent_tables' record referenced public dependencies confirmed absent in production; the parity verifier derives code references from src/, server/, api/, and primary supabase/functions/ (excluding the separate Veda app), then uses these lists only to distinguish tracked deployment debt from newly introduced drift. The allowlists may only shrink. A tracked absence is not release approval: production deployment remains blocked until the owning feature is migrated or gated. 'known_absent_backend_tables' records the separate backend-only clinic audit relation and is checked against its SQL source and the live catalog. Planned dependency repairs remain tracked debt until the approved local migration is observed in the remote history with its exact name, required signatures and privileges, and relation kind/RLS/privileges verified; regression after application is hard drift even in non-strict mode.",
   "versions": [],
   "known_absent_rpcs": [
     "create_branch_booking",
@@ -12,39 +12,138 @@
     "studioflow_prism_enquire",
     "studioflow_prism_moderate_review",
     "studioflow_prism_newsletter",
-    "studioflow_prism_site",
-    "studioflow_save_booking_message",
-    "staff_payroll_owner_staff",
-    "studioflow_ziya_admin_adjust_points",
-    "studioflow_ziya_admin_dashboard",
-    "studioflow_ziya_admin_delete_loyalty_reward",
-    "studioflow_ziya_admin_delete_promotion",
-    "studioflow_ziya_admin_save_loyalty_reward",
-    "studioflow_ziya_admin_save_loyalty_settings",
-    "studioflow_ziya_admin_save_promotion",
-    "studioflow_ziya_public_offers_and_loyalty",
-    "studioflow_ziya_redeem_loyalty_reward",
-    "studioflow_ziya_submit_enquiry",
-    "get_subscription_billing_profile_for_checkout",
-    "get_subscription_invoice_generation_context",
-    "queue_subscription_operational_alert",
-    "record_subscription_recurring_invoice_context",
-    "studioflow_customer_catalog_gstins",
-    "studioflow_owner_has_expense_access",
-    "studioflow_owner_subscription_test_receipts",
-    "studioflow_snapshot_subscription_order",
-    "studioflow_subscription_order_status"
+    "studioflow_prism_site"
   ],
   "known_absent_tables": [
     "studioflow_academy_enquiries",
     "studioflow_clinic_enquiries",
-    "studioflow_enquiries",
     "studioflow_newsletter_subscribers",
     "studioflow_offers",
-    "studioflow_accounts_backup",
-    "studioflow_owner_expenses"
+    "studioflow_accounts_backup"
   ],
   "known_absent_backend_tables": [
     "studioflow_clinic_service_audit"
+  ],
+  "resolved_catalog_observations": {
+    "observed_at": "2026-12-26",
+    "project_ref": "zilwgiuiygqqardzutxi",
+    "evidence": "Independent read-only query of pg_proc joined to pg_namespace and pg_class joined to pg_namespace in the reviewed production project found these public object names present. This removes only stale absence classifications; it does not prove behavior, privileges, or release approval. All still-absent dependencies remain listed.",
+    "present_rpcs": [
+      "studioflow_save_booking_message",
+      "staff_payroll_owner_staff",
+      "studioflow_ziya_admin_adjust_points",
+      "studioflow_ziya_admin_dashboard",
+      "studioflow_ziya_admin_delete_loyalty_reward",
+      "studioflow_ziya_admin_delete_promotion",
+      "studioflow_ziya_admin_save_loyalty_reward",
+      "studioflow_ziya_admin_save_loyalty_settings",
+      "studioflow_ziya_admin_save_promotion",
+      "studioflow_ziya_public_offers_and_loyalty",
+      "studioflow_ziya_redeem_loyalty_reward",
+      "studioflow_ziya_submit_enquiry",
+      "get_subscription_billing_profile_for_checkout",
+      "get_subscription_invoice_generation_context",
+      "queue_subscription_operational_alert",
+      "record_subscription_recurring_invoice_context",
+      "studioflow_customer_catalog_gstins",
+      "studioflow_owner_has_expense_access",
+      "studioflow_owner_subscription_test_receipts",
+      "studioflow_snapshot_subscription_order",
+      "studioflow_subscription_order_status"
+    ],
+    "present_relations": [
+      "studioflow_enquiries",
+      "studioflow_owner_expenses"
+    ]
+  },
+  "dependency_repairs": [
+    {
+      "version": "20261226072641",
+      "rpcs": {
+        "studioflow_academy_enquire_with_city(text,text,text,text,text,text,text,text)": false,
+        "studioflow_academy_enquiry_set_status(uuid,text)": false
+      },
+      "tables": {
+        "studioflow_academy_enquiries": [
+          true,
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "version": "20261226073022",
+      "rpcs": {
+        "get_aura_editable_salon_id()": false
+      }
+    },
+    {
+      "version": "20261226073453",
+      "rpcs": {
+        "studioflow_prism_enquire(text,text,text,text,text,text,text,date,text)": true,
+        "studioflow_prism_moderate_review(uuid,text,text)": false,
+        "studioflow_prism_newsletter(text,text,text)": true,
+        "studioflow_prism_site(text)": true
+      },
+      "tables": {
+        "studioflow_newsletter_subscribers": [
+          true,
+          false,
+          false,
+          true
+        ],
+        "studioflow_offers": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    {
+      "version": "20261226074023",
+      "rpcs": {
+        "studioflow_clinic_enquire(text,text,text,text,text)": false
+      },
+      "tables": {
+        "studioflow_clinic_enquiries": [
+          true,
+          false,
+          false,
+          false
+        ],
+        "studioflow_clinic_service_audit": [
+          true,
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "version": "20261226074246",
+      "rpcs": {
+        "get_branch_available_slots(uuid,uuid,date,integer,uuid)": true,
+        "create_branch_booking(uuid,uuid,text,text,text,uuid,uuid,date,time,date,numeric,text,text,text[])": true
+      }
+    },
+    {
+      "version": "20261226074523",
+      "tables": {
+        "studioflow_accounts_backup": [
+          false,
+          false,
+          false,
+          false
+        ]
+      }
+    },
+    {
+      "version": "20261226074803",
+      "rpcs": {
+        "studioflow_owner_walk_in(jsonb)": false
+      }
+    }
   ]
 }

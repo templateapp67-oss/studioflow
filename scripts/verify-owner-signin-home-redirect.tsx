@@ -586,6 +586,37 @@ for (const callbackUrl of [
   await act(async () => appView.unmount());
 }
 
+// 3d. Pricing OAuth return accepts only canonical plans/intervals and never
+// forwards a query-supplied redirect destination.
+for (const plan of ['lite', 'grow', 'standard', 'premium']) {
+  for (const billing of ['monthly', 'annual', '//evil.example']) {
+    replacedUrls.length = 0;
+    clearGoogleOAuthIntent();
+    clearOAuthIntent();
+    mockSession = { user: { id: 'pricing-return-owner', email: 'owner@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+    go(`https://nexorasalon.online/login?pricing_plan=${encodeURIComponent(plan)}&billing_interval=${encodeURIComponent(billing)}&return=https%3A%2F%2Fevil.example`);
+    let appView: any;
+    await act(async () => { appView = create(<App />); });
+    await flushEffects();
+    assert.deepEqual(replacedUrls, [`/pricing?resume_plan=${plan}&billing_interval=${billing === 'monthly' ? 'monthly' : 'annual'}`]);
+    assert.equal(currentLocation.origin, 'https://nexorasalon.online');
+    await act(async () => appView.unmount());
+  }
+}
+for (const plan of ['//evil.example', '/\\evil.example', 'javascript:alert(1)', 'grow&next=https://evil.example', 'constructor', '__proto__']) {
+  replacedUrls.length = 0;
+  clearGoogleOAuthIntent();
+  clearOAuthIntent();
+  mockSession = { user: { id: 'pricing-return-owner', email: 'owner@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+  go(`https://nexorasalon.online/login?pricing_plan=${encodeURIComponent(plan)}&billing_interval=annual`);
+  let appView: any;
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  assert.deepEqual(replacedUrls, [], 'Unknown or hostile plan cannot trigger pricing redirect');
+  assert.equal(currentLocation.origin, 'https://nexorasalon.online');
+  await act(async () => appView.unmount());
+}
+
 // ---------------------------------------------------------------------------
 // 4. Signed-in owner clicking "Open Workspace" (/login, no OAuth intent) -> Workspace
 // ---------------------------------------------------------------------------

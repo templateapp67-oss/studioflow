@@ -108,6 +108,27 @@ check('every verification suite is reachable from a QA mode', () => {
   assert.match(EXCLUDED_SUITE_POLICY, /manual release gate/i, 'the excluded-suite policy is documented');
 });
 
+check('typed verification suites are invoked by a discovered wrapper or package script', () => {
+  // The discovery runner intentionally executes JavaScript entrypoints only,
+  // but a number of UI regressions live in TS/TSX files bundled by .mjs
+  // wrappers. Keep those typed suites reachable too: either a discovered
+  // verification wrapper references the exact file, or a documented npm
+  // script invokes it directly.
+  const typedSuites = readdirSync(`${root}scripts`)
+    .filter((name) => /^verify-.+\.(?:tsx|ts)$/.test(name))
+    .sort();
+  const verificationSources = verificationSuites.map((name) =>
+    readFileSync(`${root}scripts/${name}`, 'utf8'));
+  const packageCommands = Object.values(packageJson.scripts || {}).join(' ');
+  const orphaned = typedSuites.filter((name) => {
+    const exactPath = `scripts/${name}`;
+    return !packageCommands.includes(exactPath)
+      && !verificationSources.some((source) => source.includes(exactPath));
+  });
+  assert.deepEqual(orphaned, [],
+    'typed verification suites must be run by a discovered .mjs wrapper or package script');
+});
+
 check('Phase 03 suites exist and are wired into a mode', () => {
   const declared = new Set(
     Object.values(QA_STEPS).flatMap((step) => (step.scripts || []).map((path) => path.split('/').pop())),
@@ -292,7 +313,7 @@ check('Regression QA provisions disposable PostgreSQL and fails closed on missin
     'docker rm -f studioflow-regression-test-pg',
   ]) assert.ok(regression.includes(token), 'regression QA must include ' + token);
   assert.match(regression, /Remove disposable PostgreSQL for regression QA\s+if: always\(\)/);
-  for (const name of ['ci.yml', 'render-preview.yml', 'supabase-preview.yml', 'security-scans.yml', 'nexora-jaipur-competition.yml']) {
+  for (const name of ['ci.yml', 'cloudflare-preview.yml', 'supabase-preview.yml', 'security-scans.yml', 'nexora-jaipur-competition.yml']) {
     const workflow = workflowText.get(name);
     assert.match(workflow, /cancel-in-progress: false/, name + ' must not cancel active verification');
     assert.ok(workflow.split('\n').some(line => line.startsWith('  group:') && line.includes('github.sha') && line.includes('github.event_name')), name + ' must isolate revisions and events');

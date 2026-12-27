@@ -110,9 +110,10 @@ Findings and dispositions:
   token verbatim to the Edge Function for verification.
 - The `veda-sanjeevani/.env.example` placeholder keys are documentation-only
   values (`replace-with-…`), not working credentials.
-- Local Auth configuration (`supabase/config.toml`) already enforces
-  `minimum_password_length = 12`, TOTP enroll/verify and rate limits; keep
-  hosted Auth settings in sync.
+- Local Auth configuration (`supabase/config.toml`) enforces
+  `minimum_password_length = 8`, TOTP enroll/verify and rate limits. The linked
+  hosted Auth setting currently reports 6; update it to 8 separately in the
+  Supabase dashboard.
 
 ## Before deploying this branch
 

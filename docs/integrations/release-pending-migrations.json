@@ -1,5 +1,323 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": []
+  "purpose": "This ledger tracks not-yet-applied release candidates and their per-migration owner review status. The seven approved candidates retain their exact reviewed SQL hashes and may be applied only through the protected production release workflow; approval is not evidence of application. Deferred and test-only migrations remain separate.",
+  "migrations": [
+    {
+      "version": "20261226072641",
+      "file": "20261226072641_studioflow_academy_dependency_repair.sql",
+      "name": "studioflow_academy_dependency_repair",
+      "purpose": "Restore the Academy enquiry table and exact authenticated submit/status RPCs on the current production baseline, without rewriting the template catalogue or touching existing account or booking rows.",
+      "reason": "Restores the three verified absent Academy public dependencies and their private implementations. Reviewed on PR #388 and validated in the isolated migration-chain tests; production apply requires the protected release workflow.",
+      "sha256": "0ed407971d1e363e42a8bac9997a90993866b0fbe05cec80c2d3a3a36a84496a",
+      "git_blob_sha": "ea53ea6e66851163d040d5d140eb0eec2b566eb3",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "ea53ea6e66851163d040d5d140eb0eec2b566eb3"
+      }
+    },
+    {
+      "version": "20261226073022",
+      "file": "20261226073022_studioflow_aura_dependency_repair.sql",
+      "name": "studioflow_aura_dependency_repair",
+      "purpose": "Restore Template 03 editable-salon RPC, tenant-scoped editable sections and filtered public projection; use dedicated scoped media bucket without widening existing shared media policies or deleting old files.",
+      "reason": "Restores the reviewed Aura editing and isolated media scope. Validated in isolated regression tests; production database and storage changes require the protected release workflow.",
+      "sha256": "f9c316ffa4fdba149bccf5d29af79e37d34465096830fd23bb4d51dc1edc8779",
+      "git_blob_sha": "0a512ae57810481a61fc0f3c1fa5317b857d1b1e",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "0a512ae57810481a61fc0f3c1fa5317b857d1b1e"
+      }
+    },
+    {
+      "version": "20261226073453",
+      "file": "20261226073453_studioflow_prism_dependency_repair.sql",
+      "name": "studioflow_prism_dependency_repair",
+      "purpose": "Restore Prism public site, enquiry, moderation, newsletter and owner-scoped offers/subscriber dependencies while preserving existing shared enquiry and review data and access controls.",
+      "reason": "Restores the original Prism dependencies against the production-shaped constraints; reviewed and tested in the isolated chain. Production apply requires the protected release workflow.",
+      "sha256": "083a0ca08cb6ef0cdd3a5f01bdf2197400f706c6a9bd6f209e4e063f6823fe99",
+      "git_blob_sha": "a37e7f196c240e3bddba06594c8acf0be0dc2042",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "a37e7f196c240e3bddba06594c8acf0be0dc2042"
+      }
+    },
+    {
+      "version": "20261226074023",
+      "file": "20261226074023_studioflow_clinic_dependency_repair.sql",
+      "name": "studioflow_clinic_dependency_repair",
+      "purpose": "Restore clinic enquiry and append-only audit dependencies, private/public service projection and booking fee guard, preserving current branch scope and account-name claim safeguards.",
+      "reason": "Restores reviewed Dermacure dependencies and clinic-only published snapshot refresh; isolated chain verified. Execute only through the protected production release workflow.",
+      "sha256": "90fc8cadb6faba79a01dab8eca0d6b99818b06c13d5edf10e186c3933ee5ad8a",
+      "git_blob_sha": "a72ff2a091859e60c8a861000aa07768b2584d8f",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "a72ff2a091859e60c8a861000aa07768b2584d8f"
+      }
+    },
+    {
+      "version": "20261226074246",
+      "file": "20261226074246_studioflow_ink_branch_dependency_repair.sql",
+      "name": "studioflow_ink_branch_dependency_repair",
+      "purpose": "Restore Iron Ink branch availability and booking RPCs with branch foreign keys, true tenant shifts, preserved IST age validation and cross-branch artist lock; leave historic unassigned bookings unchanged. Preserve fresh-owner and repeated template seeding against the new branch-aware conflict index.",
+      "reason": "Restores Iron & Ink with the original optional migration and later IST repair, including branch-aware reseed regression; no guessed historical branch assignment. Execute only through the protected production release workflow.",
+      "sha256": "01e4853d75abf236586d4ac11ec4fef4d9d37d8aef1692d22c3518c178c7491e",
+      "git_blob_sha": "aa136775ad80c5b18752869674982338de2569e0",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "aa136775ad80c5b18752869674982338de2569e0"
+      }
+    },
+    {
+      "version": "20261226074523",
+      "file": "20261226074523_studioflow_accounts_backup_dependency_repair.sql",
+      "name": "studioflow_accounts_backup_dependency_repair",
+      "purpose": "Provision the empty service-only append-only backup destination without duplicating the source primary key or enabling account copying or scheduling.",
+      "reason": "Restores the empty service-only snapshot table with separate identity. Reviewed and tested; actual account copying, retention changes and scheduling remain separately authorized.",
+      "sha256": "547ee6b90b44327d24597364e5cf04c431d0eeb4ecb7ba6aec848ca42cb30350",
+      "git_blob_sha": "2c0300fc90da156eacbf76d68ebd7538550e7cf3",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "2c0300fc90da156eacbf76d68ebd7538550e7cf3"
+      }
+    },
+    {
+      "version": "20261226074803",
+      "file": "20261226074803_studioflow_owner_pos_dependency_repair.sql",
+      "name": "studioflow_owner_pos_dependency_repair",
+      "purpose": "Restore owner walk-in RPC using current plan/MFA gates, published fee and staff, branch-specific slots, existing cross-ledger conflict locks and structured manual payment bookkeeping; allow customerless rows only for manual owner POS. Preserve both current customer notification queues and owner alerts while preventing missing-recipient inserts for guests.",
+      "reason": "Restores the original POS implementation adapted to the current schema, including guest notification protections. Reviewed and tested; no production apply outside the protected release workflow.",
+      "sha256": "833d281be435b9150c56b6307b6b0289da2ba693a1c96870836057834699d629",
+      "git_blob_sha": "78faee7a37e4704e1298bd5509301da22ba561ac",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-26",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/388",
+        "review_id": "PRR_kwDOVEYu388AAAABhD5Qyg",
+        "review_submitted_at": "2026-12-26T09:33:48Z",
+        "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
+        "source_blob_sha": "78faee7a37e4704e1298bd5509301da22ba561ac"
+      }
+    }
+  ],
+  "deferred_owner_review": [
+    {
+      "file": "20261205090000_harden_public_trigger_function_acls.sql",
+      "purpose": "Revoke anonymous execution of trigger-only helpers and pin check_max_salon_social_videos to an empty search_path.",
+      "sequence_review_hold": {
+        "through_applied_version": "20261207163500",
+        "reason": "Preserve this migration's original filename and timestamp while it remains pending_owner_review. Do not apply or retimestamp it in this PR. Revisit the hold when recorded production history advances beyond 20261207163500."
+      },
+      "path": "supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql",
+      "git_blob_sha": "ddd469064e9c2a673a6f38187515d4afe10c760b",
+      "reason": "Original ACL migration preserved byte-for-byte outside executable migrations because production history advanced beyond its reviewed ceiling. Do not apply or retimestamp until separately reviewed against the current database."
+    }
+  ],
+  "test_only_migrations": [
+    {
+      "file": "20261206002000_voice_phone_fixture_idempotency.sql",
+      "path": "supabase/pending-features/20261206002000_voice_phone_fixture_idempotency.sql",
+      "git_blob_sha": "b436bf1917cc8262879361d23ea2ba94a49f5dfc",
+      "reason": "Isolated TEST project only; excluded from production migration chain."
+    }
+  ],
+  "reconciliation_archive": [
+    {
+      "version": "20261214100000",
+      "file": "20261214100000_customer_unified_identity.sql",
+      "name": "customer_unified_identity",
+      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
+      "reason": "Prior owner approval is preserved in the migration-history ledger, but current release authorization is pending owner review, exact-chain preview, and normalization-parity validation. Do not apply this migration as-is; the deferred Ziya loyalty migration is not part of this release.",
+      "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab",
+      "reconciliation_status": "pending_owner_review",
+      "previous_reconciliation_status": "approved_pending_apply",
+      "current_release_gate": "owner_review_required",
+      "current_release_gate_set_at": "2026-12-17",
+      "reconciled_at": "2026-12-16"
+    },
+    {
+      "version": "20261214110000",
+      "file": "20261214110000_customer_receipt_billing_profile.sql",
+      "name": "customer_receipt_billing_profile",
+      "sha256": "b9fc14bc6ae80b8859191299ef17a25c92783021d64329b4567c8d51f9a6f3f8",
+      "purpose": "Create the private service-role-only issuer billing profile used by booking tax-invoice settings and the customer receipt GSTIN projection.",
+      "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review.",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-16"
+    },
+    {
+      "version": "20261214110001",
+      "file": "20261214110001_customer_receipt_gstin_projection.sql",
+      "name": "customer_receipt_gstin_projection",
+      "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
+      "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
+      "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review.",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-16"
+    },
+    {
+      "version": "20261215202500",
+      "file": "20261215202500_studioflow_subscription_test_receipt_history.sql",
+      "name": "studioflow_subscription_test_receipt_history",
+      "sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
+      "purpose": "Let authenticated salon owners recover their own verified sandbox payment receipts from the existing isolated test ledger.",
+      "reason": "Additive read-only migration pending owner review and protected release.",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-16"
+    },
+    {
+      "file": "20261214105000_subscription_order_status_lookup.sql",
+      "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
+      "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-17"
+    },
+    {
+      "file": "20261214120000_subscription_activation_contract.sql",
+      "purpose": "Return canonical purchased plan/version/entitlements and server-derived renewal mode from owner billing and payment receipts; keep verified recurring-debit display tied to a live charge mapping.",
+      "git_blob_sha": "e7c25d80253814bd6fb03c03068a00b6e345dbf4",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-17"
+    },
+    {
+      "file": "20261214140000_subscription_invoice_context_snapshot.sql",
+      "purpose": "Expose capture-, order-, recurring-charge-, term- and plan-matched context; freeze recurring recipient/tax snapshots and keep checkout-profile and invoice RPCs service-role-only.",
+      "git_blob_sha": "9e3e0d99154d115dfbec232fe7c0be4afb0b9ab8",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-17"
+    },
+    {
+      "file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
+      "purpose": "Create one owner-scoped, deduplicated in-app inbox notification for each verified Razorpay subscription capture; separate transactional payment notification from lifecycle reminders.",
+      "git_blob_sha": "9b9af49e22f5fe8dcac1dabbbbabb8ebaac8276b",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-17"
+    },
+    {
+      "file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
+      "purpose": "Add explicit opt-in renewal reminder settings and five deduplicated in-app term offsets; re-check consent and current term before dispatch, suppress obsolete work, and never create payment or mandate state.",
+      "git_blob_sha": "9bfc441bd0989e6e89e8bcd3585bcad5ba6bf646",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-17"
+    },
+    {
+      "file": "20261214180000_subscription_operational_alerts.sql",
+      "purpose": "Rate-limit and deduplicate PII-free alerts for invalid live webhook signatures and captured-but-not-active subscription payments using the existing transactional email outbox.",
+      "git_blob_sha": "7eb219b702cf1bcdddb78816725e9db65a7adaa2",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-17"
+    },
+    {
+      "file": "20261214200000_studioflow_owner_expense_records.sql",
+      "purpose": "Add an owner-scoped INR expense log with authenticated RLS, owner-only writes, and server-side enforcement of the approved Grow-and-higher expenses entitlement. No receipt, GST, tax-deductibility, or accounting workflow is included.",
+      "git_blob_sha": "c2afab7d6b5ad3e9993fb580d2034db7e541e956",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-17"
+    },
+    {
+      "version": "20261215100000",
+      "file": "20261215100000_nexora_active_subscription_checkout_lock.sql",
+      "name": "nexora_active_subscription_checkout_lock",
+      "sha256": "2018d0d2a273e8b32868c48dffd06d74b05d4c67381c10abf5ba0fa3d9a92e14",
+      "purpose": "Reject live and isolated Razorpay Test Mode subscription orders while an active trial, monthly, or annual term exists; resolve request-key idempotency and processed-order state before the active-term lock, and check before inserting new orders.",
+      "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. The same guard is enforced by both order RPC wrappers before insertion and by table triggers as the final race guard. Apply only through the protected production release workflow after review.",
+      "git_blob_sha": "165c2b935ee6557a4003ac386b42f5f0b8b79323",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-17"
+    },
+    {
+      "version": "20261217050000",
+      "file": "20261217050000_preserve_existing_workspace_name_claims.sql",
+      "name": "preserve_existing_workspace_name_claims",
+      "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
+      "purpose": "Preserve existing website display names and account name claims during workspace saves.",
+      "reason": "Pending owner review; not recorded in reviewed applied history. Requires explicit approval before production application.",
+      "git_blob_sha": "d5a5259bf8ac9ef8e515269c8d3ad6e3fc9bebcc",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-18"
+    },
+    {
+      "version": "20261217100500",
+      "file": "20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
+      "name": "allow_legacy_customer_contact_profile_hydration",
+      "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
+      "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims.",
+      "reason": "New additive trigger-guard adjustment for existing customer profile reads. Not applied to staging or production; pending owner review and protected release. The exception is limited to the same user ID and exact pre-inventoried legacy contact; it does not merge accounts or verify/transfer phone ownership.",
+      "git_blob_sha": "319d9d35b1fd197df52b553a70ccf2cc4edfbc3d",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-18"
+    },
+    {
+      "version": "20261217133000",
+      "file": "20261217133000_harden_customer_phone_conflict_inventory.sql",
+      "name": "harden_customer_phone_conflict_inventory",
+      "sha256": "549bf4ee134fe142aefd4dd8c8c8db2c689eea61c83d5124b1bc0ca10215a89a",
+      "purpose": "Enable RLS and revoke client-role access on the private phone/WhatsApp legacy conflict inventory while preserving service-role-only read access.",
+      "reason": "Additive defense-in-depth hardening for customer identity conflict metadata. Not applied to staging or production; pending owner review and protected release. Does not alter Auth identities, phone ownership, bookings or customer records.",
+      "git_blob_sha": "199066fc0b95d2c27cb216c687a324c1362aa1fb",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-18"
+    },
+    {
+      "version": "20261217161300",
+      "file": "20261217161300_customer_dob_sync_only_changed_contacts.sql",
+      "name": "customer_dob_sync_only_changed_contacts",
+      "sha256": "e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f",
+      "purpose": "Synchronize customer phone/WhatsApp values in either direction only when the matching source field changed, so DOB-only profile updates do not rewrite unrelated legacy contacts.",
+      "reason": "Additive bidirectional trigger-function correction; not applied to staging or production. Pending owner review and exact-chain validation. Existing Auth UID, phone/WhatsApp identity guards, trigger-only function ACLs, and contact-change propagation remain intact.",
+      "git_blob_sha": "ce7b99e0ebef976e3d5dec872f9db1f0e9a6ef6e",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-18"
+    }
+  ]
 }

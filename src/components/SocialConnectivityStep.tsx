@@ -228,7 +228,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-display font-extrabold text-lg text-gray-900 tracking-tight">NEXORA</span>
-              <span className="text-[10px] font-mono font-bold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-md border border-gray-200">BUILDER v2.4</span>
+              <span className="text-xs font-mono font-bold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-md border border-gray-200">BUILDER v2.4</span>
             </div>
             <div className="flex items-center gap-2 mt-0.5">
               <select 
@@ -305,7 +305,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                   </p>
                 </div>
               </div>
-              <span className="text-[11px] font-mono font-bold text-gray-400 bg-gray-100 px-2.5 py-1 rounded-full">
+              <span className="text-xs font-mono font-bold text-gray-400 bg-gray-100 px-2.5 py-1 rounded-full">
                 4 Platforms
               </span>
             </div>
@@ -318,7 +318,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                     IG
                   </div>
                   <div className="flex-1">
-                    <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wider block">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                       Instagram Profile
                     </label>
                     <input
@@ -335,12 +335,12 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                   {isInstaConnected ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
                       <span className="material-symbols-outlined text-sm">check_circle</span>
                       Link saved
                     </span>
                   ) : (
-                    <span className="text-[11px] font-medium text-gray-500 bg-gray-200 px-2.5 py-1 rounded-lg">
+                    <span className="text-xs font-medium text-gray-500 bg-gray-200 px-2.5 py-1 rounded-lg">
                       No profile link
                     </span>
                   )}
@@ -361,7 +361,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                     FB
                   </div>
                   <div className="flex-1">
-                    <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wider block">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                       Facebook Page/Profile
                     </label>
                     <input
@@ -378,12 +378,12 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                   {isFbConnected ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
                       <span className="material-symbols-outlined text-sm">check_circle</span>
                       Link saved
                     </span>
                   ) : (
-                    <span className="text-[11px] font-medium text-gray-500 bg-gray-200 px-2.5 py-1 rounded-lg">
+                    <span className="text-xs font-medium text-gray-500 bg-gray-200 px-2.5 py-1 rounded-lg">
                       No profile link
                     </span>
                   )}
@@ -404,7 +404,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                     YT
                   </div>
                   <div className="flex-1">
-                    <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wider block">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                       YouTube Channel
                     </label>
                     <input
@@ -421,12 +421,12 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                   {isYtConnected ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
                       <span className="material-symbols-outlined text-sm">check_circle</span>
                       Link saved
                     </span>
                   ) : (
-                    <span className="text-[11px] font-medium text-gray-500 bg-gray-200 px-2.5 py-1 rounded-lg">
+                    <span className="text-xs font-medium text-gray-500 bg-gray-200 px-2.5 py-1 rounded-lg">
                       No profile link
                     </span>
                   )}
@@ -447,7 +447,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                     TT
                   </div>
                   <div className="flex-1">
-                    <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wider block">
+                    <label className="text-xs font-bold text-gray-700 uppercase tracking-wider block">
                       TikTok Profile
                     </label>
                     <input
@@ -464,12 +464,12 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                   {isTtConnected ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-lg">
                       <span className="material-symbols-outlined text-sm">check_circle</span>
                       Link saved
                     </span>
                   ) : (
-                    <span className="text-[11px] font-medium text-gray-500 bg-gray-200 px-2.5 py-1 rounded-lg">
+                    <span className="text-xs font-medium text-gray-500 bg-gray-200 px-2.5 py-1 rounded-lg">
                       No profile link
                     </span>
                   )}
@@ -600,7 +600,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                           <span className="material-symbols-outlined text-white text-lg drop-shadow-xs">play_arrow</span>
                         </div>
                         {vid.isOwnerVideo && (
-                          <span className="absolute top-1 left-1 bg-[#b0004a] text-white text-[9px] font-mono font-bold px-1 rounded">
+                          <span className="absolute top-1 left-1 bg-[#b0004a] text-white text-xs font-mono font-bold px-1 rounded">
                             YOURS
                           </span>
                         )}
@@ -611,7 +611,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                         <div className="flex items-center gap-1.5 mb-1 flex-wrap">
                           {/* Tag Category Badge */}
                           <span
-                            className={`text-[9px] font-mono font-extrabold uppercase px-2 py-0.5 rounded text-white ${
+                            className={`text-xs font-mono font-extrabold uppercase px-2 py-0.5 rounded text-white ${
                               vid.categoryTag === 'SHORT'
                                 ? 'bg-rose-600'
                                 : vid.categoryTag === 'SHOWCASE'
@@ -621,14 +621,14 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                           >
                             {vid.categoryTag}
                           </span>
-                          <span className="text-[10px] text-gray-500 font-mono">
+                          <span className="text-xs text-gray-500 font-mono">
                             {vid.channelTitle || 'YouTube'}
                           </span>
                         </div>
                         <h4 className="font-bold text-xs text-gray-900 truncate">
                           {vid.title}
                         </h4>
-                        <p className="text-[10px] text-gray-500 truncate mt-0.5">
+                        <p className="text-xs text-gray-500 truncate mt-0.5">
                           {vid.isDemo?'Demo / Reference · Replace with your own video':vid.transformationTag || 'Owner video'}{vid.views?` · ${vid.views}`:''}
                         </p>
                       </div>
@@ -667,18 +667,18 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400 font-bold ml-2">
+                  <span className="text-xs font-mono text-slate-400 font-bold ml-2">
                     LIVE WEBSITE PREVIEW
                   </span>
                 </div>
-                <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded flex items-center gap-1">
+                <span className="text-xs font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   Live Sync
                 </span>
               </div>
 
               {/* Simulated Client-Facing URL Bar */}
-              <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] font-mono text-slate-400">
+              <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs font-mono text-slate-400">
                 <span className="material-symbols-outlined text-xs text-emerald-400">lock</span>
                 <span className="truncate text-slate-300">
                   {/* Same address the rest of the product shares: this origin + ?site=<slug>.
@@ -694,7 +694,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
             <div className="p-4 sm:p-5 flex flex-col gap-5 bg-slate-950 min-h-[580px] max-h-[720px] overflow-y-auto relative text-slate-100">
               
               {/* 1. TOP ANNOUNCEMENT & STATUS BAR */}
-              <div className="bg-gradient-to-r from-rose-950/80 via-purple-950/80 to-slate-900 border border-rose-500/20 p-2.5 rounded-xl flex items-center justify-between text-[10px] font-mono">
+              <div className="bg-gradient-to-r from-rose-950/80 via-purple-950/80 to-slate-900 border border-rose-500/20 p-2.5 rounded-xl flex items-center justify-between text-xs font-mono">
                 <div className="flex items-center gap-2">
                   <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold flex items-center gap-1 shrink-0">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -731,7 +731,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                   <button
                     type="button"
                     onClick={() => alert('Simulated client appointment booking modal triggered!')}
-                    className="bg-[#b0004a] hover:bg-[#d81b60] text-white text-[10px] font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1 shrink-0 cursor-pointer transition-all"
+                    className="bg-[#b0004a] hover:bg-[#d81b60] text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1 shrink-0 cursor-pointer transition-all"
                   >
                     <span>BOOK APPOINTMENT</span>
                     <span className="material-symbols-outlined text-xs">arrow_forward</span>
@@ -739,7 +739,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                 </div>
 
                 {/* Client Website Navigation Tabs */}
-                <div className="flex items-center gap-2 overflow-x-auto text-[10px] font-bold font-mono text-slate-400 border-t border-slate-800/80 pt-2 no-scrollbar">
+                <div className="flex items-center gap-2 overflow-x-auto text-xs font-bold font-mono text-slate-400 border-t border-slate-800/80 pt-2 no-scrollbar">
                   <span className="text-rose-400 bg-rose-950/60 border border-rose-500/30 px-2 py-0.5 rounded">HOME</span>
                   <span className="hover:text-white cursor-pointer transition-colors px-1.5 py-0.5">SERVICES</span>
                   <span className="hover:text-white cursor-pointer transition-colors px-1.5 py-0.5">OFFERS</span>
@@ -753,36 +753,36 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
 
               {/* 3. CONNECTED SOCIAL MEDIA HANDLES HUB */}
               <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-col gap-2">
-                <span className="text-[10px] font-mono uppercase text-amber-400 tracking-wider font-bold">
+                <span className="text-xs font-mono uppercase text-amber-400 tracking-wider font-bold">
                   CONNECTED SOCIAL HANDLES
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {instagram && (
-                    <a href={instagram} target="_blank" rel="noreferrer" className="text-[10px] font-mono bg-gradient-to-r from-amber-500/20 to-rose-500/20 text-rose-300 border border-rose-500/30 px-2.5 py-1 rounded-full flex items-center gap-1">
+                    <a href={instagram} target="_blank" rel="noreferrer" className="text-xs font-mono bg-gradient-to-r from-amber-500/20 to-rose-500/20 text-rose-300 border border-rose-500/30 px-2.5 py-1 rounded-full flex items-center gap-1">
                       <span>IG</span>
                       <span>@{instagram.split('/').pop() || 'pinkynails.studio'}</span>
                     </a>
                   )}
                   {facebook && (
-                    <a href={facebook} target="_blank" rel="noreferrer" className="text-[10px] font-mono bg-blue-950/60 text-blue-300 border border-blue-500/30 px-2.5 py-1 rounded-full flex items-center gap-1">
+                    <a href={facebook} target="_blank" rel="noreferrer" className="text-xs font-mono bg-blue-950/60 text-blue-300 border border-blue-500/30 px-2.5 py-1 rounded-full flex items-center gap-1">
                       <span>FB</span>
                       <span>Facebook</span>
                     </a>
                   )}
                   {youtube && (
-                    <a href={youtube} target="_blank" rel="noreferrer" className="text-[10px] font-mono bg-red-950/60 text-red-300 border border-red-500/30 px-2.5 py-1 rounded-full flex items-center gap-1">
+                    <a href={youtube} target="_blank" rel="noreferrer" className="text-xs font-mono bg-red-950/60 text-red-300 border border-red-500/30 px-2.5 py-1 rounded-full flex items-center gap-1">
                       <span>YT</span>
                       <span>YouTube</span>
                     </a>
                   )}
                   {tiktok && (
-                    <a href={tiktok} target="_blank" rel="noreferrer" className="text-[10px] font-mono bg-slate-800 text-slate-200 border border-slate-700 px-2.5 py-1 rounded-full flex items-center gap-1">
+                    <a href={tiktok} target="_blank" rel="noreferrer" className="text-xs font-mono bg-slate-800 text-slate-200 border border-slate-700 px-2.5 py-1 rounded-full flex items-center gap-1">
                       <span>TT</span>
                       <span>TikTok</span>
                     </a>
                   )}
                   {!instagram && !facebook && !youtube && !tiktok && (
-                    <span className="text-[11px] text-slate-500 italic">
+                    <span className="text-xs text-slate-500 italic">
                       No handles connected yet. Enter profile links on the left!
                     </span>
                   )}
@@ -793,7 +793,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
               <div className="flex flex-col gap-2.5">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                   <div>
-                    <span className="text-[9px] font-mono uppercase text-rose-400 font-bold tracking-widest block">
+                    <span className="text-xs font-mono uppercase text-rose-400 font-bold tracking-widest block">
                       FEATURED REELS
                     </span>
                     <h5 className="font-display font-extrabold text-xs text-white flex items-center gap-1.5">
@@ -801,7 +801,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                       <span>The edit, on film</span>
                     </h5>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="text-xs font-mono text-slate-400">
                     {videos.filter(v => v.categoryTag === 'SHORT').length} Shorts
                   </span>
                 </div>
@@ -823,11 +823,11 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
 
                       {/* Top Badges */}
                       <div className="relative z-10 p-2 flex justify-between items-start">
-                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded text-white bg-rose-600 shadow-xs">
+                        <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded text-white bg-rose-600 shadow-xs">
                           SHORT
                         </span>
                         {v.isOwnerVideo && (
-                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#b0004a] text-white">
+                          <span className="text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-[#b0004a] text-white">
                             YOURS
                           </span>
                         )}
@@ -840,10 +840,10 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
 
                       {/* Bottom Title & Views */}
                       <div className="relative z-10 p-2 bg-slate-950/80 backdrop-blur-xs border-t border-slate-800/60">
-                        <p className="text-[11px] font-bold text-white truncate leading-snug">
+                        <p className="text-xs font-bold text-white truncate leading-snug">
                           {v.title}
                         </p>
-                        <div className="flex items-center justify-between text-[9px] font-mono text-slate-300 mt-0.5">
+                        <div className="flex items-center justify-between text-xs font-mono text-slate-300 mt-0.5">
                           <span>{v.transformationTag || 'Transformation'}</span>
                           <span className="text-rose-300 font-bold">{v.views || 'Short'}</span>
                         </div>
@@ -857,7 +857,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
               <div className="flex flex-col gap-2.5 pt-1">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                   <div>
-                    <span className="text-[9px] font-mono uppercase text-sky-400 font-bold tracking-widest block">
+                    <span className="text-xs font-mono uppercase text-sky-400 font-bold tracking-widest block">
                       FEATURED SHOWCASE
                     </span>
                     <h5 className="font-display font-extrabold text-xs text-white flex items-center gap-1.5">
@@ -865,7 +865,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                       <span>Weekly Top Videos</span>
                     </h5>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="text-xs font-mono text-slate-400">
                     {videos.filter(v => v.categoryTag !== 'SHORT').length} Showcase
                   </span>
                 </div>
@@ -892,17 +892,17 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-1">
-                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-sky-950 text-sky-300 border border-sky-500/30">
+                          <span className="text-xs font-mono font-bold px-1.5 py-0.2 rounded bg-sky-950 text-sky-300 border border-sky-500/30">
                             {v.categoryTag}
                           </span>
-                          <span className="text-[9px] font-mono text-slate-400 truncate">
+                          <span className="text-xs font-mono text-slate-400 truncate">
                             {v.channelTitle}
                           </span>
                         </div>
                         <h6 className="font-bold text-xs text-white truncate leading-tight">
                           {v.title}
                         </h6>
-                        <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                        <p className="text-xs font-mono text-slate-400 mt-0.5">
                           {v.views || '12.4k views'}
                         </p>
                       </div>
@@ -969,7 +969,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                   <h3 id="add-social-video-title" className="font-display font-bold text-lg text-gray-900 dark:text-slate-100 leading-tight">
                     {editingVideo?'Replace Video URL & Title':'Add Social Video URL'}
                   </h3>
-                  <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
                     Step 06 · appears as a portrait reel on your website.
                   </p>
                 </div>
@@ -1018,7 +1018,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                     aria-describedby="social-video-url-help"
                     className="w-full text-xs font-mono p-3 rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-[#b0004a] focus:outline-none text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
                   />
-                  <p id="social-video-url-help" className="mt-1.5 text-[10.5px] leading-relaxed text-gray-500 dark:text-slate-400">
+                  <p id="social-video-url-help" className="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
                     Supports YouTube Shorts, Instagram Reels, or Facebook Video/Reel links.
                   </p>
                 </div>
@@ -1044,7 +1044,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                     placeholder="https://your-site.com/reel-preview.mp4"
                     className="mt-1 block w-full p-3 rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500"
                   />
-                  <span className="block mt-1 text-[10.5px] font-normal text-gray-500 dark:text-slate-400">Plays on hover in the reels rail. Leave empty to link straight to the post.</span>
+                  <span className="block mt-1 text-xs font-normal text-gray-500 dark:text-slate-400">Plays on hover in the reels rail. Leave empty to link straight to the post.</span>
                 </label>
 
                 <div>
@@ -1083,7 +1083,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
                       </button>
                     ))}
                   </div>
-                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-gray-500 dark:text-slate-400">
+                  <p className="mt-1.5 text-xs leading-relaxed text-gray-500 dark:text-slate-400">
                     {SOCIAL_VIDEO_FORMATS.find((format) => format.id === videoFormatInput)?.hint}
                     {videoUrlInput.trim() && detectedVideoFormat(videoUrlInput) && detectedVideoFormat(videoUrlInput) !== videoFormatInput && (
                       <span className="block mt-1 text-amber-700 dark:text-amber-400 font-medium">
@@ -1146,14 +1146,14 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
               />
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-xs text-gray-900 truncate">{managingVideo.title}</p>
-                <span className="text-[10px] font-mono text-gray-500">{managingVideo.channelTitle}</span>
+                <span className="text-xs font-mono text-gray-500">{managingVideo.channelTitle}</span>
               </div>
             </div>
 
             {/* Actions */}
             <div className="flex flex-col gap-3">
               <div>
-                <label className="text-[11px] font-bold text-gray-700 uppercase font-mono-caps block mb-1">
+                <label className="text-xs font-bold text-gray-700 uppercase font-mono-caps block mb-1">
                   Video format — Shorts / Reels only
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -1221,7 +1221,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div>
                 <h4 className="font-bold text-sm text-white">{previewActiveVideo.title}</h4>
-                <p className="text-[11px] font-mono text-slate-400">{previewActiveVideo.channelTitle}</p>
+                <p className="text-xs font-mono text-slate-400">{previewActiveVideo.channelTitle}</p>
               </div>
               <button
                 type="button"

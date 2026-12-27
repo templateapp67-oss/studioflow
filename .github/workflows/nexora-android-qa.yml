@@ -19,12 +19,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+          # Preserve setup-java v4's compiler annotations after v6.3 made them opt-in.
+          problem-matcher: true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
@@ -46,7 +48,7 @@ jobs:
         run: |
           python3 -m pip install --quiet cryptography
           python3 ci/android/ci-key.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-public-key-${{ github.run_id }}-${{ github.run_attempt }}
           path: qa-public-key/
@@ -61,7 +63,7 @@ jobs:
           mkdir -p qa-tools
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" qa-tools/
           keytool -genkeypair -keystore "$RUNNER_TEMP/ci-signing.keystore" -storepass android -keypass android -alias AndroidDebugKey -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Nexora Ephemeral QA'
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: gradle-cache
         with:
           path: |
@@ -93,7 +95,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -feature -Vulkan -accel on -camera-back none
           script: python3 ci/android/ci-tests.py
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nexora-android-qa-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: 7
@@ -104,7 +106,7 @@ jobs:
             qa-results/
             qa-tools/
       - if: always() && steps.gradle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches

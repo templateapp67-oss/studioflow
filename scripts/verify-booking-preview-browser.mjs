@@ -33,6 +33,7 @@ if (local) {
   assert.ok(/(?:^|\.)vercel\.app$/i.test(origin.hostname) || ((process.env.STUDIOFLOW_CLOUDFLARE_AUDIT === '1' || process.env.STUDIOFLOW_RENDER_AUDIT === '1') && origin.hostname === 'nexorasalon.online'), 'browser audit is restricted to approved preview hosts');
 }
 const base = origin.origin;
+const supabaseHost = new URL(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://zilwgiuiygqqardzutxi.supabase.co').hostname.toLowerCase();
 const require = createRequire(resolve(toolsRoot, 'package.json'));
 const playwright = require('playwright');
 const engine = process.env.QA_BROWSER || 'chromium';
@@ -158,7 +159,7 @@ try {
       deniedWrites.push(`${method} ${url.pathname}`);
       return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"blocked by browser audit"}' });
     }
-    if (/\.supabase\.co$/i.test(url.hostname)) {
+    if (url.hostname.toLowerCase() === supabaseHost) {
       supabaseCalls.push(`${method} ${url.pathname}`);
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' });
       if (directoryPhase && method === 'GET' && url.pathname === '/functions/v1/studioflow-payments') {
@@ -183,6 +184,11 @@ try {
         const jaipur = body.p_slug === jaipurSalon.slug;
         const serviceId = jaipur ? jaipurServiceId : 'cut';
         const stylistId = jaipur ? 'jaipur-stylist' : 'stylist';
+        // SQL function is STABLE and reads only public reviews. Stub precisely
+        // this read-only RPC for the synthetic salon; all review writes remain denied.
+        if (url.pathname === '/rest/v1/rpc/studioflow_list_reviews' && Object.keys(body).length === 1) {
+          return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"reviews":[]}' });
+        }
         if (url.pathname === '/rest/v1/rpc/studioflow_public_branches' && Object.keys(body).length === 1) {
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
         }
@@ -530,13 +536,13 @@ try {
     await modal.waitFor({ state: 'visible' });
     await modal.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
     await modal.getByText('1 Service • 25 min', { exact: true }).waitFor({ state: 'visible' });
-    await modal.getByText('₹250', { exact: true }).first().waitFor({ state: 'visible' });
+    await modal.locator('.cr-dialog-footer').getByText('₹250', { exact: true }).waitFor({ state: 'visible' });
     await modal.getByRole('button', { name: /Any Available/ }).waitFor({ state: 'visible' });
     await modal.getByText('Jaipur Stylist', { exact: true }).waitFor({ state: 'visible' });
     if (viewport.width === 1440) {
-      await modal.getByText(/Temporary specialist service failure/).waitFor({ state: 'visible' });
+      await modal.getByText(/Could not verify the professionals for this service\. Please retry\./).waitFor({ state: 'visible' });
       await modal.getByRole('button', { name: 'Retry professionals' }).click();
-      await modal.getByText(/Temporary specialist service failure/).waitFor({ state: 'hidden' });
+      await modal.getByText(/Could not verify the professionals for this service\. Please retry\./).waitFor({ state: 'hidden' });
     } else {
       await modal.getByText(/Temporary availability service failure/).waitFor({ state: 'visible' });
       await modal.getByRole('button', { name: 'Retry availability' }).click();
@@ -594,8 +600,8 @@ try {
     assert.equal(await continueButton.isDisabled(), false, 'a validated date/time enables Continue');
     await continueButton.click();
     await modal.locator('.cr-zip-booking-progress span[aria-current="step"]').filter({ hasText: '3 · Confirm' }).waitFor({ state: 'visible' });
-    await modal.getByText('BOOKING DETAILS', { exact: true }).waitFor({ state: 'visible' });
-    await modal.getByText('YOUR DETAILS', { exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('heading', { name: '1. BOOKING DETAILS', exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('heading', { name: '2. YOUR DETAILS', exact: true }).waitFor({ state: 'visible' });
     const summaryLayout = await modal.evaluate(element => {
       const dialog = element.getBoundingClientRect();
       const footer = element.querySelector('.cr-dialog-footer')?.getBoundingClientRect();

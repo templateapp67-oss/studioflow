@@ -1,19 +1,19 @@
-name: Render Preview CI
-# Transitional check identity required by the trusted base release gate.
-# All build and smoke validation below runs locally or in Cloudflare Workers.
+name: Cloudflare Preview CI
+# Primary Cloudflare build and local-browser checks. Fail-closed legacy aliases
+# below preserve the exact check names emitted by the trusted base branch.
 on:
   push:
-    branches: [main, fix/render-auth-verification, arena/06f365c7-studioflow]
+    branches: [main, arena/4c4b1ebb-studioflow]
   pull_request:
-    branches: [main, fix/render-auth-verification]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: render-preview-${{ github.ref }}-${{ github.event_name }}-${{ github.sha }}
+  group: cloudflare-preview-${{ github.ref }}-${{ github.event_name }}-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   regression:
-    name: Render required build and regression
+    name: Cloudflare required build and regression
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -25,14 +25,22 @@ jobs:
           node-version: '24.22.1'
       - run: npm install --global bun@1.4.5
       - run: bun install --frozen-lockfile && git diff --exit-code -- bun.lock
-      - run: npm test
+      - name: Run regression tests with offline Supabase fixtures
+        env:
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+          SUPABASE_URL: https://studioflow-preview.invalid
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
+        run: npm test
       - name: Build and validate Cloudflare Worker bundle without deployment
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
         run: |
           npm run build:cloudflare
-          npx --yes wrangler@4.44.0 deploy --dry-run --config wrangler.jsonc --outdir /tmp/studioflow-worker-bundle
+          npx --yes wrangler@4.153.0 deploy --dry-run --config wrangler.jsonc --outdir /tmp/studioflow-worker-bundle
           if grep -r -q -E --include='*.js' 'node_modules/(vite/|rollup/dist/native|lightningcss/)' /tmp/studioflow-worker-bundle; then
             echo "::error::Node-only development dependencies leaked into the Worker bundle."
             exit 1
@@ -51,9 +59,13 @@ jobs:
             -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
             -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem"
           export NODE_EXTRA_CA_CERTS="$tls_dir/cert.pem"
-          npx --yes wrangler@4.44.0 dev --local --ip 127.0.0.1 --port 4180 \
-            --local-protocol https --https-key-path "$tls_dir/key.pem" --https-cert-path "$tls_dir/cert.pem" \
+          npx --yes wrangler@4.153.0 dev --local --config wrangler.jsonc --ip 127.0.0.1 --port 4180 \
+            --local-protocol https --infer-origin-from-routes=false \
+            --https-key-path "$tls_dir/key.pem" --https-cert-path "$tls_dir/cert.pem" \
             --var "STUDIOFLOW_GIT_COMMIT:$EXPECTED_WORKER_SHA" \
+            --var "SUPABASE_URL:https://studioflow-preview.invalid" \
+            --var "VITE_SUPABASE_URL:https://studioflow-preview.invalid" \
+            --var "STUDIOFLOW_LOCAL_AUDIT:1" \
             >/tmp/studioflow-cloudflare-worker.log 2>&1 &
           worker_pid=$!
           cleanup() {
@@ -98,14 +110,14 @@ jobs:
           NODE
           cat /tmp/studioflow-cloudflare-worker.log
 
-      - run: node scripts/verify-render-auth-alias.mjs
+      - run: node scripts/verify-auth-route-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs
       - name: Verify production live audit is main-only and exact-commit
-        run: node scripts/verify-render-live-contract.mjs
+        run: node scripts/verify-cloudflare-live-contract.mjs
 
   local_browser:
-    name: Render exact-commit local browser and health
+    name: Cloudflare exact-commit local browser and health
     # This job builds and audits the exact PR commit independently; it does
     # not need the separate regression job to start or finish.
     # Keep all three engines on a supported, stable Playwright Linux image.
@@ -113,7 +125,12 @@ jobs:
     timeout-minutes: 60
     env:
       PREVIEW_URL: http://127.0.0.1:4179
-      PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
+      LIVE_SEO_URL: http://127.0.0.1:4179
+      VITE_SUPABASE_URL: https://studioflow-preview.invalid
+      VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+      SUPABASE_URL: https://studioflow-preview.invalid
+      PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-cloudflare
+      BROWSER_TOOLS_ROOT: /tmp/pw-cloudflare
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -130,20 +147,26 @@ jobs:
           mkdir -p test-results/qa
           printf 'commit_sha=%s\nworkflow_run_id=%s\nevent=%s\n' \
             "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_EVENT_NAME" \
-            > test-results/qa/render-preview-context.txt
+            > test-results/qa/cloudflare-preview-context.txt
 
       - name: Install dependencies and build exact PR commit
         env:
           STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS: '1'
-          # Mirror ci.yml: bake the reviewed production project URL and
-          # publishable key into the client bundle for the browser audit.
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          PREVIEW_URL: ''
+          LIVE_SEO_URL: ''
+          PLAYWRIGHT_PACKAGE_ROOT: ''
+          BROWSER_TOOLS_ROOT: ''
+          NEXORA_BROWSER_E2E: ''
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+          SUPABASE_URL: https://studioflow-preview.invalid
         run: |
           npm install --global bun@1.4.5
           bun install --frozen-lockfile
           git diff --exit-code -- bun.lock
-          npm test
+          NODE_OPTIONS="--require=$GITHUB_WORKSPACE/scripts/offline-browser.cjs" npm test
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Start exact-commit local app and verify health
@@ -152,10 +175,13 @@ jobs:
           # The loopback server must render only synthetic SSR fixtures; it
           # must never query the production published-site catalogue.
           STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          SUPABASE_URL: https://studioflow-preview.invalid
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
         run: |
-          STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
+          STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/cloudflare-pr-server.log 2>&1 &
           server_pid=$!
-          echo "$server_pid" > /tmp/render-pr-server.pid
+          echo "$server_pid" > /tmp/cloudflare-pr-server.pid
           for i in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4179/api/health >/dev/null; then break; fi
             sleep 1
@@ -174,19 +200,57 @@ jobs:
       - name: Install pinned browsers
         id: browsers
         run: |
-          mkdir -p /tmp/pw-render
-          echo '{"private":true}' > /tmp/pw-render/package.json
-          npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
+          mkdir -p /tmp/pw-cloudflare
+          echo '{"private":true}' > /tmp/pw-cloudflare/package.json
+          npm install --prefix /tmp/pw-cloudflare --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
           # Install the OS libraries as well as the pinned browser binaries.
           # Chromium alone can launch on a bare runner; WebKit requires GTK,
           # GStreamer and other shared libraries. Fail if provisioning fails.
-          /tmp/pw-render/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+          /tmp/pw-cloudflare/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+
+      - name: Verify subscription receipt, checkout and cancellation browser journey
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          NEXORA_BROWSER_E2E: '1'
+          NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/nexora-subscription-browser-e2e.json
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
+        run: node scripts/verify-nexora-subscription-browser-e2e.mjs
+
+      - name: Verify Nexora responsive layout and hydration
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
+          RESPONSIVE_REPORT_PATH: test-results/qa/responsive.json
+        run: node scripts/verify-nexora-responsive-browser.mjs
+
+      - name: Verify Nexora interaction responsiveness
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
+        run: node scripts/verify-nexora-interaction-responsiveness.mjs
+
+      - name: Verify local SSR SEO, sitemap and canonical routes
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
+          SEO_REPORT_PATH: test-results/qa/local-seo.json
+        run: node scripts/verify-live-seo-http.mjs
 
       # One step per engine: the same coverage as a loop, but a failure names the
       # engine in the checks UI. Run the remaining audits even if an engine fails.
       - name: Verify 16 templates and synthetic booking (chromium)
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
           QA_BROWSER: chromium
         run: node scripts/verify-booking-preview-browser.mjs
 
@@ -194,6 +258,8 @@ jobs:
         if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
           QA_BROWSER: firefox
         run: node scripts/verify-booking-preview-browser.mjs
 
@@ -201,6 +267,8 @@ jobs:
         if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
           QA_BROWSER: webkit
         run: node scripts/verify-booking-preview-browser.mjs
 
@@ -209,6 +277,8 @@ jobs:
       - name: Audit public routes across Chromium, Firefox, WebKit and mobile viewports
         if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
           QA_BROWSERS: chromium,firefox,webkit
           QA_REQUIRE_ALL_BROWSERS: '1'
           QA_CROSS_BROWSER_REPORT_PATH: test-results/qa/cross-browser.json
@@ -217,6 +287,8 @@ jobs:
       - name: Provider webhook concurrency and QA plan coverage gate
         if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
           QA_AGGREGATE_REPORT_PATH: test-results/qa/regression-targeted.json
           QA_WEBHOOK_CONCURRENCY_REPORT_PATH: test-results/qa/provider-webhook-concurrency.json
         run: >-
@@ -227,7 +299,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: render-preview-qa-evidence
+          name: cloudflare-preview-qa-evidence
           path: test-results/qa/
           retention-days: 14
           if-no-files-found: warn
@@ -235,4 +307,28 @@ jobs:
       - name: Stop local PR app
         if: always()
         run: |
-          if [ -f /tmp/render-pr-server.pid ]; then kill "$(cat /tmp/render-pr-server.pid)" 2>/dev/null || true; fi
+          if [ -f /tmp/cloudflare-pr-server.pid ]; then kill "$(cat /tmp/cloudflare-pr-server.pid)" 2>/dev/null || true; fi
+
+  legacy_regression_check:
+    name: Render required build and regression
+    needs: regression
+    if: ${{ always() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'arena/4c4b1ebb-studioflow')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require primary Cloudflare check success
+        env:
+          RESULT: ${{ needs.regression.result }}
+        run: test "$RESULT" = success
+
+  legacy_local_browser_check:
+    name: Render exact-commit local browser and health
+    needs: local_browser
+    if: ${{ always() && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'arena/4c4b1ebb-studioflow')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require primary Cloudflare check success
+        env:
+          RESULT: ${{ needs.local_browser.result }}
+        run: test "$RESULT" = success

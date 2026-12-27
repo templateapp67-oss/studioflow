@@ -107,7 +107,7 @@ export function VogueNoirEditor({
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
-          <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full mb-1.5">
+          <span className="inline-block text-xs font-bold uppercase tracking-widest text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full mb-1.5">
             Template 08 · Vogue Noir
           </span>
           <h3 id="vn-editor-heading" className="text-lg font-bold text-slate-900">
@@ -448,7 +448,7 @@ export function VogueNoirEditor({
                 />
                 <div className="min-w-0 flex-1">
                   <strong className="block text-xs text-slate-900 truncate">{label}</strong>
-                  <code className="block text-[11px] text-slate-500">
+                  <code className="block text-xs text-slate-500">
                     {cssVar}: {resolved.colors[key]}
                   </code>
                 </div>

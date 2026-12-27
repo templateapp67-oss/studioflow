@@ -25,11 +25,14 @@ const CLIMB_POINTS: ClimbPoint[] = [
 const percent = (value: number) => `${(value * 100).toFixed(3)}%`;
 
 /** Position of a milestone as CSS custom properties; the stylesheet decides how to use them. */
-function climbPosition(point: ClimbPoint) {
+function climbPosition(point: ClimbPoint, index: number, total: number) {
   return {
     '--x': percent(point.x / CLIMB_VIEW.width),
     '--y': percent(point.y / CLIMB_VIEW.height),
     '--d': percent(point.diameter / CLIMB_VIEW.width),
+    // Edge labels are nudged inwards so they never spill past the scene on
+    // narrow screens; middle labels stay centred on their stop.
+    '--tx': index === 0 ? '-30%' : index === total - 1 ? '-70%' : '-50%',
   } as CSSProperties;
 }
 
@@ -49,7 +52,7 @@ function RewardClimb() {
       <div className="ngr-climb__scene" role="img" aria-label={description}>
         <ClimbChart points={CLIMB_POINTS} />
         {REWARD_MILESTONES.map((milestone, index) => {
-          const position = climbPosition(CLIMB_POINTS[index]);
+          const position = climbPosition(CLIMB_POINTS[index], index, REWARD_MILESTONES.length);
           return (
             <span className="ngr-climb__stop" key={milestone.step} style={position}>
               <span className="ngr-climb__medal">
