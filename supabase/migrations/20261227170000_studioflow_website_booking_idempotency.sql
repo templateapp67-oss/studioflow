@@ -106,7 +106,7 @@ begin
     where b.id = existing.booking_id
       and b.owner_id = w.owner_id
       and b.customer_id = actor
-      and (selected_branch is null or b.branch_id is not distinct from selected_branch);
+      and b.branch_id is not distinct from selected_branch;
     if existing_payload is null then
       raise exception 'Booking request ledger does not match its original booking'
         using errcode = '22023';
