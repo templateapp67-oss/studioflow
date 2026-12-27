@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const owner='10000000-0000-4000-8000-000000000011',manager='10000000-0000-4000-8000-000000000012',outsider='10000000-0000-4000-8000-000000000013';
+const db=new PGlite();
+try {
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth; create schema studioflow_private; create schema storage;
+    grant usage on schema auth to anon,authenticated; grant usage on schema studioflow_private,storage to authenticated;
+    create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+    create table public.studioflow_templates(id text primary key); insert into public.studioflow_templates values('unisex_salon');
+    create table public.studioflow_accounts(user_id uuid primary key references auth.users(id),template_id text,draft jsonb default '{}',revision int default 0,created_at timestamptz default now(),updated_at timestamptz default now());
+    create table public.studioflow_websites(owner_id uuid primary key references public.studioflow_accounts(user_id),slug text unique not null,content jsonb,published_at timestamptz default now());
+    create table public.studioflow_branch_staff_members(site_id uuid,user_id uuid,role text,is_active boolean);
+    create table storage.buckets(id text primary key,name text,public bool,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(bucket_id text,name text,metadata jsonb,primary key(bucket_id,name)); alter table storage.objects enable row level security;
+    grant select,insert,delete on storage.objects to authenticated;
+    insert into storage.buckets values('studioflow-media','studioflow-media',true,5242880,array['image/jpeg','image/png','image/webp']);
+  `);
+  const file=readdirSync('supabase/migrations').find(name=>name.endsWith('_studioflow_aura_dependency_repair.sql')); assert(file);
+  const sql=readFileSync('supabase/migrations/'+file,'utf8'); await db.exec(sql);
+  await db.query('insert into auth.users values($1),($2),($3)',[owner,manager,outsider]);
+  await db.query("insert into public.studioflow_accounts(user_id,template_id) values($1,'unisex_salon'),($2,'hair_salon')",[owner,outsider]);
+  await db.query("insert into public.studioflow_branch_staff_members values($1,$2,'manager',true)",[owner,manager]);
+  await db.query("insert into public.studioflow_websites(owner_id,slug,content) values($1,'aura-a','{\"profile\":{\"businessType\":\"unisex_salon\"},\"unchanged\":true}')",[owner]);
+  await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[manager]);
+  assert.equal((await db.query('select public.get_aura_editable_salon_id() id')).rows[0].id,owner);
+  await db.query("insert into public.studioflow_template_sections(template_id,salon_id,section_key,section_content) values('unisex_salon',$1,'hero','{\"headline\":\"Ready\"}')",[owner]);
+  await db.query("insert into public.studioflow_template_sections(template_id,salon_id,section_key,section_content,is_visible) values('unisex_salon',$1,'about','{\"privateDraft\":\"hidden\"}',false)",[owner]);
+  const videoPath=owner+'/template-03/videos/demo.mp4';
+  await db.query("insert into storage.objects values('studioflow-aura-media',$1,'{\"size\":6000000,\"mimetype\":\"video/mp4\"}')",[videoPath]);
+  await assert.rejects(db.query("insert into storage.objects values('studioflow-aura-media',$1,'{\"size\":6000000,\"mimetype\":\"image/png\"}')",[owner+'/template-03/images/too-large.png']),/row-level security/);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[outsider]);
+  assert.equal((await db.query('select public.get_aura_editable_salon_id() id')).rows[0].id,null);
+  assert.equal((await db.query('select id from public.studioflow_template_sections')).rows.length,0);
+  await assert.rejects(db.query("insert into storage.objects values('studioflow-aura-media',$1,'{\"size\":100,\"mimetype\":\"video/mp4\"}')",[owner+'/template-03/videos/forbidden.mp4']),/row-level security/);
+  await db.exec('reset role; set role anon');
+  await assert.rejects(db.query('select id from public.studioflow_template_sections'),/permission denied/);
+  const [{sections}]=(await db.query("select public.get_aura_template_sections('aura-a') sections")).rows;
+  assert.equal(sections.hero.content.headline,'Ready'); assert.deepEqual(sections.about.content,{});
+  await db.exec('reset role'); await db.exec(sql);
+  const [{content}]=(await db.query("select content from public.studioflow_websites where slug='aura-a'")).rows;
+  assert.equal(content.unchanged,true); assert.equal(content.templateSections.unisex_salon.hero.content.headline,'Ready');
+  assert.deepEqual((await db.query("select file_size_limit,allowed_mime_types from storage.buckets where id='studioflow-media'")).rows,[{file_size_limit:5242880,allowed_mime_types:['image/jpeg','image/png','image/webp']}]);
+  console.log('PASS: forward Aura editor/public RPC, manager scope, hidden content privacy, media upload isolation and limits, old bucket unchanged, repeat-safe publication sync.');
+}finally{await db.close();}

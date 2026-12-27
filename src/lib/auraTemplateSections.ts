@@ -5,7 +5,7 @@
  * existing `studioflow_accounts.draft` workspace, services, stylists, bookings,
  * customer reviews and loyalty ledgers are never written by this module. All
  * values here are display-only website content, except the owner's own media
- * assets in the existing `studioflow-media` Storage bucket.
+ * assets in a dedicated Aura Storage bucket; legacy media URLs remain supported.
  *
  * This module is deliberately scoped to `businessType: 'unisex_salon'`.
  */
@@ -35,7 +35,7 @@ import type { SalonProfile } from '../types';
 
 export const AURA_TEMPLATE_ID = 'unisex_salon' as const;
 export const AURA_SECTIONS_TABLE = 'studioflow_template_sections' as const;
-export const AURA_MEDIA_BUCKET = 'studioflow-media' as const;
+export const AURA_MEDIA_BUCKET = 'studioflow-aura-media' as const;
 export const AURA_PUBLIC_SECTIONS_RPC = 'get_aura_template_sections' as const;
 export const AURA_SECTIONS_EVENT = 'aura-template-sections-saved' as const;
 
@@ -1160,7 +1160,7 @@ export async function uploadAuraMedia(
     const imagePath = buildStorageFileName(check.signature, `${salonId}/template-03/images`);
     const imageMimeType = check.signature === 'jpeg' ? 'image/jpeg' : `image/${check.signature}`;
     const { data, error } = await client.storage.from(AURA_MEDIA_BUCKET).upload(imagePath, file, { contentType: imageMimeType, upsert: false });
-    if (error) throw errorForAura(error, 'Upload failed. Check the studioflow-media Storage policies.');
+    if (error) throw errorForAura(error, 'Upload failed. Check the Aura media Storage policies.');
     const publicUrl = client.storage.from(AURA_MEDIA_BUCKET).getPublicUrl(imagePath).data?.publicUrl || '';
     if (!publicUrl) throw new Error('The uploaded file did not return a public URL.');
     return {
@@ -1178,7 +1178,7 @@ export async function uploadAuraMedia(
   const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : mimeType === 'video/webm' ? 'webm' : mimeType === 'video/quicktime' ? 'mov' : mimeType === 'video/mp4' ? 'mp4' : 'jpg';
   const path = `${salonId}/template-03/videos/${crypto.randomUUID()}.${extension}`;
   const { data, error } = await client.storage.from(AURA_MEDIA_BUCKET).upload(path, file, { contentType: mimeType, upsert: false });
-  if (error) throw errorForAura(error, 'Upload failed. Check the studioflow-media Storage policies.');
+  if (error) throw errorForAura(error, 'Upload failed. Check the Aura media Storage policies.');
   const publicUrl = client.storage.from(AURA_MEDIA_BUCKET).getPublicUrl(path).data?.publicUrl || '';
   if (!publicUrl) throw new Error('The uploaded file did not return a public URL.');
   return {
@@ -1209,7 +1209,15 @@ export async function removeUnusedAuraMedia(
   const path = String(asset?.path || '');
   if (!path.startsWith(`${salonId}/template-03/`)) return false;
   if (countAuraMediaUsage(drafts, path) > 0) return false;
-  const { error } = await client.storage.from(AURA_MEDIA_BUCKET).remove([path]);
+  let bucket: typeof AURA_MEDIA_BUCKET | 'studioflow-media' = AURA_MEDIA_BUCKET;
+  // Retain deletion of pre-existing Aura uploads in the legacy bucket.
+  if (asset?.url) {
+    try {
+      const assetPath = new URL(asset.url).pathname;
+      if (assetPath.includes('/storage/v1/object/public/studioflow-media/')) bucket = 'studioflow-media';
+    } catch { /* Invalid legacy URLs never widen the authorized folder. */ }
+  }
+  const { error } = await client.storage.from(bucket).remove([path]);
   if (error) throw errorForAura(error, 'Could not remove the unused media file.');
   return true;
 }
