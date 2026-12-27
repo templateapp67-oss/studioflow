@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { loadTransactionalEmailAttachments } from "../_shared/resendEmail.ts";
 import { bookingEmailInput, bookingEmailTemplate } from "../_shared/bookingEmailTemplate.ts";
@@ -5,16 +6,8 @@ import { safeLogger } from "../_shared/safeLogger.ts";
 import { emailRetryWorkerTokenMatches } from "../_shared/emailRetryWorkerAuth.ts";
 
 function serviceKey(): string {
-  const direct = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
-  if (direct) return direct;
-  try {
-    const parsed = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
-    return typeof parsed?.default === "string" ? parsed.default : "";
-  } catch {
-    return "";
-  }
+  return resolveSupabaseServiceKey(name => Deno.env.get(name));
 }
-
 const url = Deno.env.get("SUPABASE_URL")?.trim() || "";
 const key = serviceKey();
 const workerToken = Deno.env.get("EMAIL_RETRY_WORKER_TOKEN")?.trim() || "";

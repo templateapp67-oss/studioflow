@@ -58,7 +58,7 @@ function escapeHtml(value: unknown, max = 200): string {
 
 async function claimInviteQuota(key: string, maxAttempts: number) {
   const { url } = supabaseBase();
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY');
+  const serviceKey = env('SUPABASE_SECRET_KEY') || env('SUPABASE_SERVICE_ROLE_KEY');
   if (!serviceKey) throw new Error('Invite rate limiting is unavailable.');
   const response = await safeOutboundFetch(`${url}/rest/v1/rpc/studioflow_edge_rate_limit_claim`, {
     method: 'POST',

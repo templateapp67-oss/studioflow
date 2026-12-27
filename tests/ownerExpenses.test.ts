@@ -6,6 +6,7 @@ import {
   isExpenseCategory,
   isExpenseDate,
   parseExpenseAmountToPaise,
+  sumExpenseAmountsPaise,
 } from '../src/lib/ownerExpenses';
 
 test('expense amount parsing uses integer paise and rejects invalid boundaries', () => {
@@ -20,10 +21,18 @@ test('expense amount parsing uses integer paise and rejects invalid boundaries',
   assert.equal(parseExpenseAmountToPaise('0001.05'), 105);
 });
 
-test('expense amount formatting is INR with two fractional digits', () => {
+test('expense formatting preserves paise and exact monthly totals beyond Number safe-integer range', () => {
   assert.equal(formatExpenseAmount(12345), '₹123.45');
   assert.equal(formatExpenseAmount(-50), '₹0.00');
   assert.equal(formatExpenseAmount(Number.NaN), '₹0.00');
+  assert.equal(formatExpenseAmount(9_007_199_254_741_001n), '₹9,00,71,99,25,47,410.01');
+});
+
+test('monthly expense summation includes every row with exact integer-paise arithmetic', () => {
+  const entries = Array.from({ length: 1001 }, () => 100);
+  assert.equal(sumExpenseAmountsPaise(entries), 100100n);
+  assert.equal(formatExpenseAmount(sumExpenseAmountsPaise(entries)), '₹1,001.00');
+  assert.throws(() => sumExpenseAmountsPaise([100, Number.MAX_SAFE_INTEGER + 1]), /EXPENSE_AMOUNT_INVALID/);
 });
 
 test('expense category validation is allow-listed', () => {

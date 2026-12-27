@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // Secrets stay in Supabase Edge Function settings, never in the browser bundle.
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
@@ -7,6 +8,8 @@ import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCo
 import { claimWebhookEvent, finishWebhookEvent, resolveWebhookEventId, safeWebhookEventType, webhookReplayToleranceSeconds } from '../_shared/webhookSecurity.ts';
 import { safeLogger } from '../_shared/safeLogger.ts';
 import { sendBookingReceipts } from './booking-receipts.ts';
+import { readBoundedRequestBody, RequestBodyTooLargeError } from './request-body.ts';
+import { readBoundedResponseText } from '../_shared/boundedResponse.ts';
 import { paymentReceiptTemplate, sendTransactionalEmail } from '../_shared/resendEmail.ts';
 const PAYMENT_CORS_HEADERS = 'authorization,apikey,content-type,x-client-info,x-razorpay-signature,x-razorpay-event-id,x-worker-token';
 
@@ -43,11 +46,10 @@ Deno.serve(async(req:Request)=>{
   if(req.method!=='POST')return respond({error:'POST required'},405);
   try {
     const url=env('SUPABASE_URL')||Deno.env.get('SUPABASE_URL')||'';
-    const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY')||Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'';
+    const serviceKey=resolveSupabaseServiceKey(name => env(name));
     if(!url||!serviceKey)return respond({error:'Payment service is missing server credentials.'},500);
     const service=createClient(url,serviceKey,{auth:{persistSession:false}});
-    const raw=new Uint8Array(await req.arrayBuffer());
-    if(raw.byteLength>20000)return respond({error:'Request too large'},413);
+    const raw=await readBoundedRequestBody(req,20000);
     const webhookSignature=req.headers.get('x-razorpay-signature');
     if(webhookSignature!==null){
       if(!creds.configured||!creds.webhookSecret)return respond({error:'Webhook configuration missing'},503);
@@ -62,7 +64,9 @@ Deno.serve(async(req:Request)=>{
         headers:{Authorization:`Basic ${btoa(`${creds.key}:${creds.secret}`)}`,'Content-Type':'application/json',...(options.headers||{})},
         signal:AbortSignal.timeout(15000)
       });
-      const data=await response.json().catch(()=>({}));
+      const responseText=await readBoundedResponseText(response,1024*1024);
+      let data:any={};
+      try { data=responseText?JSON.parse(responseText):{}; } catch { data={}; }
       if(!response.ok){
         const detail=typeof data?.error?.description==='string'?data.error.description:typeof data?.error==='string'?data.error:'';
         throw new Error(detail||'Razorpay request failed. Please try again or contact platform support.');
@@ -204,7 +208,8 @@ const expireUnpaidHolds=async()=>{
           signal:AbortSignal.timeout(25000)
         });
         if(response.ok){
-          const result=await response.json();
+          const responseText=await readBoundedResponseText(response,64*1024);
+          const result=responseText?JSON.parse(responseText):{};
           if(result?.sent===true){
             status='accepted';
             cause=null;
@@ -1051,6 +1056,7 @@ const expireUnpaidHolds=async()=>{
     }
     return respond({error:'Unknown payment action'},400);
   }catch(error){
+    if(error instanceof RequestBodyTooLargeError)return respond({error:'Request too large'},413);
     if(error instanceof SyntaxError)return respond({error:'Invalid JSON request body.'},400);
     safeLogger.error('studioflow_payment_request_failed',{reason:'processing_error'});
     return respond({error:'Payment service could not complete the request. Check payment status before retrying.'},503);

@@ -40,7 +40,7 @@ export function resolveServiceRoleConfiguration(
   const urlRaw = (source.SUPABASE_URL || source.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL)
     .trim()
     .replace(/\/+$/, '');
-  const serviceKey = (source.SUPABASE_SERVICE_ROLE_KEY || source.SUPABASE_SECRET_KEY || '')
+  const serviceKey = (source.SUPABASE_SECRET_KEY || source.SUPABASE_SERVICE_ROLE_KEY || '')
     .trim()
     .replace(/^['"]|['"]$/g, '');
   let urlOk = false;

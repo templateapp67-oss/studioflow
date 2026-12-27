@@ -457,6 +457,10 @@ assert.deepEqual(
 );
 assert.ok(serverSource.includes('installProcessGuards()'), 'process guards are installed at boot');
 assert.ok(serverSource.includes('app.use(apiErrorHandler())'), 'a terminal error handler is registered');
+assert.equal((serverSource.match(/fetch: createBoundedFetch\(8 \* 1024 \* 1024\)/g) || []).length, 5,
+  'all Gemini calls cap streamed provider responses at 8 MiB');
+assert.match(readFileSync('server/boundedFetch.ts', 'utf8'), /total > limit/,
+  'the provider response cap also covers chunked responses without Content-Length');
 for (const route of ['/api/generate-bio', '/api/generate-promo-copy', '/api/generate-promo-image', '/api/veda-website-content']) {
   assert.match(
     serverSource,

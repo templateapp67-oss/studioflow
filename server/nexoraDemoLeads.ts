@@ -90,7 +90,7 @@ async function resolveManager(req: AdminRequest): Promise<{ ok: boolean; status:
   if (!token) return { ok: false, status: 401, reason: 'Sign in to manage demo requests.' };
 
   const environment = readServerEnvironment(process.env, false);
-  const apiKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+  const apiKey = (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
   if (!apiKey) return { ok: false, status: 503, reason: 'The demo-request register is not configured.' };
 
   const result = await requestJson(`${environment.supabaseUrl}/auth/v1/user`, {
@@ -136,7 +136,7 @@ export async function nexoraDemoLeadsAdminHandler(req: AdminRequest, res: JsonRe
   const action = typeof body.action === 'string' ? body.action : 'list';
 
   const environment = readServerEnvironment(process.env, false);
-  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '').trim();
+  const serviceKey = (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!serviceKey) {
     return res.status(503).json({ error: 'The demo-request register is not configured.' });
   }

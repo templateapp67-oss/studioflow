@@ -642,7 +642,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   return()=>{active=false;};
  },[session.user.id,account.revision,cached?.updatedAt,applySnapshot,cacheKey]);
  useEffect(()=>{
-  try{const existing=JSON.parse(localStorage.getItem(uiCacheKey)||'{}');const requested=new URLSearchParams(location.search).get('module');const moduleId=requested&&/^\\d{1,2}$/.test(requested)?Number(requested):existing.module;localStorage.setItem(uiCacheKey,JSON.stringify({...existing,view:currentView,module:moduleId,clientPreview,clientDevice,dashboardTab,savedAt:Date.now()}));}catch{}
+  try{const existing=JSON.parse(localStorage.getItem(uiCacheKey)||'{}');const requested=new URLSearchParams(location.search).get('module');const moduleId=requested&&/^\d{1,2}$/.test(requested)?Number(requested):existing.module;localStorage.setItem(uiCacheKey,JSON.stringify({...existing,view:currentView,module:moduleId,clientPreview,clientDevice,dashboardTab,savedAt:Date.now()}));}catch{}
  },[uiCacheKey,currentView,clientPreview,clientDevice,dashboardTab]);
  const flush=useCallback((choice:ConflictChoice='error')=>{
   if(pendingSave.current) return pendingSave.current;

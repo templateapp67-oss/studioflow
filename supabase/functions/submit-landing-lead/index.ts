@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // =============================================================================
 // NEXORA SALONOS — public landing-page lead capture
 // =============================================================================
@@ -142,7 +143,7 @@ const sanitiseUtm = (value: string): string => value.replace(/[^\w.\-: ]/g, '').
  * Only the function itself uses the privileged client to insert a lead.
  * ------------------------------------------------------------------------ */
 const isTrustedServerCall = async (request: Request): Promise<boolean> => {
-  const expected = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SUPABASE_SECRET_KEY');
+  const expected = resolveSupabaseServiceKey(name => Deno.env.get(name));
   if (!expected) return false;
   const header = request.headers.get('authorization') || '';
   const token = header.replace(/^Bearer\s+/i, '').trim();
@@ -301,7 +302,7 @@ Deno.serve(async (request: Request) => {
   if (elapsed !== undefined && (typeof elapsed !== 'number' || !Number.isSafeInteger(elapsed) || elapsed < 2000)) return json({ ok: false, message: 'Please wait a moment, then try again.' }, 400, origin);
 
   const url = Deno.env.get('SUPABASE_URL');
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SUPABASE_SECRET_KEY');
+  const serviceKey = resolveSupabaseServiceKey(name => Deno.env.get(name));
   if (!url || !serviceKey) {
     safeLogger.error('submit-landing-lead: server credentials are not configured');
     return json({ ok: false, message: 'We could not record your request. Please try again later.' }, 503, origin);

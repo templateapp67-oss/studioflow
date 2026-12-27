@@ -27,6 +27,7 @@ const edgePath = 'supabase/functions/nexora-whatsapp-connect/index.ts';
 const base = 'https://fixture.invalid';
 const web = { AbortSignal, Headers, Request, Response, URL, URLSearchParams, TextEncoder, TextDecoder, atob, btoa, crypto: webcrypto };
 const sessionProtection = evaluate('supabase/functions/_shared/sessionProtection.ts', web, '({ protectSession, protectedResponse })');
+const serviceKeyResolver = evaluate('supabase/functions/_shared/supabaseServiceKey.ts', web, '({ resolveSupabaseServiceKey })');
 const env = {
   SUPABASE_URL: base, SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-role',
   META_APP_ID: appId, META_WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID: configId,
@@ -124,7 +125,7 @@ function backend({
     return Response.json(subscriptionResult ?? { success: true });
   };
   let handler;
-  evaluate(edgePath, { ...web, ...sessionProtection, fetch, createClient: () => db, Deno: { env: { get: (name) => env[name] }, serve: (fn) => { handler = fn; } } }, 'null');
+  evaluate(edgePath, { ...web, ...sessionProtection, ...serviceKeyResolver, fetch, createClient: () => db, Deno: { env: { get: (name) => env[name] }, serve: (fn) => { handler = fn; } } }, 'null');
   const call = (body, session = 'fixture-session') => handler(new Request(base, {
     method: 'POST', headers: { Authorization: 'Bearer ' + session, Origin: 'https://nexorasalon.online' },
     body: typeof body === 'string' ? body : JSON.stringify(body),

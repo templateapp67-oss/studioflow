@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 // @ts-ignore Supabase Edge runtime pinned npm import.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
@@ -20,7 +21,7 @@ Deno.serve(async (req: Request) => {
   try {
     const db = createClient(
       Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+      resolveSupabaseServiceKey(name => Deno.env.get(name))!,
       { auth: { persistSession: false, autoRefreshToken: false } },
     );
     const bearer = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || '';

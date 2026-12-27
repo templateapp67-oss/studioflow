@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { Webhook } from "npm:svix@1";
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 
@@ -6,16 +7,8 @@ const allowedEvents = new Set([
 ]);
 
 function serviceKey(): string {
-  const direct = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
-  if (direct) return direct;
-  try {
-    const secrets = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
-    return typeof secrets?.default === "string" ? secrets.default : "";
-  } catch {
-    return "";
-  }
+  return resolveSupabaseServiceKey(name => Deno.env.get(name));
 }
-
 const url = Deno.env.get("SUPABASE_URL")?.trim() || "";
 const key = serviceKey();
 const signingSecret = Deno.env.get("RESEND_WEBHOOK_SECRET")?.trim() || "";

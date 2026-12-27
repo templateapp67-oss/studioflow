@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 // @ts-ignore pinned Deno dependency
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
@@ -31,7 +32,7 @@ Deno.serve(async(req:Request)=>{
  if(origin!==null&&!ALLOWED_ORIGINS.has(origin))return json({error:'Origin not allowed'},403,origin);
  if(req.method!=='POST')return json({error:'POST required'},405,origin);
  if(Number(req.headers.get('content-length'))>16000)return json({error:'Request too large'},413,origin);
- const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const db=createClient(Deno.env.get('SUPABASE_URL')!,resolveSupabaseServiceKey(name => Deno.env.get(name))!,{auth:{persistSession:false,autoRefreshToken:false}});
  let owner='',job='';const paths:string[]=[];
  try{
   const bearer=req.headers.get('authorization')?.replace(/^Bearer\s+/i,'')||'';

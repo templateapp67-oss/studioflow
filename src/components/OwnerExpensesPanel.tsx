@@ -6,6 +6,7 @@ import {
   isExpenseCategory,
   isExpenseDate,
   parseExpenseAmountToPaise,
+  sumExpenseAmountsPaise,
   type ExpenseCategory,
 } from '../lib/ownerExpenses';
 
@@ -92,7 +93,7 @@ export function OwnerExpensesPanel() {
   useEffect(() => { void load(); }, [load]);
 
   const monthRows = useMemo(() => rows.filter((row) => row.expense_date.startsWith(`${month}-`)), [rows, month]);
-  const monthTotal = monthRows.reduce((total, row) => total + row.amount_paise, 0);
+  const monthTotal = sumExpenseAmountsPaise(monthRows.map(row => row.amount_paise));
 
   function resetForm() {
     setEditingId(null);

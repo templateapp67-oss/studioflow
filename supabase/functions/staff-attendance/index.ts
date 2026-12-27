@@ -1,9 +1,10 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // NEXORA Staff Attendance API
 // Owner actions are authorized with a real Supabase user JWT.
 import { createClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
-const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+const SERVICE_ROLE_KEY = resolveSupabaseServiceKey(name => Deno.env.get(name)) || '';
 
 const BASE_CORS = {
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',

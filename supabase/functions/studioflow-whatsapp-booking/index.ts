@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // NEXORA WhatsApp booking API — TEST MODE ONLY.
 // Reads availability from the live StudioFlow calendar RPCs, but writes only to
 // studioflow_whatsapp_test_bookings. It never inserts into studioflow_bookings,
@@ -470,7 +471,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'GET' && path.endsWith('/health')) {
     const configured = Boolean(
       Deno.env.get('SUPABASE_URL')
-      && Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+      && resolveSupabaseServiceKey(name => Deno.env.get(name))
       && (Deno.env.get('NEXORA_TAWK_BOOKING_API_KEY') || '').length >= 32,
     );
     return json({ ok: true, service: 'studioflow-whatsapp-booking', mode: 'test_only', configured }, 200, origin);
@@ -486,7 +487,7 @@ Deno.serve(async (req: Request) => {
   if (!constantTimeEqual(expectedKey, suppliedKey)) return json({ ok: false, error: 'Unauthorized.' }, 401, origin);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  const serviceKey = resolveSupabaseServiceKey(name => Deno.env.get(name)) || '';
   if (!supabaseUrl || !serviceKey) return json({ ok: false, error: 'Booking service is not configured.' }, 503, origin);
 
   try {

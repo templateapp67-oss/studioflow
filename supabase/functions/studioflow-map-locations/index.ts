@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // @ts-ignore Pinned Deno npm import; resolved by the Edge Function runtime.
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
@@ -16,7 +17,7 @@ Deno.serve(async req=>{
  try{
   const body=await req.json();const kind=body.kind,key=body.key;
   if(!['salon','template'].includes(kind)||typeof key!=='string'||!/^[a-z0-9_-]{2,100}$/.test(key))return json({error:'Invalid map source'},400,origin);
-  const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
+  const db=createClient(Deno.env.get('SUPABASE_URL')!,resolveSupabaseServiceKey(name => Deno.env.get(name))!,{auth:{persistSession:false,autoRefreshToken:false}});
   const {data:claim,error}=await db.rpc('studioflow_map_claim',{p_kind:kind,p_key:key});if(error)throw error;
   if(claim.status!=='lookup')return json(claim,200,origin);
   let item:any=null;

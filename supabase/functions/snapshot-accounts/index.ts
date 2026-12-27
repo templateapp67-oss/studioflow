@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // Nightly copy of public.studioflow_accounts into the append-only,
 // service-role-only public.studioflow_accounts_backup table.
 //
@@ -33,7 +34,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST required' }, 405, origin);
 
   const url = Deno.env.get('SUPABASE_URL') || '';
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  const serviceKey = resolveSupabaseServiceKey(name => Deno.env.get(name)) || '';
   if (!url || !serviceKey) return json({ error: 'Snapshot service is not configured' }, 503, origin);
 
   const authorization = req.headers.get('authorization') || '';

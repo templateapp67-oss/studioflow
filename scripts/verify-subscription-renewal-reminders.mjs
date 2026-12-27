@@ -4,6 +4,7 @@ import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 import { assertMigrationRollback } from './lib/verify-migration-rollback.mjs';
 
 const migration = 'supabase/migrations/20261214170000_studioflow_subscription_renewal_reminders.sql';
+const termPreferenceMigration = 'supabase/migrations/20261214210000_subscription_term_renewal_reminder_preference.sql';
 const read = file => readFileSync(file, 'utf8');
 const ui = read('src/components/OwnerPlanBilling.tsx');
 assert.match(ui, /subscription_renewal_enabled,subscription_renewal_in_app_enabled/);
@@ -32,9 +33,10 @@ try {
     'supabase/migrations/20261214030000_studioflow_in_app_booking_notifications.sql',
     'supabase/migrations/20261214160000_studioflow_subscription_payment_in_app_notification.sql',
     migration,
+    termPreferenceMigration,
   ]) {
     const sql = read(file);
-    if (file.endsWith('20261214160000_studioflow_subscription_payment_in_app_notification.sql') || file === migration) {
+    if (file.endsWith('20261214160000_studioflow_subscription_payment_in_app_notification.sql') || file === migration || file === termPreferenceMigration) {
       await assertMigrationRollback(db, sql, file.split('/').at(-1));
     }
     await db.exec(sql);
@@ -73,6 +75,41 @@ try {
   `, [owner, plan.id, startsAt, endsAt]);
   assert.ok(term?.id);
 
+  // A term gets a persisted default-on, three-day choice; authenticated owner
+  // RPCs can change only their active term, and the preference survives reload.
+  const { rows: [currentTerm] } = await db.query(`
+    insert into studioflow_commercial.workspace_terms(owner_id,plan_version_id,policy_version_id,starts_at,ends_at,request_key)
+    select $1, $2, id, now() - interval '1 day', now() + interval '45 days', 'active-term-preference-fixture'
+    from studioflow_commercial.policy_versions where policy_key='nexora_subscription' order by version desc limit 1
+    returning id
+  `, [other, plan.id]);
+  assert.ok(currentTerm?.id);
+  const { rows: [defaultSetting] } = await db.query(`select renewal_reminder_enabled, reminder_days_before
+    from studioflow_commercial.workspace_settings where workspace_term_id=$1`, [currentTerm.id]);
+  assert.deepEqual(defaultSetting, { renewal_reminder_enabled: true, reminder_days_before: 3 });
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${other}',false);`);
+  const { rows: [loadedPreference] } = await db.query(`select public.studioflow_owner_subscription_reminder($1) as value`, [currentTerm.id]);
+  assert.deepEqual(loadedPreference.value, { renewal_reminder_enabled: true, reminder_days_before: 3 });
+  const { rows: [savedPreference] } = await db.query(`select public.studioflow_set_subscription_renewal_reminder($1,false) as value`, [currentTerm.id]);
+  assert.deepEqual(savedPreference.value, { renewal_reminder_enabled: false, reminder_days_before: 3 });
+  await db.exec('reset role');
+  await db.query(`update public.notification_preferences set
+    subscription_renewal_enabled=true, subscription_renewal_in_app_enabled=true where owner_id=$1`, [other]);
+  await db.query('select studioflow_commercial.sync_subscription_reminder_jobs($1,now())', [other]);
+  const { rows: [disabledTermJob] } = await db.query(`select status from studioflow_commercial.subscription_notification_queue
+    where owner_id=$1 and workspace_term_id=$2 and notice_type='subscription_expiring_3_days'`, [other, currentTerm.id]);
+  assert.equal(disabledTermJob.status, 'suppressed', 'turning off a term preference suppresses its three-day reminder');
+  await db.exec('set role authenticated; select set_config(\'request.jwt.claim.sub\',\'' + other + '\',false);');
+  await db.query(`select public.studioflow_set_subscription_renewal_reminder($1,true)`, [currentTerm.id]);
+  await db.exec('reset role');
+  const { rows: [enabledTermJob] } = await db.query(`select status from studioflow_commercial.subscription_notification_queue
+    where owner_id=$1 and workspace_term_id=$2 and notice_type='subscription_expiring_3_days'`, [other, currentTerm.id]);
+  assert.equal(enabledTermJob.status, 'pending', 're-enabling the term preference schedules the three-day reminder again');
+  await db.exec('set role authenticated');
+  const crossOwnerPreference = await db.query(`select public.studioflow_set_subscription_renewal_reminder($1,false)`, [term.id]).catch(error => error);
+  assert.ok(crossOwnerPreference instanceof Error, 'another owner cannot change a term reminder preference');
+  await db.exec('reset role');
+
   // No explicit opt-in means no reminder jobs. Turning both flags on schedules
   // future reminders only and is safe to repeat.
   const { rows: [offCount] } = await db.query(`
@@ -95,30 +132,27 @@ try {
     from studioflow_commercial.subscription_notification_queue
     where owner_id=$1 and workspace_term_id=$2 and channel='in_app' and status='pending'
   `, [owner, term.id]);
-  assert.deepEqual(scheduled, { total: 5, d30: 1, d7: 1, d3: 1, d1: 1, due: 1, distinct_events: 5 });
+  assert.deepEqual(scheduled, { total: 1, d30: 0, d7: 0, d3: 1, d1: 0, due: 0, distinct_events: 1 });
 
   const { rows: [dispatchResult] } = await db.query(
-    "select studioflow_private.dispatch_subscription_notifications_at('2032-01-21T00:00:00Z'::timestamptz) as sent",
+    "select studioflow_private.dispatch_subscription_notifications_at('2032-02-17T00:00:00Z'::timestamptz) as sent",
   );
-  assert.equal(dispatchResult.sent, 1, 'the due 30-day notice is dispatched from the fake clock');
+  assert.equal(dispatchResult.sent, 1, 'the single three-day reminder is dispatched from the fake clock');
   const { rows: [duplicateDispatch] } = await db.query(
-    "select studioflow_private.dispatch_subscription_notifications_at('2032-01-21T00:15:00Z'::timestamptz) as sent",
+    "select studioflow_private.dispatch_subscription_notifications_at('2032-02-17T00:15:00Z'::timestamptz) as sent",
   );
   assert.equal(duplicateDispatch.sent, 0, 'a processed reminder is not sent twice');
   const { rows: [inboxDedupe] } = await db.query(`
     select count(*)::int as count from public.in_app_notifications
     where owner_id=$1 and dedupe_key=$2
-  `, [owner, `subscription-reminder:${term.id}:subscription_expiring_30_days:in_app`]);
+  `, [owner, `subscription-reminder:${term.id}:subscription_expiring_3_days:in_app`]);
   assert.equal(inboxDedupe.count, 1, 'in-app notification has event/term/channel dedupe');
-  const { rows: [dueDispatch] } = await db.query(
-    "select studioflow_private.dispatch_subscription_notifications_at('2032-02-20T00:00:00Z'::timestamptz) as sent",
-  );
-  assert.equal(dueDispatch.sent, 1, 'due-day reminder remains eligible on its IST calendar date');
-  const { rows: [dueInbox] } = await db.query(`
-    select count(*)::int as count from public.in_app_notifications
-    where owner_id=$1 and dedupe_key=$2
-  `, [owner, `subscription-reminder:${term.id}:subscription_due_today:in_app`]);
-  assert.equal(dueInbox.count, 1);
+  const { rows: [noDueNotice] } = await db.query(`
+    select count(*)::int as count from studioflow_commercial.subscription_notification_queue
+    where owner_id=$1 and workspace_term_id=$2 and notice_type='subscription_due_today'
+      and status in ('pending','failed','processing')
+  `, [owner, term.id]);
+  assert.equal(noDueNotice.count, 0, 'expiry day does not create a second reminder');
   const { rows: [noCharge] } = await db.query(`
     select (select count(*)::int from studioflow_commercial.subscription_orders where owner_id=$1) as orders,
       (select count(*)::int from studioflow_commercial.subscription_payment_events where owner_id=$1) as payments
@@ -138,7 +172,7 @@ try {
     from studioflow_commercial.subscription_notification_queue
     where owner_id=$1 and workspace_term_id=$2 and status='pending'
   `, [owner, shortTerm.id]);
-  assert.deepEqual(shortOffsets.notices, ['subscription_due_today', 'subscription_expiring_1_day', 'subscription_expiring_3_days']);
+  assert.deepEqual(shortOffsets.notices, ['subscription_expiring_3_days']);
 
   // Cancellation invalidates unsent reminders for that term.
   await db.query(`insert into studioflow_commercial.subscription_cancellation_events
@@ -202,7 +236,7 @@ try {
     set subscription_renewal_enabled=true where owner_id='${owner}' returning owner_id`);
   assert.equal(crossOwnerUpdate.rows.length, 0, 'another signed-in owner cannot update this preference');
   await db.exec('reset role');
-  console.log('PASS: opt-in defaults, owner ACL, five-offset dedupe, short-plan suppression, fake-clock dispatch/due-date dedupe, cancellation/refund and opt-out suppression; no payment/order created by reminders (isolated PGlite).');
+  console.log('PASS: account consent and default-on term preference, owner ACL, one three-day reminder per term, short-plan suppression, fake-clock dispatch/dedupe, cancellation/refund and opt-out suppression; no payment/order created by reminders (isolated PGlite).');
 } finally {
   await db.close();
 }

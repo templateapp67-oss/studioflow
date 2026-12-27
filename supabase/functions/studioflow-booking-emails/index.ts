@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // Booking email delivery for static hosting / Edge fallback.
 // POST requires a valid Supabase JWT and a booking visible to that user through
 // RLS. The recipient is taken from the stored booking, never from an arbitrary
@@ -167,7 +168,7 @@ Deno.serve(async (req: Request) => {
       return fail(403, 'Booking email recipient must match the email saved on the booking.', {}, origin);
     }
 
-    const serviceKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
+    const serviceKey = resolveSupabaseServiceKey(name => getEnv(name));
     if (!serviceKey) {
       return fail(503, 'Email send limit cannot be enforced because the server credential is missing.', {
         notice: 'No email was sent.',

@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 // @ts-ignore Pinned Deno runtime import.
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
@@ -31,7 +32,7 @@ Deno.serve(async(req:Request)=>{
  if(origin!==null&&!ALLOWED_ORIGINS.has(origin))return json({error:'Origin not allowed'},403,origin);
  if(req.method!=='POST')return json({error:'POST required'},405,origin);
  try{
- const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});let customer:string|null=null;
+ const db=createClient(Deno.env.get('SUPABASE_URL')!,resolveSupabaseServiceKey(name => Deno.env.get(name))!,{auth:{persistSession:false,autoRefreshToken:false}});let customer:string|null=null;
  const worker=req.headers.get('x-worker-token');if(worker){const {data,error}=await db.rpc('studioflow_welcome_verify_worker',{p_token:worker});if(error||!data)return json({error:'Unauthorized'},401,origin)}else{
   const token=req.headers.get('authorization')?.replace(/^Bearer\s+/i,'');if(!token)return json({error:'Sign in required'},401,origin);const {data,error}=await db.auth.getUser(token);if(error||!data.user||!data.user.email_confirmed_at)return json({error:'Confirmed customer account required'},401,origin);customer=data.user.id;
   const protection = await protectSession(db, token, data.user, 'studioflow-welcome-whatsapp', 20);

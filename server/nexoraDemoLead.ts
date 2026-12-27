@@ -115,7 +115,7 @@ export function leadClientIp(req: DemoLeadRequest, vercel = process.env.VERCEL =
 }
 
 async function claimLeadBudget(req: DemoLeadRequest): Promise<LeadBudget | null> {
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY');
+  const serviceKey = env('SUPABASE_SECRET_KEY') || env('SUPABASE_SERVICE_ROLE_KEY');
   if (!serviceKey) return null;
   // REQUIRED, with no fallback: a public default salt would make bucket keys
   // predictable. A missing salt throws (fail-fast) instead of silently
@@ -149,7 +149,7 @@ export function isTooFast(elapsed: unknown): boolean {
 async function storeLead(payload: Record<string, unknown>) {
   const environment = readServerEnvironment(process.env, false);
   const url = environment.supabaseUrl;
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY');
+  const serviceKey = env('SUPABASE_SECRET_KEY') || env('SUPABASE_SERVICE_ROLE_KEY');
   if (!serviceKey) return { configured: false as const, status: 0, ok: false };
 
   const result = await postJson(
@@ -186,7 +186,7 @@ async function recordCrmDeliveryState(
 ): Promise<void> {
   if (!leadId && !idempotencyKey) return;
   const url = readServerEnvironment(process.env, false).supabaseUrl;
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY');
+  const serviceKey = env('SUPABASE_SECRET_KEY') || env('SUPABASE_SERVICE_ROLE_KEY');
   if (!serviceKey) return;
   const filter = leadId ? `id=eq.${encodeURIComponent(leadId)}` : `idempotency_key=eq.${encodeURIComponent(idempotencyKey as string)}`;
   try {

@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 
@@ -34,7 +35,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const url = Deno.env.get('SUPABASE_URL') || '';
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    const serviceKey = resolveSupabaseServiceKey(name => Deno.env.get(name)) || '';
     if (!url || !serviceKey) return response({ error: 'Tawk connection service is not configured.' }, 503, origin);
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     if (!token) return response({ error: 'Sign in to your salon owner account first.' }, 401, origin);

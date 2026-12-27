@@ -64,7 +64,7 @@ export function readServerEnvironment(
     safeLogger.warn(`[nexora-env] ${message}`);
   }
 
-  const serviceKey = readValue(source, 'SUPABASE_SERVICE_ROLE_KEY') || readValue(source, 'SUPABASE_SECRET_KEY');
+  const serviceKey = readValue(source, 'SUPABASE_SECRET_KEY') || readValue(source, 'SUPABASE_SERVICE_ROLE_KEY');
   const crmEndpoint = readValue(source, 'NEXORA_CRM_LEAD_ENDPOINT');
 
   let crmConfigured = false;

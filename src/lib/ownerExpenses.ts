@@ -21,14 +21,21 @@ export function parseExpenseAmountToPaise(value: string): number | null {
   return paise;
 }
 
-export function formatExpenseAmount(amountPaise: number): string {
-  const safePaise = Number.isSafeInteger(amountPaise) && amountPaise >= 0 ? amountPaise : 0;
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(safePaise / 100);
+export function sumExpenseAmountsPaise(amounts: readonly number[]): bigint {
+  return amounts.reduce((total, amount) => {
+    if (!Number.isSafeInteger(amount) || amount < 0) throw new RangeError('EXPENSE_AMOUNT_INVALID');
+    return total + BigInt(amount);
+  }, 0n);
+}
+
+export function formatExpenseAmount(amountPaise: number | bigint): string {
+  const safePaise = typeof amountPaise === 'bigint'
+    ? (amountPaise >= 0n ? amountPaise : 0n)
+    : Number.isSafeInteger(amountPaise) && amountPaise >= 0 ? BigInt(amountPaise) : 0n;
+  const rupees = safePaise / 100n;
+  const paise = String(safePaise % 100n).padStart(2, '0');
+  const groupedRupees = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(rupees);
+  return `₹${groupedRupees}.${paise}`;
 }
 
 export function isExpenseCategory(value: unknown): value is ExpenseCategory {

@@ -1,10 +1,16 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { OwnerExpensesPanel } from '../src/components/OwnerExpensesPanel';
 import { supabase } from '../src/lib/supabase';
 
 const ownerId = 'e1000000-0000-4000-8000-000000000451';
+const expensesSource = readFileSync('src/components/OwnerExpensesPanel.tsx', 'utf8');
+assert.match(expensesSource, /const pageSize = 1000/);
+assert.match(expensesSource, /\.range\(from, from \+ pageSize - 1\)/);
+assert.match(expensesSource, /if \(page\.length < pageSize\) break/);
+assert.match(expensesSource, /sumExpenseAmountsPaise\(monthRows\.map\(row => row\.amount_paise\)\)/);
 let accessAllowed = true;
 let rows: any[] = [];
 let nextId = 1;

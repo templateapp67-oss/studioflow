@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
 import { safeLogger } from '../_shared/safeLogger.ts';
@@ -533,7 +534,7 @@ Deno.serve(async (request: Request) => {
   if (request.method !== 'POST') return respond({ error: 'POST_REQUIRED' }, 405);
 
   const url = env('SUPABASE_URL') || env('SUPABASE_PROJECT_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceKey = resolveSupabaseServiceKey(name => env(name));
   if (!url || !serviceKey) return respond({ error: 'INVOICE_SERVICE_NOT_CONFIGURED' }, 503);
 
   const authHeader = request.headers.get('authorization') || '';

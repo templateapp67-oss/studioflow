@@ -1,7 +1,16 @@
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { OwnerPlanBilling } from '../src/components/OwnerPlanBilling';
+
+const checkoutSource = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
+assert.match(checkoutSource, /try\s*\{\s*savedRequestKey = sessionStorage\.getItem\(storageKey\);\s*\}\s*catch/,
+  'pricing checkout continues when sessionStorage reads are blocked');
+assert.match(checkoutSource, /checkoutRequestKey\.current \?\? savedRequestKey \?\? crypto\.randomUUID\(\)/,
+  'an in-memory request key covers storage-unavailable retries');
+assert.match(checkoutSource, /try\s*\{\s*sessionStorage\.setItem\(storageKey, requestKey\);\s*\}\s*catch/,
+  'sessionStorage persistence is optional for checkout creation');
 
 const fixtureNow = Date.now();
 const isoStart = new Date(fixtureNow - 185 * 86_400_000).toISOString();
@@ -20,7 +29,7 @@ const populatedSnapshot = {
   status: 'active', current_term: term, entitlements: { features: { reporting: true }, limits: {} },
   trial_eligible: false, history: [term], payments: [payment], billing_profile: null, usage: { active_staff: 0, staff_limit: 3 },
   cancellation: null,
-  upcoming_notifications: [{ id: 'notice-1', notice_type: 'subscription_expiring_30_days', scheduled_for: isoEnd, status: 'pending' }],
+  upcoming_notifications: [{ id: 'notice-1', notice_type: 'subscription_expiring_3_days', scheduled_for: isoEnd, status: 'pending' }],
   invoices: [{ id: 'invoice-1', invoice_number: 'NX-2026-001', invoice_type: 'b2c', environment: 'test', gross_paise: 799000, currency: 'INR', issued_at: isoStart, pdf_available: true }],
   credit_notes: [{ id: 'credit-1', credit_note_number: 'CN-2026-001', invoice_id: 'invoice-1', gross_paise: 10000, issued_at: isoStart }],
   refunds: [{ id: 'refund-1', provider_refund_id: 'rf_fixture123', status: 'processed', amount_paise: 10000, created_at: isoStart }],
@@ -102,7 +111,7 @@ assert.ok(body.includes('NX-2026-001'));
 assert.ok(body.includes('CN-2026-001'));
 assert.ok(body.includes('rf_fixture123'));
 assert.ok(body.includes('processed'));
-assert.ok(body.includes('subscription expiring 30 days'));
+assert.ok(body.includes('subscription expiring 3 days'));
 assert.equal(view.root.findAllByType('button').filter((node: any) => text(node).includes('Download PDF')).length, 2, 'Invoice and credit-note PDFs remain available from canonical history.');
 assert.ok(!body.includes('Standard plan checkout'));
 assert.ok(!body.includes('Pay ₹'), 'The persistent dashboard cannot initiate a new charge.');

@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
@@ -9,7 +10,7 @@ Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
  if(req.method!=='POST')return json({error:'POST required'},405,origin);
  try {
-  const service=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
+  const service=createClient(Deno.env.get('SUPABASE_URL')!,resolveSupabaseServiceKey(name => Deno.env.get(name))!,{auth:{persistSession:false}});
   const token=req.headers.get('authorization')?.replace(/^Bearer\s+/i,'');
   if(!token)return json({error:'Sign in required'},401,origin);
   const {data:auth,error:authError}=await service.auth.getUser(token);

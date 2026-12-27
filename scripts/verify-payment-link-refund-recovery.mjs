@@ -426,8 +426,11 @@ function loadPaymentsHandler(options = {}) {
     ['../_shared/browserCors.ts', 'supabase/functions/_shared/browserCors.ts'],
     ['./payment-security.ts', 'supabase/functions/studioflow-payments/payment-security.ts'],
     ['./payment-link-security.ts', 'supabase/functions/studioflow-payments/payment-link-security.ts'],
+    ['./request-body.ts', 'supabase/functions/studioflow-payments/request-body.ts'],
+    ['../_shared/boundedResponse.ts', 'supabase/functions/_shared/boundedResponse.ts'],
     ['../_shared/webhookSecurity.ts', 'supabase/functions/_shared/webhookSecurity.ts'],
     ['../_shared/safeLogger.ts', 'supabase/functions/_shared/safeLogger.ts'],
+    ['../_shared/supabaseServiceKey.ts', 'supabase/functions/_shared/supabaseServiceKey.ts'],
   ].filter(([needle]) => entry.includes(needle)).map(([, file]) => read(file));
   // Email/receipt modules have their own suites; this worker-focused harness
   // stubs them so reconciliation, ordering and refund isolation stay isolated.

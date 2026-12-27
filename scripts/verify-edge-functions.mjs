@@ -163,8 +163,11 @@ assert.match(tawkConnectSource, /studioflow_accounts[\s\S]*?eq\('user_id', owner
   'Tawk owner connection requires an owner workspace');
 assert.match(tawkConnectSource, /admin\.rpc\(['"]studioflow_tawk_owner_connection['"]/,
   'Tawk owner connection uses the private service-role RPC');
-assert.match(tawkConnectSource, /SUPABASE_SERVICE_ROLE_KEY/,
-  'Tawk owner RPC is called from the server-side service-role client');
+assert.match(tawkConnectSource, /resolveSupabaseServiceKey\(/,
+  'Tawk owner RPC uses the replacement key first and retains a legacy fallback');
+const serviceKeyResolver = readFileSync('supabase/functions/_shared/supabaseServiceKey.ts', 'utf8');
+assert.ok(serviceKeyResolver.indexOf('SUPABASE_SECRET_KEY') < serviceKeyResolver.indexOf('SUPABASE_SERVICE_ROLE_KEY'),
+  'shared Edge key resolver prefers SUPABASE_SECRET_KEY over the legacy service-role key');
 assert.match(tawkConnectSource, /['"]Cache-Control['"]\s*:\s*['"]no-store/i,
   'Tawk owner responses are not cached');
 const tawkConfig = readFileSync('supabase/config.toml', 'utf8');

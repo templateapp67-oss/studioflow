@@ -189,7 +189,7 @@ export function rateLimit(options: RateLimitOptions): RequestHandler {
         warnedFallback = true;
         safeLogger.warn(
           `[rate-limit] '${options.name}' is using the per-process budget because the shared ` +
-            'store is not configured. Set SUPABASE_SERVICE_ROLE_KEY for a global ceiling.',
+            'store is not configured. Set SUPABASE_SECRET_KEY (legacy fallback: SUPABASE_SERVICE_ROLE_KEY) for a global ceiling.',
         );
       }
       const store = user?.id ? userStore : anonymousStore;

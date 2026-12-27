@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
+import { createBoundedFetch } from "./server/boundedFetch";
 import {
   VEDA_AI_MODE_IDS,
   VEDA_AI_SYSTEM_PROMPT,
@@ -322,6 +323,8 @@ async function startServer() {
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
+          timeout: 20_000,
+          fetch: createBoundedFetch(8 * 1024 * 1024),
           headers: {
             'User-Agent': 'aistudio-build',
           },
@@ -347,13 +350,17 @@ Return strictly valid JSON in this format:
 
       const text = response.text;
       if (text) {
-        const parsed = JSON.parse(text);
-        return res.json({ source: "ai", ...parsed });
+        const parsed = JSON.parse(text) as Record<string, unknown>;
+        return res.json({
+          source: "ai",
+          tagline: asString(parsed.tagline, 120),
+          bio: asString(parsed.bio, 1800),
+        });
       } else {
         throw new Error('Empty AI response');
       }
     } catch (err) {
-      safeLogger.error('Gemini generation error:', err instanceof Error ? err.message : 'unknown');
+      safeLogger.error('Gemini generation failed');
       // Fallback
       return res.json({
         source: "template",
@@ -388,6 +395,8 @@ Return strictly valid JSON in this format:
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
+          timeout: 45_000,
+          fetch: createBoundedFetch(8 * 1024 * 1024),
           headers: {
             'User-Agent': 'aistudio-build',
           },
@@ -433,12 +442,12 @@ Return strictly valid JSON in this format:
           notice: "Image generation model returned without an inline image part; using curated backup."
         });
       }
-    } catch (err: any) {
-      safeLogger.error("Gemini Image generation error:", err instanceof Error ? err.message : String(err ?? 'unknown'));
-      return res.json({
+    } catch {
+      safeLogger.error('Gemini image generation failed');
+      return res.status(503).json({
         success: false,
         imageUrl: null,
-        error: err?.message || "Failed to generate promotional image with AI.",
+        error: 'Image generation is temporarily unavailable. Please try again shortly.',
       });
     }
   }));
@@ -470,6 +479,8 @@ Return strictly valid JSON in this format:
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
+          timeout: 20_000,
+          fetch: createBoundedFetch(8 * 1024 * 1024),
           headers: {
             'User-Agent': 'aistudio-build',
           },
@@ -501,11 +512,18 @@ Return strictly JSON with the following keys:
 
       const text = response.text;
       if (text) {
-        return res.json({ source: "ai", ...JSON.parse(text) });
+        const parsed = JSON.parse(text) as Record<string, unknown>;
+        return res.json({
+          source: 'ai',
+          whatsapp: asString(parsed.whatsapp, 1800),
+          instagramCaption: asString(parsed.instagramCaption, 1800),
+          headline: asString(parsed.headline, 120),
+          badgeText: asString(parsed.badgeText, 80),
+        });
       }
-      throw new Error("Empty copy response");
+      throw new Error('Empty copy response');
     } catch (err) {
-      safeLogger.error("Copy generation error:", err instanceof Error ? err.message : String(err ?? 'unknown'));
+      safeLogger.error('Promo copy generation failed');
       return res.json({
         source: "template",
         whatsapp: `✨ *EXCLUSIVE SALON OFFER* ✨\n\nHey beautiful! Treat yourself to *${serviceName || 'our signature treatment'}* at *${businessName || 'our salon'}*.\n\n🎉 *Special Deal*: ${offer || 'Exclusive Discount This Week'}\n💰 *Price*: ₹${price ? price.toLocaleString('en-IN') : 'Special Rate'}\n\n📲 Book your appointment now!`,
@@ -543,7 +561,7 @@ Return strictly JSON with the following keys:
     if (!apiKey) return fallback();
 
     try {
-      const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
+      const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 45_000, fetch: createBoundedFetch(8 * 1024 * 1024), headers: { 'User-Agent': 'aistudio-build' } } });
       const response = await withTimeout(
         ai.models.generateContent({
           model: process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash',
@@ -565,7 +583,7 @@ Return strictly JSON with the following keys:
         notice: 'Written by AI from the details you supplied. Read it through and edit anything that does not sound like your studio before publishing.',
       });
     } catch (error) {
-      safeLogger.error('Veda AI content error:', error instanceof Error ? error.message : 'unknown');
+      safeLogger.error('Veda AI content generation failed');
       const draft = buildVedaFallbackContent(mode as any, details);
       return res.json({
         source: 'template',
@@ -607,6 +625,8 @@ Return strictly JSON with the following keys:
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
+          timeout: 20_000,
+          fetch: createBoundedFetch(8 * 1024 * 1024),
           headers: {
             'User-Agent': 'aistudio-build',
           },
@@ -653,8 +673,8 @@ Return strictly valid JSON in this format:
 
       if (recommendations.length === 0) throw new Error('AI response had no usable recommendations');
       return sendJson(res, 200, { source: 'ai', recommendations });
-    } catch (error) {
-      safeLogger.error('AI recommendations error:', error instanceof Error ? error.message : error);
+    } catch {
+      safeLogger.error('AI recommendations generation failed');
       return sendJson(res, 200, fallback('Curated recommendation matching your style and beauty preferences.'));
     }
   }));

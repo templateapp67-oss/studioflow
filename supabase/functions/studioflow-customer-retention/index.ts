@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // @ts-ignore Supabase Edge runtime pinned npm import.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { sendRetentionMessage, type RetentionRecipient } from './core.ts';
@@ -14,7 +15,7 @@ Deno.serve(async (request: Request) => {
   if (!/^[a-f0-9]{64}$/.test(workerToken)) return Response.json({ error: 'Unauthorized' }, { status: 401, headers });
 
   try {
-    const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    const db = createClient(Deno.env.get('SUPABASE_URL')!, resolveSupabaseServiceKey(name => Deno.env.get(name))!, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const verification = await db.rpc('studioflow_verify_retention_worker', { p_token: workerToken });

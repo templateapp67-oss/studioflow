@@ -638,6 +638,8 @@ export function OwnerPlanBilling({
   const [receiptError, setReceiptError] = useState("");
   const [shareFallbackText, setShareFallbackText] = useState("");
   const [shareMessage, setShareMessage] = useState("");
+  const [termReminderPreference, setTermReminderPreference] = useState<boolean | null>(null);
+  const [termReminderDays, setTermReminderDays] = useState(3);
   const [reminderPreference, setReminderPreference] = useState<boolean | null>(null);
   const [reminderInAppPreference, setReminderInAppPreference] = useState<boolean | null>(null);
   const [reminderDraftEnabled, setReminderDraftEnabled] = useState(false);
@@ -935,6 +937,8 @@ export function OwnerPlanBilling({
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange(event => {
       if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT' && event !== 'USER_UPDATED') return;
+      setTermReminderPreference(null);
+      setTermReminderDays(3);
       setReminderPreference(null);
       setReminderInAppPreference(null);
       setReminderPreferenceLoaded(false);
@@ -1564,6 +1568,55 @@ export function OwnerPlanBilling({
     }
   };
 
+  useEffect(() => {
+    const termId = snapshot?.current_term?.id;
+    if (!termId) {
+      setTermReminderPreference(null);
+      setTermReminderDays(3);
+      return;
+    }
+    let active = true;
+    void (async () => {
+      const { data, error } = await supabase.rpc('studioflow_owner_subscription_reminder', {
+        p_workspace_term_id: termId,
+      });
+      if (!active) return;
+      if (error || !data || typeof data !== 'object') {
+        setTermReminderPreference(null);
+        setReminderPreferenceError('This term’s renewal preference is unavailable. Retry loading your billing settings.');
+        return;
+      }
+      const result = data as { renewal_reminder_enabled?: unknown; reminder_days_before?: unknown };
+      setTermReminderPreference(result.renewal_reminder_enabled === true);
+      setTermReminderDays(Number.isSafeInteger(result.reminder_days_before) ? Number(result.reminder_days_before) : 3);
+    })();
+    return () => { active = false; };
+  }, [snapshot?.current_term?.id, refreshKey]);
+
+  const saveTermRenewalReminderPreference = async (enabled: boolean) => {
+    const termId = snapshot?.current_term?.id;
+    if (!termId || reminderPreferenceSaving) return;
+    setReminderPreferenceSaving(true);
+    setReminderPreferenceError('');
+    setReminderPreferenceMessage('');
+    try {
+      const { data, error } = await supabase.rpc('studioflow_set_subscription_renewal_reminder', {
+        p_workspace_term_id: termId,
+        p_enabled: enabled,
+      });
+      if (error || !data || typeof data !== 'object') throw error || new Error('Preference save was not confirmed.');
+      const result = data as { renewal_reminder_enabled?: unknown; reminder_days_before?: unknown };
+      setTermReminderPreference(result.renewal_reminder_enabled === true);
+      setTermReminderDays(3);
+      setReminderPreferenceMessage('This subscription term’s three-day reminder preference was saved to your owner account.');
+      refresh();
+    } catch {
+      setReminderPreferenceError('Could not save this term’s renewal reminder preference. Your previous saved setting is unchanged; retry when available.');
+    } finally {
+      setReminderPreferenceSaving(false);
+    }
+  };
+
   const saveRenewalReminderPreferences = async () => {
     if (reminderPreferenceSaving || reminderPreferenceLoading) return;
     setReminderPreferenceSaving(true);
@@ -2131,7 +2184,7 @@ export function OwnerPlanBilling({
 
       <section className="workspace-card" aria-label="Renewal reminder settings">
         <h2>Renewal reminders</h2>
-        <p className="muted">Optional in-app reminders for an upcoming subscription term. Turning this on does not create a payment mandate or charge your account. One-time prepaid plans renew only when you choose to pay manually.</p>
+        <p className="muted">Optional in-app reminders are controlled by both your account-level channel consent and this exact subscription term’s preference. Turning either on does not create a payment mandate or charge your account. One-time prepaid plans renew only when you choose to pay manually.</p>
         {reminderPreferenceLoading ? <p role="status">Loading your saved reminder settings…</p> : null}
         {reminderPreferenceError ? <p role="alert" className="nx-receipt__note--error">{reminderPreferenceError} <button type="button" className="underline" onClick={() => setRefreshKey(value => value + 1)}>Retry load</button></p> : null}
         {!reminderPreferenceLoading && reminderPreferenceLoaded ? <fieldset className="mt-3 grid gap-3" disabled={reminderPreferenceSaving}>
@@ -2153,6 +2206,14 @@ export function OwnerPlanBilling({
             <span>In-app inbox <span className="muted">(currently the only configured renewal reminder channel)</span></span>
           </label>
           <p className="muted text-sm">Email and WhatsApp renewal reminders are not enabled here because no subscription reminder dispatcher/consent path is verified for those channels.</p>
+          {snapshot?.current_term ? <div className="rounded border p-3">
+            <p className="font-semibold">This term only · {termReminderDays} days before expiry</p>
+            <p className="muted text-sm">The default for a new purchased term is on; your saved choice applies only to term {snapshot.current_term.id.slice(0, 8)}. Account-level opt-out still suppresses all optional reminders.</p>
+            {termReminderPreference === null ? <p role="status">Loading this term’s saved reminder preference…</p> : <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={termReminderPreference} disabled={reminderPreferenceSaving} onChange={event => void saveTermRenewalReminderPreference(event.currentTarget.checked)} />
+              <span>Send the three-day in-app reminder for this subscription term</span>
+            </label>}
+          </div> : <p className="muted text-sm">A term-specific reminder setting is available once an active subscription term is loaded.</p>}
           <button type="button" className="primary-action justify-self-start" disabled={reminderPreferenceSaving || (reminderDraftEnabled === reminderPreference && reminderDraftInApp === reminderInAppPreference)} onClick={() => void saveRenewalReminderPreferences()}>
             {reminderPreferenceSaving ? 'Saving…' : 'Save reminder settings'}
           </button>

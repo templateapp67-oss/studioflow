@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // NEXORA salon-owned WhatsApp webhook and booking assistant.
 // Meta's signature is checked over the exact raw body before parsing.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
@@ -188,7 +189,7 @@ function menuText(salonName: string, services: Json[]) {
 }
 async function createWhatsAppPaymentLink(bookingId: string) {
   const base = env('SUPABASE_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceKey = resolveSupabaseServiceKey(name => env(name));
   if (!base || !serviceKey) return { ok: false, reason: 'payment_service_not_configured' };
   const response = await fetch(base + '/functions/v1/studioflow-payments', {
     method: 'POST',
@@ -240,7 +241,7 @@ async function ensureWhatsAppCustomer(db: any, phoneDigits: string, customerName
 
 async function cancelWhatsAppPaymentLink(bookingId: string) {
   const base = env('SUPABASE_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceKey = resolveSupabaseServiceKey(name => env(name));
   if (!base || !serviceKey) return { ok: false, reason: 'payment_service_not_configured' };
   const response = await fetch(base + '/functions/v1/studioflow-payments', {
     method: 'POST',
@@ -807,7 +808,7 @@ Deno.serve(async (req: Request) => {
     headers: browserCorsHeaders(origin, 'authorization, apikey, content-type, x-hub-signature-256', 'GET, POST, OPTIONS'),
   });
   const supabaseUrl = env('SUPABASE_URL');
-  const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceKey = resolveSupabaseServiceKey(name => env(name));
   if (!supabaseUrl || !serviceKey) return json({ error: 'WhatsApp webhook is missing server credentials.' }, 503);
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 

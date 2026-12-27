@@ -1,3 +1,4 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 // NEXORA per-salon WhatsApp connection service.
 // The browser submits Meta's short-lived code and session identifiers.
 // The code exchange, business access token and app secret stay server-side.
@@ -133,7 +134,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = env('SUPABASE_URL');
-    const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
+    const serviceKey = resolveSupabaseServiceKey(name => env(name));
     if (!supabaseUrl || !serviceKey) return respond({ error: 'WhatsApp service is missing server credentials.' }, 503);
 
     const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

@@ -457,6 +457,18 @@ const notificationPreferencesMigration = readFileSync(
 await db.exec(notificationPreferencesMigration);
 await db.exec(notificationPreferencesMigration);
 
+// Replay current billing-reminder RPC migrations in the same disposable catalog
+// so browser RPC inventory checks distinguish staged schema from missing schema.
+for (const file of [
+  '20261214160000_studioflow_subscription_payment_in_app_notification.sql',
+  '20261214170000_studioflow_subscription_renewal_reminders.sql',
+  '20261214210000_subscription_term_renewal_reminder_preference.sql',
+]) {
+  const sql = readFileSync('supabase/migrations/' + file, 'utf8');
+  await assertMigrationRollback(db, sql, file);
+  await db.exec(sql);
+}
+
 // Replay the new private issuer profile and GSTIN-only customer projection in
 // the same disposable database before verifying the browser RPC inventory.
 for (const file of [

@@ -1,4 +1,6 @@
+import { resolveSupabaseServiceKey } from "../_shared/supabaseServiceKey.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
+import { readBoundedResponseText, ResponseBodyTooLargeError } from "../_shared/boundedResponse.ts";
 import { safeLogger } from "../_shared/safeLogger.ts";
 import {
   sanitizeRazorpayFailure,
@@ -216,7 +218,7 @@ Deno.serve(async (request: Request) => {
 
   // Auth and commercial operations always use the same verified project.
   const authProjectUrl = env("SUPABASE_URL");
-  const authServiceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+  const authServiceKey = resolveSupabaseServiceKey(name => env(name));
   const databaseTarget = resolveSubscriptionDatabaseTarget({
     authProjectUrl,
     authServiceKey,
@@ -337,7 +339,26 @@ Deno.serve(async (request: Request) => {
     }
 
     let payload: unknown = null;
-    const raw = await response.text();
+    let raw = "";
+    try {
+      raw = await readBoundedResponseText(response, 1024 * 1024);
+    } catch (error) {
+      const diagnostics: RazorpayProviderFailure = {
+        providerStatus: response.status,
+        providerCode: error instanceof ResponseBodyTooLargeError
+          ? "RAZORPAY_RESPONSE_TOO_LARGE"
+          : "RAZORPAY_RESPONSE_READ_FAILED",
+        providerRequestId: response.headers.get("x-razorpay-request-id"),
+      };
+      safeLogger.error("Razorpay API response could not be read safely", {
+        request_id: requestId,
+        stage,
+        provider_status: diagnostics.providerStatus,
+        provider_code: diagnostics.providerCode,
+        provider_request_id: diagnostics.providerRequestId,
+      });
+      throw new RazorpayProviderError(diagnostics);
+    }
     try {
       payload = raw ? JSON.parse(raw) : null;
     } catch {
