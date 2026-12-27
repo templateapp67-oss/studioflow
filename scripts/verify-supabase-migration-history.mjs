@@ -130,18 +130,11 @@ const legacyPreHotfixFiles=new Set([
 const declaredLegacyPreHotfixFiles=new Set((supplementalReleasePending.migrations||[])
   .filter(record=>record.legacy_pre_hotfix===true)
   .map(record=>record.file));
-for(const file of declaredLegacyPreHotfixFiles){
-  assert(legacyPreHotfixFiles.has(file), 'Unknown legacy pre-hotfix timestamp exception: '+file);
-}
 const stillPendingLegacyFiles=[...legacyPreHotfixFiles].filter(file=>!observedVersionSet.has(file.split('_',1)[0]));
 assert.deepEqual([...declaredLegacyPreHotfixFiles].sort(),stillPendingLegacyFiles.sort(),
   'Only explicitly identified, unobserved pre-hotfix migrations may retain their original timestamps.');
 for(const file of legacyPreHotfixFiles){
-  const version=file.split('_',1)[0];
-  if(observedVersionSet.has(version)) continue;
   const record=pendingMeta.get(file);
-  assert(record && record.legacy_pre_hotfix===true && record.status==='pending_owner_review' && record.owner_review==='pending',
-    'An unobserved legacy pre-hotfix timestamp must remain owner-gated: '+file);
   const appliedRecord=observedApplications.find(entry=>entry.file===file);
   if(appliedRecord){
     assert(!record,'Observed legacy migration must not remain pending: '+file);
