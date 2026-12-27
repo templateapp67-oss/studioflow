@@ -729,3 +729,12 @@
   font-weight: 750;
   text-decoration: none;
 }
+
+/* Step 2 loading and validation states remain visible inside the scroll body. */
+.cr-quick-booking .cr-step2-skeleton-row{display:flex;gap:9px;overflow:hidden;padding:2px 0 10px}
+.cr-quick-booking .cr-step2-skeleton-row span{display:block;flex:0 0 110px;height:74px;border-radius:12px;background:linear-gradient(100deg,#f1f2f5 25%,#e5e7eb 45%,#f1f2f5 65%);background-size:220% 100%;animation:cr-step2-shimmer 1.25s linear infinite}
+.cr-quick-booking .cr-step2-slot-skeleton{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 14px}
+.cr-quick-booking .cr-step2-slot-skeleton span{display:block;min-height:46px;border-radius:11px;background:linear-gradient(100deg,#f1f2f5 25%,#e5e7eb 45%,#f1f2f5 65%);background-size:220% 100%;animation:cr-step2-shimmer 1.25s linear infinite}
+.cr-quick-booking .cr-step2-continue-hint{display:block;margin-top:7px;text-align:center;color:var(--cr-fast-muted);font-size:11px;line-height:1.4}
+@keyframes cr-step2-shimmer{to{background-position-x:-220%}}
+@media(prefers-reduced-motion:reduce){.cr-quick-booking .cr-step2-skeleton-row span,.cr-quick-booking .cr-step2-slot-skeleton span{animation:none;background:#eef0f4}}
