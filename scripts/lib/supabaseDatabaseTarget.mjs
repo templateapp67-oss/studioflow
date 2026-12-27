@@ -45,10 +45,10 @@ export function validateSupabaseDatabaseTarget(rawUrl, expectedProjectRef) {
   }
 
   const hostname = target.hostname.toLowerCase();
-  const direct = hostname === \`db.\${expectedProjectRef}.supabase.co\`
+  const direct = hostname === 'db.' + expectedProjectRef + '.supabase.co'
     && target.username === 'postgres';
   const sessionPooler = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.pooler\.supabase\.com$/.test(hostname)
-    && target.username === \`postgres.\${expectedProjectRef}\`;
+    && target.username === 'postgres.' + expectedProjectRef;
 
   if (direct) return { ok: true, mode: 'direct', hostname };
   if (sessionPooler) return { ok: true, mode: 'session-pooler', hostname };
