@@ -29,7 +29,7 @@ export const findSalonForBooking=<T extends Salon>(salons:T[],booking:{payload?:
 };
 export type Booking={id:string;owner_id:string;status:string;slot_pass_code?:string|null;booking_reference?:string|null;slot_revision?:number;branch_id?:string|null;starts_at?:string;ends_at?:string;hold_expires_at?:string;web_checkout_method?:'online'|'venue'|null;total_amount?:number;advance_paid?:number;paid_amount?:number;remaining_amount?:number;payment_status?:string;payload:any};
 export type Slot={time:string;label:string;available?:boolean;stylistId:string;branchId?:string;branchName?:string};
-export const menu=(s:Salon)=>Array.isArray(s?.content?.services)?s.content.services.filter(isBookingServiceActive):[];
+export const menu=(s:Salon)=>{const unique=new Map<string,Service>();for(const service of (Array.isArray(s?.content?.services)?s.content.services:[])){if(isBookingServiceActive(service)&&!unique.has(service.id))unique.set(service.id,service);}return [...unique.values()];};
 export const staff=(s:Salon)=>Array.isArray(s?.content?.stylists)?s?.content?.stylists:[];
 export const rupees=(n:unknown)=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
 export const starting=(s:Salon)=>{const p=menu(s).map(x=>Number(x.price)).filter(Number.isFinite);return p.length?Math.min(...p):null;};
