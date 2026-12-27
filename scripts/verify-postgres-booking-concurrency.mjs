@@ -289,6 +289,9 @@ try {
   await setup.query('reset role');
   console.log('PASS: anon/authenticated cannot read payment orders, MFA policy is RESTRICTIVE, and service_role ACLs remain intact.');
 
+  // The Section 02 idempotency checks intentionally leave a website booking.
+  // Clear their fixtures before the independent normalized cross-ledger race tests.
+  await clean();
   const secondNormalizedStaff=crypto.randomUUID(), foreignSalon=crypto.randomUUID(), foreignOrg=crypto.randomUUID(), foreignStaff=crypto.randomUUID();
   await setup.query("insert into public.staff(id,salon_id,full_name) values($1,$2,'Second normalized specialist')",[secondNormalizedStaff,normSalon]);
   await setup.query("insert into public.salons(id,owner_id,organization_id,slug) values($1,$2,$3,'other-owner-salon')",[foreignSalon,inkOwner,foreignOrg]);
