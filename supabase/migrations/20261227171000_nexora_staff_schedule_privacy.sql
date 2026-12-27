@@ -7,7 +7,7 @@ do $migration$
 declare
   target_table text;
   target_policy record;
-  column_name text;
+  v_column_name text;
 begin
   foreach target_table in array array['staff_schedules', 'staff_services'] loop
     -- These tables contain tenant-specific data. Fail closed even if a target
@@ -30,16 +30,16 @@ begin
 
     -- Revoke broad anonymous/PUBLIC grants, including any column-level grant.
     execute format('revoke all privileges on table public.%I from public, anon', target_table);
-    for column_name in
-      select column_name
-      from information_schema.column_privileges
+    for v_column_name in
+      select cp.column_name
+      from information_schema.column_privileges cp
       where table_schema = 'public'
         and table_name = target_table
         and grantee in ('PUBLIC', 'anon')
     loop
       execute format(
         'revoke all privileges (%I) on table public.%I from public, anon',
-        column_name, target_table
+        v_column_name, target_table
       );
     end loop;
 

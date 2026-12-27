@@ -148,6 +148,42 @@
         "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
         "source_blob_sha": "78faee7a37e4704e1298bd5509301da22ba561ac"
       }
+    },
+    {
+      "version": "20261227170000",
+      "file": "20261227170000_studioflow_website_booking_idempotency.sql",
+      "name": "studioflow_website_booking_idempotency",
+      "git_blob_sha": "92ed87fbdbd0ef3b3af89a5f4b806dc188e3a84c",
+      "purpose": "Section 02 BK-01: add request-ID idempotency and safe replay for published website bookings using the existing Android request ledger.",
+      "sha256": "8a36b620e234cab086b39290e42a281d670160afa208a883d219026014d3132e",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review",
+      "reason": "New additive Section 02 migration. Not applied to production. Recorded for owner review and isolated validation only; a separate protected production release requires explicit approval."
+    },
+    {
+      "version": "20261227171000",
+      "file": "20261227171000_nexora_staff_schedule_privacy.sql",
+      "name": "nexora_staff_schedule_privacy",
+      "git_blob_sha": null,
+      "purpose": "Section 02 SEC-01: keep staff schedules and staff-service mappings private behind tenant-scoped RLS while preserving the published availability RPC path.",
+      "sha256": "376c66a009ca22aa435ecc04188955d8b235199a8215b08b1ae0dac17d210ace",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review",
+      "reason": "New additive Section 02 migration. Not applied to production. Recorded for owner review and isolated validation only; a separate protected production release requires explicit approval."
+    },
+    {
+      "version": "20261227172000",
+      "file": "20261227172000_studioflow_payment_orders_mfa_policy_reconcile.sql",
+      "name": "studioflow_payment_orders_mfa_policy_reconcile",
+      "git_blob_sha": "4e4d3290c4579519a09de2141911bb1959878194",
+      "purpose": "Section 02 SEC-02: enforce restrictive MFA for authenticated payment-order access while retaining service-role payment-worker privileges.",
+      "sha256": "fb82b6ebecc5c93218c8e764b6e7457cfeaa267eb95c93fe99328ef4e07ff3ac",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review",
+      "reason": "New additive Section 02 migration. Not applied to production. Recorded for owner review and isolated validation only; a separate protected production release requires explicit approval."
     }
   ],
   "deferred_owner_review": [
