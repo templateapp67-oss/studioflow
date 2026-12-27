@@ -148,6 +148,18 @@
         "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
         "source_blob_sha": "78faee7a37e4704e1298bd5509301da22ba561ac"
       }
+    },
+    {
+      "version": "20261227181932",
+      "file": "20261227181932_studioflow_revoked_session_guard.sql",
+      "name": "studioflow_revoked_session_guard",
+      "purpose": "Reject revoked Auth sessions on the Data API and notification Realtime RLS while preserving tenant and MFA guards.",
+      "reason": "Real isolated PostgreSQL/PostgREST and Supabase Auth test reproduced unexpired JWT replay after global sign-out. Forward-only fix pending independent owner review and protected release.",
+      "sha256": "93c4a71db791db8d87403fe887c0ba747ce5e21b72756ba7784f7996284500d8",
+      "git_blob_sha": "bb35eaa9ba9654b086a6079a6f7b104968beb6ba",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
   "deferred_owner_review": [
