@@ -1,13 +1,18 @@
 import { readFile } from "node:fs/promises";
 
-// Publishing changes a real, external voice agent. Keep it out of CI and
-// require an explicit local operator action before credentials or network I/O.
+// Dograh changes are real external mutations. Require an explicit operation.
+// --configure saves provider/model/knowledge and a workflow draft only.
+// --publish publishes that saved draft.
+// --enable-widget changes the public website embedding configuration.
 if (process.env.CI || process.env.GITHUB_ACTIONS) {
-  throw new Error("Dograh publishing is disabled in CI; use the private Dograh dashboard.");
+  throw new Error("Dograh administration is disabled in CI; run locally with a trusted operator key.");
 }
-if (!process.argv.includes("--apply")) {
-  throw new Error("Dograh publishing requires explicit --apply from a trusted local operator.");
+const requestedOperations = ["--preflight", "--configure", "--publish", "--enable-widget"]
+  .filter((flag) => process.argv.includes(flag));
+if (requestedOperations.length !== 1) {
+  throw new Error("Choose exactly one operation: --preflight, --configure, --publish, or --enable-widget.");
 }
+const OPERATION = requestedOperations[0];
 
 const API_BASE = `${(process.env.DOGRAH_API_URL || "https://api.dograh.com").replace(/\/$/, "")}/api/v1`;
 const WORKFLOW_ID = 16972;
@@ -423,7 +428,7 @@ function pickNode(nodes, type, predicate, label) {
   return matches[0];
 }
 
-async function updateAndPublishWorkflow(modelConfigurationUuid, documentUuid) {
+async function saveWorkflowDraft(modelConfigurationUuid, documentUuid) {
   const current = await api(`/workflow/fetch/${WORKFLOW_ID}`, {
     label: "fetch existing Nexora Salon workflow",
   });
@@ -469,6 +474,26 @@ async function updateAndPublishWorkflow(modelConfigurationUuid, documentUuid) {
     },
   });
 
+  return { modelConfigurationUuid, documentUuid };
+}
+
+async function publishSavedWorkflow() {
+  const current = await api(`/workflow/fetch/${WORKFLOW_ID}`, {
+    label: "verify saved Nexora Salon workflow draft before publishing",
+  });
+  must(current.id === WORKFLOW_ID, "Dograh returned a different workflow ID.");
+  must(String(current.name || "").toLowerCase().includes("nexora salon"),
+    "Workflow 16972 is not named for Nexora Salon; refusing to publish.");
+  const modelUuid = current.workflow_configurations?.model_configuration_override?.model_configuration_uuid;
+  must(modelUuid, "No saved Gemini model configuration is attached to the workflow draft.");
+  const nodes = current.workflow_definition?.nodes;
+  must(Array.isArray(nodes), "Workflow draft has no node list.");
+  const linkedNodes = nodes.filter((node) =>
+    ["startCall", "agentNode"].includes(node.type) &&
+    Array.isArray(node.data?.document_uuids) &&
+    node.data.document_uuids.length > 0
+  );
+  must(linkedNodes.length >= 2, "Verified-information knowledge document is not attached to the expected workflow nodes.");
   const published = await api(`/workflow/${WORKFLOW_ID}/publish`, {
     method: "POST",
     label: "publish Nexora Salon Gemini workflow",
@@ -544,22 +569,40 @@ async function enableAndVerifyWidget(expectedToken) {
 }
 
 async function main() {
-  console.log("Dograh configuration started for workflow 16972. Credentials are not printed.");
+  console.log(`Dograh operation ${OPERATION} started for workflow 16972. Credentials are not printed.`);
   const preflight = await preflightDograhState();
-  console.log("PASS: existing workflow graph and embed token match this PR; preflight completed without writes.");
-  await verifyGoogleModelAccess();
-  const provider = await ensureGoogleProviderConnection();
-  const model = await ensureRealtimeModelConfiguration(provider.uuid);
-  const knowledge = await ensureKnowledgeDocument();
-  const published = await updateAndPublishWorkflow(model.uuid, knowledge.document_uuid);
-  const widget = await enableAndVerifyWidget(preflight.expectedToken);
+  console.log("PASS: existing workflow identity, graph and embed token verified.");
 
-  console.log("PASS: Google AI Studio provider connection is saved; the key was verified against the live Gemini Flash API without revealing it.");
-  console.log("PASS: Gemini 3.8 Live Realtime and Gemini Flash background LLM validated by Dograh.");
-  console.log(`PASS: verified-information document is processed (retrieval=full_document, status=${knowledge.processing_status}).`);
-  console.log(`PASS: workflow 16972 published (version ${published.version_number}).`);
-  console.log(`PASS: website embed is active for ${widget.domain}, Voice Agent, Floating Widget; public config resolves to workflow ${widget.workflowId}.`);
-  console.log("NOTICE: no salon service, price, address, hour, or policy facts were invented; no appointment write or notification integration was added.");
+  if (OPERATION === "--preflight") {
+    await verifyGoogleModelAccess();
+    console.log("PASS: Google key and requested Gemini models verified. No Dograh writes were made.");
+    return;
+  }
+
+  if (OPERATION === "--configure") {
+    await verifyGoogleModelAccess();
+    const provider = await ensureGoogleProviderConnection();
+    const model = await ensureRealtimeModelConfiguration(provider.uuid);
+    const knowledge = await ensureKnowledgeDocument();
+    await saveWorkflowDraft(model.uuid, knowledge.document_uuid);
+    console.log("PASS: Google provider and Gemini model configuration saved.");
+    console.log(`PASS: verified-information document processed (status=${knowledge.processing_status}).`);
+    console.log("PASS: workflow draft saved. It has NOT been published and website embedding was NOT changed.");
+    return;
+  }
+
+  if (OPERATION === "--publish") {
+    const published = await publishSavedWorkflow();
+    console.log(`PASS: workflow 16972 published (version ${published.version_number}).`);
+    console.log("NOTICE: website embedding was not changed.");
+    return;
+  }
+
+  if (OPERATION === "--enable-widget") {
+    const widget = await enableAndVerifyWidget(preflight.expectedToken);
+    console.log(`PASS: website embed active for ${widget.domain}, Voice Agent, Floating Widget; public config resolves to workflow ${widget.workflowId}.`);
+    return;
+  }
 }
 
 main().catch((error) => {
