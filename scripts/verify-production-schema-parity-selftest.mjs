@@ -72,7 +72,28 @@ assert.equal(validateSupabaseDatabaseTarget(
   `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres?sslmode=disable`,
   projectRef,
 ).ok, false, 'TLS opt-out query parameters are rejected');
-ok('direct and IPv4 session-pooler targets are pinned to the expected project; transaction mode and TLS opt-outs are rejected');
+
+const quotedUrl = validateSupabaseDatabaseTarget(
+  `"postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres"`,
+  projectRef,
+);
+assert.equal(quotedUrl.ok, false, 'quoted environment secrets are rejected');
+assert.match(quotedUrl.reason, /without surrounding quotes/);
+const commandUrl = validateSupabaseDatabaseTarget(
+  `psql 'postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres'`,
+  projectRef,
+);
+assert.equal(commandUrl.ok, false, 'a CLI command is not accepted as a connection URI');
+assert.match(commandUrl.reason, /must start with postgres/);
+const malformedUrl = validateSupabaseDatabaseTarget(
+  `postgresql://postgres:fixture-password@[not-an-ipv6-address]/postgres`,
+  projectRef,
+);
+assert.equal(malformedUrl.ok, false, 'malformed URL authority is rejected');
+assert.match(malformedUrl.reason, /syntax is invalid/);
+assert.doesNotMatch(malformedUrl.reason, /fixture-password/,
+  'malformed URL diagnostics must never echo credentials');
+ok('direct and IPv4 session-pooler targets are pinned to the expected project; transaction mode, TLS opt-outs and malformed secret formats are rejected safely');
 
 
 // A simulated production, described as literal answers to the queries the
