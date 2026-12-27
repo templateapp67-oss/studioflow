@@ -64,7 +64,7 @@ try {
   node scripts/configure-dograh-agent.mjs --preflight
   if ($LASTEXITCODE -ne 0) { throw "Dograh preflight failed; stop here." }
 
-  node scripts/configure-dograh-agent.mjs --configure
+  node scripts/configure-dograh-agent.mjs --configure --apply
   if ($LASTEXITCODE -ne 0) { throw "Dograh configuration failed; do not publish." }
 } finally {
   Remove-Item Env:DOGRAH_API_TOKEN -ErrorAction SilentlyContinue
@@ -73,14 +73,14 @@ try {
 }
 ```
 
-After configuration succeeds, run `node scripts/configure-dograh-agent.mjs --publish` only when the owner explicitly approves publishing the new live workflow version. After publish is confirmed, run `node scripts/configure-dograh-agent.mjs --enable-widget` to activate the public website widget. Keep the same PowerShell window and secret environment for these commands; the `finally` block above clears them when the block exits. If it has already exited, re-enter the two secrets with the same secure prompt function before running either operation.
+After configuration succeeds, run `node scripts/configure-dograh-agent.mjs --publish --apply` only when the owner explicitly approves publishing the new live workflow version. After publish is confirmed, run `node scripts/configure-dograh-agent.mjs --enable-widget --apply` to activate the public website widget. Keep the same PowerShell window and secret environment for these commands; the `finally` block above clears them when the block exits. If it has already exited, re-enter the two secrets with the same secure prompt function before running either operation.
 
 The script refuses to run in CI. It checks the existing embed token against the PR loader and never rotates it. An inactive existing embed is allowed through preflight specifically so the separate `--enable-widget` operation can activate that same token.
 
 The automated desktop/Android evidence worksheet is `docs/integrations/DOGRAH-PR384-TEST-EVIDENCE-TEMPLATE.md`. The worksheet must be filled with real-device results; offline tests do not replace microphone/WebRTC calls.
 
 
-Configure and publish the agent in the private Dograh dashboard, not in GitHub Actions. Dograh-related repository CI performs offline verification only and does not require Dograh or Gemini API secrets. The optional local administrator script `scripts/configure-dograh-agent.mjs` refuses CI execution and refuses to run without an explicit `--apply` opt-in; do not execute it without authorized access to the existing agent.
+Dograh-related repository CI performs offline verification only and never requires Dograh or Gemini API secrets. The local administrator script refuses CI execution. Read-only `--preflight` needs no `--apply`; every mutating operation (`--configure`, `--publish`, `--enable-widget`) requires a separate `--apply` argument and owner approval.
 
 ## Website embed
 
@@ -159,6 +159,20 @@ Read the stated preferences back once. Then say clearly that this was only discu
 ### End Call — Closing
 
 Thank the visitor warmly in their language. If they shared appointment preferences, remind them that no booking has been made and they must use the salon's approved contact route for confirmation.
+
+## Salon fact verification matrix
+
+**UNVERIFIED — DO NOT PRESENT AS FACT:** No owner-approved source has been supplied in this repository for salon service names/descriptions, service prices/taxes/offers, opening hours/holiday schedule, physical address/directions, service durations/availability, cancellation/rescheduling policies, or official phone/WhatsApp/email contact details.
+
+| Information class | Permitted response until approved source is uploaded |
+| --- | --- |
+| Service catalogue, prices, offers, tax, duration | State that the detail is not verified; do not estimate or borrow SalonOS subscription prices. |
+| Opening hours, holidays, address, directions | State that the detail is not verified; do not infer from a map, city, template, or old test fixture. |
+| Booking rules, cancellation, availability | State that no verified policy or live availability source is connected. |
+| Contact route | Refer only to contact details actually published on the official salon website; otherwise do not invent a number, email, URL, or WhatsApp destination. |
+| Appointment enquiry | Conversation-only. Never claim it is noted, recorded, saved, submitted, forwarded, or that staff will confirm/call back. |
+
+Safe fallback wording: “I don’t have verified information for that yet. Please check the salon’s officially published details.” For appointment requests: “We can discuss your preference here, but it is not saved or sent and no appointment is booked. Please contact the salon using its published contact details.”
 
 ## Knowledge base — owner data required
 

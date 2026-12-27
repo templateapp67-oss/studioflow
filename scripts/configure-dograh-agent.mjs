@@ -7,12 +7,24 @@ import { readFile } from "node:fs/promises";
 if (process.env.CI || process.env.GITHUB_ACTIONS) {
   throw new Error("Dograh administration is disabled in CI; run locally with a trusted operator key.");
 }
+const allowedArguments = new Set(["--preflight", "--configure", "--publish", "--enable-widget", "--apply"]);
+const suppliedArguments = process.argv.slice(2);
+if (suppliedArguments.some((argument) => !allowedArguments.has(argument))) {
+  throw new Error("Unsupported argument. Choose one operation and use --apply only for an approved mutation.");
+}
 const requestedOperations = ["--preflight", "--configure", "--publish", "--enable-widget"]
-  .filter((flag) => process.argv.includes(flag));
+  .filter((flag) => suppliedArguments.includes(flag));
 if (requestedOperations.length !== 1) {
   throw new Error("Choose exactly one operation: --preflight, --configure, --publish, or --enable-widget.");
 }
 const OPERATION = requestedOperations[0];
+const applyRequested = suppliedArguments.includes("--apply");
+if (OPERATION === "--preflight" && applyRequested) {
+  throw new Error("--preflight is read-only and must not include --apply.");
+}
+if (OPERATION !== "--preflight" && !applyRequested) {
+  throw new Error("Dograh mutations require an explicit --apply opt-in after owner approval.");
+}
 
 const API_BASE = `${(process.env.DOGRAH_API_URL || "https://api.dograh.com").replace(/\/$/, "")}/api/v1`;
 const WORKFLOW_ID = 16972;
@@ -288,7 +300,7 @@ This website agent has no verified appointment database, booking API, calendar a
 The agent may discuss a visitor’s preferences during the current call, but:
 - The preferences are not stored or sent to the salon.
 - No appointment or slot is reserved.
-- No staff member is notified.
+- No staff member is notified or will confirm/call back.\n- No enquiry is noted, recorded, stored, submitted, or forwarded.
 - The agent must never say that it has noted, submitted, forwarded, confirmed, booked, cancelled, or rescheduled an appointment.
 - If the visitor wants an appointment, explain that the voice conversation cannot submit it and direct them to contact the salon through a contact method that is officially published on the salon website. Do not invent a URL, email, phone number, or WhatsApp number.
 
@@ -391,7 +403,7 @@ const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
 - Use only verified facts from the knowledge document attached to this workflow. The current document explicitly says the owner-approved service catalogue, prices, hours, address, holiday rules, policies, and official contact details have not been supplied. Never guess or invent them.
 - Do not substitute the subscription prices of SalonOS software for salon service prices.
 - This release has no booking, calendar, availability, CRM, enquiry-storage, webhook, SMS, WhatsApp, payment, or staff-notification tool.
-- You may discuss the visitor's preferred service, date, and time during the current call. These details are not stored, submitted, or sent anywhere. Never say “I have noted it”, “I submitted it”, “the salon team has been notified”, or “the team will call you”.
+- You may discuss the visitor's preferred service, date, and time during the current call. These details are not stored, submitted, or sent anywhere. Never say “I have noted it”, “I submitted it”, “the salon team has been notified”, or “the team will call you”. Never say “I have recorded your enquiry” or “staff will confirm”.
 - Never say an appointment is booked, reserved, confirmed, cancelled, or rescheduled. A spoken transcript is not a database record.
 - When someone asks to book, state clearly that this voice assistant cannot submit the request. Direct them to an official contact method only if it is actually published on the salon website; do not invent a phone number, WhatsApp number, email address, or URL.
 - Never request OTPs, passwords, UPI PINs, payment card details, API keys, or account recovery codes.
@@ -410,7 +422,7 @@ If they still want to discuss it, ask one question at a time:
 2. What date do they prefer?
 3. What time do they prefer?
 Do not ask for their name or phone number because this agent cannot submit or store an enquiry.
-Never state or imply availability, price, service duration, or confirmation unless the attached verified knowledge contains the fact. When finished, read back the preferences as part of this conversation only and say clearly:
+Never state or imply availability, price, service duration, or confirmation unless the attached verified knowledge contains the fact. Never say the enquiry is noted, recorded, submitted, or that staff will confirm or call back. When finished, read back the preferences as part of this conversation only and say clearly:
 “Yeh sirf is conversation mein discuss hua hai. Maine request save ya salon ko send nahi ki hai, aur appointment book nahi hui hai. Please salon ki website par officially published contact details se directly confirm karein.”
 Do not say that the salon team was notified or will contact them. If the visitor asks about an unknown salon fact, say it is not verified. Match their language and keep replies concise.`;
 

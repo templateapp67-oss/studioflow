@@ -36,7 +36,7 @@ function expectRefusal(args, env, message) {
 }
 expectRefusal(["--publish"], { CI: "true" }, /Dograh administration is disabled in CI/);
 expectRefusal(["--publish"], { GITHUB_ACTIONS: "true" }, /Dograh administration is disabled in CI/);
-expectRefusal([], {}, /Choose exactly one operation: --preflight, --configure, --publish, or --enable-widget/);
+expectRefusal([], {}, /Choose exactly one operation: --preflight, --configure, --publish, or --enable-widget/);\nexpectRefusal(["--configure"], {}, /Dograh mutations require an explicit --apply opt-in/);\nexpectRefusal(["--configure", "--apply"], {}, /DOGRAH_API_TOKEN is missing/);\nexpectRefusal(["--preflight", "--apply"], {}, /--preflight is read-only/);
 const loader = readFileSync("public/dograh-widget-loader.js", "utf8");
 const guide = readFileSync("docs/integrations/DOGRAH-NEXORA-SALONOS-VOICE-AGENT.md", "utf8");
 
@@ -72,7 +72,7 @@ has(config, "document_uuids", "The knowledge document must be attached to the re
 // The agent may discuss preferences, but cannot claim persistence, notification, or booking.
 has(config, "The preferences are not stored or sent to the salon.", "The knowledge boundary must deny unconfigured enquiry storage.");
 has(config, "No appointment or slot is reserved.", "The agent must not claim a reservation.");
-has(config, "No staff member is notified.", "The agent must not claim notification.");
+has(config, "No staff member is notified or will confirm/call back.", "The agent must not claim staff follow-up.");\nhas(config, "I have recorded your enquiry", "The prompt must prohibit recorded-enquiry claims.");
 has(config, "Maine request save ya salon ko send nahi ki hai", "The spoken appointment response must disclose no save/send.");
 has(config, "async function preflightDograhState()", "Workflow and embed-token checks must run before configuration writes.");
 has(config, "const preflight = await preflightDograhState();", "Configuration must stop before writes when the existing target does not match.");
@@ -83,7 +83,7 @@ assert.ok(!config.includes("/api/booking"), "No unapproved booking endpoint may 
 // Visitor context must not forward query strings, fragments, or private identifiers.
 has(loader, "window.location.origin + window.location.pathname", "Only the public page origin/path may be sent.");
 assert.ok(!loader.includes("window.location.href"), "The full visitor URL must never be sent.");
-has(guide, "no verified salon information", "The PR documentation must disclose the missing approved salon information.");
+has(guide, "no verified salon information", "The PR documentation must disclose the missing approved salon information.");\nhas(guide, "UNVERIFIED — DO NOT PRESENT AS FACT", "The guide must separate unverified facts from safe fallbacks.");
 has(guide, "No verified booking API", "The PR documentation must disclose the absent booking integration.");
 
 const evidenceTemplatePath = "docs/integrations/DOGRAH-PR384-TEST-EVIDENCE-TEMPLATE.md";

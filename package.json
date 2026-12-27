@@ -14,7 +14,6 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.edge.json --noEmit",
     "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:dograh && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics && npm run test:nexora-contracts && npm run test:link-reveal",
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
-    "test:dograh": "node scripts/verify-dograh-agent-config.mjs && node scripts/verify-dograh-widget-loader.mjs",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:whatsapp-booking-reminder": "node scripts/verify-studioflow-whatsapp-booking-reminder.mjs",
     "test:customer-identity": "node scripts/verify-unified-customer-identity.mjs && node scripts/verify-customer-unified-identity.mjs && node scripts/verify-customer-profile-conflict-recovery.mjs && node scripts/verify-customer-contact-recovery-db.mjs && node scripts/verify-live-customer-contact-recovery.mjs",
@@ -66,7 +65,7 @@
     "test:link-reveal": "node --import tsx --test tests/linkReveal.test.tsx",
     "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
     "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs",
-    "test:dograh": "node scripts/verify-dograh-widget-loader.mjs && node scripts/verify-security-policy.mjs"
+    "test:dograh": "node scripts/verify-dograh-agent-config.mjs && node scripts/verify-dograh-widget-loader.mjs && node scripts/verify-security-policy.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
