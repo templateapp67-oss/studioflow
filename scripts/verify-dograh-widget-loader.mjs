@@ -45,6 +45,7 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
     Date: FixedDate,
     Intl,
     JSON,
+    URLSearchParams,
   };
   vm.runInNewContext(source, context, { filename: 'dograh-widget-loader.js' });
   return { appended, created };
