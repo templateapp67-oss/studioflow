@@ -22,6 +22,46 @@ The connected Dograh dashboard was readable in this session. It showed:
 
 Do not create a second workflow. Configure and test workflow `16972`.
 
+### Supported API administration path (no Vercel desktop dependency)
+
+Dograh Cloud supports its REST API at `https://api.dograh.com/api/v1` with an organization-scoped API key in the `X-API-Key` header. The official API-key creation flow is under Developers → API Keys; the key is shown only once. The repository's `scripts/configure-dograh-agent.mjs` uses `DOGRAH_API_TOKEN` and `GOOGLE_AI_STUDIO_API_KEY` from the trusted process environment, verifies the existing workflow and embed token before writes, refuses CI, and requires explicit `--apply`.
+
+A trusted Windows PowerShell operator can run the script locally without placing either secret in source control, command history, or chat:
+
+```powershell
+function Set-ProcessSecret {
+  param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Prompt)
+  $secure = Read-Host $Prompt -AsSecureString
+  $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try {
+    [Environment]::SetEnvironmentVariable(
+      $Name,
+      [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr),
+      "Process"
+    )
+  } finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    $secure.Dispose()
+  }
+}
+
+$env:DOGRAH_API_URL = "https://api.dograh.com"
+Set-ProcessSecret "DOGRAH_API_TOKEN" "Dograh API key (dgr_...)"
+Set-ProcessSecret "GOOGLE_AI_STUDIO_API_KEY" "Google AI Studio API key"
+try {
+  node scripts/configure-dograh-agent.mjs --apply
+} finally {
+  Remove-Item Env:DOGRAH_API_TOKEN -ErrorAction SilentlyContinue
+  Remove-Item Env:GOOGLE_AI_STUDIO_API_KEY -ErrorAction SilentlyContinue
+  Remove-Item Env:DOGRAH_API_URL -ErrorAction SilentlyContinue
+}
+```
+
+Run this only from a trusted checkout of `feat/dograh-voice-widget`, after reviewing the script and confirming the API key belongs to the Dograh workspace containing workflow 16972. The script's publish step changes the live Dograh workflow version; do not run it from CI or against another workspace. A successful run must print its verification lines and the resulting published version. Never paste the keys into GitHub, issue comments, or ChatGPT.
+
+The automated desktop/Android evidence worksheet is `docs/integrations/DOGRAH-PR384-TEST-EVIDENCE-TEMPLATE.md`. The worksheet must be filled with real-device results; offline tests do not replace microphone/WebRTC calls.
+
+
 Configure and publish the agent in the private Dograh dashboard, not in GitHub Actions. Dograh-related repository CI performs offline verification only and does not require Dograh or Gemini API secrets. The optional local administrator script `scripts/configure-dograh-agent.mjs` refuses CI execution and refuses to run without an explicit `--apply` opt-in; do not execute it without authorized access to the existing agent.
 
 ## Website embed
