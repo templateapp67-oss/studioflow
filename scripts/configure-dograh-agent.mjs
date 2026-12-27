@@ -130,8 +130,10 @@ async function preflightDograhState() {
   const existingEmbed = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
     label: "preflight current Dograh website embed",
   });
-  must(existingEmbed?.is_active === true, "The current Dograh website embed is not active; refusing to rotate or recreate its token automatically.");
-  must(existingEmbed.token === expectedToken, "The active Dograh embed token does not match the PR loader; no configuration writes were made.");
+  must(existingEmbed?.token === expectedToken,
+    "The Dograh embed token does not match the PR loader; refusing to rotate or recreate it automatically.");
+  // An inactive embed is allowed through preflight so --enable-widget can activate
+  // the existing token. No token rotation is performed by this script.
 
   const workflow = await api(`/workflow/fetch/${WORKFLOW_ID}`, {
     label: "preflight existing Nexora Salon workflow",
