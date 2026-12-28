@@ -342,7 +342,7 @@ export function StaffWorkspacePage() {
                       ) : (
                         <span className="text-xs text-slate-600">₹{booking.amountPaid.toLocaleString('en-IN')} / ₹{booking.servicePrice.toLocaleString('en-IN')}</span>
                       )}
-                      {(booking.status === 'confirmed' || booking.status === 'completed') && due > 0 && canSettleBooking(booking) ? (
+                      {(booking.status === 'confirmed' || booking.status === 'in_progress' || booking.status === 'completed') && due > 0 && canSettleBooking(booking) ? (
                         <div className="mt-1.5">
                           <button
                             type="button"
@@ -374,7 +374,7 @@ export function StaffWorkspacePage() {
     }
 
     if (activePanel === 'Payments & POS') {
-      const pendingBalanceBookings = myBookings.filter((b) => (b.status === 'confirmed' || b.status === 'completed') && bookingRemainingDue(b) > 0);
+      const pendingBalanceBookings = myBookings.filter((b) => (b.status === 'confirmed' || b.status === 'in_progress' || b.status === 'completed') && bookingRemainingDue(b) > 0);
       return (
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
