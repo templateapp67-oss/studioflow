@@ -208,6 +208,14 @@ jobs:
           # GStreamer and other shared libraries. Fail if provisioning fails.
           /tmp/pw-cloudflare/node_modules/.bin/playwright install --with-deps chromium firefox webkit
 
+      - name: Verify built customer entry on desktop and mobile
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
+        run: node scripts/customer-built-entry-smoke.mjs
+
       - name: Verify subscription receipt, checkout and cancellation browser journey
         if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
