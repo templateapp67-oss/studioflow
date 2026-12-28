@@ -143,6 +143,8 @@ has(config, "retrieve the relevant section(s) of the complete public-website kno
 // The agent must redirect booking requests without collecting preferences.
 has(config, "cannot book or store appointments under any circumstances", "The no-booking policy must be unconditional.");
 has(config, "Do not ask for appointment service, date, time, name, or phone number", "Appointment intent must not collect booking details.");
+has(config, "25% online advance through Razorpay", "The voice assistant must guide into the real advance checkout.");
+has(loader, "nexora-ai-book-appointment", "The launcher must offer a real booking CTA.");
 has(config, "Do not confirm unverified prices or hours", "Unverified prices/hours must never be confirmed.");
 has(config, "officially published contact channels", "Booking intent must use official salon contacts.");
 has(config, "Saved workflow does not match the informational-only assistant policy", "Publish must reject stale prompts.");
@@ -151,7 +153,7 @@ has(config, "The preferences are not stored or sent to the salon as an appointme
 has(config, "No appointment or slot is reserved.", "The agent must not claim a reservation.");
 has(config, "No staff member is notified or will confirm/call back.", "The agent must not claim staff follow-up.");
 has(config, "I have recorded your enquiry", "The prompt must prohibit recorded-enquiry claims.");
-has(config, "Maine request save ya salon ko send nahi ki hai", "The spoken appointment response must disclose no save/send.");
+has(config, "Do not claim that the voice conversation itself has stored a booking or taken payment.", "The spoken appointment response must disclose the handoff boundary.");
 has(config, "async function preflightDograhState()", "Workflow and embed-token checks must run before configuration writes.");
 has(config, "const preflight = await preflightDograhState();", "Configuration must stop before writes when the existing target does not match.");
 assert.ok(!config.includes("Their name is optional"), "The no-persistence agent must not ask for optional identity details.");

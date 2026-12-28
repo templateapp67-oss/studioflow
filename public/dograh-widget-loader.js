@@ -48,6 +48,19 @@
   }
   if (document.getElementById('dograh-widget')) return;
 
+  // The SSR payload is emitted only after a published salon lookup. Never derive a salon from caller input or an arbitrary URL query.
+  let bookingSlug = '';
+  if (isPublishedTenant) {
+    try {
+      const published = JSON.parse(document.getElementById('nexora-published-site-data')?.textContent || '{}');
+      if (typeof published.slug === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(published.slug)) bookingSlug = published.slug;
+    } catch { /* a missing/invalid published payload must not select a salon */ }
+  }
+  // Fixed same-origin customer booking destination: no external URL, identity, or booking ID from the voice provider.
+  const bookingPath = bookingSlug
+    ? '/customer-app?site=' + encodeURIComponent(bookingSlug) + '&voice_booking=1'
+    : '/customer-app?tab=explore&voice_booking=1';
+
   const disclosure = document.createElement('aside');
   disclosure.id = 'nexora-dograh-disclosure';
   disclosure.setAttribute('role', 'note');
@@ -71,13 +84,19 @@
   ].join(';');
   const disclosureText = document.createElement('p');
   disclosureText.style.cssText = 'margin:0';
-  disclosureText.textContent = 'AI voice assistant only. It cannot book or store appointments, or confirm unverified prices or hours. For confirmed bookings, use the salon’s officially published contact channels.';
+  disclosureText.textContent = 'AI voice assistant can guide you to book. Select a verified service and live time slot, enter your details securely, and pay a 25% advance in the booking checkout. Confirmation follows verified payment.';
+  const bookLink = document.createElement('a');
+  bookLink.id = 'nexora-ai-book-appointment';
+  bookLink.setAttribute('href', bookingPath);
+  bookLink.textContent = bookingSlug ? 'Book appointment · 25% advance' : 'Find a salon & book';
+  bookLink.style.cssText = 'display:block;margin-top:8px;padding:8px 10px;text-align:center;border-radius:8px;background:#171717;color:#fff;font-weight:600;text-decoration:none';
   const errorText = document.createElement('p');
   errorText.id = 'nexora-dograh-error';
   errorText.setAttribute('role', 'status');
   errorText.setAttribute('aria-live', 'polite');
   errorText.style.cssText = 'display:none;margin:7px 0 0;color:#9f1239;font-weight:600';
   disclosure.appendChild(disclosureText);
+  disclosure.appendChild(bookLink);
   disclosure.appendChild(errorText);
 
   const showError = (message) => {
@@ -145,7 +164,9 @@
   const todayInIndia = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   widgetScript.setAttribute('data-dograh-context', JSON.stringify({
     page_url: publicPageUrl,
-    today: todayInIndia
+    today: todayInIndia,
+    booking_checkout_available: true,
+    booking_checkout_scope: bookingSlug ? 'published_salon' : 'salon_directory'
   }));
   widgetScript.async = true;
   widgetScript.addEventListener('load', () => {

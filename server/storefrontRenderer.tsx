@@ -32,7 +32,7 @@ export function getStorefrontAssetTags(businessType?: string): string {
   // This marker exists only in the published-tenant SSR document. The public
   // Dograh loader uses it to distinguish tenant storefronts from app routes.
   const dograhTenantMarker = '<meta name="nexora-public-tenant-storefront" content="true">';
-  const dograhLoader = '<script src="/dograh-widget-loader.js" defer></script>';
+  const dograhLoader = '<script src="/dograh-widget-loader.js?v=20261228-voice-checkout" defer></script>';
   return [...styles, ...templateLinks, dograhTenantMarker, ...hydrationScripts, dograhLoader].join('\n');
 }
 

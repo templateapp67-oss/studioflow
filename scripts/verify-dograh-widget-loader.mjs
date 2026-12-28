@@ -10,12 +10,13 @@ class FixedDate extends Date {
   }
 }
 
-function executeLoader({ hostname, existingWidget = false, href, authKeys = [], sessionKeys = [], storageBlocked = false, tenantStorefront = false } = {}) {
+function executeLoader({ hostname, existingWidget = false, href, authKeys = [], sessionKeys = [], storageBlocked = false, tenantStorefront = false, publishedSlug = 'my-salon' } = {}) {
   const appended = [];
   const created = [];
   const location = new URL(href || `https://${hostname || 'nexorasalon.online'}/#temporary-secret`);
   const document = {
     getElementById(id) {
+      if (id === 'nexora-published-site-data' && tenantStorefront) return {textContent:JSON.stringify({slug:publishedSlug})};
       return id === 'dograh-widget' && existingWidget ? { id } : null;
     },
     querySelector(selector) {
@@ -77,7 +78,8 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
   assert.match(planButton.textContent, /प्लान जानें/);
   const disclosure = created.find(element => element.id === 'nexora-dograh-disclosure');
   assert.ok(disclosure, 'the widget disclosure is rendered beside the launcher');
-  assert.equal(disclosure.children[0].textContent, 'AI voice assistant only. It cannot book or store appointments, or confirm unverified prices or hours. For confirmed bookings, use the salon’s officially published contact channels.', 'disclosure states the complete informational-only policy');
+  assert.match(disclosure.children[0].textContent, /25% advance.*Confirmation follows verified payment/, 'disclosure states the real secure checkout boundary');
+  assert.equal(created.find(element => element.id === 'nexora-ai-book-appointment').attributes.href, '/customer-app?tab=explore&voice_booking=1', 'marketing page opens the real directory');
   assert.equal(script.async, true);
   const widgetUrl = new URL(script.src);
   assert.equal(widgetUrl.origin, 'https://app.dograh.com');
@@ -182,9 +184,14 @@ for (const options of [
 {
   const { created } = executeLoader({ href: 'https://nexorasalon.online/my-salon', tenantStorefront: true });
   assert.equal(created.filter(element => element.id === 'dograh-widget').length, 1, 'published tenant SSR marker enables the widget on a public salon page');
+  assert.equal(created.find(element => element.id === 'nexora-ai-book-appointment').attributes.href, '/customer-app?site=my-salon&voice_booking=1', 'published salon opens its own secure booking checkout');
 }
 {
   const { created } = executeLoader({ href: 'https://nexorasalon.online/customer-app?tab=bookings', tenantStorefront: true });
   assert.equal(created.filter(element => element.id === 'dograh-widget').length, 0, 'customer routes remain excluded even if a marker is present');
+}
+{
+  const { created } = executeLoader({ href: 'https://nexorasalon.online/my-salon', tenantStorefront: true, publishedSlug: 'https://evil.example' });
+  assert.equal(created.find(element => element.id === 'nexora-ai-book-appointment').attributes.href, '/customer-app?tab=explore&voice_booking=1', 'invalid SSR slug cannot redirect off-site');
 }
 console.log('PASS: Dograh loader is canonical-host-only, public-tenant-scoped, idempotent, preview-isolated and does not forward URL query or fragment data.');
