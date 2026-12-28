@@ -162,6 +162,21 @@ Read the stated preferences back once. Then say clearly that this was only discu
 
 Thank the visitor warmly in their language. If they shared appointment preferences, remind them that no booking has been made and they must use the salon's approved contact route for confirmation.
 
+## Verified SalonOS subscription-plan knowledge
+
+The knowledge document now contains the approved SalonOS software subscription prices and Hindi/Hinglish retrieval examples. These are software plans for salon businesses, not customer-facing salon treatment prices.
+
+| Plan | Monthly billing | Annual billing |
+| --- | ---: | ---: |
+| Lite | ₹832.29/month | ₹7,990/year |
+| Grow | ₹1,665.56/month | ₹14,990/year |
+| Standard | ₹2,975/month | ₹24,990/year |
+| Premium | ₹6,943.06/month | ₹49,990/year |
+
+Standard is the recommended plan in the current pricing configuration. The assistant must state the billing period, retrieve this section before answering plan questions, and must not invent feature differences or undocumented commercial terms. Hindi/Hinglish intent such as “mujhe ek plan lena hai” is explicitly treated as a plan enquiry.
+
+The website loader also renders a separate **“प्लान जानें — AI से बात करें”** button on eligible public homepage/storefront pages. Its click handler calls the documented Dograh voice start API from the user's click gesture; the normal Dograh floating widget remains available. This source change does not itself publish a Dograh workflow draft or prove a live microphone conversation.
+
 ## Salon fact verification matrix
 
 **UNVERIFIED — DO NOT PRESENT AS FACT:** No owner-approved source has been supplied in this repository for salon service names/descriptions, service prices/taxes/offers, opening hours/holiday schedule, physical address/directions, service durations/availability, cancellation/rescheduling policies, or official phone/WhatsApp/email contact details.
