@@ -117,6 +117,8 @@ assert.ok(!config.includes("/api/booking"), "No unapproved booking endpoint may 
 has(loader, "window.location.origin + window.location.pathname", "Only the public page origin/path may be sent.");
 has(loader, "nexora-plan-assistant-button", "A dedicated website plan assistant button must be rendered.");
 has(loader, "api.start()", "The custom plan button must start the voice agent from a user gesture.");
+has(loader, "api.end()", "The custom plan button must end an active voice session.");
+has(loader, "publicMarketingPaths", "The custom assistant button must be enabled across public marketing routes.");
 has(loader, "प्लान जानें — AI से बात करें", "The custom website button must have a Hindi plan-help label.");
 assert.ok(!loader.includes("window.location.href"), "The full visitor URL must never be sent.");
 has(guide, "no verified salon information", "The PR documentation must disclose the missing approved salon information.");
