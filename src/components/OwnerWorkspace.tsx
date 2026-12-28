@@ -153,6 +153,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     } catch { /* UI state is a convenience; workspace content is saved separately. */ }
   }, [ownerId, accessRole, active]);
   const headingRef=useRef<HTMLHeadingElement>(null);
+  const visualRoot=useRef<HTMLDivElement>(null);
   const navigate=(id:number)=>{const next=ownerModule(String(id));setActive(next);const url=new URL(location.href);url.searchParams.set('module',String(next));history.pushState(null,'',url);};
   useEffect(()=>{const back=()=>setActive(readLocationModule());window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[readLocationModule]);
   useEffect(()=>{headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:'start'});},[active]);
@@ -478,10 +479,10 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
             )}
           </section>
 
-          {guideEnabled && actorRole==='owner' && activeAllowed && currentStep && guideStage && <WebsiteScreenGuide stage={guideStage} status={headerPublishing?'busy':headerPublishError||syncError?'blocked':published&&active===13?'published':'ready'} />}
+          {guideEnabled && actorRole==='owner' && activeAllowed && currentStep && guideStage && <WebsiteScreenGuide visualRoot={visualRoot} stage={guideStage} status={headerPublishing?'busy':headerPublishError||syncError?'blocked':published&&active===13?'published':'ready'} />}
 
           {activeAllowed ? (
-            <div key={active} className="min-w-0">{renderContent()}</div>
+            <div key={active} ref={visualRoot} data-khushi-builder="true" className="min-w-0">{renderContent()}</div>
           ) : (
             <section className="workspace-card" role="alert">
               <p className="eyebrow">Permission required</p>

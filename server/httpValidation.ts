@@ -684,6 +684,7 @@ export const ONBOARDING_COPY_SCHEMA: BodySchema = {
 export const WEBSITE_GUIDE_SCHEMA: BodySchema = {
   stage: s(20, { enum: ['business','template','brand','about','services','team','gallery','social','location','branches','booking','payment','address','sections','seo','offers','loyalty','policies','review','preview','publish'] }),
   question: s(240),
+  visual: s(1400),
 };
 
 export const GENERATE_BIO_SCHEMA: BodySchema = {
