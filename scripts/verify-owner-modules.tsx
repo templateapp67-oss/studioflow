@@ -112,7 +112,7 @@ await act(async()=>{
 });
 assert.equal(saved[0],existing,'Nothing is written before owner submits');
 await act(async()=>submit().props.onSubmit({preventDefault(){}}));
-assert.deepEqual(saved[0].branchSchedules?.[1].schedule[0],{day:'Monday',enabled:true,fromTime:'10:00',toTime:'18:00'});
+assert.deepEqual(saved[0].branchSchedules?.[1].schedule[0],{day:'Monday',enabled:true,fromTime:'10:00',toTime:'18:00',breaks:[]});
 assert.equal(saved[0].branchSchedules?.[1].branchId,branchId);
 assert.deepEqual(saved[0].branchSchedules?.[0],existing.branchSchedules[0]);
 assert.equal(saved[1],seed);
