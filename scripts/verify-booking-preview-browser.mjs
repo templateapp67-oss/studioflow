@@ -495,7 +495,12 @@ try {
   assert.match(await flow.innerText(), /Synthetic Haircut/, 'directory selects the synthetic service');
   await flow.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
   await flow.getByRole('button', { name: /11:00 AM/ }).click();
-  await flow.getByRole('button', { name: 'Continue →' }).click();
+  const syntheticContinue = flow.getByRole('button', { name: 'Continue →' });
+  assert.equal(await syntheticContinue.evaluate(element => element.parentElement?.classList.contains('nx-star-border-wrap') || false), false,
+    'booking Continue remains a native button without an animated canvas hit target');
+  assert.equal(await syntheticContinue.evaluate(element => element.getBoundingClientRect().bottom <= innerHeight + 1), true,
+    'booking Continue footer is reachable inside the viewport');
+  await syntheticContinue.click();
   assert.match(await flow.innerText(), /Synthetic Haircut/);
   assert.match(await flow.innerText(), /BOOKING DETAILS/);
   assert.match(await flow.innerText(), /YOUR DETAILS/);
@@ -570,7 +575,10 @@ try {
     await backToServices.waitFor({ state: 'visible' });
     await backToServices.click();
     await modal.getByRole('heading', { name: /Select Services/ }).waitFor({ state: 'visible' });
-    await modal.getByRole('button', { name: 'Select Slot →', exact: true }).click();
+    const selectSlotButton = modal.getByRole('button', { name: 'Select Slot →', exact: true });
+    assert.equal(await selectSlotButton.evaluate(element => element.parentElement?.classList.contains('nx-star-border-wrap') || false), false,
+      'Select Slot remains a native button without an animated canvas hit target');
+    await selectSlotButton.click();
     await modal.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
     for (const label of ['05:30 PM', '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM']) {
       await modal.getByRole('button', { name: `Select ${label}` }).waitFor({ state: 'visible' });
@@ -621,6 +629,8 @@ try {
 
     await modal.getByRole('button', { name: 'Select 06:30 PM' }).click();
     assert.equal(await continueButton.isDisabled(), false, 'a validated date/time enables Continue');
+    assert.equal(await continueButton.evaluate(element => element.parentElement?.classList.contains('nx-star-border-wrap') || false), false,
+      'Continue remains a native button without an animated canvas hit target');
     await continueButton.click();
     await modal.locator('.cr-zip-booking-progress span[aria-current="step"]').filter({ hasText: '3 · Confirm' }).waitFor({ state: 'visible' });
     await modal.getByRole('heading', { name: '1. BOOKING DETAILS', exact: true }).waitFor({ state: 'visible' });
