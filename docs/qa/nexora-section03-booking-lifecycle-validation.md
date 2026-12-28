@@ -65,6 +65,10 @@ Migration `20261228103000_studioflow_booking_progress_lifecycle.sql` is recorded
 
 No production deployment, live payment, external notification, DNS/hosting update or Telephony/Cloudonix/Plivo change is part of this PR.
 
+## CI validation base
+
+For this stacked PR, the temporary base branch `validation/section03-ci-base-20261228` is derived from the exact Section 02 PR #394 head. It adds only narrowly scoped pull-request workflow filters for this Section 03 validation branch. It does not modify PR #394, main, production workflows or deployment targets. The Vercel preview workflow remains unchanged.
+
 ## CI evidence rule
 
 Only results attached to the current PR head SHA count. Missing or skipped workflows are not passes. This PR remains Draft and must not be merged without explicit approval.
