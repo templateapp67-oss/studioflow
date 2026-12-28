@@ -24,6 +24,37 @@ grant select on public.studioflow_payment_orders to authenticated;
 create function studioflow_private.mfa_session_allowed()
 returns boolean language sql stable set search_path=''
 as $function$ select coalesce(auth.jwt()->>'aal'='aal2',false) $function$;
+
+-- Existing attendance and approved-leave tables used by the universal availability migration.
+create table public.salon_staff_attendance_profiles(
+  owner_id uuid not null,
+  staff_key text not null,
+  active boolean not null default true,
+  primary key(owner_id,staff_key)
+);
+create table public.salon_staff_attendance_shifts(
+  owner_id uuid not null,
+  staff_key text not null,
+  weekday smallint not null,
+  is_weekly_off boolean not null default false,
+  primary key(owner_id,staff_key,weekday)
+);
+create table public.salon_staff_attendance_records(
+  owner_id uuid not null,
+  staff_key text not null,
+  attendance_date date not null,
+  status text,
+  active_break_started_at timestamptz,
+  check_out timestamptz,
+  primary key(owner_id,staff_key,attendance_date)
+);
+create table public.salon_staff_leave_requests(
+  owner_id uuid not null,
+  staff_key text not null,
+  start_date date not null,
+  end_date date not null,
+  status text not null
+);
 create schema storage;
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(bucket_id text,name text,owner uuid,metadata jsonb);
