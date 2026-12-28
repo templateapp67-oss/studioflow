@@ -107,7 +107,7 @@ has(config, "## 5. Subscription plans and prices", "SalonOS plan prices must be 
 has(config, "complete public website knowledge base", "The Dograh knowledge document must cover the complete public website.");
 has(config, "Before answering any factual question about NEXORA", "All Nexora website topics must require knowledge retrieval.");
 has(config, "website assistant for NEXORA SalonOS", "The agent persona must be the SalonOS website/product assistant, not an individual salon receptionist.");
-has(config, "A question about how booking works inside NEXORA SalonOS is a product-information question", "Product booking questions must be answered from website knowledge rather than treated as requests to book a customer.");
+has(config, "Explain how NEXORA's booking feature works when asked about the product.", "Product booking questions must be answered from website knowledge rather than treated as requests to book a customer.");
 has(config, "## 1. Company and product identity", "Company/product information must be in the knowledge document.");
 has(config, "## 2. What NEXORA SalonOS does", "Product capabilities must be in the knowledge document.");
 has(config, "## 3. Website templates — all 16", "All 16 website templates must be in the knowledge document.");
@@ -133,7 +133,7 @@ has(config, "₹24,990 per year", "Standard annual price must be present in the 
 has(config, "₹49,990 per year", "Premium annual price must be present in the plan knowledge document.");
 has(config, "₹832.29 per month", "Lite monthly price must be present in the plan knowledge document.");
 has(config, "mujhe ek plan lena hai", "Hindi/Hinglish plan intent must trigger knowledge retrieval.");
-has(config, "retrieve the relevant section of the complete public-website knowledge base", "The workflow prompt must retrieve the relevant website section before answering.");
+has(config, "retrieve the relevant section(s) of the complete public-website knowledge base", "The workflow prompt must retrieve all relevant website sections before answering.");
 
 // The agent must redirect booking requests without collecting preferences.
 has(config, "cannot book or store appointments under any circumstances", "The no-booking policy must be unconditional.");
@@ -164,6 +164,43 @@ assert.ok(!loader.includes("window.location.href"), "The full visitor URL must n
 has(guide, "no verified salon information", "The PR documentation must disclose the missing approved salon information.");
 has(guide, "UNVERIFIED — DO NOT PRESENT AS FACT", "The guide must separate unverified facts from safe fallbacks.");
 has(guide, "No verified booking API", "The PR documentation must disclose the absent booking integration.");
+
+
+// No finite FAQ list may constrain visitor wording. Verify the open-ended
+// intent/follow-up policy and the larger internal regression corpus.
+for (const required of [
+  "Visitors may ask any question in their own words",
+  "examples in the knowledge document are illustrative",
+  "arbitrary natural-language questions",
+  "synonyms, slang, incomplete phrases",
+  "Use the full conversation context for follow-ups",
+  "Do not ask the visitor to repeat themselves",
+  "answer every part supported by the knowledge base",
+  "Never tell visitors they must ask a listed question",
+  "never a question menu",
+  "If the visitor's meaning is ambiguous",
+  "politely explain the assistant's scope",
+]) {
+  has(config, required, `Open-ended query handling is missing: ${required}`);
+}
+const openEndedQaPath = "docs/integrations/DOGRAH-NEXORA-WEBSITE-ASSISTANT-QA.md";
+assert.equal(existsSync(openEndedQaPath), true, "The internal open-ended assistant QA corpus must be present.");
+const openEndedQa = readFileSync(openEndedQaPath, "utf8");
+for (const required of [
+  "not a user question menu",
+  "Company, product and use-case discovery",
+  "Website builder, templates and publishing",
+  "Product workflows and operations",
+  "Payments, commission and settlement",
+  "WhatsApp, email and third-party integrations",
+  "Contextual follow-ups",
+  "Ambiguous intent and clarification",
+  "Out-of-scope, unknown facts and adversarial prompts",
+  "fresh, previously unseen paraphrases",
+  "visitor is never required to use these exact test phrases",
+]) {
+  has(openEndedQa, required, `Open-ended QA corpus is missing required coverage: ${required}`);
+}
 
 const evidenceTemplatePath = "docs/integrations/DOGRAH-PR384-TEST-EVIDENCE-TEMPLATE.md";
 assert.equal(existsSync(evidenceTemplatePath), true, "Desktop/Android evidence template must be present.");
