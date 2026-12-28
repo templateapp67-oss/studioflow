@@ -92,6 +92,7 @@ const jaipurSalon = {
 };
 let failNextJaipurSpecialistFetch = false;
 let failNextJaipurSlotFetch = false;
+let emptyNextJaipurSlotFetch = false;
 const jaipurSlots = [
   ['17:30', '05:30 PM'], ['18:00', '06:00 PM'], ['18:30', '06:30 PM'],
   ['19:00', '07:00 PM'], ['19:30', '07:30 PM'],
@@ -202,13 +203,17 @@ try {
         }
         if (url.pathname === '/rest/v1/rpc/studioflow_android_slots'
           && Object.keys(body).sort().join(',') === 'p_date,p_services,p_slug,p_stylist'
-          && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date) && body.p_stylist === 'any'
+          && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date) && ['any', stylistId].includes(body.p_stylist)
           && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === serviceId) {
           if (jaipur && failNextJaipurSlotFetch) {
             failNextJaipurSlotFetch = false;
             return route.fulfill({ status: 503, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: '57014', message: 'Temporary availability service failure', details: null, hint: null }) });
           }
-          const rows = jaipur ? jaipurSlots : [{ time: '11:00', label: '11:00 AM', available: true, stylistId }];
+          if (jaipur && emptyNextJaipurSlotFetch) {
+            emptyNextJaipurSlotFetch = false;
+            return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
+          }
+          const rows = jaipur ? jaipurSlots.map(row => ({ ...row, stylistId })) : [{ time: '11:00', label: '11:00 AM', available: true, stylistId }];
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(rows) });
         }
       }
@@ -548,6 +553,14 @@ try {
       await modal.getByRole('button', { name: 'Retry availability' }).click();
       await modal.getByText(/Temporary availability service failure/).waitFor({ state: 'hidden' });
     }
+    emptyNextJaipurSlotFetch = true;
+    await modal.getByRole('button', { name: /Jaipur Stylist/ }).click();
+    await modal.getByText('No slots available for this date/stylist.', { exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Find next available date', exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Use Any available professional', exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Retry availability', exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Use Any available professional', exact: true }).click();
+    await modal.getByRole('button', { name: 'Select 06:30 PM' }).waitFor({ state: 'visible' });
     assert.equal(await modal.locator('.cr-fast-date-strip button').count(), 9, 'nine selectable near-term dates render');
     const otherDatePicker = modal.getByLabel('Choose another appointment date');
     await otherDatePicker.waitFor({ state: 'visible' });
