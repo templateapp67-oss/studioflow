@@ -149,13 +149,13 @@ has(config, "mujhe ek plan lena hai", "Hindi/Hinglish plan intent must trigger k
 has(config, "retrieve the relevant section(s) of the complete public-website knowledge base", "The workflow prompt must retrieve all relevant website sections before answering.");
 
 // The agent must redirect booking requests without collecting preferences.
-has(config, "cannot book or store appointments under any circumstances", "The no-booking policy must be unconditional.");
+has(config, "Voice conversation alone cannot book or store appointments", "Voice alone must not claim a booking; the verified checkout performs the actual transaction.");
 has(config, "Do not ask for appointment service, date, time, name, or phone number", "Appointment intent must not collect booking details.");
 has(config, "25% online advance through Razorpay", "The voice assistant must guide into the real advance checkout.");
 has(loader, "nexora-ai-book-appointment", "The launcher must offer a real booking CTA.");
 has(config, "Do not confirm unverified prices or hours", "Unverified prices/hours must never be confirmed.");
 has(config, "officially published contact channels", "Booking intent must use official salon contacts.");
-has(config, "Saved workflow does not match the informational-only assistant policy", "Publish must reject stale prompts.");
+has(config, "Saved workflow does not match the voice-assisted checkout and tenant information policy", "Publish must reject stale prompts.");
 assert.doesNotMatch(config, /informational only unless|Which service are they interested in\?|What date do they prefer\?|What time do they prefer\?/i, "No conditional booking exception or appointment questionnaire.");
 has(config, "The preferences are not stored or sent to the salon as an appointment or enquiry record.", "The knowledge boundary must deny unconfigured enquiry storage.");
 has(config, "No appointment or slot is reserved.", "The agent must not claim a reservation.");
@@ -168,6 +168,15 @@ assert.ok(!config.includes("Their name is optional"), "The no-persistence agent 
 assert.ok(!config.includes("service_role"), "No service-role credential belongs in this website voice agent.");
 assert.ok(!config.includes("/api/booking"), "No unapproved booking endpoint may be wired by this release.");
 
+// Every workflow node must consume the current public salon context and keep it non-authoritative.
+for (const key of ['booking_checkout_scope', 'salon_display_name', 'salon_details', 'salon_services_1', 'salon_services_2', 'salon_services_3', 'salon_branches', 'salon_team', 'salon_list_partial']) {
+  has(config, '{{initial_context.' + key + ' | ', 'Missing Dograh current-salon context: ' + key);
+}
+for (const name of ['GLOBAL_RULES', 'START_PROMPT', 'APPOINTMENT_PROMPT', 'CLOSING_PROMPT']) {
+  assert.ok(config.includes(name + ' + "\\n\\n" + TENANT_CONTEXT_RULES'), 'Tenant policy must be applied at every voice node');
+}
+has(config, 'may be stale or visitor-modified', 'Never treat browser context as authoritative.');
+has(config, 'never substitute NEXORA support, another salon', 'Tenant questions must not be answered with another salon or platform support.');
 // Visitor context must not forward query strings, fragments, or private identifiers.
 has(loader, "window.location.origin + window.location.pathname", "Only the public page origin/path may be sent.");
 has(loader, "nexora-plan-assistant-button", "A dedicated website plan assistant button must be rendered.");

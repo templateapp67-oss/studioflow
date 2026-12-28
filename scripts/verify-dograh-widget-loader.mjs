@@ -10,13 +10,13 @@ class FixedDate extends Date {
   }
 }
 
-function executeLoader({ hostname, existingWidget = false, href, authKeys = [], sessionKeys = [], storageBlocked = false, tenantStorefront = false, publishedSlug = 'my-salon' } = {}) {
+function executeLoader({ hostname, existingWidget = false, href, authKeys = [], sessionKeys = [], storageBlocked = false, tenantStorefront = false, publishedSlug = 'my-salon', publishedSite = {} } = {}) {
   const appended = [];
   const created = [];
   const location = new URL(href || `https://${hostname || 'nexorasalon.online'}/#temporary-secret`);
   const document = {
     getElementById(id) {
-      if (id === 'nexora-published-site-data' && tenantStorefront) return {textContent:JSON.stringify({slug:publishedSlug})};
+      if (id === 'nexora-published-site-data' && tenantStorefront) return {textContent:JSON.stringify({slug:publishedSlug,site:publishedSite})};
       return id === 'dograh-widget' && existingWidget ? { id } : null;
     },
     querySelector(selector) {
@@ -60,6 +60,7 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
     Intl,
     JSON,
     URLSearchParams,
+    TextEncoder,
   };
   vm.runInNewContext(source, context, { filename: 'dograh-widget-loader.js' });
   return { appended, created, window };
@@ -193,5 +194,44 @@ for (const options of [
 {
   const { created } = executeLoader({ href: 'https://nexorasalon.online/my-salon', tenantStorefront: true, publishedSlug: 'https://evil.example' });
   assert.equal(created.find(element => element.id === 'nexora-ai-book-appointment').attributes.href, '/customer-app?tab=explore&voice_booking=1', 'invalid SSR slug cannot redirect off-site');
+}
+// Exercise every currently supported published template with a distinct salon, not demo or account data.
+const templateIds = [...readFileSync('src/types.ts', 'utf8').match(/export type BusinessTypeId =([\s\S]*?);/)[1].matchAll(/'([a-z_]+)'/g)].map(match => match[1]);
+assert.equal(templateIds.length, 16, 'every current website template is covered');
+for (const [index, businessType] of templateIds.entries()) {
+  const slug = 'salon-' + index;
+  const site = {
+    profile: {businessType, businessName: 'Unique salon ' + index, city: 'Jaipur', address: 'Published Road', workingHoursMonFri: '10am–6pm', phone: '+91 90000 00000', email: 'private-account@example.invalid', ownerName: 'Private owner', branches: [{id:'branch-1', name:'Main branch', address:'Branch road', city:'Jaipur', isActive:true, operatingHours:[{day:'Monday',enabled:true,fromTime:'10:00',toTime:'18:00'}]}, {id:'branch-2',name:'Inactive branch',isActive:false}]},
+    services: [{id:'svc',name:'Unique treatment ' + index,price:500+index,durationMinutes:40,branchIds:['branch-1'],clinicServiceApproved:true,clinicPublicationStatus:'published',clinicFeeStatus:'verified',clinicPriceVerified:true}, {id:'hidden',name:'Hidden service',mensHidden:true,price:100}, {id:'demo',name:'Demo sample',clinicDemoData:true,price:999}],
+    stylists:[{name:'Sample staff',isTemplateSeed:true,phone:'SECRET_PHONE',commissionRate:25},{name:'Published professional',role:'Stylist',phone:'SECRET_PHONE',commissionRate:25}], clients:[{name:'Private client'}], booking:{token:'PRIVATE_BOOKING'}
+  };
+  const {created} = executeLoader({href:'https://nexorasalon.online/?site='+slug,tenantStorefront:true,publishedSlug:slug,publishedSite:site});
+  const script = created.find(element=>element.id==='dograh-widget');
+  const context = JSON.parse(script.attributes['data-dograh-context']);
+  assert.equal(context.salon_slug,slug);
+  assert.equal(context.salon_display_name,'Unique salon '+index);
+  assert.equal(JSON.parse(context.salon_details).category,businessType);
+  assert.deepEqual(JSON.parse(context.salon_services_1), [['Unique treatment '+index,500+index,40,'Main branch']]);
+  assert.match(context.salon_branches,/Main branch/);
+  assert.deepEqual(JSON.parse(context.salon_team),[['Published professional','Stylist']]);
+  assert.doesNotMatch(JSON.stringify(context),/Private owner|private-account|Sample staff|SECRET_PHONE|Private client|PRIVATE_BOOKING|Hidden service|Demo sample|Inactive branch/);
+  assert.equal(created.find(element=>element.id==='nexora-ai-book-appointment').attributes.href,'/customer-app?site='+slug+'&voice_booking=1');
+  assert.match(created.find(element=>element.id==='nexora-plan-assistant-button').textContent,/रिसेप्शनिस्ट/);
+}
+{
+  const publishedSite={profile:{businessType:'skincare_clinic',businessName:'Clinic'},services:[{id:'unknown',name:'Consultation',price:1000,clinicServiceApproved:true,clinicPublicationStatus:'published',clinicFeeStatus:'unverified'}, {id:'draft',name:'Unapproved treatment',price:2000}]};
+  const {created}=executeLoader({href:'https://nexorasalon.online/?site=clinic',tenantStorefront:true,publishedSlug:'clinic',publishedSite});
+  const data=JSON.parse(created.find(e=>e.id==='dograh-widget').attributes['data-dograh-context']);
+  assert.deepEqual(JSON.parse(data.salon_services_1),[['Consultation',null,null]]);
+  assert.doesNotMatch(JSON.stringify(data),/Unapproved treatment/);
+  assert.deepEqual(JSON.parse(data.salon_details).listed_hours,[]);
+}
+{
+  const publishedSite={profile:{businessName:'Big salon'},services:Array.from({length:250},(_,i)=>({id:String(i),name:'सेवा '.repeat(20)+i,price:500,durationMinutes:20}))};
+  const {created}=executeLoader({href:'https://nexorasalon.online/?site=big',tenantStorefront:true,publishedSlug:'big',publishedSite});
+  const data=JSON.parse(created.find(e=>e.id==='dograh-widget').attributes['data-dograh-context']);
+  assert.equal(data.salon_list_partial,true);
+  assert.ok(new TextEncoder().encode(JSON.stringify(data)).length < 8192,'Dograh conversation context stays within its total byte limit');
+  for(const key of ['salon_services_1','salon_services_2','salon_services_3','salon_branches'])assert.ok(data[key].length<2000,'Dograh per-variable length remains bounded');
 }
 console.log('PASS: Dograh loader is canonical-host-only, public-tenant-scoped, idempotent, preview-isolated and does not forward URL query or fragment data.');

@@ -48,12 +48,98 @@
   }
   if (document.getElementById('dograh-widget')) return;
 
+  // Use only the published SSR projection, never drafts, browser storage, or
+  // customer records. Dograh's page context is a display hint, not trusted
+  // authorization or live price/availability evidence.
+  const clean = (value, max = 100) => typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+  const record = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const list = value => Array.isArray(value) ? value : [];
+  const byteSize = value => new TextEncoder().encode(value).length;
+  const packRows = (rows, limit = 1350) => {
+    const chunks = [];
+    let current = [];
+    for (const row of rows) {
+      if (byteSize(JSON.stringify([row])) > limit) continue;
+      if (byteSize(JSON.stringify([...current, row])) > limit) {
+        chunks.push(JSON.stringify(current));
+        current = [];
+      }
+      current.push(row);
+    }
+    if (current.length) chunks.push(JSON.stringify(current));
+    return chunks;
+  };
+  const salonContext = (site, slug) => {
+    const profile = record(site.profile);
+    const isClinic = profile.businessType === 'skincare_clinic';
+    const branchRows = list(profile.branches).filter(branch => branch && branch.isActive === true);
+    const branches = new Map(branchRows.map(branch => [branch.id, clean(branch.name, 70)]));
+    let hidden = [];
+    try { hidden = list(JSON.parse(profile.sectionHeadings?.clinicHiddenServices || '[]')); } catch { /* invalid setting */ }
+    const services = [...list(site.services), ...(isClinic ? list(profile.clinicEnquiryServices) : [])];
+    const seen = new Set();
+    const rows = [];
+    for (const service of services) {
+      if (!service || !clean(service.name) || service.mensHidden === true || service.clinicDemoData === true || hidden.includes(service.id) || seen.has(service.id)) continue;
+      if (isClinic && !(service.clinicServiceApproved === true && service.clinicPublicationStatus === 'published')) continue;
+      seen.add(service.id);
+      const verifiedClinicFee = !isClinic || (service.clinicFeeStatus === 'verified' && service.clinicPriceVerified === true);
+      const price = verifiedClinicFee && typeof service.price === 'number' && Number.isFinite(service.price) && service.price >= 0 ? service.price : null;
+      const locations = list(service.branchIds);
+      const row = [clean(service.name), price, service.showDuration !== false && Number.isFinite(service.durationMinutes) && service.durationMinutes > 0 ? service.durationMinutes : null];
+      if (locations.length) row.push(locations.map(id => branches.get(id) || 'check branch in checkout').slice(0, 5).join(', '));
+      rows.push(row);
+    }
+    const hourlyRows = branchRows.slice(0, 12).map(branch => [
+      clean(branch.name, 70), clean(branch.address, 120), clean(branch.city, 50),
+      list(branch.operatingHours).filter(day => day && day.enabled === true && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(day.fromTime) && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(day.toTime)).map(day => [clean(day.day, 12), day.fromTime, day.toTime])
+    ]);
+    const hours = ['workingHoursMonFri', 'workingHoursTue', 'workingHoursSat', 'workingHoursSun']
+      .map(key => [key, clean(profile[key], 80)]).filter(row => row[1]);
+    // The public snapshot may be stale or incomplete. Never invent hours or
+    // assert open-now, availability, discounts, or confirmed prices from it.
+    const publicPhone = value => {
+      const text = clean(value, 32);
+      return /^\+?[0-9 ().-]+$/.test(text) && text.replace(/\D/g, '').length >= 10 && text.replace(/\D/g, '').length <= 15 ? text : '';
+    };
+    const details = {name: clean(profile.businessName, 100), category: clean(profile.businessType, 40),
+      address: clean(profile.address, 160), city: clean(profile.city, 70), listed_hours: hours, phone: publicPhone(profile.phone), whatsapp: publicPhone(profile.whatsapp)};
+    const serviceChunks = packRows(rows);
+    const branchChunks = packRows(hourlyRows);
+    const team = list(site.stylists).filter(person => person && person.isTemplateSeed !== true && person.status !== 'Inactive' && (!person.accessRole || person.accessRole === 'Service Provider (Assigned)') && clean(person.name))
+      .map(person => [clean(person.name, 70), clean(person.role, 70)]);
+    const teamChunks = packRows(team, 850);
+    const result = {
+      salon_slug: slug,
+      salon_display_name: details.name || 'this salon',
+      salon_details: JSON.stringify(details),
+      salon_services_1: serviceChunks[0] || '[]',
+      salon_services_2: serviceChunks[1] || '[]',
+      salon_services_3: serviceChunks[2] || '[]',
+      salon_branches: branchChunks[0] || '[]',
+      salon_team: teamChunks[0] || '[]',
+      salon_list_partial: serviceChunks.length > 3 || rows.length < services.length || branchChunks.length > 1 || branchRows.length > 12 || teamChunks.length > 1
+    };
+    // Leave room for the scope/date/page URL and JSON escaping within Dograh's 8 KB limit.
+    for (const key of ['salon_services_3', 'salon_team', 'salon_services_2', 'salon_branches', 'salon_services_1']) {
+      if (byteSize(JSON.stringify(result)) <= 6500) break;
+      result[key] = '[]';
+      result.salon_list_partial = true;
+    }
+    return result;
+  };
+
   // The SSR payload is emitted only after a published salon lookup. Never derive a salon from caller input or an arbitrary URL query.
   let bookingSlug = '';
+  let tenantContext = {};
   if (isPublishedTenant) {
     try {
       const published = JSON.parse(document.getElementById('nexora-published-site-data')?.textContent || '{}');
-      if (typeof published.slug === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(published.slug)) bookingSlug = published.slug;
+      if (typeof published.slug === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(published.slug)) {
+        bookingSlug = published.slug;
+        tenantContext = salonContext(record(published.site), bookingSlug);
+      }
     } catch { /* a missing/invalid published payload must not select a salon */ }
   }
   // Fixed same-origin customer booking destination: no external URL, identity, or booking ID from the voice provider.
@@ -106,8 +192,9 @@
   const planButton = document.createElement('button');
   planButton.id = 'nexora-plan-assistant-button';
   planButton.type = 'button';
-  planButton.textContent = 'प्लान जानें — AI से बात करें';
-  planButton.setAttribute('aria-label', 'Nexora SalonOS plans ke baare mein AI assistant se baat karein');
+  const assistantLabel = bookingSlug ? 'सैलून AI रिसेप्शनिस्ट से बात करें' : 'प्लान जानें — AI से बात करें';
+  planButton.textContent = assistantLabel;
+  planButton.setAttribute('aria-label', bookingSlug ? 'Salon AI receptionist se baat karein' : 'Nexora SalonOS plans ke baare mein AI assistant se baat karein');
   planButton.disabled = true;
   planButton.style.cssText = [
     'position:fixed',
@@ -140,7 +227,7 @@
         planButton.textContent = status === 'connected' ? 'बातचीत समाप्त करें'
           : status === 'connecting' ? 'कनेक्ट हो रहा है…'
           : status === 'failed' ? 'फिर से बात करें'
-          : 'प्लान जानें — AI से बात करें';
+          : assistantLabel;
       });
     }
     if (typeof api.onError === 'function') {
@@ -166,7 +253,8 @@
     page_url: publicPageUrl,
     today: todayInIndia,
     booking_checkout_available: true,
-    booking_checkout_scope: bookingSlug ? 'published_salon' : 'salon_directory'
+    booking_checkout_scope: bookingSlug ? 'published_salon' : 'salon_directory',
+    ...tenantContext
   }));
   widgetScript.async = true;
   widgetScript.addEventListener('load', () => {

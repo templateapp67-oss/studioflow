@@ -4,7 +4,15 @@
 
 PR #396 must remain unmerged until the knowledge update is reviewed, the existing Dograh workflow is configured and published, and required CI checks pass on the latest PR head.
 
-This is a **NEXORA SalonOS public website/product assistant**. It explains the salon-business software, website builder, templates, plans, features and published workflows. It does not create customer bookings, take payments, write CRM records, or send WhatsApp/SMS messages.
+The **NEXORA SalonOS website assistant** answers platform questions on marketing pages and uses the current salon's published information on tenant storefronts. It sends customers into the real secure checkout, where appointment details, storage, 25% advance and booking confirmation are handled. The voice conversation alone does not write bookings, take payments, write CRM records or send messages.
+
+## Published salon-specific assistant — all 16 templates
+
+The shared published SSR loader now supplies a bounded public-site context for every template on the canonical host. It obtains the salon slug, business name, category, public address/contact, published service names/listed rates and durations, public staff names/roles and branch hours from the already-rendered salon payload. It never reads draft/workspace data, customer details, private staff contacts, tokens or booking IDs. Hidden services, demo clinic rows, unapproved clinic services, unverified clinic fees and inactive branches are excluded or represented as unknown. Large catalogues are explicitly partial; use the actual storefront/checkout for the remaining menu.
+
+The tenant CTA says Salon AI Receptionist; marketing pages retain the plan-assistant CTA. The same tenant rules are added to the existing workflow's global, greeting, agent and closing prompts. The provider's official [website embedding context](https://docs.dograh.com/voice-agent/add-to-website) is visitor-editable: it is suitable for answering what the published website lists, not for authorizing actions or confirming a current price, actual opening status or live slot. The secure checkout is authoritative and requires authenticated customer details and verified 25% online advance for positive-payable assisted appointments. No unverified facts or payment confirmations may be invented.
+
+**Deployment boundary:** this repository change does not publish the private Dograh workflow, enable other hosts, or create a provider-side live booking tool. After the PR is approved and deployed, configure and publish the existing workflow 16972 using the documented administrator flow. Test two different real salons on different templates, a missing price, an unavailable slot, and successful/failed payment in the sandbox. For direct spoken booking/confirmation, a separately authenticated and tenant-scoped server tool, customer consent/verification, and real payment webhook integration must be configured and tested. Do not repurpose TEST booking endpoints. The Dograh [pre-call data fetch](https://docs.dograh.com/voice-agent/pre-call-data-fetch) can retrieve authoritative server-side data in that future integration.
 
 ## Existing Dograh workflow — inspected status
 
