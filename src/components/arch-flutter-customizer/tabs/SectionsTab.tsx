@@ -57,6 +57,7 @@ export function SectionsTab({ config, update }: TabProps) {
         <div className="afc-section-list" role="list" aria-label="Home page sections">
           {sections.map((section, index) => {
             const spec = archFlutterSectionSpec(section.id);
+            if (!spec) return null;
             const label = section.label || spec.defaultLabel;
             const renamed = Boolean(section.label && section.label !== spec.defaultLabel);
             return (

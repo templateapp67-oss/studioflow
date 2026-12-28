@@ -293,7 +293,7 @@ export function PinkyNailsServiceCard({
         <ServiceTerms service={service} className="sf-merch-inline" />
         {(validPrice || validDuration) && (
           <div className="sf-pn-service-meta">
-            {validPrice && <strong>{money(service.price)}</strong>}
+            {validPrice && service.price !== null && <strong>{money(service.price)}</strong>}
             {validDuration && (
               <span>
                 <Clock size={13} aria-hidden="true" />

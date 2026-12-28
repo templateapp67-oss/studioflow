@@ -548,6 +548,7 @@ for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_h
  }
  const changed={...first.services[0],price:first.services[0].price+1};assert.equal(serviceOrigin(changed),'custom');
 }
+assert.ok(serviceValidation({...customService,price:null}));assert.equal(serviceValidation({...customService,price:null},true),'');assert.ok(serviceValidation({...customService,price:NaN},true));assert.equal(serviceValidation({...customService,price:0}),'');
 assert.ok(serviceValidation({...customService,price:-1}));assert.ok(serviceValidation({...customService,price:1.001}));assert.ok(serviceValidation({...customService,durationMinutes:1.5}));assert.ok(serviceValidation({...customService,category:''}));
 let editedMenu:SalonService[]=[];let serviceEditor:any;
 function ServiceEditorFixture(){const [menu,setMenu]=useState<SalonService[]>([]);editedMenu=menu;return <ServiceManagement services={menu} setServices={setMenu} profile={INITIAL_SALON_PROFILE} primaryAccentColor="#334155"/>;}

@@ -41,7 +41,7 @@ export function AureliaBeautyWebsite(props:SalonWebsitePreviewProps){
  const [galleryCategory,setGalleryCategory]=useState('All');
  const ownerDraftPreview=React.useContext(OwnerDraftBookingPreview);
  const templateBookingPreview=React.useContext(TemplateBookingPreview);
- const bookingAvailable=Boolean(props.onAddAppointment && (ownerDraftPreview || templateBookingPreview || profile.subdomain) && (profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false && services.length>0);
+ const bookingAvailable=Boolean((ownerDraftPreview || templateBookingPreview || profile.subdomain) && (profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false && services.length>0);
  const wa=profile.whatsapp?.replace(/\D/g,'')||'';
  const waUrl=wa?'https://wa.me/'+wa+'?text='+encodeURIComponent('Hello '+profile.businessName+', I would like to book an appointment.'):'';
  const book=(service?:SalonService,stylist?:Stylist)=>{
