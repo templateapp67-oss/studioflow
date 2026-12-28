@@ -14,8 +14,10 @@ assert.match(migration, /status in \('pending','confirmed','in_progress','comple
   'database status constraint includes in_progress');
 assert.match(migration, /kind in \('confirmed','in_progress','rescheduled','cancelled','completed'\)/,
   'lifecycle audit accepts the in_progress event');
-assert.match(migration, /new\.status not in \('pending','confirmed','in_progress'\)/,
-  'write-time conflict guard treats in-progress bookings as active');
+assert.match(migration, /new\.status not in \(''pending'',''confirmed''\)'[\s\S]*?'new\.status not in \(''pending'',''confirmed'',''in_progress''\)'/,
+  'write-time conflict guard replacement includes in-progress bookings');
+assert.match(migration, /booking_slots_updated[\s\S]*?conflict_guard_updated/,
+  'migration fails closed unless both canonical slot calculation and booking-write guards were patched');
 assert.match(migration, /studioflow_private\.canonical_owner_conflict[\s\S]*?b\.status in \('pending','confirmed','in_progress'\)/,
   'cross-ledger availability treats in-progress bookings as active');
 assert.match(migration, /studioflow_current_staff_can\(b\.owner_id,'complete_own_bookings'\)/,
