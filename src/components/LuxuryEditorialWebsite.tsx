@@ -116,7 +116,8 @@ function cleanPackageName(name: string): string {
     .trim();
 }
 
-function formatInr(amount: number, currency = '₹'): string {
+function formatInr(amount: number | null, currency = '₹'): string {
+  if (amount === null) return 'Price on request';
   const safe = Number.isFinite(amount) ? Math.max(0, amount) : 0;
   return `${currency}${safe.toLocaleString('en-IN', {
     minimumFractionDigits: 0,
@@ -2079,7 +2080,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                   <strong className="le-summary-price">
                     {activeBookingService
                       ? formatInr(
-                          deskCouponDiscount
+                          deskCouponDiscount && activeBookingService.price !== null
                             ? Math.max(4, activeBookingService.price - deskCouponDiscount)
                             : activeBookingService.price,
                           profile.currency || '₹',

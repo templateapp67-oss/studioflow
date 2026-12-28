@@ -319,7 +319,8 @@ const ScrollStack = ({
       if (!gliding) settleSoon();
     };
 
-    const onWheel = (event: WheelEvent): void => {
+    const onWheel = (event: Event): void => {
+      if (!(event instanceof WheelEvent)) return;
       if (!settingsRef.current?.smoothScroll || motion.matches || event.defaultPrevented || event.ctrlKey) return;
       if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
       const page = windowed ? window.innerHeight : root.clientHeight;

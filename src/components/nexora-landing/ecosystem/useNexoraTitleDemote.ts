@@ -170,7 +170,7 @@ export function useNexoraTitleDemote(wordCount: number, enabled: boolean): {
        rendered font; never fall back to a 320ms timer that makes frame 1
        inconsistent. If document.fonts is unavailable, advance on the next
        tick instead. */
-    const fontsReady = (document as Document & { fonts?: FontFaceSet }).fonts?.ready;
+    const fontsReady = (document as unknown as { fonts?: FontFaceSet }).fonts?.ready;
     void (fontsReady ? fontsReady : Promise.resolve()).then(begin);
 
     return () => {

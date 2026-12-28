@@ -161,7 +161,7 @@ export function VedaCustomizer({ siteId, draftStorageKey, profile, services, sty
     if (saved) {
       const savedEditor = saved.editor;
       const configChanged = JSON.stringify(saved.config) !== JSON.stringify(resolveVedaConfig((profile as any).veda));
-      const editorChanged = Boolean(savedEditor) && (
+      const editorChanged = !!savedEditor && (
         JSON.stringify(savedEditor.business) !== JSON.stringify(readBusiness(profile))
         || JSON.stringify(savedEditor.serviceList) !== JSON.stringify(services)
         || JSON.stringify(savedEditor.team) !== JSON.stringify(stylists)
@@ -320,7 +320,7 @@ export function VedaCustomizer({ siteId, draftStorageKey, profile, services, sty
   };
 
   const runGenerate = async (mode: (typeof VEDA_AI_MODES)[number]['id']) => {
-    setConfirmAi(null);
+    setConfirmAi('');
     setAiBusy(mode);
     setError('');
     setAiNotice('');

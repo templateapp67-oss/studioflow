@@ -1,3 +1,4 @@
+import { customerBookingRecoveryPath } from '../lib/bookingDeepLink';
 import React, { useEffect, useRef, useState, useId } from 'react';
 import {captureCustomerReferral,rememberCustomerReferral,clearCustomerReferral} from '../lib/customerReferral';
 import { cleanCustomerAppReturnPath, clearOAuthIntent, isSafeRelativePath, readAuthUrlError, saveOAuthIntent } from '../lib/authEntry';
@@ -244,7 +245,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
 
   const requestPasswordReset = async (isResend = false) => {
     const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-      redirectTo: `${origin}${redirectPath}${redirectPath.includes('?') ? '&' : '?'}recovery=1`,
+      redirectTo: `${origin}${(customer && customerBookingRecoveryPath(redirectPath)) || `${redirectPath}${redirectPath.includes('?') ? '&' : '?'}recovery=1`}`,
     });
     if (emailRateLimited(error)) {
       startResendCountdown();
@@ -325,7 +326,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if (recovery) {
         if (password !== confirm) throw new Error('Passwords do not match.');
         const { error } = await supabase.auth.updateUser({ password }); if (error) throw error;
-        sessionStorage.removeItem('studioflow_recovery');
+        try { sessionStorage.removeItem('studioflow_recovery'); sessionStorage.removeItem('studioflow_customer_recovery'); } catch { /* storage may be unavailable */ }
         await supabase.auth.signOut({ scope: 'local' });
         location.assign(`${redirectPath}${redirectPath.includes('?') ? '&' : '?'}passwordUpdated=1`); return;
       }

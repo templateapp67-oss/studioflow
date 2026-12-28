@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+
+const configureWorkflowPath = ".github/workflows/dograh-configure-agent.yml";
+assert.equal(
+  existsSync(configureWorkflowPath),
+  false,
+  "External Dograh publishing must stay outside repository CI; configure the private workflow in the Dograh dashboard.",
+);
+
+const configPath = "scripts/configure-dograh-agent.mjs";
+const config = readFileSync(configPath, "utf8");
+
+// External Dograh publishing is deliberately separate from all repository CI.
+// Offline verifiers remain runnable by regular CI without credentials.
+for (const workflow of readdirSync(".github/workflows")) {
+  if (!/\.ya?ml$/.test(workflow)) continue;
+  const source = readFileSync(`.github/workflows/${workflow}`, "utf8");
+  assert.doesNotMatch(
+    source,
+    /configure_dograh|configure-dograh-agent\.mjs|secrets\.DOGRAH_API_TOKEN|secrets\.GOOGLE_AI_STUDIO_API_KEY/i,
+    `${workflow} must not configure or publish the external Dograh workflow`,
+  );
+}
+
+function expectRefusal(args, env, message) {
+  const result = spawnSync(process.execPath, [configPath, ...args], {
+    env,
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.ifError(result.error);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, message);
+}
+expectRefusal(["--publish"], { CI: "true" }, /Dograh administration is disabled in CI/);
+expectRefusal(["--publish"], { GITHUB_ACTIONS: "true" }, /Dograh administration is disabled in CI/);
+expectRefusal([], {}, /Choose exactly one operation: --preflight, --configure, --publish, or --enable-widget/);
+expectRefusal(["--configure"], {}, /Dograh mutations require an explicit --apply opt-in/);
+expectRefusal(["--configure", "--apply"], {}, /DOGRAH_API_TOKEN is missing/);
+expectRefusal(["--preflight", "--apply"], {}, /--preflight is read-only/);
+const loader = readFileSync("public/dograh-widget-loader.js", "utf8");
+const guide = readFileSync("docs/integrations/DOGRAH-NEXORA-SALONOS-VOICE-AGENT.md", "utf8");
+
+function has(source, fragment, message) {
+  assert.ok(source.includes(fragment), message);
+}
+
+// Keys must come from a trusted local environment and never be printed.
+has(config, "process.env.DOGRAH_API_TOKEN", "Dograh admin token must come from the environment.");
+has(config, "process.env.GOOGLE_AI_STUDIO_API_KEY", "Google AI Studio key must come from the environment.");
+assert.ok(
+  !/console\.log\([^\n]*(DOGRAH_API_TOKEN|GOOGLE_AI_STUDIO_API_KEY|googleApiKey|dograhApiToken)/i.test(config),
+  "The configuration script must not log secret values.",
+);
+
+// Pin the configuration to the existing receptionist and the exact public host.
+has(config, "const WORKFLOW_ID = 16972;", "Only existing Dograh workflow 16972 may be changed.");
+has(config, 'const EMBED_HOST = "nexorasalon.online";', "The allowed host must remain exact.");
+has(config, 'const PROVIDER_NAME = "NEXORA Google AI Studio";', "Use the named Google provider connection.");
+has(config, 'model: "gemini-3.8-live"', "The configured voice model must be Gemini 3.8 Live.");
+has(config, 'model: "gemini-3.1-flash-lite"', "The Realtime configuration must retain a separate Gemini Flash LLM.");
+has(config, 'voice: "Kore"', "The selected realtime voice must be in Dograh's supported list.");
+has(config, 'language: "hi"', "The realtime language default must be Hindi.");
+has(config, '"/model-connections/resolve"', "Dograh must validate the named model configuration before publish.");
+has(config, '/workflow/${WORKFLOW_ID}/publish', "The existing workflow must publish only after its draft is saved and validated.");
+
+// Salon-specific facts remain absent until the owner supplies an approved source.
+has(config, "no owner-approved salon service catalogue", "Missing salon facts must remain explicit.");
+has(config, "Do not invent, estimate, infer, or quote", "The agent must not invent salon facts.");
+has(config, 'retrieval_mode: "full_document"', "The verified-information boundary must not depend on an unconfigured embeddings provider.");
+has(config, "document_uuids", "The knowledge document must be attached to the receptionist flow.");
+
+// The agent may discuss preferences, but cannot claim persistence, notification, or booking.
+has(config, "The preferences are not stored or sent to the salon.", "The knowledge boundary must deny unconfigured enquiry storage.");
+has(config, "No appointment or slot is reserved.", "The agent must not claim a reservation.");
+has(config, "No staff member is notified or will confirm/call back.", "The agent must not claim staff follow-up.");
+has(config, "I have recorded your enquiry", "The prompt must prohibit recorded-enquiry claims.");
+has(config, "Maine request save ya salon ko send nahi ki hai", "The spoken appointment response must disclose no save/send.");
+has(config, "async function preflightDograhState()", "Workflow and embed-token checks must run before configuration writes.");
+has(config, "const preflight = await preflightDograhState();", "Configuration must stop before writes when the existing target does not match.");
+assert.ok(!config.includes("Their name is optional"), "The no-persistence agent must not ask for optional identity details.");
+assert.ok(!config.includes("service_role"), "No service-role credential belongs in this website voice agent.");
+assert.ok(!config.includes("/api/booking"), "No unapproved booking endpoint may be wired by this release.");
+
+// Visitor context must not forward query strings, fragments, or private identifiers.
+has(loader, "window.location.origin + window.location.pathname", "Only the public page origin/path may be sent.");
+assert.ok(!loader.includes("window.location.href"), "The full visitor URL must never be sent.");
+has(guide, "no verified salon information", "The PR documentation must disclose the missing approved salon information.");
+has(guide, "UNVERIFIED — DO NOT PRESENT AS FACT", "The guide must separate unverified facts from safe fallbacks.");
+has(guide, "No verified booking API", "The PR documentation must disclose the absent booking integration.");
+
+const evidenceTemplatePath = "docs/integrations/DOGRAH-PR384-TEST-EVIDENCE-TEMPLATE.md";
+assert.equal(existsSync(evidenceTemplatePath), true, "Desktop/Android evidence template must be present.");
+const evidenceTemplate = readFileSync(evidenceTemplatePath, "utf8");
+for (const required of [
+  "Desktop Chrome — real microphone/WebRTC",
+  "Android Chrome — real microphone/WebRTC",
+  "Hindi conversation",
+  "English conversation",
+  "Hinglish/code-switching",
+  "Allowed-domain enforcement",
+  "Enable Embedding",
+  "Release decision: NOT APPROVED",
+]) {
+  has(evidenceTemplate, required, `Evidence template is missing required coverage: ${required}`);
+}
+console.log("PASS: Dograh configuration is secret-safe and workflow-pinned; desktop/Android language, WebRTC, privacy, persistence and release-evidence coverage is present.");

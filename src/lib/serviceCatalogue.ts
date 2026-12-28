@@ -19,7 +19,7 @@ export function serviceValidation(service:Pick<SalonService,'name'|'category'|'d
  if(!service.name.trim()||service.name.trim().length>160)return 'Enter a service name of 1–160 characters.';
  if(!service.category.trim()||service.category.trim().length>100)return 'Enter a category of 1–100 characters.';
  if(service.description.length>2000)return 'Keep the description within 2,000 characters.';
- if(!(allowMissingPrice && service.price===null) && (!Number.isFinite(service.price)||service.price<0||service.price>10000000||Math.abs(service.price*100-Math.round(service.price*100))>0.00001))return 'Enter a price from ₹0 to ₹1,00,00,000 with at most two decimal places.';
+ if(!(allowMissingPrice && service.price===null) && (typeof service.price!=='number'||!Number.isFinite(service.price)||service.price<0||service.price>10000000||Math.abs(service.price*100-Math.round(service.price*100))>0.00001))return 'Enter a price from ₹0 to ₹1,00,00,000 with at most two decimal places.';
  if(!Number.isInteger(service.durationMinutes)||service.durationMinutes<1||service.durationMinutes>720)return 'Duration must be 1–720 whole minutes.';
  return '';
 }
