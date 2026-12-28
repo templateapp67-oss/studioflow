@@ -280,58 +280,6 @@ try {
   console.log('PASS: assigned staff start/complete, cross-staff denial, post-start cancellation denial, lifecycle audit and in-progress slot locking.');
   await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end()]);
 
-  // Only assigned, active staff may start and complete their own service.
-  // A started service remains an active conflict and cannot be customer-cancelled.
-  const lifecycleStaff=crypto.randomUUID(), lifecycleOtherStaff=crypto.randomUUID();
-  await setup.query('insert into auth.users(id,email) values($1,$2),($3,$4)',
-    [lifecycleStaff,'lifecycle-staff@example.test',lifecycleOtherStaff,'other-staff@example.test']);
-  await setup.query(`insert into public.studioflow_staff_members
-    (user_id,owner_id,staff_key,branch_id,is_active,can_complete_own_bookings)
-    values($1,$3,'one',$5,true,true),($2,$3,'two',$5,true,true)`,
-    [lifecycleStaff,lifecycleOtherStaff,owner,branchId]);
-  const lifecycleBooking=(await setup.query(`
-    insert into public.studioflow_bookings(
-      owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
-    ) values(
-      $1,$2,'one',
-      (((now() at time zone 'Asia/Kolkata')::date-1)+time '10:00') at time zone 'Asia/Kolkata',
-      (((now() at time zone 'Asia/Kolkata')::date-1)+time '11:00') at time zone 'Asia/Kolkata',
-      'confirmed',
-      jsonb_build_object('serviceId','cut','serviceName','Cut','date',
-        ((now() at time zone 'Asia/Kolkata')::date-1)::text,'time','10:00'),
-      $3
-    ) returning id
-  `,[owner,alice,branchId])).rows[0].id;
-  const lifecycleConn=await connect(), lifecycleOtherConn=await connect(), lifecycleCustomerConn=await connect();
-  await auth(lifecycleOtherConn,lifecycleOtherStaff);
-  await assert.rejects(
-    lifecycleOtherConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']),
-    /Booking unavailable/i,
-    'staff cannot start another specialist appointment'
-  );
-  await auth(lifecycleConn,lifecycleStaff);
-  await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']);
-  assert.equal((await setup.query('select status from public.studioflow_bookings where id=$1',[lifecycleBooking])).rows[0].status,'in_progress');
-  assert.equal(Number((await setup.query("select count(*) n from public.studioflow_booking_lifecycle_events where booking_id=$1 and kind='in_progress'",[lifecycleBooking])).rows[0].n),1,'service start is audited once');
-  await auth(lifecycleCustomerConn,alice);
-  await assert.rejects(
-    lifecycleCustomerConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'cancelled']),
-    /Service has started/i,
-    'customer cannot cancel a service after it has started'
-  );
-  await assert.rejects(
-    setup.query(`insert into public.studioflow_bookings(
-      owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
-    ) select owner_id,$2,stylist_id,starts_at,ends_at,'confirmed',payload,branch_id
-      from public.studioflow_bookings where id=$1`,[lifecycleBooking,bob]),
-    /already has a booking at that time/i,
-    'in-progress bookings remain active slot conflicts'
-  );
-  await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'completed']);
-  assert.equal((await setup.query('select status from public.studioflow_bookings where id=$1',[lifecycleBooking])).rows[0].status,'completed');
-  console.log('PASS: assigned staff start/complete, cross-staff denial, post-start cancellation denial, lifecycle audit and in-progress slot locking.');
-  await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end()]);
-
   // Exercise the full optional migration section on PostgreSQL too, with the
   // actual historical after-save catalogue-sync trigger and distinct UUIDs.
   const normSalon=crypto.randomUUID(), normOther=crypto.randomUUID(), normOrg=crypto.randomUUID(), normOtherOrg=crypto.randomUUID();
