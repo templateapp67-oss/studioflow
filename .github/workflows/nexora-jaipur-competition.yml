@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - validation/section04-ci-base-20261228
     paths:
       - "src/components/nexora-landing/NexoraPartnerRewardsPage.tsx"
       - "src/components/nexora-landing/nexoraPartnerRewards.css"
