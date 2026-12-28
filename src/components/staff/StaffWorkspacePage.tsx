@@ -288,7 +288,7 @@ export function StaffWorkspacePage() {
   const renderPanel = () => {
     const canSettleBooking = (booking: Booking) =>
       can(role, 'process_pos_payments') ||
-      (can(role, 'manage_checkins') || (can(role, 'complete_own_bookings') && booking.stylistId === context.staffId));
+      (can(role, 'manage_checkins') || (can(role, 'manage_checkins') || (can(role, 'complete_own_bookings') && booking.stylistId === context.staffId)));
 
     const handleMarkBalancePaid = async (booking: Booking) => {
       const due = bookingRemainingDue(booking);
@@ -356,7 +356,7 @@ export function StaffWorkspacePage() {
                       ) : null}
                     </td>
                     <td className="p-2.5">
-                      {can(role, 'complete_own_bookings') && booking.stylistId === context.staffId
+                      {(can(role, 'manage_checkins') || (can(role, 'complete_own_bookings') && booking.stylistId === context.staffId))
                         && ['confirmed','in_progress'].includes(booking.status) ? (
                           <BookingLifecycleActions bookingId={booking.id} status={booking.status} onUpdated={load}/>
                         ) : <span className="text-xs text-slate-400">—</span>}
