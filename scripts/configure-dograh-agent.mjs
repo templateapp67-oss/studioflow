@@ -445,7 +445,7 @@ must(
   "The complete page-by-page FAQ source document is missing or incomplete.",
 );
 const VERIFIED_INFORMATION_DOCUMENT =
-  `${BASE_VERIFIED_INFORMATION_DOCUMENT.trimEnd()}\\n\\n${PUBLIC_PAGE_FAQ_DOCUMENT.trim()}`;
+  BASE_VERIFIED_INFORMATION_DOCUMENT.trimEnd() + "\n\n" + PUBLIC_PAGE_FAQ_DOCUMENT.trim();
 
 async function ensureKnowledgeDocument() {
   const listed = await api("/knowledge-base/documents?limit=100&offset=0", {
