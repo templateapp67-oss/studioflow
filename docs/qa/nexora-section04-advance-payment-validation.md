@@ -2,7 +2,7 @@
 
 **Repository:** templateapp67-oss/studioflow  
 **Workstream:** Stage 4, Phase 14 — Advance payment  
-**PR:** Draft PR will be linked here after creation.  
+**PR:** https://github.com/templateapp67-oss/studioflow/pull/398    
 **Scope:** Booking-specific advance collection, provider verification, duplicate/retry recovery, late capture handling and direct salon balance accounting.
 
 > Numbering note: the supplemental Subscription Confirmation addendum also has its own Section 04 (“Native Welcome & Subscription Confirmation UI”). This document records the next section in the active booking sequence (after booking availability and appointment lifecycle), mapping to Stage 4 / Phase 14 of the master roadmap. It does not rewrite the subscription addendum.
