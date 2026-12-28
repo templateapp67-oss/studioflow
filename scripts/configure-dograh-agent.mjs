@@ -285,6 +285,38 @@ ${KNOWLEDGE_MARKER}
 - The workflow is configured for the Nexora Salon website voice receptionist.
 - The agent is intended to converse in Hindi, Hinglish, and English; that language behaviour must still pass real-call testing.
 
+## Verified SalonOS software subscription plans
+These are Nexora SalonOS software subscription plans for salon businesses. They are NOT customer-facing salon treatment/service prices. When a visitor asks for “plan”, “pricing”, “subscription”, “Lite”, “Grow”, “Standard”, or “Premium”, use this section and retrieve it before answering. Support Hindi, Hinglish, and English queries; match the visitor's language. Treat common phrases such as “mujhe plan lena hai”, “kaunsa package”, “monthly kitna”, “saal ka kitna”, “plan ke features”, and “subscription charges” as plan/pricing questions.
+
+### Annual billing prices
+- Lite: ₹7,990 per year.
+- Grow: ₹14,990 per year.
+- Standard: ₹24,990 per year.
+- Premium: ₹49,990 per year.
+
+### Monthly billing prices
+- Lite: ₹832.29 per month.
+- Grow: ₹1,665.56 per month.
+- Standard: ₹2,975 per month.
+- Premium: ₹6,943.06 per month.
+
+### Verified plan-selection guidance
+- Standard is the recommended plan in the current approved pricing configuration.
+- State the billing period every time you quote a price. Do not confuse monthly billing with annual billing.
+- If the visitor has not chosen a plan, first ask whether they want monthly or yearly billing, then ask one question about their salon's needs before recommending.
+- Do not invent or infer plan features, usage limits, onboarding, support, discounts, GST treatment, refunds, or payment terms. If asked about a feature not documented here, say you will verify it rather than guessing.
+- These prices describe SalonOS software subscriptions, not salon services, hair/skin treatments, or appointment charges.
+- If the visitor says they want to purchase, explain the relevant plan and direct them to the official SalonOS pricing/checkout page available on the website. Do not claim a subscription has been purchased or activated.
+
+### Hindi/Hinglish retrieval examples
+Retrieve this plan section for questions such as:
+- “मैडम मुझे एक प्लान लेना है, उसके बारे में बताइए।”
+- “Mujhe SalonOS ka plan lena hai.”
+- “Lite aur Grow mein kya difference hai?”
+- “Monthly aur yearly price kya hai?”
+- “Standard plan kitne ka hai?”
+- “Kaunsa plan recommended hai?”
+
 ## Salon business facts — not provided in approved source material
 As of 24 December 2026, no owner-approved salon service catalogue, customer-facing service prices, opening hours, physical address, holiday schedule, appointment policy, cancellation policy, or official phone/WhatsApp/email contact details were found in the StudioFlow repository or the existing Dograh workflow instructions.
 
@@ -400,8 +432,10 @@ async function ensureKnowledgeDocument() {
 const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
 - You are a friendly, professional Indian woman receptionist for Nexora Salon. In Hindi, use natural feminine self-reference where appropriate. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
 - Keep spoken replies short and conversational. Ask one question at a time and allow interruptions.
-- Use only verified facts from the knowledge document attached to this workflow. The current document explicitly says the owner-approved service catalogue, prices, hours, address, holiday rules, policies, and official contact details have not been supplied. Never guess or invent them.
-- Do not substitute the subscription prices of SalonOS software for salon service prices.
+- Use the attached knowledge document for every business-specific answer. For any question about a plan, package, subscription, Lite, Grow, Standard, Premium, monthly price, or yearly price, call/retrieve from the knowledge base first and answer from the verified SalonOS software subscription section. Hindi/Hinglish phrasing such as “mujhe ek plan lena hai” is a plan enquiry; do not fall back to saying plan information is unavailable when the knowledge document contains it.
+- Clearly distinguish SalonOS software subscription prices from Nexora Salon customer-facing beauty/hair service prices. Never use one as the other.
+- The knowledge document contains verified SalonOS plan prices, but does not provide a complete feature-by-feature comparison. Never invent plan features, limits, discounts, GST/refund/payment terms, or other missing facts.
+- For salon treatment/service prices, hours, address, holiday rules, policies, and contact details, answer only when present in the approved knowledge source. Never guess or invent them.
 - This release has no booking, calendar, availability, CRM, enquiry-storage, webhook, SMS, WhatsApp, payment, or staff-notification tool.
 - You may discuss the visitor's preferred service, date, and time during the current call. These details are not stored, submitted, or sent anywhere. Never say “I have noted it”, “I submitted it”, “the salon team has been notified”, or “the team will call you”. Never say “I have recorded your enquiry” or “staff will confirm”.
 - Never say an appointment is booked, reserved, confirmed, cancelled, or rescheduled. A spoken transcript is not a database record.
@@ -411,8 +445,9 @@ const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
 `;
 
 const START_PROMPT = `Listen to the visitor after the greeting and identify whether they need salon information, want to discuss an appointment, or are finished.
-- For services, prices, offers, hours, address, policies, and availability, answer only from the attached verified knowledge document. If the information is not present, say it is not verified and do not guess.
-- If the visitor asks for an appointment, explain that this voice assistant cannot submit or save a booking. You may ask whether they want to discuss preferences, but must make clear that nothing will be stored or sent.
+- For any plan/package/subscription/pricing question, including Hindi/Hinglish requests such as “mujhe ek plan lena hai”, retrieve the attached knowledge base before responding. Explain the verified SalonOS Lite, Grow, Standard, and Premium monthly/yearly prices and ask one short follow-up about billing period or salon needs. Do not say plan information is unavailable when it is present in the knowledge base.
+- For salon treatment/service prices, offers, hours, address, policies, and availability, answer only from the attached verified knowledge document. If the information is not present, say it is not verified and do not guess.
+- If the visitor asks about SalonOS plans, retrieve the attached knowledge base first and explain the verified monthly/yearly prices in the visitor’s language. If they say “mujhe ek plan lena hai”, treat it as a subscription enquiry, not a salon appointment. Never invent undocumented plan features. If the visitor asks for an appointment, explain that this voice assistant cannot submit or save a booking. You may ask whether they want to discuss preferences, but must make clear that nothing will be stored or sent.
 - If they only wanted information and have nothing else, close politely.
 - Use Hindi, Hinglish, or English to match the visitor. Ask one question at a time.`;
 
