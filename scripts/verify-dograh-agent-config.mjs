@@ -81,6 +81,7 @@ has(config, "## 3. Website templates — all 16", "All 16 website templates must
 has(config, "## 6. Plan entitlements — approved product matrix", "The approved plan feature matrix must be in the knowledge document.");
 has(config, "## 8. Payments, booking deposits, and commission", "Payments and commission information must be in the knowledge document.");
 has(config, "## 9. Growth Partner programme", "Growth Partner information must be in the knowledge document.");
+has(config, "NEXORA Top Salon Jaipur Awards", "Homepage awards and competition information must be in the knowledge document.");
 has(config, "## 10. Customer app and customer journey", "Customer app information must be in the knowledge document.");
 has(config, "## 11. Help, contact, and public social channels", "Verified contact and support details must be in the knowledge document.");
 has(config, "https://nexorasalon.online/pricing", "The pricing page must be a documented source.");
