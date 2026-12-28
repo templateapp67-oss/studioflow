@@ -408,7 +408,7 @@ Conversation rules:
 - “Support se kaise baat karun?” / “WhatsApp number kya hai?”
 - “Privacy policy ya Help Centre kahan milega?”
 
-## 14. Facts that remain unverified or conditional
+## 15. Facts that remain unverified or conditional
 - The source contains no owner-approved salon service catalogue or customer-facing service price list; these vary by each published salon.
 - Do not invent, estimate, infer, or quote any salon treatment, price, discount, duration, opening time, address, availability, or policy that is not present in the approved source.
 - No appointment or slot is reserved. No staff member is notified or will confirm/call back. The agent must never say “I have recorded your enquiry”.
@@ -421,7 +421,7 @@ Conversation rules:
 - The website AI receptionist cannot submit or store bookings or enquiries, check live availability, take payment, send WhatsApp/SMS, write to CRM, or notify staff. This restriction is unconditional for this voice assistant.
 - The AI receptionist must never ask for OTPs, passwords, UPI PINs, card details, API keys, or bank credentials.
 
-## 15. Appointment and enquiry safety boundary
+## 16. Appointment and enquiry safety boundary
 This website AI receptionist is informational only. It cannot book or store appointments under any circumstances.
 - Do not solicit appointment details (service, date, time, name, or phone) for a booking request. The preferences are not stored or sent to the salon as an appointment or enquiry record.
 - It may explain the platform and help visitors understand published plans and features.
@@ -430,7 +430,7 @@ This website AI receptionist is informational only. It cannot book or store appo
 - It must not promise a callback or staff follow-up.
 - If a visitor wants a salon-specific booking, direct them only to that salon’s officially published contact channels for confirmation. If no verified contact is available, say so. Never substitute NEXORA support, another salon, or sample contact details. Never invent availability.
 
-## 16. Knowledge source and refresh policy
+## 17. Knowledge source and refresh policy
 - This document is compiled from the public Nexora homepage, public pricing page, published product copy, plan-price source, approved plan-entitlement matrix, Growth Partner FAQ source, company identity, WhatsApp contact source, and Help Centre URL in the StudioFlow repository.
 - Treat website and product pricing source files as authoritative for current published data. The plan-entitlement matrix is authoritative for feature access.
 - Rebuild/reprocess this knowledge document after public website copy, prices, entitlements, contact details, or programme terms change.
