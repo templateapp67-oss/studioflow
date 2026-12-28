@@ -1,6 +1,6 @@
 {
-  "status": "pending_owner_review",
-  "purpose": "This ledger tracks not-yet-applied release candidates and their per-migration owner review status. The seven approved candidates retain their exact reviewed SQL hashes and may be applied only through the protected production release workflow; approval is not evidence of application. Deferred and test-only migrations remain separate.",
+  "status": "approved_pending_apply",
+  "purpose": "This ledger tracks not-yet-applied release candidates and their per-migration owner review status. Approved candidates retain their exact reviewed SQL hashes and may be applied only through the protected production release workflow; approval is not evidence of application. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
       "version": "20261222100000",
@@ -9,10 +9,19 @@
       "sha256": "57d6fd2f181081eff35722957b1ff52098f8412f3e81f20fc90d27a6715e9bc0",
       "git_blob_sha": "c8ce17f8ccb78cbcc73fc8c24c0fe57e3d4c7bb9",
       "purpose": "Preserve verified Auth status and hydrate missing customer fields without bypassing contact guards.",
-      "reason": "New forward-only migration pending owner review and exact-chain staging validation.",
-      "status": "pending_owner_review",
-      "owner_review": "pending",
-      "reconciliation_status": "pending_owner_review"
+      "reason": "Owner explicitly approved the production release on 2026-12-28 after independent GitHub review of the unchanged SQL and verified test evidence. Exact-chain isolated PostgreSQL/Auth/PostgREST integration and hosted Preview rollback-only collision/authorization checks passed; hosted Preview migration dry-run passed. Apply only through the protected production release workflow; this is not evidence of production application.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-28",
+      "approved_by": "promptaivideo4-coder",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/385",
+        "review_id": "PRR_kwDOVEYu388AAAABhPspjA",
+        "review_submitted_at": "2026-12-28T04:42:14Z",
+        "source_commit": "56d9758882c6b8a225c8b33c09c5a6c2ac32428b",
+        "source_blob_sha": "c8ce17f8ccb78cbcc73fc8c24c0fe57e3d4c7bb9"
+      }
     },
     {
       "version": "20261226072641",
