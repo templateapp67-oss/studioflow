@@ -114,8 +114,11 @@ begin
        and exists(
          select 1 from public.studioflow_staff_members m
           where m.user_id=actor and m.owner_id=b.owner_id and m.is_active is true
-            and public.studioflow_current_staff_can(b.owner_id,'complete_own_bookings')
-            and b.stylist_id=public.studioflow_current_staff_id(b.owner_id)
+            and (
+              (public.studioflow_current_staff_can(b.owner_id,'complete_own_bookings')
+                and b.stylist_id=public.studioflow_current_staff_id(b.owner_id))
+              or public.studioflow_current_staff_can(b.owner_id,'manage_checkins')
+            )
             and public.studioflow_is_assigned_branch(
               b.owner_id,coalesce(b.branch_id::text,nullif(b.payload->>'branchId','')))
        ) then
@@ -133,8 +136,11 @@ begin
          where m.user_id=actor
            and m.owner_id=b.owner_id
            and m.is_active is true
-           and public.studioflow_current_staff_can(b.owner_id,'complete_own_bookings')
-           and b.stylist_id=public.studioflow_current_staff_id(b.owner_id)
+           and (
+             (public.studioflow_current_staff_can(b.owner_id,'complete_own_bookings')
+               and b.stylist_id=public.studioflow_current_staff_id(b.owner_id))
+             or public.studioflow_current_staff_can(b.owner_id,'manage_checkins')
+           )
            and public.studioflow_is_assigned_branch(
              b.owner_id,
              coalesce(b.branch_id::text,nullif(b.payload->>'branchId','')))
