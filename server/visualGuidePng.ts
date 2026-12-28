@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib';
-import type { VisualLayout } from '../src/lib/visualGuide';
+import type { VisualLayout } from '../src/lib/visualGuide.js';
 const W=480,H=320;
 const digits=['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001001001001','111101111101111','111101111001111'];
 function chunk(type:string,data:Buffer):Buffer{
