@@ -120,7 +120,8 @@ const dograhCspDirectives = new Map(dograhRuntimeHeaders['Content-Security-Polic
   const [name, ...values] = part.trim().split(/\s+/);
   return [name, new Set(values)];
 }));
-assert.ok(dograhCspDirectives.get('script-src')?.has('https://app.dograh.com'), 'Dograh widget loader origin must be allowed only when enabled');\nassert.equal(dograhRuntimeHeaders['Content-Security-Policy'].split('https://app.dograh.com').length - 1, 1, 'Dograh script source must appear once');
+assert.ok(dograhCspDirectives.get('script-src')?.has('https://app.dograh.com'), 'Dograh widget loader origin must be allowed only when enabled');
+assert.equal(dograhRuntimeHeaders['Content-Security-Policy'].split('https://app.dograh.com').length - 1, 1, 'Dograh script source must appear once');
 assert.ok(dograhCspDirectives.get('connect-src')?.has('https://api.dograh.com'), 'Dograh session API must be allowed only when enabled');
 assert.ok(dograhCspDirectives.get('connect-src')?.has('wss://api.dograh.com'), 'Dograh WebRTC signalling must be allowed only when enabled');
 assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('microphone=(self)'), 'Dograh voice must be allowed to request microphone access from the host page');
