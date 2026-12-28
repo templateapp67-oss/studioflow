@@ -34,48 +34,23 @@ The administrator script now has four mutually exclusive operations. They are de
 | `--publish` | Publishes the saved workflow draft as a new live Dograh version. |
 | `--enable-widget` | Enables the existing embed token for only `nexorasalon.online`, saves Voice Agent/Floating Widget settings, then verifies them with a fresh authenticated read and public-config request. |
 
-Run from the trusted local checkout of `fix/dograh-plan-knowledge-website-cta`. Enter the Dograh API key only at the hidden PowerShell prompt; do not paste it into ChatGPT, GitHub, source files, or command arguments.
+Run from the trusted local checkout of `fix/dograh-plan-knowledge-website-cta`. The helper stores the Dograh API key once using Windows DPAPI under the current Windows profile, outside the repository. The encrypted file ACL is restricted to the current Windows user. Future executions load that saved key automatically; you do not need to create or enter a new key each time.
+
+Run this command from your existing PowerShell window:
 
 ```powershell
 Set-Location "C:\Users\Admin\studioflow"
-
-function Set-DograhProcessSecret {
-  $secure = Read-Host "Dograh API key (dgr_...)" -AsSecureString
-  $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-  try {
-    $env:DOGRAH_API_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-  } finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
-    $secure.Dispose()
-  }
-}
-
-$env:DOGRAH_API_URL = "https://api.dograh.com"
-Set-DograhProcessSecret
-
-try {
-  node scripts/configure-dograh-agent.mjs --preflight
-  if ($LASTEXITCODE -ne 0) { throw "Dograh preflight failed; stop here." }
-
-  node scripts/configure-dograh-agent.mjs --configure --apply
-  if ($LASTEXITCODE -ne 0) { throw "Knowledge upload/processing failed; do not publish." }
-
-  node scripts/configure-dograh-agent.mjs --publish --apply
-  if ($LASTEXITCODE -ne 0) { throw "Dograh workflow publication failed." }
-} finally {
-  Remove-Item Env:DOGRAH_API_TOKEN -ErrorAction SilentlyContinue
-  Remove-Item Env:DOGRAH_API_URL -ErrorAction SilentlyContinue
-}
+git pull --ff-only origin fix/dograh-plan-knowledge-website-cta
+.\scripts\Invoke-DograhKnowledgeUpdate.ps1
 ```
+
+On the first execution only, the helper asks for the existing Dograh API key if it is not already available in the current process environment. It saves a DPAPI-encrypted copy to `%LOCALAPPDATA%\Nexora\Dograh\dograh-api-key.dpapi`, runs the read-only preflight, refreshes and verifies knowledge processing, and publishes the updated existing workflow. Later executions reuse the encrypted local copy without prompting. The key is never written into Git, source files, or console output. The encrypted copy is decryptable only by the same Windows account on the same Windows installation. Keep the Windows account/profile available; the file cannot be transferred to another PC and decrypted there.
+
+The helper does not change the existing voice provider/model or the website embed configuration. If the saved key is revoked or expires, replace the local DPAPI file only after obtaining the replacement key; do not create a new key merely for routine updates.
 
 The command block above refreshes the existing knowledge document, saves the new retrieval prompts, and publishes the updated version of workflow 16972. It intentionally does not enable or reconfigure the website widget. Run `--enable-widget --apply` only as a separate approved operation if the embed itself is inactive.
 
-The script refuses to run in CI. It checks the existing embed token against the PR loader and never rotates it. An inactive existing embed is allowed through preflight specifically so the separate `--enable-widget` operation can activate that same token.
-
-The automated desktop/Android evidence worksheet is `docs/integrations/DOGRAH-PR384-TEST-EVIDENCE-TEMPLATE.md`. The worksheet must be filled with real-device results; offline tests do not replace microphone/WebRTC calls.
-
-
-Dograh-related repository CI performs offline verification only and never requires Dograh or Gemini API secrets. The local administrator script refuses CI execution. Read-only `--preflight` needs no `--apply`; every mutating operation (`--configure`, `--publish`, `--enable-widget`) requires a separate `--apply` argument and owner approval.
+The Node administrator script refuses CI execution. The PowerShell helper is a local Windows-only entry point and clears the process environment variables after its operations finish.
 
 ## Website embed
 
