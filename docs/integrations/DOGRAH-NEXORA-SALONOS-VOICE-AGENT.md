@@ -84,7 +84,7 @@ Dograh-related repository CI performs offline verification only and never requir
 
 ## Website embed
 
-The current integration loads the existing Dograh-generated embed URL on the HTTPS Nexora public homepage and published tenant storefront SSR pages on the exact canonical host `nexorasalon.online`. The tenant SSR document adds a marker only after the published public-site lookup succeeds; customer, owner, admin, staff, preview, and other routes remain excluded. The browser loader also refuses auth callback fragments, persisted or legacy auth storage keys, and unavailable storage. It sends only the public origin/path plus the India-local date as initial context; it never forwards URL query parameters or fragments.
+The current integration loads the existing Dograh-generated embed URL on the HTTPS Nexora public marketing routes (homepage, pricing, SalonOS, about, salon onboarding/growth, partner rewards, Growth Partner rewards, and privacy) plus published tenant storefront SSR pages on the exact canonical host `nexorasalon.online`. The custom Hindi plan-help launcher starts and ends the existing voice session through Dograh's documented `start()`/`end()` JavaScript API from the visitor's click gesture. The tenant SSR document adds a marker only after the published public-site lookup succeeds; customer, owner, admin, staff, preview, and other routes remain excluded. The browser loader also refuses auth callback fragments, persisted or legacy auth storage keys, and unavailable storage. It sends only the public origin/path plus the India-local date as initial context; it never forwards URL query parameters or fragments.
 
 In Dograh Settings → Add to Website → Configure Widget, verify and save:
 
