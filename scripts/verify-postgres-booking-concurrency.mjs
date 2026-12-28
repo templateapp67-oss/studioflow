@@ -254,7 +254,7 @@ try {
       $3
     ) returning id
   `,[owner,alice,branchId])).rows[0].id;
-  const lifecycleConn=await connect(), lifecycleOtherConn=await connect(), lifecycleCustomerConn=await connect();
+  const lifecycleConn=await connect(), lifecycleOtherConn=await connect(), lifecycleCustomerConn=await connect(), lifecycleOwnerConn=await connect();
   await auth(lifecycleOtherConn,lifecycleOtherStaff);
   await assert.rejects(
     lifecycleOtherConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']),
@@ -267,6 +267,19 @@ try {
   assert.equal(startedRow.status,'in_progress');
   assert.ok(startedRow.started_at,'service start timestamp is persisted');
   assert.equal(Number((await setup.query("select count(*) n from public.studioflow_booking_lifecycle_events where booking_id=$1 and kind='in_progress'",[lifecycleBooking])).rows[0].n),1,'service start is audited once');
+  await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']);
+  assert.equal(Number((await setup.query("select count(*) n from public.studioflow_booking_lifecycle_events where booking_id=$1 and kind='in_progress'",[lifecycleBooking])).rows[0].n),1,'idempotent repeat start does not duplicate lifecycle audit');
+  await auth(lifecycleOwnerConn,owner);
+  await assert.rejects(
+    lifecycleOwnerConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'confirmed']),
+    /cannot be reset to another state/i,
+    'owner cannot reset an in-progress appointment to confirmed'
+  );
+  await assert.rejects(
+    lifecycleOwnerConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'cancelled']),
+    /Service has started/i,
+    'owner cannot cancel an in-progress appointment'
+  );
   await auth(lifecycleCustomerConn,alice);
   await assert.rejects(
     lifecycleCustomerConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'cancelled']),
@@ -303,8 +316,7 @@ try {
   await receptionistConn.query('select public.studioflow_update_booking($1,$2)',[frontDeskBooking,'completed']);
   assert.equal((await setup.query('select status from public.studioflow_bookings where id=$1',[frontDeskBooking])).rows[0].status,'completed');
   console.log('PASS: assigned staff start/complete, receptionist branch-scoped check-in, cross-staff denial, post-start cancellation denial, lifecycle audit and in-progress slot locking.');
-  await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end(),receptionistConn.end()]);
-  await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end()]);
+  await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end(),lifecycleOwnerConn.end(),receptionistConn.end()]);
 
   // Exercise the full optional migration section on PostgreSQL too, with the
   // actual historical after-save catalogue-sync trigger and distinct UUIDs.
