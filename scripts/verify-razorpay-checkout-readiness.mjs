@@ -76,7 +76,7 @@ assert.ok(createAction.includes("if(order.status!=='created')"), 'unknown/non-re
 assert.ok(createAction.includes('capturedPayments.length>1'), 'multiple captured attempts fail closed instead of silently accepting one');
 assert.ok(createAction.includes("!/^pay_[A-Za-z0-9]+$/.test(captured.id)"), 'a recovered capture requires a valid Razorpay payment reference');
 assert.ok(createAction.includes("provider('orders/'+encodeURIComponent(order.order_id)+'/payments')"), 'existing Razorpay orders are reconciled against provider payment attempts before retry');
-assert.ok(createAction.includes("payment.currency!=='INR'||Number(captured.amount)!==Number(order.amount_paise)"), 'a captured amount/currency mismatch blocks another payment attempt');
+assert.ok(createAction.includes("captured.currency!=='INR'||Number(captured.amount)!==Number(order.amount_paise)"), 'a captured amount/currency mismatch blocks another payment attempt');
 assert.ok(createAction.includes("return respond({alreadyPaid:true})"), 'a canonical captured order returns an explicit already-paid result');
 assert.ok(createAction.includes("return respond({refund_required:true,refunded:settled.refunded===true})"), 'a late capture surfaces its refund outcome instead of reopening checkout');
 
