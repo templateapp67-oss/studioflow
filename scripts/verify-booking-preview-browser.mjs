@@ -549,6 +549,16 @@ try {
       await modal.getByText(/Temporary availability service failure/).waitFor({ state: 'hidden' });
     }
     assert.equal(await modal.locator('.cr-fast-date-strip button').count(), 9, 'nine selectable near-term dates render');
+    const otherDatePicker = modal.getByLabel('Choose another appointment date');
+    await otherDatePicker.waitFor({ state: 'visible' });
+    assert.equal(await otherDatePicker.evaluate(element => getComputedStyle(element).opacity), '1',
+      'the native date picker is visibly rendered rather than hidden under a transparent overlay');
+    const backToServices = modal.getByRole('button', { name: 'Back to Services', exact: true });
+    await backToServices.waitFor({ state: 'visible' });
+    await backToServices.click();
+    await modal.getByRole('heading', { name: /Select Services/ }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Select Slot →', exact: true }).click();
+    await modal.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
     for (const label of ['05:30 PM', '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM']) {
       await modal.getByRole('button', { name: `Select ${label}` }).waitFor({ state: 'visible' });
     }
