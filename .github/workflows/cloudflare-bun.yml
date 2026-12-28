@@ -3,7 +3,7 @@ name: Cloudflare Bun Verification
 # exact required check name emitted by the trusted base branch during cutover.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, validation/section04-ci-base-20261228]
   push:
     branches: [arena/4c4b1ebb-studioflow]
 permissions:
