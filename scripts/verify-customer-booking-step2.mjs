@@ -7,6 +7,7 @@ const branchSlots=readFileSync('supabase/migrations/20261114115141_studioflow_br
 const browser=readFileSync('scripts/verify-booking-preview-browser.mjs','utf8');
 
 for(const required of [
+  'cr-booking-flow-dialog',
   'cr-time-slot-dialog',
   'Choose appointment date',
   'Choose another appointment date',
@@ -23,6 +24,9 @@ assert.match(layout, /\.cr-time-slot-dialog[^{]*\{[^}]*display:flex/s, 'time-slo
 assert.match(layout, /\.cr-time-slot-dialog>\.cr-dialog-content\{[^}]*min-height:0/s, 'modal body must be a bounded scroll container');
 assert.match(layout, /\.cr-time-slot-dialog>\.cr-dialog-content::-webkit-scrollbar\{[^}]*display:none/s, 'the internal scrollbar artifact must be hidden without disabling scroll');
 assert.match(layout, /\.cr-time-slot-dialog \.cr-fast-date-more>input\{[^}]*position:static/s, 'the date picker input must remain visible, not opacity-overlayed');
+assert.match(layout, /\.cr-zip-ui \.cr-booking-dialog\.cr-booking-flow-dialog\{[^}]*display:flex!important/s, 'high-specificity booking layout must override legacy :has(progress) rules');
+assert.match(layout, /\.cr-zip-ui \.cr-booking-dialog\.cr-booking-flow-dialog>\.cr-dialog-content\{[^}]*flex:1 1 0px!important/s, 'modal body must shrink into the bounded scroll area');
+assert.match(layout, /\.cr-zip-ui \.cr-booking-dialog\.cr-booking-flow-dialog>\.cr-dialog-footer\{/s, 'footer must remain a sibling of the scroll body');
 assert.match(branchSlots, /sum\(greatest\(1,coalesce\(nullif\(s->>'durationMinutes'/, 'server RPC must derive combined duration from selected published service IDs');
 assert.match(branchSlots, /slot\+total_minutes\*interval '1 minute'/, 'the computed duration must constrain available slot end time');
 
@@ -30,6 +34,9 @@ assert.ok(browser.includes("const otherDatePicker = modal.getByLabel('Choose ano
   'desktop/mobile browser verification must exercise the visible date picker');
 assert.ok(browser.includes("const backToServices = modal.getByRole('button', { name: 'Back to Services', exact: true });"),
   'desktop/mobile browser verification must exercise Back to Services');
+assert.ok(browser.includes("No slots available for this date/stylist."), 'browser test must cover the explicit zero-slot state');
+assert.ok(browser.includes("Use Any available professional"), 'browser test must cover the professional fallback');
+assert.ok(browser.includes("Find next available date"), 'browser test must cover next-date recovery');
 assert.ok(browser.includes("const continueButton = modal.getByRole('button', { name: 'Continue →' });"),
   'desktop/mobile browser verification must validate and continue through the selected slot');
 assert.ok(browser.includes("layout.footerBottom <= layout.viewportHeight + 1"),
