@@ -11,6 +11,9 @@ assert.equal(
 
 const configPath = "scripts/configure-dograh-agent.mjs";
 const config = readFileSync(configPath, "utf8");
+const keyHelperPath = "scripts/Invoke-DograhKnowledgeUpdate.ps1";
+assert.equal(existsSync(keyHelperPath), true, "A Windows DPAPI key helper must persist the Dograh key between runs.");
+const keyHelper = readFileSync(keyHelperPath, "utf8");
 
 // External Dograh publishing is deliberately separate from all repository CI.
 // Offline verifiers remain runnable by regular CI without credentials.
@@ -58,6 +61,33 @@ assert.doesNotMatch(
 assert.ok(
   !/console\.log\([^\n]*(DOGRAH_API_TOKEN|GOOGLE_AI_STUDIO_API_KEY|googleApiKey|dograhApiToken)/i.test(config),
   "The configuration script must not log secret values.",
+);
+
+// The key helper stores a user-entered API key encrypted with Windows DPAPI
+// outside the repository, then reuses it for future operations.
+for (const required of [
+  "Nexora\\Dograh\\dograh-api-key.dpapi",
+  "ConvertFrom-SecureString -SecureString $SecureKey",
+  "ConvertTo-SecureString -String $protected",
+  "SetAccessRuleProtection($true, $false)",
+  "Save-DograhKeyOnce -SecureKey $secure",
+  "DOGRAH_API_TOKEN",
+  "--preflight",
+  "--configure --apply",
+  "--publish --apply",
+  "Remove-Item Env:DOGRAH_API_TOKEN",
+]) {
+  has(keyHelper, required, `DPAPI helper is missing safe key persistence behavior: ${required}`);
+}
+assert.doesNotMatch(
+  keyHelper,
+  /dgr_[A-Za-z0-9_-]{20,}/,
+  "No actual Dograh key may be committed in the PowerShell helper.",
+);
+assert.doesNotMatch(
+  keyHelper,
+  /Write-Host[^\\r\\n]*DOGRAH_API_TOKEN|Write-Output[^\\r\\n]*DOGRAH_API_TOKEN/i,
+  "The PowerShell helper must never display the API key.",
 );
 
 // Pin the configuration to the existing receptionist and the exact public host.
