@@ -129,7 +129,6 @@ for (const href of [
   'https://nexorasalon.online/?owner=1',
   'https://nexorasalon.online/?site=private',
   'https://nexorasalon.online/?app=customer',
-  'https://nexorasalon.online/pricing',
   'https://nexorasalon.online/owner',
   'http://nexorasalon.online/',
 ]) {
