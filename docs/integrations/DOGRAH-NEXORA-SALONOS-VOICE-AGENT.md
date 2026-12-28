@@ -1,4 +1,4 @@
-# Dograh voice agent — Nexora Salon AI Receptionist
+# Dograh voice agent — NEXORA SalonOS public website assistant
 
 ## Release gate
 
@@ -12,11 +12,10 @@ The connected Dograh dashboard was readable in this session. It showed:
 
 - Existing workflow: **Nexora Salon AI Receptionist**
 - Workflow ID: `16972`
-- Current observed version: **v2 (Published)**
-- Existing graph: Global Node “Receptionist Rules”, Start Call “Greeting”, Agent Node “Appointment Enquiry”, and End Call “Closing”.
-- The published prompts still describe a salon receptionist and appointment enquiry. The live test transcript showed the assistant could not answer “salon ki website kaise banegi?” and redirected the visitor to services/appointments.
-- The workflow has an attached document named `Nexora-Salon-verified-information.md`, but the current prompt/test evidence shows that complete NEXORA SalonOS website knowledge is not active in the published agent.
-- The Model tab displays `gemini-3.8-live / Kore`. The knowledge update must preserve the existing provider, model and voice settings.
+- Last user-confirmed live version: **v3 (Published)**, with the complete website knowledge document processed and attached.
+- The next knowledge/prompt revision adds open-ended intent handling, natural paraphrases, contextual follow-ups, multi-part requests, and clarifying questions instead of relying on a fixed FAQ list. Publishing it will create the next workflow version.
+- The workflow graph remains the same existing Global Node, Start Call, Agent Node and End Call; no second workflow is created.
+- The existing model configuration `gemini-3.8-live / Kore` must remain unchanged.
 - The Add to Website form previously displayed `nexorasalon.online`, Voice Agent, Floating Widget, “Talk to Nexora”, and Bottom Right. The knowledge publish operation does not change website embed settings.
 
 Do not create a second workflow. Configure and test workflow `16972`.
@@ -51,6 +50,14 @@ The helper does not change the existing voice provider/model or the website embe
 The command block above refreshes the existing knowledge document, saves the new retrieval prompts, and publishes the updated version of workflow 16972. It intentionally does not enable or reconfigure the website widget. Run `--enable-widget --apply` only as a separate approved operation if the embed itself is inactive.
 
 The Node administrator script refuses CI execution. The PowerShell helper is a local Windows-only entry point and clears the process environment variables after its operations finish.
+
+## Open-ended question handling
+
+Visitors must be able to ask in their own natural language. The examples in the knowledge base and the internal QA corpus are for evaluation only; they are not user-facing choices, a script, or a whitelist. The assistant must infer intent from colloquial language, synonyms, spelling variation, transliteration, indirect questions and context. It must resolve clear follow-ups, answer all verified parts of multi-part questions, and ask one brief clarification only when the meaning is genuinely ambiguous.
+
+The internal regression corpus is `docs/integrations/DOGRAH-NEXORA-WEBSITE-ASSISTANT-QA.md`. It covers product discovery, website publishing, operations, customer journeys, plans, payment/commission, integrations, partners, support, privacy, follow-ups, ambiguity, out-of-scope requests and adversarial prompts. These prompts are for internal representative testing; visitors are never expected to know or repeat them.
+
+A finite test set cannot prove every possible wording. Live QA must include representative cases from multiple topics and fresh paraphrases that are not already in the corpus. The acceptance criteria are correct intent recognition, retrieval before factual answers, context retention, accurate unknown/fact boundaries, and no invented actions or commitments.
 
 ## Website embed
 
