@@ -75,5 +75,62 @@
     "Revoked-session guard deployment + two-owner Realtime/Storage/revoked-JWT run: migration not approved for apply; isolated replay passes; live enforcement therefore absent.",
     "Cloudflare exact-revision proof for this PR: no deploy approval; live host serves main afd3479."
   ],
-  "verdict": "NO-GO retained: mandatory live proofs remain unavailable; nothing was fabricated."
+  "verdict": "NO-GO retained: mandatory live proofs remain unavailable; nothing was fabricated.",
+  "branchHeadAfterMainSync": "b51d82f463da16d99fd23f02f7bf6269a1b2b1a0",
+  "hostedValidationOnMerge": {
+    "head": "b51d82f463da16d99fd23f02f7bf6269a1b2b1a0",
+    "checks": "16 pass, 1 dashboard-integration skipping, Release gate PASS (0 blockers, 3 warnings)",
+    "runs": [
+      {
+        "workflow": "CI",
+        "id": "52238734055",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "Cloudflare Preview CI (three-engine browser job)",
+        "id": "52238734646",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "Release gate",
+        "id": "52238734094",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "Supabase Preview",
+        "id": "52238734059",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "Security scans",
+        "id": "52238734050",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "StudioFlow dependency audit",
+        "id": "52238734080",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "Cloudflare Bun Verification",
+        "id": "52238734104",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "mainline": {
+    "mergedMain": "9d970398a2fcb71e44f3002e889bc8d786946734",
+    "latestMain": "e63c84f0a9436cc5269505c4e586d377726282a5",
+    "lastSuccessfulProductionRun": {
+      "id": "52237607620",
+      "sha": "9d97039",
+      "conclusion": "success"
+    },
+    "pendingProductionRun": {
+      "id": "52240662260",
+      "sha": "e63c84f",
+      "status": "queued"
+    },
+    "liveObservedCommit": "afd347994ff9c9212dfdcb47ee2e9086b08ee17e"
+  }
 }
