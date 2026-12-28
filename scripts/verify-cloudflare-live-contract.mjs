@@ -25,7 +25,11 @@ const productionParitySelftest = readFileSync('scripts/verify-production-schema-
 const databaseTarget = readFileSync('scripts/lib/supabaseDatabaseTarget.mjs', 'utf8');
 
 assert.match(previewWorkflow, /^name: Cloudflare Preview CI/m);
-assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main\]/);
+const previewPullRequestBranches = previewWorkflow.match(/pull_request:\\s*\\n\\s*branches: \\[(.*?)\\]/)?.[1]
+  .split(',')
+  .map((branch) => branch.trim()) ?? [];
+assert.deepEqual(previewPullRequestBranches, ['main', 'validation/section03-ci-base-20261228'],
+  'Cloudflare Preview PR validation may target main plus the one isolated Section 03 CI base');
 assert.match(previewWorkflow, /^  local_browser:\s*\n\s*name: Cloudflare exact-commit local browser and health\s*\n\s*#/m);
 assert.match(previewWorkflow, /PREVIEW_URL: http:\/\/127\.0\.0\.1:4179/);
 assert.match(previewWorkflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/);
