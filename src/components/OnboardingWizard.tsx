@@ -547,7 +547,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               {currentStep === 7 && (
                 <div className="space-y-4">
                   <TeamManagement setServices={setServices} businessType={profile.businessType} stylists={stylists} setStylists={setStylists} services={services} primaryAccentColor="#047857" />
-                  <BranchStaffScheduleEditor branches={profile.branches || []} stylists={stylists} setStylists={setStylists}/>
+                  <BranchStaffScheduleEditor profile={profile} setProfile={setProfile} branches={profile.branches || []} stylists={stylists} setStylists={setStylists}/>
                   <p className="text-xs text-gray-500">Team changes and branch schedules sync to your published website. Remove sample specialists, add your team, then assign each person to the locations where they work.</p>
                 </div>
               )}
