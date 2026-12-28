@@ -37,7 +37,7 @@
 ### 1.1 “Straight answers” quick-answer cards (4)
 
 **Q: What is NEXORA SalonOS?**  
-A: NEXORA SalonOS is a connected platform for creating and managing a salon’s digital presence and supported business workflows. Use the product overview as the fuller answer; do not infer features beyond the verified product and plan information.
+A: NEXORA SalonOS is an all-in-one software platform for salons, spas and beauty studios in India. It combines a no-code website builder, a customer booking app and salon management software for appointments, customer records, staff and billing.
 
 **Q: How much does NEXORA SalonOS cost?**  
 A: NEXORA SalonOS has a Free Forever option for a basic business profile, marketplace listing and limited booking enquiries. Lite, Grow, Standard and Premium have GST-inclusive monthly and yearly prices. Compare features and confirm the full charge at checkout before paying.
