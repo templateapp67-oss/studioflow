@@ -147,7 +147,7 @@ try {
   await setup.query(`
     create function public.studioflow_update_booking(p_id uuid,p_status text)
     returns jsonb language sql security invoker set search_path=''
-    as $ select studioflow_private.update_booking(p_id,p_status) $;
+    as $function$ select studioflow_private.update_booking(p_id,p_status) $function$;
     grant execute on function public.studioflow_update_booking(uuid,text) to authenticated;
     grant execute on function studioflow_private.update_booking(uuid,text) to authenticated;
   `);
