@@ -156,7 +156,7 @@ export function securityHeaders(options = {}) {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': allowSameOriginFraming ? 'SAMEORIGIN' : 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': allowDograhWidget
+    'Permissions-Policy': options.allowDograhWidget === true
       ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self "https://app.dograh.com")')
       : allowMicrophone ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self)') : PERMISSIONS_POLICY,
     'Content-Security-Policy': contentSecurityPolicy(options),
