@@ -281,6 +281,13 @@
         "file": "20261226074803_studioflow_owner_pos_dependency_repair.sql",
         "database_statement_count": 12
       }
-    ]
+    ],
+    "observed_entries": 54,
+    "main_sync_2026_12_28": {
+      "merged_main_head": "9d970398a2fcb71e44f3002e889bc8d786946734",
+      "added_migration": "20261222100000_customer_profile_verified_hydration",
+      "database_statement_count": 5,
+      "note": "Applied on main and in production; recorded in the observed ledger so the branch keeps exact version parity. Only 20261227181932 remains pending."
+    }
   }
 }

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "kind": "live-proof-attempt-and-main-sync",
+  "observedAt": "2026-12-28T06:40:00Z",
+  "branch": "arena/ff1b3c47-studioflow",
+  "pullRequest": "https://github.com/templateapp67-oss/studioflow/pull/389",
+  "preMergeHead": "12171afc56e04262390fad2f5869f52f80035bf0",
+  "mainMerged": "9d970398a2fcb71e44f3002e889bc8d786946734",
+  "method": "Read-only. Sandbox curl probes; read-only aggregate SELECTs through the Arena Supabase connector; external HTTPS GET for the public host; GitHub API metadata. No migration apply, DDL/DML, provider call, deploy or merge of PR #389.",
+  "approvals": {
+    "applyPendingMigration": "not supplied in this session (guard 20261227181932 remains unapplied)",
+    "deployToCloudflare": "not supplied in this session (no production deploy performed)"
+  },
+  "sandboxEgress": {
+    "api.razorpay.com": "000",
+    "api.resend.com": "000",
+    "graph.facebook.com": "000",
+    "nexorasalon.online": "000",
+    "implication": "provider execution, in-sandbox host checks and Realtime sockets remain impossible here"
+  },
+  "environment": {
+    "STUDIOFLOW_STAGING_REF": "unset",
+    "STUDIOFLOW_DISPOSABLE_SUPABASE": "unset",
+    "SUPABASE_DB_URL": "unset",
+    "PLAYWRIGHT_PACKAGE_ROOT": "unset",
+    "PREVIEW_URL": "unset"
+  },
+  "productionState": {
+    "appliedVersions": 337,
+    "latestApplied": {
+      "version": "20261222100000",
+      "name": "customer_profile_verified_hydration",
+      "statements": 5
+    },
+    "dependencyRepairsApplied": 7,
+    "revokedSessionGuardPresent": false,
+    "restSessionHookHasSessionCheck": false,
+    "subscriptionOrders": 0,
+    "subscriptionRefunds": 0,
+    "subscriptionWebhookEvents": 0,
+    "subscriptionLifecycleEvents": 0,
+    "subscriptionInvoices": 0,
+    "subscriptionReceiptEmailJobs": 0,
+    "resendDeliveredWebhooks": 73,
+    "resendLatestReceivedAt": "2026-12-27T05:57:41.357870Z",
+    "whatsapp": {
+      "waMessages": 0,
+      "providerStatus": 0,
+      "messageLog": 0,
+      "webhookEvents": 0,
+      "receiptJobs": 0
+    },
+    "bookingPaymentOrders": 32
+  },
+  "liveHost": {
+    "apex": "https://nexorasalon.online/api/health",
+    "www": "https://www.nexorasalon.online/api/health",
+    "observedCommit": "afd347994ff9c9212dfdcb47ee2e9086b08ee17e",
+    "status": "ok",
+    "interpretation": "serves the deployed main line, not this PR; Production run 52237607620 for main 9d970398 was still in progress at observation time"
+  },
+  "branchSync": {
+    "mergedMain": "9d970398a2fcb71e44f3002e889bc8d786946734",
+    "localExecutableMigrations": 338,
+    "appliedVersions": 337,
+    "pendingCandidates": 1,
+    "pendingFile": "20261227181932_studioflow_revoked_session_guard.sql",
+    "newlyRecorded": [
+      "20261222100000 customer_profile_verified_hydration (5 statements)"
+    ]
+  },
+  "blockers": [
+    "Razorpay subscription Test Mode checkout → webhook → refund → reconciliation: not executed; 0 subscription rows in production; no egress and no authorized payer.",
+    "WhatsApp approved-template send with sent/delivered callbacks: not executed; every WhatsApp table is empty; no egress and no authorized recipient.",
+    "Revoked-session guard deployment + two-owner Realtime/Storage/revoked-JWT run: migration not approved for apply; isolated replay passes; live enforcement therefore absent.",
+    "Cloudflare exact-revision proof for this PR: no deploy approval; live host serves main afd3479."
+  ],
+  "verdict": "NO-GO retained: mandatory live proofs remain unavailable; nothing was fabricated."
+}

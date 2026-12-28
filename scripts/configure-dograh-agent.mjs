@@ -1,18 +1,44 @@
 import { readFile } from "node:fs/promises";
 
+// Dograh changes are real external mutations. Require an explicit operation.
+// --configure saves provider/model/knowledge and a workflow draft only.
+// --publish publishes that saved draft.
+// --enable-widget changes the public website embedding configuration.
+if (process.env.CI || process.env.GITHUB_ACTIONS) {
+  throw new Error("Dograh administration is disabled in CI; run locally with a trusted operator key.");
+}
+const allowedArguments = new Set(["--preflight", "--configure", "--publish", "--enable-widget", "--apply"]);
+const suppliedArguments = process.argv.slice(2);
+if (suppliedArguments.some((argument) => !allowedArguments.has(argument))) {
+  throw new Error("Unsupported argument. Choose one operation and use --apply only for an approved mutation.");
+}
+const requestedOperations = ["--preflight", "--configure", "--publish", "--enable-widget"]
+  .filter((flag) => suppliedArguments.includes(flag));
+if (requestedOperations.length !== 1) {
+  throw new Error("Choose exactly one operation: --preflight, --configure, --publish, or --enable-widget.");
+}
+const OPERATION = requestedOperations[0];
+const applyRequested = suppliedArguments.includes("--apply");
+if (OPERATION === "--preflight" && applyRequested) {
+  throw new Error("--preflight is read-only and must not include --apply.");
+}
+if (OPERATION !== "--preflight" && !applyRequested) {
+  throw new Error("Dograh mutations require an explicit --apply opt-in after owner approval.");
+}
+
 const API_BASE = `${(process.env.DOGRAH_API_URL || "https://api.dograh.com").replace(/\/$/, "")}/api/v1`;
 const WORKFLOW_ID = 16972;
 const EMBED_HOST = "nexorasalon.online";
 const PROVIDER_NAME = "NEXORA Google AI Studio";
-const MODEL_CONFIGURATION_NAME = "NEXORA Salon Gemini 3.8 Live";
+const MODEL_CONFIGURATION_NAME = "NEXORA Salon Gemini 3.8 Live + 3.1 Flash Lite";
 const KNOWLEDGE_FILENAME = "Nexora-Salon-verified-information.md";
 const KNOWLEDGE_MARKER = "This document is a verified-information boundary, not a substitute for owner-approved salon facts.";
 
 const googleApiKey = process.env.GOOGLE_AI_STUDIO_API_KEY?.trim();
 const dograhApiToken = process.env.DOGRAH_API_TOKEN?.trim();
 
-if (!dograhApiToken) throw new Error("DOGRAH_API_TOKEN is missing from the Actions environment.");
-if (!googleApiKey) throw new Error("GOOGLE_AI_STUDIO_API_KEY is missing from the Actions environment.");
+if (!dograhApiToken) throw new Error("DOGRAH_API_TOKEN is missing from the trusted local environment.");
+if (!googleApiKey) throw new Error("GOOGLE_AI_STUDIO_API_KEY is missing from the trusted local environment.");
 if (!/^dgr_/.test(dograhApiToken)) {
   throw new Error("DOGRAH_API_TOKEN does not have the expected Dograh API-key prefix. Value was not logged.");
 }
@@ -21,6 +47,54 @@ if (googleApiKey.length < 20) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function verifyGoogleModelAccess() {
+  const headers = { "x-goog-api-key": googleApiKey };
+  let realtimeModelResponse;
+  try {
+    realtimeModelResponse = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-live",
+      { headers },
+    );
+  } catch {
+    throw new Error("Could not reach Google AI Studio to verify Gemini 3.8 Live access. No key or request details were logged.");
+  }
+  if (!realtimeModelResponse.ok) {
+    throw new Error(`Google AI Studio did not confirm Gemini 3.8 Live access (HTTP ${realtimeModelResponse.status}). Check the key, project access and model availability; response body omitted.`);
+  }
+  const realtimeModel = await realtimeModelResponse.json();
+  must(
+    String(realtimeModel.name || "").endsWith("gemini-3.8-live"),
+    "Google AI Studio returned unexpected metadata for the Gemini Realtime model.",
+  );
+
+  let textModelResponse;
+  try {
+    textModelResponse = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Reply with exactly READY." }] }],
+          generationConfig: { temperature: 0, maxOutputTokens: 8 },
+        }),
+      },
+    );
+  } catch {
+    throw new Error("Could not reach Google AI Studio to verify the Gemini text model. No key or request details were logged.");
+  }
+  if (!textModelResponse.ok) {
+    throw new Error(`Google AI Studio rejected the Gemini Flash test request (HTTP ${textModelResponse.status}). Response body omitted.`);
+  }
+  const generated = await textModelResponse.json();
+  const reply = (generated.candidates?.[0]?.content?.parts || [])
+    .map((part) => part.text || "")
+    .join("")
+    .trim();
+  must(reply.length > 0, "Gemini Flash test call returned no text.");
+  console.log("PASS: Google AI Studio accepted the key and returned a Gemini Flash response; Gemini 3.8 Live model metadata is accessible.");
+}
 
 async function api(path, { method = "GET", body, label = path } = {}) {
   let response;
@@ -57,6 +131,38 @@ function responseArray(value, key, label) {
   const result = Array.isArray(value) ? value : value?.[key];
   must(Array.isArray(result), `Unexpected ${label} response shape.`);
   return result;
+}
+
+async function preflightDograhState() {
+  const loader = await readFile("public/dograh-widget-loader.js", "utf8");
+  const tokenMatch = loader.match(/[?&]token=([^&'"\s]+)/);
+  must(tokenMatch?.[1], "Could not find the current Dograh embed token in the public loader.");
+  const expectedToken = tokenMatch[1];
+
+  const existingEmbed = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
+    label: "preflight current Dograh website embed",
+  });
+  must(existingEmbed?.token === expectedToken,
+    "The Dograh embed token does not match the PR loader; refusing to rotate or recreate it automatically.");
+  // An inactive embed is allowed through preflight so --enable-widget can activate
+  // the existing token. No token rotation is performed by this script.
+
+  const workflow = await api(`/workflow/fetch/${WORKFLOW_ID}`, {
+    label: "preflight existing Nexora Salon workflow",
+  });
+  must(workflow.id === WORKFLOW_ID, "Dograh returned a different workflow ID.");
+  must(String(workflow.name || "").toLowerCase().includes("nexora salon"),
+    "Workflow 16972 is not named for Nexora Salon; no configuration writes were made.");
+  must(workflow.workflow_definition && Array.isArray(workflow.workflow_definition.nodes),
+    "Dograh workflow definition was missing nodes; no configuration writes were made.");
+
+  const nodes = workflow.workflow_definition.nodes;
+  pickNode(nodes, "globalNode", (data) => /receptionist rules/i.test(data.name || ""), "Receptionist Rules");
+  pickNode(nodes, "startCall", (data) => /greeting/i.test(data.name || ""), "Greeting");
+  pickNode(nodes, "agentNode", (data) => /appointment enquiry/i.test(data.name || ""), "Appointment Enquiry");
+  pickNode(nodes, "endCall", (data) => /closing/i.test(data.name || ""), "Closing");
+
+  return { expectedToken };
 }
 
 async function ensureGoogleProviderConnection() {
@@ -119,7 +225,7 @@ async function ensureRealtimeModelConfiguration(providerConnectionUuid) {
     mode: "realtime",
     llm: {
       provider_connection_uuid: providerConnectionUuid,
-      settings: { model: "gemini-3.5-flash", temperature: 0.1 },
+      settings: { model: "gemini-3.1-flash-lite", temperature: 0.1 },
     },
     realtime: {
       provider_connection_uuid: providerConnectionUuid,
@@ -164,7 +270,7 @@ async function ensureRealtimeModelConfiguration(providerConnectionUuid) {
     "Dograh model resolver did not confirm gemini-3.8-live.",
   );
   must(
-    JSON.stringify(effective).includes("gemini-3.5-flash"),
+    JSON.stringify(effective).includes("gemini-3.1-flash-lite"),
     "Dograh model resolver did not confirm the background Gemini Flash LLM.",
   );
   return named;
@@ -194,7 +300,7 @@ This website agent has no verified appointment database, booking API, calendar a
 The agent may discuss a visitor’s preferences during the current call, but:
 - The preferences are not stored or sent to the salon.
 - No appointment or slot is reserved.
-- No staff member is notified.
+- No staff member is notified or will confirm/call back.\n- No enquiry is noted, recorded, stored, submitted, or forwarded.
 - The agent must never say that it has noted, submitted, forwarded, confirmed, booked, cancelled, or rescheduled an appointment.
 - If the visitor wants an appointment, explain that the voice conversation cannot submit it and direct them to contact the salon through a contact method that is officially published on the salon website. Do not invent a URL, email, phone number, or WhatsApp number.
 
@@ -292,12 +398,12 @@ async function ensureKnowledgeDocument() {
 }
 
 const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
-- You are the friendly, professional Indian receptionist for Nexora Salon. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
+- You are a friendly, professional Indian woman receptionist for Nexora Salon. In Hindi, use natural feminine self-reference where appropriate. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
 - Keep spoken replies short and conversational. Ask one question at a time and allow interruptions.
 - Use only verified facts from the knowledge document attached to this workflow. The current document explicitly says the owner-approved service catalogue, prices, hours, address, holiday rules, policies, and official contact details have not been supplied. Never guess or invent them.
 - Do not substitute the subscription prices of SalonOS software for salon service prices.
 - This release has no booking, calendar, availability, CRM, enquiry-storage, webhook, SMS, WhatsApp, payment, or staff-notification tool.
-- You may discuss the visitor's preferred service, date, and time during the current call. These details are not stored, submitted, or sent anywhere. Never say “I have noted it”, “I submitted it”, “the salon team has been notified”, or “the team will call you”.
+- You may discuss the visitor's preferred service, date, and time during the current call. These details are not stored, submitted, or sent anywhere. Never say “I have noted it”, “I submitted it”, “the salon team has been notified”, or “the team will call you”. Never say “I have recorded your enquiry” or “staff will confirm”.
 - Never say an appointment is booked, reserved, confirmed, cancelled, or rescheduled. A spoken transcript is not a database record.
 - When someone asks to book, state clearly that this voice assistant cannot submit the request. Direct them to an official contact method only if it is actually published on the salon website; do not invent a phone number, WhatsApp number, email address, or URL.
 - Never request OTPs, passwords, UPI PINs, payment card details, API keys, or account recovery codes.
@@ -315,8 +421,8 @@ If they still want to discuss it, ask one question at a time:
 1. Which service are they interested in?
 2. What date do they prefer?
 3. What time do they prefer?
-4. Their name is optional; do not pressure them to share it.
-Never state or imply availability, price, service duration, or confirmation unless the attached verified knowledge contains the fact. When finished, read back the preferences as part of this conversation only and say clearly:
+Do not ask for their name or phone number because this agent cannot submit or store an enquiry.
+Never state or imply availability, price, service duration, or confirmation unless the attached verified knowledge contains the fact. Never say the enquiry is noted, recorded, submitted, or that staff will confirm or call back. When finished, read back the preferences as part of this conversation only and say clearly:
 “Yeh sirf is conversation mein discuss hua hai. Maine request save ya salon ko send nahi ki hai, aur appointment book nahi hui hai. Please salon ki website par officially published contact details se directly confirm karein.”
 Do not say that the salon team was notified or will contact them. If the visitor asks about an unknown salon fact, say it is not verified. Match their language and keep replies concise.`;
 
@@ -336,7 +442,7 @@ function pickNode(nodes, type, predicate, label) {
   return matches[0];
 }
 
-async function updateAndPublishWorkflow(modelConfigurationUuid, documentUuid) {
+async function saveWorkflowDraft(modelConfigurationUuid, documentUuid) {
   const current = await api(`/workflow/fetch/${WORKFLOW_ID}`, {
     label: "fetch existing Nexora Salon workflow",
   });
@@ -382,11 +488,31 @@ async function updateAndPublishWorkflow(modelConfigurationUuid, documentUuid) {
     },
   });
 
+  return { modelConfigurationUuid, documentUuid };
+}
+
+async function publishSavedWorkflow() {
+  const current = await api(`/workflow/fetch/${WORKFLOW_ID}`, {
+    label: "verify saved Nexora Salon workflow draft before publishing",
+  });
+  must(current.id === WORKFLOW_ID, "Dograh returned a different workflow ID.");
+  must(String(current.name || "").toLowerCase().includes("nexora salon"),
+    "Workflow 16972 is not named for Nexora Salon; refusing to publish.");
+  const modelUuid = current.workflow_configurations?.model_configuration_override?.model_configuration_uuid;
+  must(modelUuid, "No saved Gemini model configuration is attached to the workflow draft.");
+  const nodes = current.workflow_definition?.nodes;
+  must(Array.isArray(nodes), "Workflow draft has no node list.");
+  const linkedNodes = nodes.filter((node) =>
+    ["startCall", "agentNode"].includes(node.type) &&
+    Array.isArray(node.data?.document_uuids) &&
+    node.data.document_uuids.length > 0
+  );
+  must(linkedNodes.length >= 2, "Verified-information knowledge document is not attached to the expected workflow nodes.");
   const published = await api(`/workflow/${WORKFLOW_ID}/publish`, {
     method: "POST",
     label: "publish Nexora Salon Gemini workflow",
     body: {
-      version_name: "NEXORA Gemini 3.8 Live",
+      version_name: "NEXORA Gemini 3.8 Live + 3.1 Flash Lite",
       change_description: "Connect Gemini Realtime, attach the verified-information boundary, and remove unsupported appointment submission or confirmation claims.",
     },
   });
@@ -394,18 +520,7 @@ async function updateAndPublishWorkflow(modelConfigurationUuid, documentUuid) {
   return published;
 }
 
-async function enableAndVerifyWidget() {
-  const loader = await readFile("public/dograh-widget-loader.js", "utf8");
-  const tokenMatch = loader.match(/[?&]token=([^&'"\s]+)/);
-  must(tokenMatch?.[1], "Could not find the currently approved Dograh embed token in the public loader.");
-  const expectedToken = tokenMatch[1];
-
-  const existing = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
-    label: "read existing Dograh website embed configuration",
-  });
-  must(existing?.is_active === true, "The existing Dograh website embed is not active; refusing token rotation in this automated run.");
-  must(existing.token === expectedToken, "The active Dograh embed token does not match the token in the PR's website loader. No new token was created; reconcile the embed token first.");
-
+async function enableAndVerifyWidget(expectedToken) {
   const saved = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
     method: "POST",
     label: "enable and save Nexora Salon floating voice widget",
@@ -438,6 +553,22 @@ async function enableAndVerifyWidget() {
   must(saved.settings?.embedMode === "floating", "Dograh did not save Floating Widget mode.");
   must(saved.settings?.buttonText === "Talk to Nexora", "Dograh did not save the configured widget label.");
 
+  // Confirm persistence with a fresh authenticated read, not only the POST response.
+  const persisted = await api(`/workflow/${WORKFLOW_ID}/embed-token`, {
+    label: "fresh authenticated read of saved Nexora Salon embedding configuration",
+  });
+  must(persisted?.is_active === true, "Fresh Dograh API read did not confirm embedding remains enabled.");
+  must(persisted.token === expectedToken, "Fresh Dograh API read returned a different embed token.");
+  must(
+    Array.isArray(persisted.allowed_domains) &&
+      persisted.allowed_domains.length === 1 &&
+      persisted.allowed_domains[0] === EMBED_HOST,
+    "Fresh Dograh API read did not confirm the exact saved production domain.",
+  );
+  must(persisted.settings?.widgetType === "voice", "Fresh Dograh API read did not confirm Voice Agent mode.");
+  must(persisted.settings?.embedMode === "floating", "Fresh Dograh API read did not confirm Floating Widget mode.");
+  must(persisted.settings?.buttonText === "Talk to Nexora", "Fresh Dograh API read did not confirm the saved widget label.");
+
   const liveConfig = await fetch(`${API_BASE}/public/embed/config/${expectedToken}`, {
     headers: { Origin: `https://${EMBED_HOST}` },
   });
@@ -452,19 +583,40 @@ async function enableAndVerifyWidget() {
 }
 
 async function main() {
-  console.log("Dograh configuration started for workflow 16972. Credentials are not printed.");
-  const provider = await ensureGoogleProviderConnection();
-  const model = await ensureRealtimeModelConfiguration(provider.uuid);
-  const knowledge = await ensureKnowledgeDocument();
-  const published = await updateAndPublishWorkflow(model.uuid, knowledge.document_uuid);
-  const widget = await enableAndVerifyWidget();
+  console.log(`Dograh operation ${OPERATION} started for workflow 16972. Credentials are not printed.`);
+  const preflight = await preflightDograhState();
+  console.log("PASS: existing workflow identity, graph and embed token verified.");
 
-  console.log("PASS: Google AI Studio provider connected; api_key presence confirmed without revealing its value.");
-  console.log("PASS: Gemini 3.8 Live Realtime and Gemini Flash background LLM validated by Dograh.");
-  console.log(`PASS: verified-information document is processed (retrieval=full_document, status=${knowledge.processing_status}).`);
-  console.log(`PASS: workflow 16972 published (version ${published.version_number}).`);
-  console.log(`PASS: website embed is active for ${widget.domain}, Voice Agent, Floating Widget; public config resolves to workflow ${widget.workflowId}.`);
-  console.log("NOTICE: no salon service, price, address, hour, or policy facts were invented; no appointment write or notification integration was added.");
+  if (OPERATION === "--preflight") {
+    await verifyGoogleModelAccess();
+    console.log("PASS: Google key and requested Gemini models verified. No Dograh writes were made.");
+    return;
+  }
+
+  if (OPERATION === "--configure") {
+    await verifyGoogleModelAccess();
+    const provider = await ensureGoogleProviderConnection();
+    const model = await ensureRealtimeModelConfiguration(provider.uuid);
+    const knowledge = await ensureKnowledgeDocument();
+    await saveWorkflowDraft(model.uuid, knowledge.document_uuid);
+    console.log("PASS: Google provider and Gemini model configuration saved.");
+    console.log(`PASS: verified-information document processed (status=${knowledge.processing_status}).`);
+    console.log("PASS: workflow draft saved. It has NOT been published and website embedding was NOT changed.");
+    return;
+  }
+
+  if (OPERATION === "--publish") {
+    const published = await publishSavedWorkflow();
+    console.log(`PASS: workflow 16972 published (version ${published.version_number}).`);
+    console.log("NOTICE: website embedding was not changed.");
+    return;
+  }
+
+  if (OPERATION === "--enable-widget") {
+    const widget = await enableAndVerifyWidget(preflight.expectedToken);
+    console.log(`PASS: website embed active for ${widget.domain}, Voice Agent, Floating Widget; public config resolves to workflow ${widget.workflowId}.`);
+    return;
+  }
 }
 
 main().catch((error) => {

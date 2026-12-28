@@ -3,7 +3,7 @@
   "project_ref": "zilwgiuiygqqardzutxi",
   "observed_at": "2026-12-26",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 Production #389 reported 329 matching local and remote versions and zero local-only versions; independent read-only queries verified the four legacy pre-hotfix versions 20261217110000, 20261217120000, 20261217130000, 20261217140000 including recorded names and statement counts (17, 6, 6, 37). No migration or owner-approval state was changed in the database. On 2026-12-27 the ledger was completed: 20261221130000 salon_wa_hub added (51 stored statements, matching blob, 11 live wa_* tables), and the four legacy pre-hotfix versions gained the owner attestation fields recorded from the PR #388 merge. On 2026-12-27 the seven dependency-repair migrations were added here after a read-only production ledger query showed them applied (29/54/87/45/37/14/12 statements) and the protected Production run completed; they were removed from the pending ledger.",
+  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 Production #389 reported 329 matching local and remote versions and zero local-only versions; independent read-only queries verified the four legacy pre-hotfix versions 20261217110000, 20261217120000, 20261217130000, 20261217140000 including recorded names and statement counts (17, 6, 6, 37). No migration or owner-approval state was changed in the database. On 2026-12-27 the ledger was completed: 20261221130000 salon_wa_hub added (51 stored statements, matching blob, 11 live wa_* tables), and the four legacy pre-hotfix versions gained the owner attestation fields recorded from the PR #388 merge. On 2026-12-27 the seven dependency-repair migrations were added here after a read-only production ledger query showed them applied (29/54/87/45/37/14/12 statements) and the protected Production run completed; they were removed from the pending ledger. On 2026-12-28 main advanced with 20261222100000 customer_profile_verified_hydration; the branch was synced and the applied version recorded here.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -687,6 +687,20 @@
         "studioflow_ziya_loyalty_rewards"
       ],
       "validation": "Owner supplied read-only production migration ledger row and six public table RLS flags for project zilwgiuiygqqardzutxi. This establishes recorded history and listed table/RLS presence, not byte-for-byte stored SQL or complete schema parity."
+    },
+    {
+      "version": "20261222100000",
+      "name": "customer_profile_verified_hydration",
+      "file": "20261222100000_customer_profile_verified_hydration.sql",
+      "git_blob_sha": "c8ce17f8ccb78cbcc73fc8c24c0fe57e3d4c7bb9",
+      "sha256": "57d6fd2f181081eff35722957b1ff52098f8412f3e81f20fc90d27a6715e9bc0",
+      "database_statement_count": 5,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-28",
+      "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-28 returned exactly one row for version 20261222100000 / customer_profile_verified_hydration with cardinality(statements)=5; the local source blob/sha256 match. Applied by the protected Production workflow on main (afd3479/9d97039 release line). History only; approval and stored-byte equality are not inferred.",
+      "evidence_ledger_entry": "docs/testing/evidence/2026-12-28-live-proof-attempt.json",
+      "prior_release_state": "pending_owner_review"
     },
     {
       "version": "20261226072641",
