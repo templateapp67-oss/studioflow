@@ -638,6 +638,11 @@ async function ensureKnowledgeDocument() {
             expected_file_hash: existingContent.file_hash,
           },
         });
+        // Do not reuse the stale list response: it may still say "completed"
+        // for the old content and cause the caller to skip reprocessing checks.
+        document = await api(`/knowledge-base/documents/${document.document_uuid}`, {
+          label: "verify refreshed verified-information knowledge document",
+        });
       } else {
         document = await api(`/knowledge-base/documents/${document.document_uuid}`, {
           label: "verify existing knowledge document",
