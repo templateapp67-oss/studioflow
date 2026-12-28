@@ -70,6 +70,11 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
   assert.equal(scripts.length, 1, 'the canonical host creates exactly one Dograh script');
   const script = scripts[0];
   assert.equal(script.id, 'dograh-widget');
+  const planButton = created.find(element => element.id === 'nexora-plan-assistant-button');
+  assert.ok(planButton, 'the dedicated Hindi plan-assistant button is rendered on eligible public pages');
+  assert.equal(planButton.type, 'button');
+  assert.equal(planButton.disabled, true, 'the custom button waits until the Dograh API is ready');
+  assert.match(planButton.textContent, /प्लान जानें/);
   const disclosure = created.find(element => element.id === 'nexora-dograh-disclosure');
   assert.ok(disclosure, 'the widget disclosure is rendered beside the launcher');
   assert.ok(disclosure.children[0].textContent.includes('cannot book or store appointments'), 'disclosure states that the agent cannot book or store appointments');
