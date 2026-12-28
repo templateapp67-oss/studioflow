@@ -114,6 +114,10 @@
     if (typeof api.onStatusChange === 'function') {
       api.onStatusChange((status) => {
         currentCallStatus = status;
+        if (status === 'connected') {
+          errorText.textContent = '';
+          errorText.style.display = 'none';
+        }
         planButton.textContent = status === 'connected' ? 'बातचीत समाप्त करें'
           : status === 'connecting' ? 'कनेक्ट हो रहा है…'
           : status === 'failed' ? 'फिर से बात करें'
@@ -127,14 +131,6 @@
           showError('Microphone access blocked/unavailable. Chrome Site Settings → Microphone ko Allow karein, phir Retry karein. / Allow microphone access in browser settings, then retry.');
         } else {
           showError('Voice connection could not start. Please check your connection and tap Retry. / Voice call connect nahi hui; connection check karke Retry karein.');
-        }
-      });
-    }
-    if (typeof api.onStatusChange === 'function') {
-      api.onStatusChange((status) => {
-        if (status === 'connected') {
-          errorText.textContent = '';
-          errorText.style.display = 'none';
         }
       });
     }
