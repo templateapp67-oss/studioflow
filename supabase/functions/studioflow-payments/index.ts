@@ -1036,13 +1036,22 @@ const expireUnpaidHolds=async()=>{
         // webhook updated our ledger. Reconcile the existing order before ever
         // returning it to Checkout again.
         const payments=await provider('orders/'+encodeURIComponent(order.order_id)+'/payments');
-        const captured=(payments.items||[]).find((payment:any)=>payment.status==='captured');
+        const capturedPayments=(payments.items||[]).filter((payment:any)=>payment.status==='captured');
+        if(capturedPayments.length>1){
+          safeLogger.error('studioflow_booking_multiple_captured_attempts',{bookingId:booking.id,orderId:order.order_id,count:capturedPayments.length});
+          return respond({error:'Multiple captured payment attempts were found for this booking. Do not pay again; contact salon support.'},409);
+        }
+        const captured=capturedPayments[0];
         if(captured){
+          if(typeof captured.id!=='string'||!/^pay_[A-Za-z0-9]+$/.test(captured.id)){
+            safeLogger.error('studioflow_booking_capture_missing_provider_id',{bookingId:booking.id,orderId:order.order_id});
+            return respond({error:'A captured payment is missing its provider reference. Do not pay again; contact salon support.'},409);
+          }
           if(captured.currency!=='INR'||Number(captured.amount)!==Number(order.amount_paise)){
             safeLogger.error('studioflow_booking_capture_mismatch',{bookingId:booking.id,orderId:order.order_id});
             return respond({error:'A captured payment does not match this booking. Do not pay again; contact salon support.'},409);
           }
-          const settled=await settle(order.order_id,String(captured.id||''));
+          const settled=await settle(order.order_id,captured.id);
           if(settled?.refund_required){
             return respond({refund_required:true,refunded:settled.refunded===true});
           }
