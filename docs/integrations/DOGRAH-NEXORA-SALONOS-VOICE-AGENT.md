@@ -54,6 +54,9 @@ The Node administrator script refuses CI execution. The PowerShell helper is a l
 ## Open-ended question handling
 
 Visitors must be able to ask in their own natural language. The examples in the knowledge base and the internal QA corpus are for evaluation only; they are not user-facing choices, a script, or a whitelist. The assistant must infer intent from colloquial language, synonyms, spelling variation, transliteration, indirect questions and context. It must resolve clear follow-ups, answer all verified parts of multi-part questions, and ask one brief clarification only when the meaning is genuinely ambiguous.
+The complete page-by-page FAQ source is `docs/integrations/DOGRAH-NEXORA-PUBLIC-PAGE-FAQ.md`. The administrator script appends this file to the Dograh knowledge document before upload/reprocessing. It contains 84 source Q&A/quick-answer entries across Home (14), SalonOS (32: 15 published production database rows plus 17 bundled fallback entries), Pricing (17), About (5), Salon Onboarding (5), Why NEXORA (6), and Growth Partner Rewards (5). The 15 live public.faqs rows are a read-only production snapshot dated 2026-12-28 and must be refreshed from the published database when that content changes.
+
+The current /salon-growth, /partner-rewards and /privacy page implementations do not render a dedicated FAQ accordion. Their real page content and policy sections are documented in the page FAQ source file as page-content coverage, not falsely labelled as published FAQs.
 
 The internal regression corpus is `docs/integrations/DOGRAH-NEXORA-WEBSITE-ASSISTANT-QA.md`. It covers product discovery, website publishing, operations, customer journeys, plans, payment/commission, integrations, partners, support, privacy, follow-ups, ambiguity, out-of-scope requests and adversarial prompts. These prompts are for internal representative testing; visitors are never expected to know or repeat them.
 
