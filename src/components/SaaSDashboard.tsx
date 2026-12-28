@@ -5,6 +5,7 @@ import {clinicPriceIsVerified,clinicPublicServices} from '../lib/dermacureConten
 import {OwnerCustomerContacts} from './OwnerCustomerContacts';
 import { SalonCRM } from './SalonCRM';
 import { OwnerBookingDetails } from './OwnerBookingDetails';
+import { BookingLifecycleActions } from './BookingLifecycleActions';
 import { StaffAttendancePanel } from './StaffAttendancePanel';
 import {OwnerDemoBookings} from './OwnerDemoBookings';
 import { WebsiteContentManager } from './WebsiteContentManager';
@@ -215,10 +216,6 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
       );
       setMarketingLoading(false);
     }, 1000);
-  };
-
-  const updateAppointmentStatus = (id: string, status: 'completed' | 'cancelled') => {
-    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
   };
 
   const handleSendCampaign = async () => {
@@ -499,6 +496,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                       <div className="text-xs font-mono font-bold text-[#b0004a] mt-1">{apt.date} @ {apt.time} IST</div>
                       <div className="text-[11px] text-gray-600 mt-0.5">Branch: {apt.branchName||'Salon'} · Due: ₹{due.toLocaleString('en-IN',{maximumFractionDigits:2})}</div>
                       <OwnerBookingDetails appointment={apt} ownerId={ownerId}/>
+                      <BookingLifecycleActions bookingId={apt.id} status={apt.status} onUpdated={async()=>{await onRefreshBookings?.();}}/>
                       {partialPaid && (
                         <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
                           {partialAdvanceBadgeText(due)}
