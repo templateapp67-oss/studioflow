@@ -492,6 +492,10 @@ Milestone rewards:
 - Distributor offers, district exclusivity, and dashboard earnings previews do not establish payout terms for Growth Partners.
 - Direct visitors to https://nexorasalon.online/growth-partner-rewards for the published programme details; do not claim an application or reward was approved.
 
+NEXORA Top Salon Jaipur Awards:
+- The homepage promotes a fixed 90-day Jaipur salon competition, recognition, and verified competitor report cards.
+- The detailed eligibility rules, scoring formula, award inventory, and claim approval terms are not included in the public homepage summary captured here. Do not invent them or guarantee an award. Direct visitors to the published Partner Rewards page for the current details.
+
 ## 10. Customer app and customer journey
 - The NEXORA Customer App is a browser-based app for salon discovery, viewing published salon services, booking available appointment slots, and seeing customer bookings.
 - Main customer areas include home, explore/discover, bookings/appointments, favourites, rewards, and profile.
