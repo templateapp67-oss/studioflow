@@ -634,7 +634,7 @@ async function saveWorkflowDraft(documentUuid) {
 
   globalNode.data.prompt = GLOBAL_RULES;
   startNode.data.greeting_type = "text";
-  startNode.data.greeting = "Namaste! Welcome to NEXORA SalonOS. Main aapko salon website, software features, templates aur plans ke baare mein bata sakti hoon. Aap kya jaanna chahenge? Aap Hindi, Hinglish ya English mein baat kar sakte hain.";
+  startNode.data.greeting = "Namaste! Welcome to NEXORA SalonOS. Aapse baat karke khushi hui. Sabse pehle, aapka naam kya hai aur aap kis city ya place se baat kar rahe hain? Aap Hindi, Hinglish ya English mein baat kar sakte hain.";
   startNode.data.prompt = START_PROMPT;
   appointmentNode.data.prompt = APPOINTMENT_PROMPT;
   endNode.data.prompt = CLOSING_PROMPT;
