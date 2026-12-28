@@ -25,7 +25,7 @@ const productionParitySelftest = readFileSync('scripts/verify-production-schema-
 const databaseTarget = readFileSync('scripts/lib/supabaseDatabaseTarget.mjs', 'utf8');
 
 assert.match(previewWorkflow, /^name: Cloudflare Preview CI/m);
-const previewPullRequestBranches = previewWorkflow.match(/pull_request:\\s*\\n\\s*branches: \\[(.*?)\\]/)?.[1]
+const previewPullRequestBranches = previewWorkflow.match(/pull_request:\s*\n\s*branches: \[(.*?)\]/)?.[1]
   .split(',')
   .map((branch) => branch.trim()) ?? [];
 assert.deepEqual(previewPullRequestBranches, ['main', 'validation/section03-ci-base-20261228'],
