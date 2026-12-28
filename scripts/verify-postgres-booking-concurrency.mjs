@@ -675,7 +675,7 @@ try {
   await a.query('begin'); const webFirst=(await web(a,'09:00','one',webRequest)).rows[0].value;
   pending=queryResult(web(b,'09:00','one',webRequest));
   await assertBlocked(observer,b,a,pending,'concurrent identical website retries'); await a.query('commit');
-  const webRetry=(await pending).value;
+  const webRetry=(await pending).value.rows[0].value;
   assert.equal(webRetry.id,webFirst.id,'website replay returns the original booking');
   assert.equal(await count(),1,'website retries create one real reservation');
   await assert.rejects(web(b,'09:30','one',webRequest),/different booking payload/i,
