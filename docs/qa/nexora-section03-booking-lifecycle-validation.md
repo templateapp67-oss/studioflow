@@ -25,6 +25,7 @@ The new state does not replace payment state. The existing provider settlement a
 - Receptionist / Manager: can start/complete bookings in the branch they are authorized to check into through `manage_checkins`.
 - Customer: cannot mark service started/completed and cannot cancel after the service has started.
 - Anonymous or unrelated tenant users: denied by the existing authenticated server RPC and tenant checks.
+- Once a booking is `in_progress`, only the `completed` transition is allowed; owners cannot reset it to `confirmed` or cancel it. Repeated start requests remain idempotent and do not duplicate the audit event.
 
 ### Time and slot integrity
 
@@ -57,6 +58,7 @@ The disposable PostgreSQL lifecycle cases cover:
 - receptionist can start and complete an appointment in the authorized branch;
 - customer cancellation after start is rejected;
 - one lifecycle event is recorded for service start;
+- owner cannot reset an in-progress booking or cancel it, and repeated start does not duplicate the lifecycle event;
 - a booking in progress continues to block an overlapping booking.
 
 ## Migration and release safety
