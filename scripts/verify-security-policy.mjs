@@ -174,7 +174,7 @@ assert.ok(serverSecuritySource.includes('allowMicrophone: allowlistedTestStorefr
 const campaignMiddlewareResponse = routeStorefrontRequest(new Request('https://nexorasalon.online/?utm_source=google&utm_campaign=winter'));
 assert.ok(campaignMiddlewareResponse.headers.get('Content-Security-Policy')?.includes('https://app.dograh.com'), 'canonical campaign landing must receive the Dograh script CSP allowance');
 assert.ok(campaignMiddlewareResponse.headers.get('Content-Security-Policy')?.includes('https://api.dograh.com'), 'canonical campaign landing must receive the Dograh API CSP allowance');
-assert.ok(campaignMiddlewareResponse.headers.get('Permissions-Policy')?.includes('microphone=(self)'), 'canonical campaign landing must delegate microphone access');
+assert.ok(campaignMiddlewareResponse.headers.get('Permissions-Policy')?.includes('microphone=(self "https://app.dograh.com")'), 'canonical campaign landing must delegate microphone access to the Dograh widget origin');
 const privateMiddlewareResponse = routeStorefrontRequest(new Request('https://nexorasalon.online/?app=customer'));
 assert.ok(!privateMiddlewareResponse.headers.get('Content-Security-Policy')?.includes('https://app.dograh.com'), 'private app routes must not receive Dograh script permission');
 assert.ok(privateMiddlewareResponse.headers.get('Permissions-Policy')?.includes('microphone=()'), 'private app routes must keep microphone denied');
