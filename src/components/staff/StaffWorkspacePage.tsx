@@ -1,4 +1,5 @@
 import { AuthMfaChallenge } from '../AuthMfa';
+import { BookingLifecycleActions } from '../BookingLifecycleActions';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuthSession } from '../../lib/useAuthSession';
@@ -182,23 +183,6 @@ export function StaffWorkspacePage() {
     });
   }, [ready, session?.user?.id]);
 
-  const completeOwnBooking = async (booking: Booking) => {
-    setError('');
-    setUpdatingBookingId(booking.id);
-    try {
-      const { error: updateError } = await supabase.rpc('studioflow_update_booking', {
-        p_id: booking.id,
-        p_status: 'completed',
-      });
-      if (updateError) throw new Error(updateError.message);
-      await load();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The appointment could not be completed.');
-    } finally {
-      setUpdatingBookingId('');
-    }
-  };
-
   const role = context ? normalizeAccessRole(context.role) : null;
   // No branch and no explicit "all branches" grant: the database returns no
   // branch data, so the screen says so plainly instead of looking broken.
@@ -334,7 +318,7 @@ export function StaffWorkspacePage() {
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-                <tr><th className="p-2.5">Client</th><th className="p-2.5">Service</th><th className="p-2.5">When</th><th className="p-2.5">Specialist</th><th className="p-2.5">Status</th><th className="p-2.5">Payment</th></tr>
+                <tr><th className="p-2.5">Client</th><th className="p-2.5">Service</th><th className="p-2.5">When</th><th className="p-2.5">Specialist</th><th className="p-2.5">Status</th><th className="p-2.5">Payment</th><th className="p-2.5">Action</th></tr>
               </thead>
               <tbody>
                 {myBookings.slice(0, 50).map((booking) => {
@@ -371,10 +355,16 @@ export function StaffWorkspacePage() {
                         </div>
                       ) : null}
                     </td>
+                    <td className="p-2.5">
+                      {can(role, 'complete_own_bookings') && booking.stylistId === context.staffId
+                        && ['confirmed','in_progress'].includes(booking.status) ? (
+                          <BookingLifecycleActions bookingId={booking.id} status={booking.status} onUpdated={load}/>
+                        ) : <span className="text-xs text-slate-400">—</span>}
+                    </td>
                   </tr>
                   );
                 })}
-                {!myBookings.length ? <tr><td colSpan={6} className="p-6 text-center text-sm text-slate-500">No bookings yet. New appointments appear here automatically.</td></tr> : null}
+                {!myBookings.length ? <tr><td colSpan={7} className="p-6 text-center text-sm text-slate-500">No bookings yet. New appointments appear here automatically.</td></tr> : null}
               </tbody>
             </table>
           </div>
