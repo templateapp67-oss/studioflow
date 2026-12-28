@@ -35,6 +35,7 @@ The new state does not replace payment state. The existing provider settlement a
 - In-progress bookings remain active conflicts in canonical slot readers and booking-write conflict guards.
 - Start records an immutable lifecycle event and a server-generated timestamp.
 - The customer UI exposes an In Progress filter and does not present standard cancel/reschedule controls after the service starts.
+- The embedded customer booking list in the salon website also renders the status as “In Progress” and retains its existing no-cancel/no-reschedule behavior for non-pending/non-confirmed bookings.
 
 ### Booking references
 
