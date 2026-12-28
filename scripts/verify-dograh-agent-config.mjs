@@ -132,7 +132,7 @@ has(config, "+91 78528 77721", "The official calling and WhatsApp contact must b
 has(config, "every assistant turn", "The name-plus-ji rule must persist throughout the call.");
 has(config, "Aapka naam kya hai, aur aap kis city ya place se baat kar rahe hain?", "The first conversation turn must ask for the caller's name and city/place.");
 has(config, "Sabse pehle, aapka naam kya hai aur aap kis city ya place se baat kar rahe hain?", "The spoken greeting itself must ask name and city/place first.");
-has(config, "Thank them using their exact name followed by “ji”", "The closing must personalize the thank-you with name plus ji.");
+assert.match(config, /const CLOSING_PROMPT = `[^`]*\bthank them using their exact name followed by “ji”/i, "The closing must personalize the thank-you with name plus ji.");
 has(config, "Months 1–6: 10%", "Growth Partner share schedule must be documented.");
 has(config, "Months 7–12: 5%", "Growth Partner share schedule must be documented.");
 has(config, "After month 12: 2%", "Growth Partner share schedule must be documented.");
