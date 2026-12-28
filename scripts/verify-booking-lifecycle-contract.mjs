@@ -40,8 +40,10 @@ assert.match(owner, /BookingLifecycleActions bookingId=\{apt\.id\}/,
   'owner appointment cards expose persisted lifecycle actions');
 assert.match(staff, /BookingLifecycleActions bookingId=\{booking\.id\}/,
   'staff booking table exposes lifecycle actions');
-assert.match(staff, /booking\.stylistId === context\.staffId/,
-  'staff action is only shown for the logged-in staff member assignment');
+assert.match(staff, /can\(role, 'manage_checkins'\) \|\| \(can\(role, 'complete_own_bookings'\) && booking\.stylistId === context\.staffId\)/,
+  'front desk can manage check-ins while service providers remain assignment-scoped');
+assert.match(migration, /studioflow_current_staff_can\(b\.owner_id,'manage_checkins'\)/,
+  'branch-authorized receptionists may start/complete bookings across the salon team');
 assert.match(customer, /b\.status==='in_progress'/,
   'customer booking list recognises in-progress appointments');
 assert.match(customer, /filter==='In Progress'/,
