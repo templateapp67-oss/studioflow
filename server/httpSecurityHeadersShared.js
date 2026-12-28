@@ -61,16 +61,24 @@ export function isFrameableRootRequest(rawUrl, method = 'GET') {
 // The vendor script is allowed only on the public marketing home document.
 // Dograh is enabled only on the canonical public homepage. Permit only known
 // marketing attribution parameters; private/app/auth query keys stay blocked.
-export function isDograhLandingRequest(rawUrl, hostname, method = 'GET') {
+export function isDograhLandingRequest(rawUrl, hostname, method = 'GET', allowPublicTenant = false) {
   if (String(hostname).toLowerCase() !== 'nexorasalon.online') return false;
   if (!['GET', 'HEAD'].includes(String(method).toUpperCase())) return false;
   try {
     const url = rawUrl instanceof URL
       ? new URL(rawUrl.toString())
       : new URL(String(rawUrl || '/'), 'https://nexorasalon.online');
+    const privateKeys = new Set(PRIVATE_ROOT_QUERY_KEYS);
+    const isPublicRoot = url.pathname === '/';
+    const isPublicTenant = allowPublicTenant && url.pathname !== '/';
+    const hasOnlySafeQuery = [...url.searchParams.keys()].every((key) =>
+      DOGRAH_PUBLIC_QUERY_KEYS.has(key.toLowerCase())
+      || (isPublicTenant && ['path', 'site', 's', 'subdomain'].includes(key.toLowerCase()))
+    );
     return url.origin === 'https://nexorasalon.online'
-      && url.pathname === '/'
-      && [...url.searchParams.keys()].every((key) => DOGRAH_PUBLIC_QUERY_KEYS.has(key.toLowerCase()));
+      && (isPublicRoot || isPublicTenant)
+      && ![...url.searchParams.keys()].some((key) => privateKeys.has(key.toLowerCase()))
+      && hasOnlySafeQuery;
   } catch {
     return false;
   }
@@ -147,7 +155,9 @@ export function securityHeaders(options = {}) {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': allowSameOriginFraming ? 'SAMEORIGIN' : 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': allowMicrophone ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self)') : PERMISSIONS_POLICY,
+    'Permissions-Policy': allowDograhWidget
+      ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self "https://app.dograh.com")')
+      : allowMicrophone ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self)') : PERMISSIONS_POLICY,
     'Content-Security-Policy': contentSecurityPolicy(options),
   };
 }
