@@ -196,6 +196,17 @@
       "owner_review": "pending",
       "reconciliation_status": "pending_owner_review",
       "reason": "Additive Section 02 migration using the existing workspace schedule, attendance and leave records. Not applied to production. Recorded for owner review and isolated validation only; a separate protected production release requires explicit approval."
+    },
+    {
+      "version": "20261228103000",
+      "file": "20261228103000_studioflow_booking_progress_lifecycle.sql",
+      "name": "studioflow_booking_progress_lifecycle",
+      "purpose": "Add a persisted in-progress service state, owner/assigned-staff authorization for start and completion, continued slot conflict protection while service is underway, and lifecycle audit events.",
+      "reason": "Additive Section 03 migration. Not applied to staging or production. Pending owner review and isolated exact-chain validation; production application remains behind the protected release workflow.",
+      "git_blob_sha": "e2c3f887949626a04e0a05a87fc2854ad47ae4e1",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "reconciliation_status": "pending_owner_review"
     }
   ],
   "deferred_owner_review": [
