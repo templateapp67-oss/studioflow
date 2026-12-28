@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This is an internal evaluation corpus for workflow 16972. It is **not** a user question menu, required script, or limit on what visitors may ask. Visitors can use any natural wording. The assistant must infer the intent, retrieve the matching section(s) of the complete website knowledge document, and answer only verified facts.
+This is an internal evaluation corpus for workflow 16972. It is not a user question menu, required script, or limit on what visitors may ask. Visitors can use any natural wording. The assistant must infer the intent, retrieve the matching section(s) of the complete website knowledge document, and answer only verified facts.
 
 A finite test corpus cannot prove that every possible sentence will work. It checks broad intent coverage, paraphrase handling, contextual follow-ups, and safe handling of unknown facts. Add newly observed failures to this corpus as regression cases.
 
