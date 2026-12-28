@@ -214,7 +214,19 @@ export async function downloadBookingReceipt(booking: Appointment) {
 
 async function startBookingDepositCheckout(booking: Appointment): Promise<Appointment> {
   if (Number(booking.servicePrice) === 0 && booking.status === 'confirmed') return booking;
-  const order: Order = await paymentRequest('create', { bookingId: booking.id });
+  const created = await paymentRequest('create', { bookingId: booking.id });
+  if (created?.refund_required) {
+    throw new Error(
+      created.refunded
+        ? 'This reservation expired. The captured advance was refunded automatically to the original payment method.'
+        : 'Payment was captured after the reservation hold expired. A refund is being processed; do not pay again.',
+    );
+  }
+  // The server checks the existing provider order before it returns a checkout
+  // payload. Re-read the owner-authorized canonical booking instead of opening
+  // Razorpay again when that same booking already has a verified capture.
+  if (created?.alreadyPaid === true) return reconcileBookingPayment(booking.id);
+  const order: Order = created;
   const publicKey = import.meta.env?.VITE_RAZORPAY_KEY_ID?.trim();
   if (publicKey && order.keyId !== publicKey) throw new Error('Razorpay checkout key does not match this environment.');
   const expectedAdvancePaise = bookingAdvancePaise(booking.servicePrice);

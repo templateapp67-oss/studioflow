@@ -4,7 +4,26 @@
 create schema studioflow_private;
 create schema studioflow_android_private;
 create table auth.users(id uuid primary key,email text,banned_until timestamptz);
-create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;
+create function auth.jwt() returns jsonb language sql stable as $select '{}'::jsonb$;
+-- Disposable schema support for the pending Section 02 payment-order MFA migration.
+-- Synthetic only: this fixture never connects to or alters the production database.
+create table public.studioflow_payment_orders(
+  id uuid primary key default gen_random_uuid(),
+  booking_id uuid not null,
+  order_id text not null unique,
+  amount_paise bigint not null,
+  currency text not null default 'INR',
+  status text not null default 'created',
+  payment_id text,
+  verified_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.studioflow_payment_orders enable row level security;
+grant select,insert,update,delete on public.studioflow_payment_orders to service_role;
+grant select on public.studioflow_payment_orders to authenticated;
+create function studioflow_private.mfa_session_allowed()
+returns boolean language sql stable set search_path=''
+as $function$ select coalesce(auth.jwt()->>'aal'='aal2',false) $function$;
 create schema storage;
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(bucket_id text,name text,owner uuid,metadata jsonb);
