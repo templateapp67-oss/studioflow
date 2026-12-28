@@ -121,6 +121,7 @@ try {
       branch_id uuid,
       is_active boolean not null default true,
       can_complete_own_bookings boolean not null default false,
+      can_manage_checkins boolean not null default false,
       primary key(user_id,owner_id)
     );
     create function public.studioflow_active_staff_owner()
@@ -129,10 +130,15 @@ try {
       where user_id=auth.uid() and is_active limit 1 $function$;
     create function public.studioflow_current_staff_can(p_owner uuid,p_permission text)
     returns boolean language sql stable security definer set search_path=''
-    as $function$ select coalesce(bool_or(can_complete_own_bookings),false)
+    as $function$ select coalesce(bool_or(
+        case p_permission
+          when 'complete_own_bookings' then can_complete_own_bookings
+          when 'manage_checkins' then can_manage_checkins
+          else false
+        end
+      ),false)
       from public.studioflow_staff_members
-      where user_id=auth.uid() and owner_id=p_owner and is_active
-        and p_permission='complete_own_bookings' $function$;
+      where user_id=auth.uid() and owner_id=p_owner and is_active $function$;
     create function public.studioflow_current_staff_id(p_owner uuid)
     returns text language sql stable security definer set search_path=''
     as $function$ select staff_key from public.studioflow_staff_members
@@ -228,12 +234,12 @@ try {
 
   // Assigned staff can start/complete their own appointment only. A service
   // in progress remains a slot conflict and cannot be cancelled by the customer.
-  const lifecycleStaff=crypto.randomUUID(), lifecycleOtherStaff=crypto.randomUUID();
-  await setup.query('insert into auth.users(id,email) values($1,$2),($3,$4)',
-    [lifecycleStaff,'lifecycle-staff@example.test',lifecycleOtherStaff,'other-staff@example.test']);
+  const lifecycleStaff=crypto.randomUUID(), lifecycleOtherStaff=crypto.randomUUID(), lifecycleReceptionist=crypto.randomUUID();
+  await setup.query('insert into auth.users(id,email) values($1,$2),($3,$4),($5,$6)',
+    [lifecycleStaff,'lifecycle-staff@example.test',lifecycleOtherStaff,'other-staff@example.test',lifecycleReceptionist,'frontdesk@example.test']);
   await setup.query(`insert into public.studioflow_staff_members
-    (user_id,owner_id,staff_key,branch_id,is_active,can_complete_own_bookings)
-    values($1,$3,'one',$4,true,true),($2,$3,'two',$4,true,true)`,
+    (user_id,owner_id,staff_key,branch_id,is_active,can_complete_own_bookings,can_manage_checkins)
+    values($1,$3,'one',$4,true,true,false),($2,$3,'two',$4,true,true,false),($5,$3,'frontdesk',$4,true,false,true)`,
     [lifecycleStaff,lifecycleOtherStaff,owner,branchId]);
   const lifecycleBooking=(await setup.query(`
     insert into public.studioflow_bookings(
@@ -277,7 +283,27 @@ try {
   );
   await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'completed']);
   assert.equal((await setup.query('select status from public.studioflow_bookings where id=$1',[lifecycleBooking])).rows[0].status,'completed');
-  console.log('PASS: assigned staff start/complete, cross-staff denial, post-start cancellation denial, lifecycle audit and in-progress slot locking.');
+
+  const frontDeskBooking=(await setup.query(`
+    insert into public.studioflow_bookings(
+      owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
+    ) values(
+      $1,$2,'two',
+      (((now() at time zone 'Asia/Kolkata')::date-1)+time '12:00') at time zone 'Asia/Kolkata',
+      (((now() at time zone 'Asia/Kolkata')::date-1)+time '13:00') at time zone 'Asia/Kolkata',
+      'confirmed',
+      jsonb_build_object('serviceId','cut','serviceName','Cut','date',
+        ((now() at time zone 'Asia/Kolkata')::date-1)::text,'time','12:00'),
+      $3
+    ) returning id
+  `,[owner,alice,branchId])).rows[0].id;
+  const receptionistConn=await connect();
+  await auth(receptionistConn,lifecycleReceptionist);
+  await receptionistConn.query('select public.studioflow_update_booking($1,$2)',[frontDeskBooking,'in_progress']);
+  await receptionistConn.query('select public.studioflow_update_booking($1,$2)',[frontDeskBooking,'completed']);
+  assert.equal((await setup.query('select status from public.studioflow_bookings where id=$1',[frontDeskBooking])).rows[0].status,'completed');
+  console.log('PASS: assigned staff start/complete, receptionist branch-scoped check-in, cross-staff denial, post-start cancellation denial, lifecycle audit and in-progress slot locking.');
+  await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end(),receptionistConn.end()]);
   await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end()]);
 
   // Exercise the full optional migration section on PostgreSQL too, with the
