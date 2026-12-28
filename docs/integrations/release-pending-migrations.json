@@ -7,12 +7,21 @@
       "file": "20261227181932_studioflow_revoked_session_guard.sql",
       "name": "studioflow_revoked_session_guard",
       "purpose": "Reject revoked Auth sessions on the Data API and notification Realtime RLS while preserving tenant and MFA guards.",
-      "reason": "Real isolated PostgreSQL/PostgREST and Supabase Auth test reproduced unexpired JWT replay after global sign-out. Forward-only fix pending independent owner review and protected release.",
+      "reason": "Owner explicitly authorized the production release on 2026-12-28 after the non-author GitHub review of the unchanged security migration and verified isolated revoked-session replay and hosted Preview dry-run evidence. Read-only production query confirmed 337 applied versions and no guard migration or function. Apply only through the protected Production release workflow; approval is not evidence of application or full product launch readiness.",
       "sha256": "93c4a71db791db8d87403fe887c0ba747ce5e21b72756ba7784f7996284500d8",
       "git_blob_sha": "bb35eaa9ba9654b086a6079a6f7b104968beb6ba",
-      "status": "pending_owner_review",
-      "owner_review": "pending",
-      "reconciliation_status": "pending_owner_review"
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "reconciliation_status": "approved_pending_apply",
+      "approved_at": "2026-12-28",
+      "approved_by": "vijaysharma55",
+      "review_evidence": {
+        "pull_request": "https://github.com/templateapp67-oss/studioflow/pull/389",
+        "review_id": "PRR_kwDOVEYu388AAAABhUBSQA",
+        "review_submitted_at": "2026-12-28T12:48:32Z",
+        "source_commit": "4a452c6f2691123316e1780bf0d0094ba1102729",
+        "source_blob_sha": "bb35eaa9ba9654b086a6079a6f7b104968beb6ba"
+      }
     }
   ],
   "deferred_owner_review": [
