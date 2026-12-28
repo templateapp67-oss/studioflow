@@ -67,7 +67,7 @@ No production deployment, live payment, external notification, DNS/hosting updat
 
 ## CI validation base
 
-For this stacked PR, the temporary base branch `validation/section03-ci-base-20261228` is derived from the exact Section 02 PR #394 head. It adds only narrowly scoped pull-request workflow filters for this Section 03 validation branch. It does not modify PR #394, main, production workflows or deployment targets. The Vercel preview workflow remains unchanged.
+For this stacked PR, the temporary base branch `validation/section03-ci-base-20261228` is derived from the exact Section 02 PR #394 head. It adds only narrowly scoped pull-request workflow filters for this Section 03 validation branch. It does not modify PR #394, main, production workflows or deployment targets. The Vercel preview workflow remains unchanged. The temporary Cloudflare preview contract test accepts exactly `main` plus the named validation base; it does not allow wildcard preview targets.
 
 ## CI evidence rule
 
