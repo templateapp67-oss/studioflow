@@ -75,6 +75,8 @@ for (const required of [
   "--preflight",
   "--configure --apply",
   "--publish --apply",
+  "-DraftOnly",
+  "-PublishOnly",
   "Remove-Item Env:DOGRAH_API_TOKEN",
 ]) {
   has(keyHelper, required, `DPAPI helper is missing safe key persistence behavior: ${required}`);
@@ -125,6 +127,11 @@ has(config, "## 11. Help, contact, and public social channels", "Verified contac
 has(config, "https://nexorasalon.online/pricing", "The pricing page must be a documented source.");
 has(config, "https://nexorasalonos.tawk.help/", "The Help Centre URL must be in the knowledge document.");
 has(config, "+91 7852877721", "The verified WhatsApp support contact must be in the knowledge document.");
+has(config, "Mr. Vijay Kumar Tiwari", "The verified Founder/CEO identity must be in the knowledge document and voice prompts.");
+has(config, "+91 78528 77721", "The official calling and WhatsApp contact must be formatted in the voice prompts.");
+has(config, "every assistant turn", "The name-plus-ji rule must persist throughout the call.");
+has(config, "Aapka naam kya hai, aur aap kis city ya place se baat kar rahe hain?", "The first conversation turn must ask for the caller's name and city/place.");
+has(config, "Thank them using their exact name followed by “ji”", "The closing must personalize the thank-you with name plus ji.");
 has(config, "Months 1–6: 10%", "Growth Partner share schedule must be documented.");
 has(config, "Months 7–12: 5%", "Growth Partner share schedule must be documented.");
 has(config, "After month 12: 2%", "Growth Partner share schedule must be documented.");
