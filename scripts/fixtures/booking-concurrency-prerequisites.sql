@@ -9,7 +9,8 @@ create function auth.jwt() returns jsonb language sql stable as $$select '{}'::j
 -- Synthetic only: this fixture never connects to or alters the production database.
 create table public.studioflow_payment_orders(
   id uuid primary key default gen_random_uuid(),
-  booking_id uuid not null,
+  -- The production payment-order ledger permits one registered order per booking.
+  booking_id uuid not null unique,
   order_id text not null unique,
   amount_paise bigint not null,
   currency text not null default 'INR',
