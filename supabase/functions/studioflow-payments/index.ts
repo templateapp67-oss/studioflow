@@ -1035,8 +1035,10 @@ const expireUnpaidHolds=async()=>{
         // A successful capture may have reached Razorpay before the browser or
         // webhook updated our ledger. Reconcile the existing order before ever
         // returning it to Checkout again.
+        if(!creds.configured)return respond({error:'Payment status cannot be verified while the gateway is unavailable. Do not pay again; retry status recovery.'},503);
         const payments=await provider('orders/'+encodeURIComponent(order.order_id)+'/payments');
-        const capturedPayments=(payments.items||[]).filter((payment:any)=>payment.status==='captured');
+        if(!Array.isArray(payments?.items))return respond({error:'Payment status could not be verified. Do not pay again; retry status recovery.'},503);
+        const capturedPayments=payments.items.filter((payment:any)=>payment.status==='captured');
         if(capturedPayments.length>1){
           safeLogger.error('studioflow_booking_multiple_captured_attempts',{bookingId:booking.id,orderId:order.order_id,count:capturedPayments.length});
           return respond({error:'Multiple captured payment attempts were found for this booking. Do not pay again; contact salon support.'},409);
@@ -1110,11 +1112,21 @@ const expireUnpaidHolds=async()=>{
       return respond({booking:await settle(order.order_id,body.paymentId)});
     }
     if(body.action==='reconcile'){
-      if(order.status==='captured'){if(booking.web_checkout_method==='online')await dispatchReceipts(booking.id);return respond({booking:booking.payload});}
-      if(order.status==='refunded'||booking.payload?.refund_required)return respond({booking:{...booking.payload,refund_required:true},refunded:order.status==='refunded'});
+      if(['refund_required','refunding','refunded','refund_failed'].includes(order.status)||booking.payload?.refund_required)return respond({booking:{...booking.payload,refund_required:true},refunded:order.status==='refunded'});
+      if(order.status==='captured'){
+        if(!/^pay_[A-Za-z0-9]+$/.test(order.payment_id||'')||!order.verified_at)return respond({error:'Payment verification is incomplete. Do not pay again; contact support.'},503);
+        if(booking.web_checkout_method==='online')await dispatchReceipts(booking.id);
+        return respond({booking:booking.payload});
+      }
+      if(order.status!=='created')return respond({error:'Payment status cannot be safely reconciled. Do not pay again; contact support.'},409);
+      if(!creds.configured)return respond({error:'Payment status cannot be verified while the gateway is unavailable. Do not pay again; retry shortly.'},503);
       const payments=await provider(`orders/${encodeURIComponent(order.order_id)}/payments`);
-      const payment=payments.items?.find((p:any)=>p.status==='captured');
+      if(!Array.isArray(payments?.items))return respond({error:'Payment status could not be verified. Do not pay again; retry shortly.'},503);
+      const captures=payments.items.filter((p:any)=>p.status==='captured');
+      if(captures.length>1)return respond({error:'Multiple captured attempts found. Do not pay again; contact support.'},409);
+      const payment=captures[0];
       if(!payment)return respond({error:'Payment has not been captured yet. Please retry shortly.'},409);
+      if(typeof payment.id!=='string'||!/^pay_[A-Za-z0-9]+$/.test(payment.id)||payment.currency!=='INR'||Number(payment.amount)!==Number(order.amount_paise))return respond({error:'Captured payment details do not match. Do not pay again; contact support.'},409);
       return respond({booking:await settle(order.order_id,payment.id)});
     }
     return respond({error:'Unknown payment action'},400);
