@@ -105,7 +105,7 @@ assert.equal(editor.root.findAllByType('option').some((option:any)=>[seed.id,leg
 const monday=editor.root.findAllByType('input').find((input:any)=>input.props.type==='checkbox');
 await act(async()=>monday.props.onChange({target:{checked:true}}));
 const submit=()=>editor.root.findAllByType('form')[0];
-assert.ok(editor.root.findByProps({type:'submit'}).props.disabled,'Times require explicit entry');
+assert.ok(submit().findByProps({type:'submit'}).props.disabled,'Times require explicit entry');
 await act(async()=>{
  editor.root.findByProps({'aria-label':'Monday start'}).props.onChange({target:{value:'10:00'}});
  editor.root.findByProps({'aria-label':'Monday end'}).props.onChange({target:{value:'18:00'}});
