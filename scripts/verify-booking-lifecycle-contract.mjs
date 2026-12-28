@@ -30,6 +30,8 @@ assert.match(migration, /b\.ends_at>now\(\)/,
   'service cannot be completed before scheduled end');
 assert.match(migration, /Service has started\. Contact the salon/,
   'in-progress booking cannot be cancelled through the standard booking status RPC');
+assert.match(migration, /b\.status='in_progress' and p_status<>'completed'/,
+  'in-progress bookings cannot be reset to confirmed or any other non-terminal state');
 assert.match(migration, /record_booking_in_progress/,
   'start transition is recorded in lifecycle audit');
 
