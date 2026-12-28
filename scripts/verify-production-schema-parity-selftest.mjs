@@ -121,8 +121,8 @@ function simulatedProduction(overrides = {}) {
     inboxCols: ['id', 'owner_id', 'title', 'message', 'created_at',
       'type', 'link', 'booking_id', 'dedupe_key', 'read_at'],
     inboxPolicies: [
-      { policyname: 'notifications_select_owner', cmd: 'SELECT', roles: '{authenticated}' },
-      { policyname: 'notifications_update_owner', cmd: 'UPDATE', roles: '{authenticated}' },
+      { policyname: 'notifications_select_owner', cmd: 'SELECT', roles: '{authenticated}', permissive: 'PERMISSIVE' },
+      { policyname: 'notifications_update_owner', cmd: 'UPDATE', roles: '{authenticated}', permissive: 'PERMISSIVE' },
     ],
     inboxGrants: { sel: true, ins: false, del: false, read_at_upd: true, anon_sel: false },
     gate: [{ reads_prefs: true }],
@@ -435,6 +435,40 @@ function healthyProduction() {
   assert.match(result.out, /exactly two policies/, 'must report the halved policy set');
   assert.match(result.out, /can INSERT inbox rows/, 'must report the forged-notice hole');
   ok('a browser-INSERT hole and a missing policy are both caught');
+}
+
+/* --- applied revoked-session guard must be the exact restrictive policy --- */
+{
+  const guarded = healthyProduction();
+  guarded.migrations.push({ version: '20261227181932', name: 'studioflow_revoked_session_guard' });
+  const predicate = '( SELECT studioflow_private.auth_session_is_active() AS auth_session_is_active)';
+  guarded.inboxPolicies.push({
+    policyname: 'studioflow_notification_active_session', cmd: 'ALL',
+    roles: '{authenticated}', permissive: 'RESTRICTIVE', qual: predicate, with_check: predicate,
+  });
+  let result = runParity(guarded);
+  assert.equal(result.code, 0, result.out);
+  assert.match(result.out, /exactly three policies/);
+  ok('the applied revoked-session guard and both owner policies pass together');
+
+  for (const [label, mutate] of [
+    ['missing', (p) => p.inboxPolicies.pop()],
+    ['permissive', (p) => { p.inboxPolicies[2].permissive = 'PERMISSIVE'; }],
+    ['wrong command', (p) => { p.inboxPolicies[2].cmd = 'SELECT'; }],
+    ['wrong role', (p) => { p.inboxPolicies[2].roles = '{public}'; }],
+    ['weakened USING', (p) => { p.inboxPolicies[2].qual = '(' + predicate + ' OR true)'; }],
+    ['missing WITH CHECK', (p) => { p.inboxPolicies[2].with_check = null; }],
+    ['extra policy', (p) => p.inboxPolicies.push({ policyname: 'unexpected_policy', cmd: 'ALL', roles: '{authenticated}', permissive: 'PERMISSIVE' })],
+    ['unrecorded guard', (p) => { p.migrations = p.migrations.filter((m) => m.version !== '20261227181932'); }],
+    ['legacy owner policy made restrictive', (p) => { p.inboxPolicies[0].permissive = 'RESTRICTIVE'; }],
+  ]) {
+    const broken = structuredClone(guarded);
+    mutate(broken);
+    result = runParity(broken);
+    assert.equal(result.code, 1, label + ' must fail: ' + result.out);
+    assert.match(result.out, /DRIFT: (in_app_notifications must carry|studioflow_notification_active_session|notifications_select_owner)/, label);
+  }
+  ok('missing, weakened, unrecorded and unexpected inbox policies all fail closed');
 }
 
 /* --- a new sourceless migration must fail -------------------------------- */
