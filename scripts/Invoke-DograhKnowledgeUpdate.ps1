@@ -1,5 +1,12 @@
 [CmdletBinding()]
-param()
+param(
+    [switch]$DraftOnly,
+    [switch]$PublishOnly
+)
+
+if ($DraftOnly -and $PublishOnly) {
+    throw "Choose either -DraftOnly or -PublishOnly, not both."
+}
 
 $ErrorActionPreference = "Stop"
 
@@ -96,14 +103,21 @@ try {
     & node $adminScript --preflight
     if ($LASTEXITCODE -ne 0) { throw "Dograh preflight failed; no knowledge update was attempted." }
 
-    & node $adminScript --configure --apply
-    if ($LASTEXITCODE -ne 0) { throw "Knowledge upload/processing failed; the workflow was not published." }
+    if (-not $PublishOnly) {
+        & node $adminScript --configure --apply
+        if ($LASTEXITCODE -ne 0) { throw "Knowledge upload/processing failed; the workflow was not published." }
+        Write-Host "PASS: complete website knowledge sync verified and workflow draft saved for workflow 16972."
+    }
 
-    & node $adminScript --publish --apply
-    if ($LASTEXITCODE -ne 0) { throw "Dograh workflow publication failed." }
+    if (-not $DraftOnly) {
+        & node $adminScript --publish --apply
+        if ($LASTEXITCODE -ne 0) { throw "Dograh workflow publication failed." }
+        Write-Host "PASS: workflow 16972 published with the verified draft."
+    } else {
+        Write-Host "NOTICE: draft-only mode; no workflow version was published."
+    }
 
-    Write-Host "PASS: complete Nexora website knowledge published to existing Dograh workflow 16972."
-    Write-Host "The existing voice provider/model settings and website embed settings were left unchanged."
+    Write-Host "The existing voice provider, Gemini model, voice settings and website embed settings were left unchanged."
     Write-Host "Future runs reuse the DPAPI-protected key; no new API key is required."
 } finally {
     if ($keyPointer -ne [IntPtr]::Zero) {
