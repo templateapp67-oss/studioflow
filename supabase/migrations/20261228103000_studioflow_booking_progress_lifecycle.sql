@@ -181,6 +181,9 @@ begin
   if p_status='cancelled' and b.status='in_progress' then
     raise exception 'Service has started. Contact the salon to resolve this appointment.';
   end if;
+  if b.status='in_progress' and p_status<>'completed' then
+    raise exception 'An in-progress service can only move to completed; it cannot be reset to another state.';
+  end if;
 
   update public.studioflow_bookings
      set status=p_status,
