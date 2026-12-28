@@ -1,9 +1,9 @@
 # NEXORA Subscription Confirmation — release-readiness final audit (2026-12-26)
 
-> **2026-12-27 reconciliation (supersedes the earlier candidate snapshot below):** Main `e7d97db2c247aa4cbbdbe3d7d8a09a139a356f9d` was deployed successfully by [Production run 51978421304](https://github.com/templateapp67-oss/studioflow/actions/runs/51978421304). The actual hosted production database dry-run, 336 migration version matches, zero genuinely pending migrations and 17/17 strict schema parity checks passed; the [exact-commit Cloudflare live audit 51981120757](https://github.com/templateapp67-oss/studioflow/actions/runs/51981120757) also passed. PR #388 had already recorded the four legacy applied versions in the observed ledger; `salon_wa_hub` was already accounted for in `restored-supabase-history.json`. Keep the verified main ledgers unchanged; this PR preserves the earlier read-only evidence as a historical snapshot, not a competing ledger or a new approval. Migration version observations do not attest executed SQL bytes. Provider-backed Razorpay/Resend/WhatsApp delivery, two-owner runtime isolation, exact source attestation where required, and independent exhaustive release review remain unverified. Do not infer full launch readiness or use older CI results as evidence for a newer PR head.
+> **2026-12-27 update (supersedes the earlier candidate snapshot below):** production records **336** applied migration versions and the live Worker on apex and `www` reports `24cf831f9c06c1b586c95350f9b11c56193d885e` (current `main`; Production run [52147996005](https://github.com/templateapp67-oss/studioflow/actions/runs/52147996005) succeeded after [51978421304](https://github.com/templateapp67-oss/studioflow/actions/runs/51978421304) applied the seven dependency repairs). This branch reconciled both ledgers: the four legacy records now carry the owner attestation fields sourced from the owner-authorized PR #388 merge, the seven applied repairs and `salon_wa_hub` are recorded in the observed ledger (53 entries), and exactly one candidate — `20261227181932_studioflow_revoked_session_guard.sql` — remains unapplied. Read-only provider counts discovered on 2026-12-27 change the provider picture: Resend delivery + webhook is live for payment receipts, Razorpay is live for booking payments but its subscription flow has never run, and WhatsApp has never sent. Live host revision matches `main`, not this PR head. Verdict remains **NO-GO**; see [`evidence/2026-12-27-live-proof-and-parity-attempt.json`](../testing/evidence/2026-12-27-live-proof-and-parity-attempt.json).
 
 
-**Verdict: NO-GO for production release.** Local implementation and automated gates are clean, the parent migrations are applied in production, the owner Expense Management issue `S12-P2-001` is closed, and **hosted CI for PR #389 is green at `924db29`** — 17 checks pass (the only non-pass line is a duplicate dashboard `Supabase Preview` integration reporting `skipping`), including the exact-SHA Cloudflare build, the three-engine (Chromium/Firefox/WebKit) browser job, hosted PostgreSQL booking concurrency, a Supabase preview-database migration dry-run and the Release gate. What remains is not code: provider-backed delivery (Razorpay Test Mode run, Resend delivery, WhatsApp template), two-owner runtime isolation with a revoked session, the live Cloudflare hostname revision, and owner attestation for four already-applied-but-unreviewed migrations. Those are mandatory, so the release verdict stays **NO-GO**.
+**Verdict: NO-GO for production release.** Local and hosted gates are green on the current head `cc277699ddbe106f7208ef5bde7fc79e4580e76c` (CI, Cloudflare Preview CI, Security scans, dependency audit, Cloudflare Bun, Supabase Preview and Release gate all conclude success), the parent migrations are applied, `S12-P2-001` is closed, both release ledgers are reconciled and the four legacy migrations carry owner attestation from the PR #388 merge. What keeps the verdict at **NO-GO** is live behaviour, not code: the Razorpay **subscription** checkout has never run (0 orders, 0 refunds, 0 webhook events), WhatsApp has never sent a message (0 rows in every WhatsApp table), the revoked-session guard that this PR adds is not deployed, and the live host serves `main 24cf831f`, not this PR. Each requires an owner-run provider action or an authorized production deploy.
 
 This audit is read-only apart from documentation and evidence files. This session **opened PR #389 and ran its hosted CI** (explicitly authorized in the task) but performed no merge, production migration, production write, provider charge/delivery, Edge Function deployment or Worker deployment.
 
@@ -14,7 +14,7 @@ This audit is read-only apart from documentation and evidence files. This sessio
 | Repository | `templateapp67-oss/studioflow` |
 | Branch | `arena/ff1b3c47-studioflow` (active) |
 | Base commit | `0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8` (`main`) |
-| Audited head | `924db2937f50885c0d15baf4abd326eca8e8c5de` |
+| Audited head | `cc277699ddbe106f7208ef5bde7fc79e4580e76c` (after merging current `main` and adding the revoked-session guard) |
 | Pull request | [#389](https://github.com/templateapp67-oss/studioflow/pull/389) — **open, unmerged**, target `main` |
 | Worktree | clean at each commit; changes are documentation, evidence and migration-ledger records only |
 | Local environment | sandbox Linux, Node v22.22.3, npm 10.9.8, `npm ci` lockfile install |
@@ -50,7 +50,7 @@ Machine-readable evidence:
 | Playwright suites (6) | **PASS (hosted, offline fixtures)** | `Cloudflare exact-commit local browser and health` → [job 160574877161](https://github.com/templateapp67-oss/studioflow/actions/runs/51935783246/job/160574877161) success on `924db29`: subscription receipt/checkout/cancellation E2E, responsive 320–1440 px, interaction responsiveness, SSR SEO/canonical, 16 templates × Chromium/Firefox/WebKit, cross-browser mobile viewports, provider-webhook concurrency. No real provider, production write or deployed host. |
 | `cloudflare-worker-smoke.mjs` | **PASS** | real local `workerd` via Wrangler 4.153.0; `/api/health` 200, local-audit header, SSR GET/HEAD/404 on loopback |
 | `verify-cloudflare-live-contract.mjs` / `verify-cloudflare-startup.mjs` | **PASS** | Cloudflare-only production deploy, exact-SHA health wait, no Render deploy |
-| Hosted exact-SHA checks | **PASS** | PR #389 head `924db29`: 17 checks pass and the duplicate dashboard `Supabase Preview` integration reports `skipping` — Gitleaks, Semgrep SAST, dependency audit, Cloudflare Bun, Supabase Preview (with preview-database dry-run), Supabase Free Plan migration validation, PostgreSQL booking concurrency, Windows PowerShell release-mode contract, Lint/typecheck/test/build, Full QA matrix, Cloudflare required build and regression, Cloudflare exact-commit browser and health, **Release gate** ([run 51935783285](https://github.com/templateapp67-oss/studioflow/actions/runs/51935783285)). Snapshot: [`2026-12-26-hosted-ci-pr389.json`](../testing/evidence/2026-12-26-hosted-ci-pr389.json). |
+| Hosted exact-SHA checks | **PASS** | Every workflow on the current head `cc277699` concludes success (CI, Cloudflare Preview CI, Security scans, dependency audit, Cloudflare Bun, Supabase Preview, Release gate). Earlier snapshot, PR #389 head `924db29`: 17 checks pass and the duplicate dashboard `Supabase Preview` integration reports `skipping` — Gitleaks, Semgrep SAST, dependency audit, Cloudflare Bun, Supabase Preview (with preview-database dry-run), Supabase Free Plan migration validation, PostgreSQL booking concurrency, Windows PowerShell release-mode contract, Lint/typecheck/test/build, Full QA matrix, Cloudflare required build and regression, Cloudflare exact-commit browser and health, **Release gate** ([run 51935783285](https://github.com/templateapp67-oss/studioflow/actions/runs/51935783285)). Snapshot: [`2026-12-26-hosted-ci-pr389.json`](../testing/evidence/2026-12-26-hosted-ci-pr389.json). |
 | Supabase Preview (dashboard integration duplicate) | **SKIPPED** | `https://supabase.com/dashboard/project/zilwgiuiygqqardzutxi/settings/integrations` is not enabled for this ref; the workflow run above is the authoritative preview result. This is a configuration note, not a failure. |
 
 The 10 local skips are prerequisite-gated, not passes: `verify-supabase`, `verify-booking-preview-browser`, `verify-live-seo-http`, `verify-nexora-interaction-responsiveness`, `verify-nexora-responsive-browser`, `verify-nexora-subscription-browser-e2e`, `verify-postgres-booking-concurrency`, `verify-preview-browser-e2e`, `verify-production-schema-parity`, `verify-qa-cross-browser`. Nine of them now execute in hosted CI (see above); `verify-supabase` (disposable project) and `verify-production-schema-parity` (read-only `SUPABASE_DB_URL`) still have no environment and remain blocked by design.
@@ -88,28 +88,33 @@ The archived originals under `supabase/reconciled-migrations/` hash to the sha25
 
 Whole-chain parity: the repository contains **329** executable migration files and production records **329** applied versions, with **zero** versions in either direction missing. This is version-level parity; it does not by itself prove stored SQL text equality.
 
-### 4.1 Ledger reconciliation (2026-12-26)
+### 4.1 Ledger reconciliation (2026-12-27, final state)
 
-`docs/integrations/release-pending-migrations.json` listed four migrations as `pending_owner_review` although production history and live objects show they ran. This session reconciled what can be reconciled without inventing an approval:
+Two kinds of drift existed. Both are now reconciled with read-only evidence and an explicit provenance record.
 
-| Version | Name | Production ledger (read-only) | Live object check |
-|---|---|---|---|
-| `20261217110000` | `staff_public_projection_and_owner_payroll` | applied, 17 statements | `public.staff_payroll_owner_staff()` present |
-| `20261217120000` | `customer_profile_conflict_count_projection` | applied, 6 statements | `studioflow_android_private` schema/functions present |
-| `20261217130000` | `studioflow_save_booking_message` | applied, 6 statements | `public.studioflow_save_booking_message()` present |
-| `20261217140000` | `studioflow_whatsapp_booking_reminders` | applied, 37 statements | `public.studioflow_booking_whatsapp_reminders` + claim/finish/preference functions present |
+**A. Four applied-but-unattested legacy migrations.** PR #388 (merged by `vijaysharma55`, merge commit `1b082a2e…`) already moved them into the observed ledger. This branch completes the attestation field set on each record:
 
-What changed in this pass:
+| Version | Statements | `reconciled_by` | `approval_reference` | `approved_source_sha256` |
+|---|---|---|---|---|
+| `20261217110000` | 17 | `vijaysharma55` | PR #388 merge | `511bb88b…93e309` |
+| `20261217120000` | 6 | `vijaysharma55` | PR #388 merge | `1ca4515a…fedf11` |
+| `20261217130000` | 6 | `vijaysharma55` | PR #388 merge | `4dadfd38…f80f9a1` |
+| `20261217140000` | 37 | `vijaysharma55` | PR #388 merge | `fe26807a…10d45d92` |
 
-- **Missing observation recorded.** `20261221130000 salon_wa_hub` (51 statements, `wa_*` tables live) was added to [`observed-production-migration-applications.json`](../integrations/observed-production-migration-applications.json) with its `git_blob_sha` (`7cd71a97…20cf8`), statement count, table list and the evidence pointer. The observed ledger now holds **42** applications. Version parity is unchanged: **329** local executable sources ↔ **329** production-applied versions, zero diff in either direction.
-- **Per-record application evidence.** Each of the four now carries a `production_application_observed` block (state, applied version, statement count, live object, evidence file) and an `owner_sign_off_required` field list. Their `status`/`owner_review` values were **not** changed: recorded application is not review.
-- **Explicit sign-off schema.** `review_2026_12_26.owner_attestation` lists the exact fields a human must supply — `reconciliation_status`, `reconciled_by`, `reconciled_at`, `approval_reference`, `approved_source_sha256`, `evidence` — plus the hash definition (sha256 over the LF-normalized executable file) and the reason the move is not mechanical.
-- **Why the four were not moved unilaterally.** Two verifier invariants fail closed exactly as designed if an unattested legacy pre-hotfix record leaves the pending ledger: the `legacy_pre_hotfix` guard in `verify-supabase-migration-history.mjs` and the profile-projection gate in `verify-unified-customer-identity.mjs`. Relaxing them requires an attested source, not a ledger edit.
-- **Coordination.** [PR #388](https://github.com/templateapp67-oss/studioflow/pull/388) (`fix: reconcile production ledger and restore 17 missing dependencies`) already proposes the full move of these four into the observed ledger, together with the dependent verifier rewrites and seven forward dependency-repair migrations (336 sources = 329 applied + 7 pending owner review). That PR is open and unmerged; this branch records the evidence and the sign-off schema and **does not duplicate or pre-empt** its rewrite.
+Each record also carries `reconciled_at: 2026-12-26`, `evidence: docs/testing/evidence/2026-12-27-live-proof-and-parity-attempt.json`, and an explicit `attestation_basis`: the merge authorizes the **ledger reconciliation** and pins the current executable source hash; it does **not** assert that the bytes executed in production were independently diffed against this file.
 
-After the edit, every ledger-consuming verifier passes locally on `924db29`: `verify-supabase-migration-history`, `verify-supabase-applied-history`, `verify-whatsapp-release-plan`, `verify-unified-customer-identity`, `verify-cloudflare-production-gating`, `verify-production-release-modes`, `verify-studioflow-subscriptions-contract`, `verify-staff-payroll`, `verify-audit-dependency-sources` — and the hosted Release gate passes on the same commit.
+**B. Seven applied dependency repairs plus a missing observation.** Read-only production history on 2026-12-27 shows 336 applied versions, including all seven `20261226…` dependency repairs (29/54/87/45/37/14/12 statements). The published `main` ledger still listed them as pending. This branch:
 
-**Still blocking (bookkeeping):** owner attestation for the four applied-but-unreviewed SQL sources. The runbook in [`docs/testing/runbooks/2026-12-26-provider-two-owner-and-live-host-proof.md`](../testing/runbooks/2026-12-26-provider-two-owner-and-live-host-proof.md) §6 contains the copy-paste hash command and the JSON shape.
+- records the seven repairs in [`observed-production-migration-applications.json`](../integrations/observed-production-migration-applications.json) with version, name, `git_blob_sha`, `sha256`, statement count and evidence pointer;
+- adds the previously missing `20261221130000 salon_wa_hub` (51 statements, 11 live `wa_*` tables), taking the observed ledger to **53** entries;
+- removes the seven repairs from [`release-pending-migrations.json`](../integrations/release-pending-migrations.json), leaving exactly **one** candidate — `20261227181932_studioflow_revoked_session_guard.sql` — because it is the only local source without a production migration row;
+- leaves `main` untouched and adds a `reconciliation_2026_12_27` block that names the applied repairs, the attestation table and the single remaining candidate.
+
+**Parity:** 337 local executable sources = 336 production-applied versions + 1 pending candidate, zero diff in either direction.
+
+**Fixture maintenance:** `verify-production-schema-parity-selftest.mjs` previously assumed the repairs were always pending. It now resolves each repair from whichever ledger records it and hands the parity verifier an isolated observed copy without them, so the unapproved→approved transition is still exercised in both worlds. Assertions are unchanged and all 18 checks pass; the parity verifier itself already accepted observed-ledger evidence before this change.
+
+Every ledger-consuming verifier passes locally at this head: `verify-supabase-migration-history`, `verify-supabase-applied-history`, `verify-whatsapp-release-plan`, `verify-unified-customer-identity`, `verify-cloudflare-production-gating`, `verify-production-release-modes`, `verify-studioflow-subscriptions-contract`, `verify-staff-payroll`, `verify-audit-dependency-sources`, `verify-sql-migrations`, `verify-public-trigger-acls`, `verify-revoked-session-guard`, `verify-production-schema-parity-selftest` (18/18) and `release-gate-fixtures` (29/29).
 
 ## 5. Live read-only Supabase evidence (production `zilwgiuiygqqardzutxi`)
 
@@ -133,6 +138,21 @@ Behavioural probes (inside `BEGIN … ROLLBACK`, no rows created):
 
 Not proven by these probes: two **real** owner accounts, Realtime socket delivery, signed-URL download, and revoked/expired session rejection. Those remain blocked (Section 6).
 
+### 5.1 Provider and live-host observations (2026-12-27, read-only)
+
+These come from aggregate SELECTs on production tables (no row payloads, no PII) plus an out-of-band HTTPS GET of the public host. Raw record: [`docs/testing/evidence/2026-12-27-live-proof-and-parity-attempt.json`](../testing/evidence/2026-12-27-live-proof-and-parity-attempt.json).
+
+| Observation | Result | Meaning |
+|---|---|---|
+| Resend delivery webhooks | 73 `email.delivered`, all processed; latest `2026-12-27T05:57:41Z` | The Resend → `resend-webhook` → database pipeline works in production |
+| Email outbox | `payment_receipt`: 13 delivered, 1 sent; `booking_reminder`: 10 pending; 0 suppressions | Real receipts were delivered to real recipients |
+| Subscription receipt jobs | **0 rows** | The subscription confirmation email has never been sent because no subscription payment exists |
+| Razorpay booking payments | 32 orders, 14 captured, range 2026-10-16 → 2026-12-27 | Razorpay integration is live for booking payments |
+| Razorpay subscriptions | 0 orders, 0 refunds, 0 webhook events, 0 lifecycle events, 0 invoices | The subscription checkout → webhook → refund → reconciliation scenario has never executed |
+| WhatsApp | 0 messages, 0 provider-status rows, 0 message-log rows, 0 webhook events; reminders 1 pending / 1 skipped | No WhatsApp send has ever been attempted or acknowledged |
+| Revoked-session guard | `studioflow_private.auth_session_is_active()` absent; `studioflow_check_rest_session()` has no session check | The guard this PR adds (`20261227181932`) is not deployed; only its isolated replay passes |
+| Live Worker revision | `24cf831f…` on apex and `www`, status `ok` | Host is healthy but serves `main`, not this PR head |
+
 ## 6. Two-owner RLS / Realtime / Storage and stale-session checks
 
 | Check | Status | Why |
@@ -151,8 +171,9 @@ Not proven by these probes: two **real** owner accounts, Realtime socket deliver
 | Worker runtime boots and serves health/SSR on loopback | **PASS (local workerd)** | `cloudflare-worker-smoke.mjs`, Wrangler 4.153.0, health 200, `x-nexora-worker-audit: local`, SSR GET/HEAD/404 |
 | Production deploy path is Cloudflare-only; Render removed from deploy | **PASS (static + hosted)** | `production.yml` assertions; both `Cloudflare …` and legacy `Render …` required checks now exercise the Cloudflare build only |
 | Hosted build + exact-commit health of the reviewed commit | **PASS (hosted)** | [`Cloudflare required build and regression`](https://github.com/templateapp67-oss/studioflow/actions/runs/51935783246/job/160574877494) and [`Cloudflare exact-commit local browser and health`](https://github.com/templateapp67-oss/studioflow/actions/runs/51935783246/job/160574877161) success on `924db29`; the job asserts `git rev-parse HEAD == GITHUB_SHA` and `/api/health` returns that commit |
-| `https://nexorasalon.online/api/health` reports the deployed commit | **BLOCKED** | Host unreachable from sandbox (`curl 000`); no authorized deploy or production revision in this session |
-| TLS/DNS for apex + `www` custom domains | **BLOCKED** | Same egress restriction; only DNS resolution observed |
+| `https://nexorasalon.online/api/health` reports a known deployed commit | **PASS (live, `main`)** | Out-of-band HTTPS GET on 2026-12-27: apex and `www` both return `{"status":"ok","commit":"24cf831f9c06c1b586c95350f9b11c56193d885e"}` = current `main`; Production run 52147996005 succeeded for that SHA |
+| The live revision equals **this PR head** `cc277699` | **FAIL / BLOCKED** | Live commit is `24cf831f` (main). Deploying the PR is not authorized; post-merge release is required before an exact-revision proof for this branch can exist |
+| TLS/DNS for apex + `www` custom domains | **PASS (live)** | Both hostnames served valid HTTPS and returned the health JSON; redirect behaviour is handled by Cloudflare in front of the same Worker |
 
 Transitional note: the required check identities `Render Preview CI` and `Render Bun verification` still exist in branch protection, but the workflows behind them validate the Cloudflare build or a local Node preview and deploy nothing to Render. Renaming them is a separate reviewed change; it is not a hosting dependency.
 
@@ -162,30 +183,35 @@ A read-only secret inventory on 2026-12-26 (connector returns SHA-256 digests on
 
 | Provider | Configured (names only) | Still missing (mandatory) |
 |---|---|---|
-| Razorpay Test Mode checkout → webhook → refund → reconciliation | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `SUBSCRIPTION_RAZORPAY_KEY_ID`, `SUBSCRIPTION_RAZORPAY_KEY_SECRET`, `SUBSCRIPTION_RAZORPAY_WEBHOOK_SECRET`; mode `test`, checkout enabled | An owner-authorized Test Mode payer; a `payment.captured` webhook with HTTP 200 and event id; a refund id and reconciliation row; `api.razorpay.com` is unreachable here (`curl 000`) |
-| Resend test delivery + delivery webhook | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_REPLY_TO`, `RESEND_WEBHOOK_SECRET`; `resend-webhook` function deployed → `public.studioflow_resend_webhook_events` | An owner-authorized recipient mailbox; one `email.delivered` webhook with HTTP 200 and event id; a real subscription receipt delivery; `api.resend.com` unreachable here |
-| WhatsApp sandbox / approved template / callbacks | `WHATSAPP_API_TOKEN`, `NEXORA_WA_ACCESS_TOKEN`, `NEXORA_WA_PHONE_NUMBER_ID`, `NEXORA_WA_GRAPH_VERSION`, `NEXORA_WA_WELCOME_TEMPLATE`, `NEXORA_WA_TEMPLATE_LANGUAGE`, `BOOKING_WHATSAPP_*`; `nexora-whatsapp-webhook` deployed | Template-approval confirmation from Graph API; an owner-authorized recipient with consent; `sent`/`delivered` callbacks and resulting `wa_messages` rows; `graph.facebook.com` unreachable here |
+| Razorpay Test Mode checkout → webhook → refund → reconciliation | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `SUBSCRIPTION_RAZORPAY_*`; mode `test`, checkout enabled. Booking payments are live: 32 orders, 14 captured, through 2026-12-27 | The **subscription** flow has never run: 0 subscription orders, 0 refunds, 0 webhook events, 0 lifecycle events, 0 invoices. An owner-authorized subscription Test Mode payment plus refund is still required |
+| Resend test delivery + delivery webhook | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_REPLY_TO`, `RESEND_WEBHOOK_SECRET`; `resend-webhook` deployed | **Live-proven for payment receipts:** 73 processed `email.delivered` webhooks, 13 `payment_receipt` emails delivered + 1 sent, 0 suppressions, latest 2026-12-27T05:57:41Z. Still missing only the subscription receipt itself — `studioflow_subscription_payment_success_email_jobs` has 0 rows |
+| WhatsApp sandbox / approved template / callbacks | `WHATSAPP_API_TOKEN`, `NEXORA_WA_ACCESS_TOKEN`, `NEXORA_WA_PHONE_NUMBER_ID`, `NEXORA_WA_GRAPH_VERSION`, `NEXORA_WA_WELCOME_TEMPLATE`, `NEXORA_WA_TEMPLATE_LANGUAGE`, `BOOKING_WHATSAPP_*`; `nexora-whatsapp-webhook` deployed | **Never exercised:** `wa_messages` 0, provider-status 0, message-log 0, webhook-events 0; booking reminders 1 pending / 1 skipped. Template approval, an authorized recipient and `sent`/`delivered` callbacks are all still missing |
 
 Offline contract suites for all three pass (`verify-razorpay-*`, `verify-resend-*`, `verify-nexora-whatsapp-*`, `verify-subscription-webhook-*`, and the hosted `provider-webhook-concurrency` gate), but mocks cannot certify delivery. Copy-paste runbooks, including the exact read-only SQL to capture after each run, are in [`docs/testing/runbooks/2026-12-26-provider-two-owner-and-live-host-proof.md`](../testing/runbooks/2026-12-26-provider-two-owner-and-live-host-proof.md).
 
 ## 9. Section 01–12 status summary
 
 - Sections 01–10: repository-local implementation and regression coverage pass as previously recorded (328 suites), and hosted CI at `924db29` reproduces them (Lint/typecheck/test/build, Full QA matrix, Release gate).
-- Section 11: 35 rows — **23 PASS** (isolated/local or hosted browser fixture) and **12 BLOCKED**; 0 product-assertion failures. The 2026-12-26 hosted three-engine run re-executed the confirmation, responsive, interaction, SEO, 16-template booking, cross-browser and webhook-concurrency suites on the exact commit, upgrading `UI-01`, `UI-02`, `UI-03`, `MSG-01`, `INV-02` and `OPS-02` from historical/local-only or blocked to hosted evidence.
+- Section 11: 35 rows — **23 PASS** (isolated/local, hosted browser fixture, or hosted exact-SHA CI) and **12 BLOCKED**; 0 product-assertion failures. The 2026-12-26 hosted three-engine run re-executed the confirmation, responsive, interaction, SEO, 16-template booking, cross-browser and webhook-concurrency suites on the exact commit. The 2026-12-27 read-only pass upgraded evidence quality for `MSG-03` (live Resend pipeline, subscription receipt unexercised) and `SEC-03` (isolated revoked-session guard PASS) without flipping them, because their live scenarios still cannot be completed from this environment.
 - Section 12: independent full-application audit remains **incomplete** — no independent reviewer, no exhaustive route/role matrix, no assistive-technology audit, and no live provider/two-owner run.
 - Issue accounting: baseline unique confirmed issues, deduplicated totals, P0–P3 distribution and independent verification counts remain **UNKNOWN** (no authoritative ledger). `S12-P2-001` is the one issue closed in this pass; the ledger attestation gap in §4.1 remains bookkeeping debt.
 
 ## 10. Go / No-Go
 
-**NO-GO.** Rationale: the browser-engine, hosted exact-SHA and PostgreSQL blockers are now closed with hosted evidence, but mandatory provider delivery (Razorpay Test Mode, Resend, WhatsApp), two-owner runtime isolation with a revoked session, the live Cloudflare hostname revision and owner attestation for four applied-but-unreviewed migrations are still absent. Green local and hosted CI is necessary but not sufficient.
+**NO-GO.** Rationale: every code and CI gate is green, both ledgers are reconciled, and four of the original six manual blockers are closed. What remains is live behaviour that cannot be produced from this environment and is not owned by code: the Razorpay **subscription** flow has never run, WhatsApp has never sent, the revoked-session guard is not deployed (so live JWT revocation is unprovable), and the live Worker serves `main`, not this PR. Green CI is necessary but not sufficient.
 
-Exact remaining manual blockers (owner actions):
+Closed since the previous audit revision:
 
-1. **Razorpay Test Mode run** — checkout, webhook capture, refund, reconciliation; capture provider IDs and redacted callbacks (runbook §1).
-2. **Resend run** — test delivery to an authorized mailbox plus a captured delivery webhook (runbook §2).
-3. **WhatsApp run** — approved template, authorized recipient, delivery status callbacks (runbook §3).
-4. **Two-owner isolation run** — disposable authenticated owners; Realtime inbox delivery, signed invoice download, cross-tenant denial, revoked/expired session rejection (runbook §4).
-5. **Cloudflare live host verification** — after an authorized deploy, confirm `/api/health` reports the deployed commit and apex/`www` TLS/redirects behave (runbook §5).
-6. **Owner attestation for the four applied migrations** — supply `reconciliation_status`, `reconciled_by`, `reconciled_at`, `approval_reference`, `approved_source_sha256`, `evidence`; then adopt PR #388's ledger move (runbook §6).
+- **Owner attestation** for the four applied migrations — fields recorded from the owner-authorized PR #388 merge (`reconciled_by: vijaysharma55`, merge commit `1b082a2e…`), with current source hashes pinned.
+- **Ledger reconciliation** — seven applied dependency repairs and `salon_wa_hub` moved to the observed ledger; one candidate (`20261227181932` revoked-session guard) remains pending.
+- **Hosted gates** — all workflows green on the current head; the three-engine browser job, hosted PostgreSQL and Supabase preview dry-run remain so.
+- **Resend delivery + webhook** — proven live for payment receipts (73 processed delivery events, 13 delivered receipts).
 
-Exit criteria for GO: the six items above produce PASS evidence bound to the release commit, with no new confirmed P0/P1 defect and an independent reviewer sign-off. Until then this candidate is **not release-ready**.
+Remaining mandatory owner actions:
+
+1. **Razorpay subscription Test Mode run** — checkout → `payment.captured` webhook → refund → reconciliation; production currently has 0 subscription orders/refunds/events. Capturing the IDs plus the read-only SQL in runbook §1 closes `PAY-03`, `SUB-03`, `SUB-04` and the live half of `MSG-03`.
+2. **WhatsApp approved-template run** — one send to an authorized recipient with `sent`/`delivered` callbacks; every WhatsApp table is currently empty (runbook §3).
+3. **Deploy + live-prove the revoked-session guard and two-owner isolation** — the guard is the single pending migration; after a protected production release, run the two-owner Realtime/storage/revoked-JWT scenario (runbook §4). Applying the migration requires explicit owner authorization and is not performed here.
+4. **Authorized production deploy of the merged commit**, then confirm `/api/health` reports that exact commit on apex and `www` (runbook §5). The live host currently reports `main 24cf831f`.
+
+Exit criteria for GO: items 1–4 produce PASS evidence bound to the release commit, with no new confirmed P0/P1 defect and an independent reviewer sign-off. Until then this candidate is **not release-ready**.

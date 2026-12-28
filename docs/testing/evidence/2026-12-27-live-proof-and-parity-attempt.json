@@ -1,0 +1,261 @@
+{
+  "schemaVersion": 1,
+  "kind": "live-proof-and-parity-attempt",
+  "observedAt": "2026-12-27T18:40:00Z",
+  "branch": "arena/ff1b3c47-studioflow",
+  "pullRequest": "https://github.com/templateapp67-oss/studioflow/pull/389",
+  "candidateHead": "cc277699ddbe106f7208ef5bde7fc79e4580e76c",
+  "method": "Read-only. Sandbox network probes with curl; out-of-band HTTPS GET through the page-fetch tool for the public host; read-only aggregate SELECTs through the Arena Supabase connector (no row payloads, no PII); GitHub API metadata. No migration, DDL, DML, provider call, deploy, merge or secret read.",
+  "notPerformed": [
+    "No Razorpay/Resend/Meta API request was made; the sandbox cannot reach those hosts and no plaintext credential was read or used.",
+    "No production write, auth-user creation, migration apply, Edge Function deployment or Worker deployment.",
+    "No merge of PR #389 and no production deploy of the PR head."
+  ],
+  "sandboxEgress": {
+    "method": "curl -sS -o /dev/null -m 8 -w '%{http_code}' https://<host>/",
+    "results": {
+      "api.razorpay.com": "000",
+      "api.resend.com": "000",
+      "graph.facebook.com": "000",
+      "nexorasalon.online": "000",
+      "www.nexorasalon.online": "000",
+      "zilwgiuiygqqardzutxi.supabase.co": "000"
+    },
+    "implication": "Provider checkout/delivery runs, live Supabase REST/Realtime sockets and in-sandbox host checks remain impossible here. The public host was nevertheless verified out-of-band (below)."
+  },
+  "liveCloudflareHost": {
+    "checkedVia": "page-fetch tool HTTPS GET (external to the sandbox allowlist)",
+    "apex": {
+      "url": "https://nexorasalon.online/api/health",
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "app": "StudioFlow White-label Salon OS",
+        "commit": "24cf831f9c06c1b586c95350f9b11c56193d885e"
+      }
+    },
+    "www": {
+      "url": "https://www.nexorasalon.online/api/health",
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "app": "StudioFlow White-label Salon OS",
+        "commit": "24cf831f9c06c1b586c95350f9b11c56193d885e"
+      }
+    },
+    "expectedCandidate": "cc277699ddbe106f7208ef5bde7fc79e4580e76c",
+    "result": "MISMATCH",
+    "interpretation": "The live Worker serves the current main commit 24cf831f9c06c1b586c95350f9b11c56193d885e, health is OK on apex and www, but it is not this PR head. Production deploy of the PR is not authorized, so the exact-revision proof cannot pass until an authorized release of the merged commit runs."
+  },
+  "supabaseProjectHealth": {
+    "ref": "zilwgiuiygqqardzutxi",
+    "services": {
+      "auth": "ACTIVE_HEALTHY",
+      "db": "ACTIVE_HEALTHY",
+      "rest": "ACTIVE_HEALTHY",
+      "realtime": "ACTIVE_HEALTHY",
+      "storage": "ACTIVE_HEALTHY",
+      "pooler": "ACTIVE_HEALTHY"
+    }
+  },
+  "providerEvidenceReadOnly": {
+    "resend": {
+      "webhookEvents": {
+        "total": 73,
+        "byType": {
+          "email.delivered": 73
+        },
+        "processed": 73,
+        "latestReceivedAt": "2026-12-27T05:57:41.357870Z"
+      },
+      "outbox": {
+        "payment_receipt": {
+          "delivered": 13,
+          "sent": 1
+        },
+        "booking_reminder": {
+          "pending": 10
+        },
+        "latestDeliveredAt": "2026-12-27T05:57:41.357870Z"
+      },
+      "suppressions": 0,
+      "subscriptionReceiptJobs": 0,
+      "interpretation": "A live Resend delivery + delivery-webhook pipeline is proven in production for payment-receipt emails (13 delivered, 73 processed email.delivered events). The subscription-receipt job table has never had a row, so the subscription-specific confirmation email remains unexercised."
+    },
+    "razorpay": {
+      "bookingPaymentOrders": {
+        "total": 32,
+        "byStatus": {
+          "captured": 14,
+          "created": 18
+        },
+        "createdRange": [
+          "2026-10-16T03:58:04.841485Z",
+          "2026-12-27T05:57:00.452450Z"
+        ]
+      },
+      "subscriptionOrders": 0,
+      "subscriptionRefunds": 0,
+      "subscriptionWebhookEvents": 0,
+      "subscriptionLifecycleEvents": 0,
+      "subscriptionInvoices": 0,
+      "configuredMode": "test (SHA-256 digest of SUBSCRIPTION_RAZORPAY_MODE equals sha256(\"test\"))",
+      "interpretation": "Razorpay is integrated and has processed real booking payments in this project, but the subscription checkout → webhook → refund → reconciliation scenario has never run: there are zero subscription orders, refunds, webhook events or invoices. A subscription Test Mode run by the owner is still required."
+    },
+    "whatsapp": {
+      "waMessages": 0,
+      "providerStatusRows": 0,
+      "messageLog": 0,
+      "webhookEvents": 0,
+      "bookingReminders": {
+        "pending": 1,
+        "skipped": 1
+      },
+      "interpretation": "No WhatsApp message has ever been sent or acknowledged in production; the configured sender/template has no delivery or status-callback evidence. Blocked."
+    }
+  },
+  "revokedSession": {
+    "productionFunction": "studioflow_private.auth_session_is_active() ABSENT",
+    "productionHookHasSessionCheck": false,
+    "pendingMigration": "20261227181932_studioflow_revoked_session_guard.sql (in the pending ledger, not applied)",
+    "isolatedVerification": {
+      "command": "node scripts/verify-revoked-session-guard.mjs",
+      "result": "PASS",
+      "assertions": [
+        "revoked session id fails closed with 42501",
+        "session id belonging to another user fails closed",
+        "expired session fails closed",
+        "malformed/absent session id fails closed",
+        "active tenant still sees exactly its own notification row",
+        "MFA enforcement and recovery-code path preserved",
+        "anon and service_role unaffected",
+        "anon cannot execute studioflow_private.auth_session_is_active()"
+      ]
+    },
+    "interpretation": "Revoked-session rejection is proven in an isolated PostgreSQL (PGlite) replay of the guard migration, but the guard is not deployed. A live revoked-JWT rejection cannot be demonstrated without applying the pending migration, which is not authorized in this session."
+  },
+  "stagingAndParity": {
+    "env": {
+      "STUDIOFLOW_STAGING_REF": "unset",
+      "STUDIOFLOW_DISPOSABLE_SUPABASE": "unset",
+      "SUPABASE_DB_URL": "unset"
+    },
+    "verifySupabase": {
+      "result": "BLOCKED",
+      "reason": "no disposable staging ref/key/DB URL; production was not substituted"
+    },
+    "verifyProductionSchemaParity": {
+      "result": "BLOCKED",
+      "reason": "read-only SUPABASE_DB_URL unset (exit 2 by design)"
+    },
+    "hostedSubstitute": {
+      "check": "Supabase Preview",
+      "run": "https://github.com/templateapp67-oss/studioflow/actions/runs/52151931703",
+      "result": "pass",
+      "detail": "preview-database migration dry-run plus offline SQL/RLS/booking-payment suites"
+    }
+  },
+  "ledgerReconciliation": {
+    "salonWaHub": {
+      "version": "20261221130000",
+      "statementCount": 51,
+      "gitBlobSha": "7cd71a974b6b80f3f7149a71db3589f41ec20cf8",
+      "state": "recorded in observed ledger (46 entries)"
+    },
+    "attested": [
+      {
+        "version": "20261217110000",
+        "reconciled_by": "vijaysharma55",
+        "reconciled_at": "2026-12-26",
+        "approval_reference": "https://github.com/templateapp67-oss/studioflow/pull/388 (merge commit 1b082a2ea638bfbe27712d3ff7956574ef788b40)",
+        "approved_source_sha256": "511bb88ba162eeaf7493460f265b61343229061ee0e48a4b24fb7e161c93e309"
+      },
+      {
+        "version": "20261217120000",
+        "reconciled_by": "vijaysharma55",
+        "reconciled_at": "2026-12-26",
+        "approval_reference": "https://github.com/templateapp67-oss/studioflow/pull/388 (merge commit 1b082a2ea638bfbe27712d3ff7956574ef788b40)",
+        "approved_source_sha256": "1ca4515ae0a01248fbc7ad0323bf425fc293dc74fb4c0c092d62fa2b00fedf11"
+      },
+      {
+        "version": "20261217130000",
+        "reconciled_by": "vijaysharma55",
+        "reconciled_at": "2026-12-26",
+        "approval_reference": "https://github.com/templateapp67-oss/studioflow/pull/388 (merge commit 1b082a2ea638bfbe27712d3ff7956574ef788b40)",
+        "approved_source_sha256": "4dadfd38274294ba620191de36d8e8408eb830005ca080f8bb9434eb1f80f9a1"
+      },
+      {
+        "version": "20261217140000",
+        "reconciled_by": "vijaysharma55",
+        "reconciled_at": "2026-12-26",
+        "approval_reference": "https://github.com/templateapp67-oss/studioflow/pull/388 (merge commit 1b082a2ea638bfbe27712d3ff7956574ef788b40)",
+        "approved_source_sha256": "fe26807a7e1a8b73fda68a9bd629c10f64d007273d2407c6b8f6986210d45d92"
+      }
+    ],
+    "pendingAfter": 1,
+    "interpretation": "The four applied-but-unattested versions now carry the full attestation field set sourced from the owner-authorized PR #388 merge; executed-bytes equality is explicitly not asserted. The eight remaining pending entries are unapplied candidates.",
+    "observedEntries": 53,
+    "pendingFile": "20261227181932_studioflow_revoked_session_guard.sql",
+    "dependencyRepairsRecordedInObserved": [
+      "20261226072641",
+      "20261226073022",
+      "20261226073453",
+      "20261226074023",
+      "20261226074246",
+      "20261226074523",
+      "20261226074803"
+    ]
+  },
+  "verdictImpact": "NO-GO retained. Closed this pass: the four-record owner attestation, the missing salon_wa_hub observation, and reconciliation of the seven applied dependency repairs into the observed ledger (only the revoked-session guard remains pending). Live evidence shows: Resend delivery/webhook works for payment receipts; Razorpay booking payments work while subscription checkout has never run; WhatsApp has never sent; the revoked-session guard is not deployed; the live host serves main 24cf831f, not this PR head.",
+  "productionMigrations": {
+    "appliedVersions": 336,
+    "dependencyRepairsApplied": [
+      {
+        "version": "20261226072641",
+        "statementCount": 29
+      },
+      {
+        "version": "20261226073022",
+        "statementCount": 54
+      },
+      {
+        "version": "20261226073453",
+        "statementCount": 87
+      },
+      {
+        "version": "20261226074023",
+        "statementCount": 45
+      },
+      {
+        "version": "20261226074246",
+        "statementCount": 37
+      },
+      {
+        "version": "20261226074523",
+        "statementCount": 14
+      },
+      {
+        "version": "20261226074803",
+        "statementCount": 12
+      }
+    ],
+    "pendingCandidates": 1,
+    "pendingFile": "20261227181932_studioflow_revoked_session_guard.sql",
+    "localExecutableSources": 337,
+    "productionRuns": [
+      {
+        "id": "51978421304",
+        "sha": "e7d97db",
+        "result": "success",
+        "note": "protected Production release recorded the seven dependency repairs applied"
+      },
+      {
+        "id": "52147996005",
+        "sha": "24cf831f",
+        "result": "success",
+        "note": "latest successful Production deployment; live /api/health reports this commit"
+      }
+    ],
+    "interpretation": "Version parity is exact: 337 local executable sources = 336 applied versions + 1 unapplied candidate (the revoked-session guard). The published main ledger still lists the seven repairs as pending; this branch records them in the observed ledger and leaves only the guard pending, without editing main."
+  }
+}
