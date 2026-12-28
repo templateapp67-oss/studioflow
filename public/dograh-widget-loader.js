@@ -106,12 +106,14 @@
     'cursor:pointer'
   ].join(';');
 
+  let currentCallStatus = 'idle';
   const registerWidgetCallbacks = () => {
     const api = window.DograhWidget;
     if (!api) return false;
     planButton.disabled = false;
     if (typeof api.onStatusChange === 'function') {
       api.onStatusChange((status) => {
+        currentCallStatus = status;
         planButton.textContent = status === 'connected' ? 'बातचीत समाप्त करें'
           : status === 'connecting' ? 'कनेक्ट हो रहा है…'
           : status === 'failed' ? 'फिर से बात करें'
@@ -170,6 +172,14 @@
       return;
     }
     try {
+      if (currentCallStatus === 'connected' || currentCallStatus === 'connecting') {
+        if (typeof api.end !== 'function') {
+          showError('Voice session end nahi ho paaya. Floating assistant widget ka End control use karein.');
+          return;
+        }
+        api.end();
+        return;
+      }
       if (typeof api.start !== 'function') {
         showError('Voice assistant start nahi ho paaya. Floating assistant button se retry karein.');
         return;
