@@ -95,7 +95,7 @@ begin
     raise exception 'Invalid status' using errcode='22023';
   end if;
 
-  if p_status=p_status and b.status=p_status then
+  if b.status=p_status then
     if actor=b.owner_id or (actor=b.customer_id and p_status='cancelled') then
       return b.payload;
     end if;
