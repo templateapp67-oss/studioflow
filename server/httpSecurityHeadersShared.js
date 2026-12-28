@@ -140,6 +140,7 @@ export function contentSecurityPolicy(options = {}) {
   // omitted from the default and production policies.
   if (allowOfflineSupabasePreview) connectSrc.push('https://studioflow-preview.invalid');
   const frameSrcIndex = directives.findIndex((directive) => directive.startsWith('frame-src '));
+  if (frameSrcIndex >= 0 && allowDograhWidget) directives[frameSrcIndex] += ' https://app.dograh.com';
   if (frameSrcIndex >= 0) directives.splice(frameSrcIndex, 0, connectSrc.join(' '));
   else directives.push(connectSrc.join(' '));
   if (options.upgradeInsecureRequests) directives.push('upgrade-insecure-requests');
