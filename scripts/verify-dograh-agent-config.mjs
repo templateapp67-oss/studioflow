@@ -72,6 +72,26 @@ has(config, "Do not invent, estimate, infer, or quote", "The agent must not inve
 has(config, 'retrieval_mode: "full_document"', "The verified-information boundary must not depend on an unconfigured embeddings provider.");
 has(config, "document_uuids", "The knowledge document must be attached to the receptionist flow.");
 has(config, "Verified SalonOS software subscription plans", "SalonOS plan prices must be available to knowledge retrieval.");
+has(config, "complete public website knowledge base", "The Dograh knowledge document must cover the complete public website.");
+has(config, "Before answering any factual question about NEXORA", "All Nexora website topics must require knowledge retrieval.");
+has(config, "## 1. Company and product identity", "Company/product information must be in the knowledge document.");
+has(config, "## 2. What NEXORA SalonOS does", "Product capabilities must be in the knowledge document.");
+has(config, "## 3. Website templates — all 16", "All 16 website templates must be in the knowledge document.");
+has(config, "## 6. Plan entitlements — approved product matrix", "The approved plan feature matrix must be in the knowledge document.");
+has(config, "## 8. Payments, booking deposits, and commission", "Payments and commission information must be in the knowledge document.");
+has(config, "## 9. Growth Partner programme", "Growth Partner information must be in the knowledge document.");
+has(config, "## 10. Customer app and customer journey", "Customer app information must be in the knowledge document.");
+has(config, "## 11. Help, contact, and public social channels", "Verified contact and support details must be in the knowledge document.");
+has(config, "https://nexorasalon.online/pricing", "The pricing page must be a documented source.");
+has(config, "https://nexorasalonos.tawk.help/", "The Help Centre URL must be in the knowledge document.");
+has(config, "+91 7852877721", "The verified WhatsApp support contact must be in the knowledge document.");
+has(config, "Months 1–6: 10%", "Growth Partner share schedule must be documented.");
+has(config, "Months 7–12: 5%", "Growth Partner share schedule must be documented.");
+has(config, "After month 12: 2%", "Growth Partner share schedule must be documented.");
+has(config, "Do not limit retrieval to the words", "Retrieval must not be limited to plan/pricing intent.");
+has(config, "kya features hain?", "Hindi/Hinglish non-pricing questions must be supported.");
+has(config, "Exact Lite staff seat entitlement is contradictory", "Known source conflicts must be handled safely.");
+
 has(config, "₹7,990 per year", "Lite annual price must be present in the plan knowledge document.");
 has(config, "₹14,990 per year", "Grow annual price must be present in the plan knowledge document.");
 has(config, "₹24,990 per year", "Standard annual price must be present in the plan knowledge document.");
