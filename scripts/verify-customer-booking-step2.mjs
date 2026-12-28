@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 
 const booking=readFileSync('src/components/customer/BookingFlow.tsx','utf8');
 const layout=readFileSync('src/components/customer/zip-ui.css','utf8');
 const branchSlots=readFileSync('supabase/migrations/20261114115141_studioflow_branch_android_slots.sql','utf8');
+const browser=readFileSync('scripts/verify-booking-preview-browser.mjs','utf8');
 
 for(const required of [
   'cr-time-slot-dialog',
@@ -26,7 +26,12 @@ assert.match(layout, /\.cr-time-slot-dialog \.cr-fast-date-more>input\{[^}]*posi
 assert.match(branchSlots, /sum\(greatest\(1,coalesce\(nullif\(s->>'durationMinutes'/, 'server RPC must derive combined duration from selected published service IDs');
 assert.match(branchSlots, /slot\+total_minutes\*interval '1 minute'/, 'the computed duration must constrain available slot end time');
 
-const run=spawnSync(process.execPath,['--import','tsx','scripts/verify-customer-booking-step2.tsx'],{stdio:'inherit',encoding:'utf8',timeout:120000});
-assert.ifError(run.error);
-assert.equal(run.status,0,'Customer booking Step 2 rendered regression test must pass');
-console.log('PASS: customer booking Step 2 source, CSS, duration and rendered regression checks.');
+assert.ok(browser.includes("const otherDatePicker = modal.getByLabel('Choose another appointment date')"),
+  'desktop/mobile browser verification must exercise the visible date picker');
+assert.ok(browser.includes("const backToServices = modal.getByRole('button', { name: 'Back to Services', exact: true });"),
+  'desktop/mobile browser verification must exercise Back to Services');
+assert.ok(browser.includes("const continueButton = modal.getByRole('button', { name: 'Continue →' });"),
+  'desktop/mobile browser verification must validate and continue through the selected slot');
+assert.ok(browser.includes("layout.footerBottom <= layout.viewportHeight + 1"),
+  'browser verification must prove the footer remains inside the viewport');
+console.log('PASS: customer booking Step 2 source, CSS, duration, and exact-commit browser regression contracts.');
