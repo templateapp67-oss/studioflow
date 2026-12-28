@@ -483,16 +483,32 @@ function healthyProduction() {
 {
   const inv=JSON.parse(readFileSync('scripts/fixtures/production-sourceless-migrations.json','utf8'));
   const ledger=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+  const observed=JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json','utf8'));
   const root=mkdtempSync(join(tmpdir(),'studioflow-parity-reviewed-'));
   try {
     for(const path of ['src','server','api','supabase','scripts','backend']) if(existsSync(path)) symlinkSync(resolve(path),join(root,path),'dir');
     mkdirSync(join(root,'docs','integrations'),{recursive:true});
-    for(const file of ['observed-production-migration-applications.json']) symlinkSync(resolve('docs/integrations',file),join(root,'docs','integrations',file));
+    // The dependency repairs may legitimately live in either ledger: pending while
+    // the release is reviewed, observed once the protected production workflow has
+    // applied them. Resolve each repair from whichever ledger records it, and give
+    // this isolated fixture an observed ledger without them so the pending-ledger
+    // transition (unapproved fails, approved passes) is exercised in both states.
+    const repairEntries=inv.dependency_repairs.map((repair)=>{
+      const pending=ledger.migrations.find(record=>record.version===repair.version);
+      const applied=observed.migrations.find(record=>record.version===repair.version);
+      const source=pending??applied;
+      assert.ok(source,`dependency repair ${repair.version} must be recorded in a release ledger`);
+      return pending??{...applied,status:'pending_owner_review',owner_review:'pending',reconciliation_status:'pending_owner_review'};
+    });
+    const repairVersions=new Set(inv.dependency_repairs.map(repair=>repair.version));
+    writeFileSync(join(root,'docs','integrations','observed-production-migration-applications.json'),JSON.stringify({
+      ...observed,migrations:observed.migrations.filter(record=>!repairVersions.has(record.version)),
+    }));
     const ledgerPath=join(root,'docs','integrations','release-pending-migrations.json');
     const healthy=healthyProduction(); healthy.rpcProof={};healthy.tableProof={};
     for(const repair of inv.dependency_repairs){
-      const pending=ledger.migrations.find(record=>record.version===repair.version);assert.ok(pending);
-      healthy.migrations.push({version:repair.version,name:pending.name});
+      const source=repairEntries.find(record=>record.version===repair.version);
+      healthy.migrations.push({version:repair.version,name:source.name});
       for (const [sig,anon] of Object.entries(repair.rpcs??{})){
         healthy.rpcNames.push(sig.split('(')[0]);
         healthy.rpcProof['public.'+sig]={present:true,anon_execute:anon,authenticated_execute:true,public_execute:false};
@@ -504,7 +520,7 @@ function healthyProduction() {
     }
     // Construct an explicitly unapproved fixture even after the real release ledger
     // has been reviewed. Do not let real approval metadata change this negative test.
-    const unapproved={...ledger,migrations:ledger.migrations.map(record=>{
+    const unapproved={...ledger,migrations:[...repairEntries,...ledger.migrations.filter(record=>!repairVersions.has(record.version))].map(record=>{
       const {approved_at,approved_by,review_evidence,...source}=record;
       return {...source,status:'pending_owner_review',owner_review:'pending',reconciliation_status:'pending_owner_review'};
     })};

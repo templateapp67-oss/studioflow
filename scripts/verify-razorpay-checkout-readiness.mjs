@@ -41,7 +41,14 @@ assert.ok(modal.includes('gatewayChecking'), 'website checkout has a loading sta
 assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&total>0&&advanceNow>=1'), 'customer app rejects invalid totals and advances below one rupee');
 assert.ok(customerFlow.includes('className="cr-fast-payment-choice"'), 'customer app uses the simplified payment choice');
 assert.ok(customerFlow.includes(">Pay at Salon</button>") && customerFlow.includes(">Pay Advance</button>"), 'customer can choose Pay at Salon or Razorpay advance');
-assert.ok(customerFlow.includes('disabled={busy||!!reserved||!checkout?.venue}'), 'Pay at Salon is disabled unless the server confirms availability');
+assert.ok(customerFlow.includes('disabled={voiceAdvance||busy||!!reserved||!checkout?.venue}'), 'Pay at Salon is disabled for voice-assisted bookings or when the server does not confirm venue availability');
+assert.ok(customerFlow.includes("onClick={()=>{if(!voiceAdvance)setMethod('venue')}}"), 'voice-assisted checkout cannot select Pay at Salon even through the click handler');
+assert.ok(customerFlow.includes("if(!voiceAdvance&&!status.online&&status.venue)setMethod('venue');"), 'unavailable online checkout may fall back to venue only for ordinary bookings');
+const customerPay = customerFlow.indexOf('async function pay()');
+const voiceGuard = customerFlow.indexOf("if(voiceAdvance&&method!=='online'){setError(", customerPay);
+const firstBookingWrite = customerFlow.indexOf('bookingAdapter.create(', customerPay);
+assert.ok(customerPay >= 0 && voiceGuard > customerPay && firstBookingWrite > voiceGuard, 'voice-assisted checkout rejects a non-online method before any booking write');
+assert.ok(customerFlow.includes("if(voiceAdvance&&method!=='online'){setError('AI-assisted bookings require the 25% online advance.');return;}"), 'voice-assisted checkout stops submission when the 25% online advance is not selected');
 assert.ok(customerFlow.includes('disabled={busy||!!reserved||(!zeroCouponFree&&(!checkout?.online||!validCheckoutAmount))}'), 'Pay Advance is disabled unless Razorpay and the amount are valid');
 assert.ok(customerFlow.includes('if(!session){setAuth(true);return;}'), 'guest reaches passwordless verification before any booking RPC');
 assert.ok(phoneOtp.includes('supabase.auth.signInWithOtp') && phoneOtp.includes("type: 'sms'"), 'guest booking sends and verifies a Supabase SMS OTP');
@@ -112,3 +119,4 @@ assert.ok(reconcile.includes("order.status!=='created'"), 'unknown reconciliatio
 assert.ok(reconcile.includes("order.verified_at"), 'captured ledger rows require verification metadata');
 
 console.log('PASS Razorpay checkout readiness, auth preflight, valid INR amount gates and template wiring.');
+console.log('PASS Razorpay checkout readiness, auth preflight, valid INR amount gates, voice advance safeguards and template wiring.');

@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "kind": "local-release-verification-run",
+  "observedAt": "2026-12-26T09:26:42Z",
+  "branch": "arena/ff1b3c47-studioflow",
+  "candidateHead": "0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8",
+  "environment": {
+    "platform": "sandbox/Linux",
+    "node": "v22.22.3",
+    "npm": "10.9.8",
+    "dependencies": "npm ci from package-lock.json (193 top-level packages)",
+    "playwright": "not installed and cannot run (see 2026-12-26-provider-and-host-blocking-evidence.json)",
+    "wrangler": "4.153.0 via npx for the local Worker smoke only; no deploy"
+  },
+  "gates": [
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": {
+        "verificationSuites": {
+          "executedAndPassed": 328,
+          "skipped": 10,
+          "failed": 0,
+          "durationSeconds": 483.7
+        },
+        "nodeTestGroups": [
+          {
+            "scope": "booking receipts, receipt PDF, missing RPC, webhook queue, webhook endpoint, owner expenses",
+            "tests": 76,
+            "pass": 76,
+            "fail": 0
+          },
+          {
+            "scope": "tests/subscriptionWebhookEndpoint.test.mjs (focused)",
+            "tests": 32,
+            "pass": 32,
+            "fail": 0
+          },
+          {
+            "scope": "recurring plan catalogue",
+            "tests": 7,
+            "pass": 7,
+            "fail": 0
+          },
+          {
+            "scope": "voice session",
+            "tests": 19,
+            "pass": 19,
+            "fail": 0
+          },
+          {
+            "scope": "phone receptionist",
+            "tests": 6,
+            "pass": 6,
+            "fail": 0
+          },
+          {
+            "scope": "nexora contracts and loaders",
+            "tests": 8,
+            "pass": 8,
+            "fail": 0
+          },
+          {
+            "scope": "link reveal",
+            "tests": 2,
+            "pass": 2,
+            "fail": 0
+          }
+        ],
+        "stages": [
+          "lint (tsc --noEmit)",
+          "lint:edge (tsc -p tsconfig.edge.json)",
+          "build (vite + prerender + esbuild server + storefront SSR)",
+          "test:built",
+          "test:voice",
+          "test:phone-receptionist",
+          "test:customer-identity",
+          "test:booking-diagnostics",
+          "test:nexora-contracts",
+          "test:link-reveal"
+        ],
+        "finalRerunAfterDocumentationAndRegistryEdits": {
+          "exitCode": 0,
+          "verificationSuitesPassed": 328,
+          "skipped": 10,
+          "failed": 0,
+          "durationSeconds": 480.9,
+          "note": "The full suite was run twice: once before and once after the documentation/registry changes in this pass. Both runs were green; the second run is the release-relevant one because it includes the edited release-pending-migrations.json and the new evidence files."
+        }
+      },
+      "skips": [
+        "verify-supabase.mjs (excluded: live integration requires a separately configured non-production Supabase test project)",
+        "verify-booking-preview-browser.mjs (missing PLAYWRIGHT_PACKAGE_ROOT, PREVIEW_URL)",
+        "verify-live-seo-http.mjs (missing LIVE_SEO_URL)",
+        "verify-nexora-interaction-responsiveness.mjs (missing PLAYWRIGHT_PACKAGE_ROOT, PREVIEW_URL)",
+        "verify-nexora-responsive-browser.mjs (missing BROWSER_TOOLS_ROOT, PREVIEW_URL)",
+        "verify-nexora-subscription-browser-e2e.mjs (missing NEXORA_BROWSER_E2E, PLAYWRIGHT_PACKAGE_ROOT, PREVIEW_URL)",
+        "verify-postgres-booking-concurrency.mjs (missing STUDIOFLOW_TEST_POSTGRES_URL, STUDIOFLOW_DISPOSABLE_POSTGRES)",
+        "verify-preview-browser-e2e.mjs (missing PLAYWRIGHT_PACKAGE_ROOT, PREVIEW_URL)",
+        "verify-production-schema-parity.mjs (missing SUPABASE_DB_URL)",
+        "verify-qa-cross-browser.mjs (missing PLAYWRIGHT_PACKAGE_ROOT, PREVIEW_URL)"
+      ]
+    },
+    {
+      "command": "npm run typecheck",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "tsc --noEmit && tsc -p tsconfig.edge.json --noEmit"
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "Run inside npm test; 3302 modules transformed, prerender, server bundle and storefront SSR completed"
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0,
+      "result": "PASS"
+    },
+    {
+      "command": "node scripts/release-gate-fixtures.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "29 release-gate fixture scenarios passed"
+    }
+  ],
+  "migrationVerification": [
+    {
+      "command": "node scripts/verify-supabase-migration-history.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "329 local migration sources match the reviewed history ledger; the remote history comparison is reserved for the protected production workflow."
+    },
+    {
+      "command": "node scripts/verify-subscription-pending-migration-chain.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "The 6 pending webhook/consent migrations apply in sequence and reapply cleanly; the legacy enqueue signature remains a single-path compatibility adapter; least-privilege grants hold."
+    },
+    {
+      "command": "node scripts/verify-production-schema-parity.mjs",
+      "exitCode": 2,
+      "result": "BLOCKED",
+      "details": "FAIL: SUPABASE_DB_URL is not set. Exit 2 is the script's deliberate cannot-verify result."
+    },
+    {
+      "command": "node scripts/verify-supabase.mjs",
+      "exitCode": 1,
+      "result": "BLOCKED",
+      "details": "A separate disposable STUDIOFLOW_STAGING_REF and STUDIOFLOW_DISPOSABLE_SUPABASE=yes are required."
+    },
+    {
+      "command": "node scripts/verify-postgres-booking-concurrency.mjs",
+      "exitCode": 1,
+      "result": "BLOCKED",
+      "details": "Set STUDIOFLOW_TEST_POSTGRES_URL to a disposable local PostgreSQL server; none is available."
+    }
+  ],
+  "cloudflareWorker": [
+    {
+      "command": "node scripts/verify-cloudflare-live-contract.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "Static contract: Cloudflare ASSETS aliases/HEAD/redirect bounds, Worker stream compatibility patch, production deploy targets Cloudflare with exact-SHA health/browser audits, Supabase migration gates intact, no Render deploy."
+    },
+    {
+      "command": "node scripts/verify-cloudflare-startup.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "Worker startup/config assertions (also executed inside npm test)."
+    },
+    {
+      "command": "node scripts/cloudflare-worker-smoke.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "Real local workerd via Wrangler 4.153.0: /api/health 200, isolated local-audit header confirmed, published SSR fixture GET x3 200 with x-nexora-ssr-lookup=local-fixture, HEAD 200, missing fixture 404 with noindex. Loopback only; nothing deployed."
+    }
+  ],
+  "expenseClosureEvidence": [
+    {
+      "command": "node --import tsx --test tests/ownerExpenses.test.ts",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "4/4 tests: integer-paise parsing boundaries, INR formatting, allow-listed categories, date validation"
+    },
+    {
+      "command": "node --import tsx scripts/verify-owner-expenses-ui.tsx",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "Owner expense UI loads, creates/edits/deletes integer-paise records, stays owner-filtered, keeps non-entitled history read-only, and fails closed when the table/access RPC is absent"
+    },
+    {
+      "command": "node scripts/verify-nexora-plan-access.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "Tier access levels, staff seat caps and server-side staff/feature denial; expenses resolves to grow/standard/premium only"
+    },
+    {
+      "command": "node scripts/verify-owner-modules.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "Executed inside the suite: all 14 templates expose the owner-only Expenses business tool and module 39 mounts OwnerExpensesPanel"
+    },
+    {
+      "command": "node scripts/verify-owner-navigation.mjs",
+      "exitCode": 0,
+      "result": "PASS",
+      "details": "Executed inside the suite"
+    }
+  ],
+  "runnerLimitations": [
+    {
+      "command": "node --import tsx scripts/verify-owner-modules.tsx",
+      "exitCode": 1,
+      "error": "TypeError [ERR_UNKNOWN_FILE_EXTENSION]: Unknown file extension \".css\" for src/components/ironInk.css",
+      "note": "Direct Node/tsx execution of the .tsx variant is unsupported because it imports CSS. The suite's .mjs variants pass. No assertion was weakened."
+    },
+    {
+      "command": "node --import tsx scripts/verify-owner-navigation.tsx",
+      "exitCode": 1,
+      "error": "Same CSS module limitation; the .mjs suite variant passes."
+    }
+  ],
+  "noWeakening": "No test was skipped, deleted or loosened to obtain these results. Skips are prerequisite-gated by design and are reported as BLOCKED in the Section 11 matrix."
+}
