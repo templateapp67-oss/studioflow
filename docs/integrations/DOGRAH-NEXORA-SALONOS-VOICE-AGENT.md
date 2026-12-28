@@ -2,9 +2,9 @@
 
 ## Release gate
 
-PR #384 must remain unmerged until the existing Dograh workflow has been configured, tested through a real browser microphone call, and all required CI checks pass on the latest PR head.
+PR #396 must remain unmerged until the knowledge update is reviewed, the existing Dograh workflow is configured and published, and required CI checks pass on the latest PR head.
 
-This is a **website-only voice receptionist**. It does not include telephony, outbound calls, automated booking, payment, CRM writes, or WhatsApp/SMS notifications. Do not add those features or claim that they work in this release.
+This is a **NEXORA SalonOS public website/product assistant**. It explains the salon-business software, website builder, templates, plans, features and published workflows. It does not create customer bookings, take payments, write CRM records, or send WhatsApp/SMS messages.
 
 ## Existing Dograh workflow — inspected status
 
@@ -12,44 +12,38 @@ The connected Dograh dashboard was readable in this session. It showed:
 
 - Existing workflow: **Nexora Salon AI Receptionist**
 - Workflow ID: `16972`
-- Version: **v1 (Published)**
+- Current observed version: **v2 (Published)**
 - Existing graph: Global Node “Receptionist Rules”, Start Call “Greeting”, Agent Node “Appointment Enquiry”, and End Call “Closing”.
-- Existing prompt supports Hindi, English, and Hinglish; the previous workflow asked service, preferred date, preferred time, and an optional name; the informational-only policy below replaces that behavior. It prohibits inventing prices/availability and prohibits claiming a booking is confirmed.
-- The workflow's own builder checklist showed three unresolved items: add verified salon details, a possible booking API (explicitly out of scope), and finish website-widget setup.
-- The open Add to Website form displayed `nexorasalon.online`, Voice Agent, Floating Widget, “Talk to Nexora”, and Bottom Right. Its embed-code token matches the token already present in the PR branch loader. The page text did not expose the embedding toggle's state or confirm that Save Configurations had been clicked.
-- The Model tab displayed “Dograh / default voice”; a Google Gemini Realtime model was not visibly confirmed.
-- The builder conversation says the workflow was drafted and validated but had not completed a test call. The visible test pane alone is not sufficient proof of a real microphone/WebRTC call.
+- The published prompts still describe a salon receptionist and appointment enquiry. The live test transcript showed the assistant could not answer “salon ki website kaise banegi?” and redirected the visitor to services/appointments.
+- The workflow has an attached document named `Nexora-Salon-verified-information.md`, but the current prompt/test evidence shows that complete NEXORA SalonOS website knowledge is not active in the published agent.
+- The Model tab displays `gemini-3.8-live / Kore`. The knowledge update must preserve the existing provider, model and voice settings.
+- The Add to Website form previously displayed `nexorasalon.online`, Voice Agent, Floating Widget, “Talk to Nexora”, and Bottom Right. The knowledge publish operation does not change website embed settings.
 
 Do not create a second workflow. Configure and test workflow `16972`.
 
 ### Supported API administration path (no Vercel desktop dependency)
 
-Dograh Cloud REST API base: `https://api.dograh.com/api/v1`. Authentication is the organization-scoped Dograh API key in the `X-API-Key` header. Google AI Studio uses `x-goog-api-key`. The local script reads `DOGRAH_API_TOKEN` and `GOOGLE_AI_STUDIO_API_KEY` only from the current PowerShell process environment; it never prints either value.
+Dograh Cloud REST API base: `https://api.dograh.com/api/v1`. Authentication is the organization-scoped Dograh API key in the `X-API-Key` header. The knowledge-only script reads `DOGRAH_API_TOKEN` only from the current PowerShell process environment and never prints it. It does not require a Google AI Studio key because it preserves the existing Realtime provider/model/voice configuration.
 
 The administrator script now has four mutually exclusive operations. They are deliberately separated so configuration cannot silently publish or enable the public widget:
 
 | Operation | Effect |
 |---|---|
-| `--preflight` | Read-only: validates workflow identity, node graph, existing embed token, Google key, and Gemini model access. |
-| `--configure` | Saves the Google provider connection, Gemini Realtime + Flash model configuration, verified-information knowledge document, and workflow draft. Does **not** publish or change embedding. |
+| `--preflight` | Read-only: validates workflow identity, node graph, and existing embed token using the Dograh API key. |
+| `--configure` | Uploads or refreshes the complete public-website knowledge document, waits for live processing, updates retrieval prompts, attaches the document, and saves a workflow draft. Preserves existing provider/model/voice settings. Does **not** publish or change embedding. |
 | `--publish` | Publishes the saved workflow draft as a new live Dograh version. |
 | `--enable-widget` | Enables the existing embed token for only `nexorasalon.online`, saves Voice Agent/Floating Widget settings, then verifies them with a fresh authenticated read and public-config request. |
 
-Run from a trusted local checkout of `feat/dograh-voice-widget`. Enter secrets only at the hidden PowerShell prompts; do not paste them into ChatGPT, GitHub, source files, or command arguments.
+Run from the trusted local checkout of `fix/dograh-plan-knowledge-website-cta`. Enter the Dograh API key only at the hidden PowerShell prompt; do not paste it into ChatGPT, GitHub, source files, or command arguments.
 
 ```powershell
-Set-Location "$env:TEMP\studioflow-pr384"
+Set-Location "C:\Users\Admin\studioflow"
 
-function Set-ProcessSecret {
-  param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Prompt)
-  $secure = Read-Host $Prompt -AsSecureString
+function Set-DograhProcessSecret {
+  $secure = Read-Host "Dograh API key (dgr_...)" -AsSecureString
   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
   try {
-    [Environment]::SetEnvironmentVariable(
-      $Name,
-      [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr),
-      "Process"
-    )
+    $env:DOGRAH_API_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
   } finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
     $secure.Dispose()
@@ -57,23 +51,24 @@ function Set-ProcessSecret {
 }
 
 $env:DOGRAH_API_URL = "https://api.dograh.com"
-Set-ProcessSecret "DOGRAH_API_TOKEN" "Dograh API key (dgr_...)"
-Set-ProcessSecret "GOOGLE_AI_STUDIO_API_KEY" "Google AI Studio API key"
+Set-DograhProcessSecret
 
 try {
   node scripts/configure-dograh-agent.mjs --preflight
   if ($LASTEXITCODE -ne 0) { throw "Dograh preflight failed; stop here." }
 
   node scripts/configure-dograh-agent.mjs --configure --apply
-  if ($LASTEXITCODE -ne 0) { throw "Dograh configuration failed; do not publish." }
+  if ($LASTEXITCODE -ne 0) { throw "Knowledge upload/processing failed; do not publish." }
+
+  node scripts/configure-dograh-agent.mjs --publish --apply
+  if ($LASTEXITCODE -ne 0) { throw "Dograh workflow publication failed." }
 } finally {
   Remove-Item Env:DOGRAH_API_TOKEN -ErrorAction SilentlyContinue
-  Remove-Item Env:GOOGLE_AI_STUDIO_API_KEY -ErrorAction SilentlyContinue
   Remove-Item Env:DOGRAH_API_URL -ErrorAction SilentlyContinue
 }
 ```
 
-After configuration succeeds, run `node scripts/configure-dograh-agent.mjs --publish --apply` only when the owner explicitly approves publishing the new live workflow version. After publish is confirmed, run `node scripts/configure-dograh-agent.mjs --enable-widget --apply` to activate the public website widget. Keep the same PowerShell window and secret environment for these commands; the `finally` block above clears them when the block exits. If it has already exited, re-enter the two secrets with the same secure prompt function before running either operation.
+The command block above refreshes the existing knowledge document, saves the new retrieval prompts, and publishes the updated version of workflow 16972. It intentionally does not enable or reconfigure the website widget. Run `--enable-widget --apply` only as a separate approved operation if the embed itself is inactive.
 
 The script refuses to run in CI. It checks the existing embed token against the PR loader and never rotates it. An inactive existing embed is allowed through preflight specifically so the separate `--enable-widget` operation can activate that same token.
 
@@ -119,13 +114,13 @@ Do not select the older `gemini-3.1-flash-live-preview` for a new deployment. Go
 
 ## Global prompt and node prompts
 
-The existing workflow is for a **salon receptionist**, not a SalonOS SaaS product-sales assistant. Preserve that purpose. Do not replace the existing graph with a new agent.
+The existing workflow is being updated into a **NEXORA SalonOS public website/product assistant**. It must answer questions about the product, templates, setup, plans, features and published website workflows. Preserve the existing graph and workflow ID; do not create a second agent. The assistant cannot create or change customer bookings.
 
 ### Global Node — Receptionist Rules
 
 Use or adapt these rules in the existing Global Node:
 
-- You are the friendly, professional Indian receptionist for Nexora Salon. Speak naturally, warmly, and briefly; do not sound robotic.
+- You are the friendly, professional Indian website assistant for NEXORA SalonOS. Help salon owners understand the SaaS product and its published website information. Do not claim to be a receptionist for an individual salon.
 - Support Hindi, English, and Hinglish. Match the visitor's language and natural language mix; switch when they switch. Use feminine first-person phrasing in Hindi where natural.
 - Keep answers to one or two short sentences. Ask one question at a time. Let the visitor interrupt and answer the new point.
 - Share service names, prices, offers, hours, address, availability, duration, and policies only when they are present in owner-approved public knowledge. Do not confirm live availability.
