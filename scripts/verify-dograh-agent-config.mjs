@@ -71,7 +71,7 @@ has(config, "no owner-approved salon service catalogue", "Missing salon facts mu
 has(config, "Do not invent, estimate, infer, or quote", "The agent must not invent salon facts.");
 has(config, 'retrieval_mode: "full_document"', "The verified-information boundary must not depend on an unconfigured embeddings provider.");
 has(config, "document_uuids", "The knowledge document must be attached to the receptionist flow.");
-has(config, "Verified SalonOS software subscription plans", "SalonOS plan prices must be available to knowledge retrieval.");
+has(config, "## 5. Subscription plans and prices", "SalonOS plan prices must be available to knowledge retrieval.");
 has(config, "complete public website knowledge base", "The Dograh knowledge document must cover the complete public website.");
 has(config, "Before answering any factual question about NEXORA", "All Nexora website topics must require knowledge retrieval.");
 has(config, "## 1. Company and product identity", "Company/product information must be in the knowledge document.");
@@ -98,7 +98,7 @@ has(config, "₹24,990 per year", "Standard annual price must be present in the 
 has(config, "₹49,990 per year", "Premium annual price must be present in the plan knowledge document.");
 has(config, "₹832.29 per month", "Lite monthly price must be present in the plan knowledge document.");
 has(config, "mujhe ek plan lena hai", "Hindi/Hinglish plan intent must trigger knowledge retrieval.");
-has(config, "retrieve the attached knowledge base", "The workflow prompt must require retrieval before answering plan questions.");
+has(config, "retrieve the relevant section of the complete public-website knowledge base", "The workflow prompt must retrieve the relevant website section before answering.");
 
 // The agent may discuss preferences, but cannot claim persistence, notification, or booking.
 has(config, "The preferences are not stored or sent to the salon.", "The knowledge boundary must deny unconfigured enquiry storage.");
