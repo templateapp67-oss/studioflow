@@ -22,7 +22,7 @@
     '/growth-partner-rewards',
     '/privacy'
   ]);
-  const normalizedPath = window.location.pathname.replace(/\\/+$/, '') || '/';
+  const normalizedPath = window.location.pathname.replace(/\/+$/, '') || '/';
   const isPublicMarketingPage = publicMarketingPaths.has(normalizedPath);
   if (!isPublicMarketingPage && !isPublishedTenant) return;
 
