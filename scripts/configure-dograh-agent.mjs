@@ -111,7 +111,7 @@ async function preflightDograhState() {
   return { expectedToken };
 }
 
-const VERIFIED_INFORMATION_DOCUMENT = `# NEXORA SalonOS — complete public website knowledge base
+const BASE_VERIFIED_INFORMATION_DOCUMENT = `# NEXORA SalonOS — complete public website knowledge base
 
 ${KNOWLEDGE_MARKER}
 
@@ -436,6 +436,16 @@ This website AI receptionist is informational only. It cannot book or store appo
 - Rebuild/reprocess this knowledge document after public website copy, prices, entitlements, contact details, or programme terms change.
 - Do not add sample salon template content as real salon facts. Do not infer missing legal policy or commercial commitments.
 `;
+
+const PUBLIC_PAGE_FAQ_DOCUMENT_PATH = "docs/integrations/DOGRAH-NEXORA-PUBLIC-PAGE-FAQ.md";
+const PUBLIC_PAGE_FAQ_DOCUMENT = await readFile(PUBLIC_PAGE_FAQ_DOCUMENT_PATH, "utf8");
+must(
+  PUBLIC_PAGE_FAQ_DOCUMENT.includes("## Page/FAQ source inventory and coverage") &&
+    PUBLIC_PAGE_FAQ_DOCUMENT.includes("## 10. Completeness limits"),
+  "The complete page-by-page FAQ source document is missing or incomplete.",
+);
+const VERIFIED_INFORMATION_DOCUMENT =
+  `${BASE_VERIFIED_INFORMATION_DOCUMENT.trimEnd()}\\n\\n${PUBLIC_PAGE_FAQ_DOCUMENT.trim()}`;
 
 async function ensureKnowledgeDocument() {
   const listed = await api("/knowledge-base/documents?limit=100&offset=0", {
