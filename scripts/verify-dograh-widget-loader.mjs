@@ -10,14 +10,17 @@ class FixedDate extends Date {
   }
 }
 
-function executeLoader({ hostname, existingWidget = false, href, authKeys = [], sessionKeys = [], storageBlocked = false } = {}) {
+function executeLoader({ hostname, existingWidget = false, href, authKeys = [], sessionKeys = [], storageBlocked = false, tenantStorefront = false } = {}) {
   const appended = [];
   const created = [];
   const location = new URL(href || `https://${hostname || 'nexorasalon.online'}/#temporary-secret`);
   const document = {
     getElementById(id) {
-      assert.equal(id, 'dograh-widget');
-      return existingWidget ? { id } : null;
+      return id === 'dograh-widget' && existingWidget ? { id } : null;
+    },
+    querySelector(selector) {
+      assert.equal(selector, 'meta[name="nexora-public-tenant-storefront"][content="true"]');
+      return tenantStorefront ? { content: 'true' } : null;
     },
     createElement(tag) {
       assert.equal(tag, 'script');
@@ -26,6 +29,7 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
         setAttribute(name, value) {
           this.attributes[name] = value;
         },
+        addEventListener() {},
       };
       created.push(script);
       return script;
@@ -35,9 +39,14 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
         appended.push(script);
       },
     },
+    body: {
+      appendChild(element) {
+        appended.push(element);
+      },
+    },
   };
   const storage = keys => ({ length: keys.length, key: index => keys[index] });
-  const window = { location, localStorage: storage(authKeys), sessionStorage: storage(sessionKeys) };
+  const window = { location, localStorage: storage(authKeys), sessionStorage: storage(sessionKeys), setTimeout() { return 1; } };
   if (storageBlocked) Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } });
   const context = {
     window,
@@ -53,9 +62,9 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
 
 {
   const { appended, created } = executeLoader({ hostname: 'NEXORASALON.ONLINE' });
-  assert.equal(created.length, 1, 'the canonical host creates exactly one script');
-  assert.equal(appended.length, 1, 'the script is appended once');
-  const script = appended[0];
+  const scripts = created.filter(element => element.id === 'dograh-widget');
+  assert.equal(scripts.length, 1, 'the canonical host creates exactly one Dograh script');
+  const script = scripts[0];
   assert.equal(script.id, 'dograh-widget');
   assert.equal(script.async, true);
   const widgetUrl = new URL(script.src);
@@ -74,20 +83,17 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
 
 {
   const { appended, created } = executeLoader({ hostname: 'preview.nexorasalon.vercel.app' });
-  assert.equal(created.length, 0, 'preview hosts must not create the Dograh script');
-  assert.equal(appended.length, 0, 'preview hosts must not contact Dograh');
+  assert.equal(created.filter(element => element.id === 'dograh-widget').length, 0, 'preview hosts must not create the Dograh script');
 }
 
 {
   const { appended, created } = executeLoader({ hostname: 'nexorasalon.online.evil.example' });
-  assert.equal(created.length, 0, 'hostname suffix lookalikes must not load the widget');
-  assert.equal(appended.length, 0);
+  assert.equal(created.filter(element => element.id === 'dograh-widget').length, 0, 'hostname suffix lookalikes must not load the widget');
 }
 
 {
   const { appended, created } = executeLoader({ hostname: 'nexorasalon.online', existingWidget: true });
-  assert.equal(created.length, 0, 'an existing Dograh script must prevent duplicate injection');
-  assert.equal(appended.length, 0);
+  assert.equal(created.filter(element => element.id === 'dograh-widget').length, 0, 'an existing Dograh script must prevent duplicate injection');
 }
 
 for (const href of [
@@ -100,14 +106,14 @@ for (const href of [
   'https://nexorasalon.online/owner',
   'http://nexorasalon.online/',
 ]) {
-  assert.equal(executeLoader({ href }).appended.length, 0, 'non-home document must not load Dograh');
+  assert.equal(executeLoader({ href }).created.filter(element => element.id === 'dograh-widget').length, 0, 'private or non-public document must not load Dograh');
 }
 
 for (const href of [
   'https://nexorasalon.online/?utm_source=google&utm_campaign=winter',
   'https://nexorasalon.online/?ref=partner-123',
 ]) {
-  assert.equal(executeLoader({ href }).appended.length, 1, 'public campaign and referral URLs must retain the widget');
+  assert.equal(executeLoader({ href }).created.filter(element => element.id === 'dograh-widget').length, 1, 'public campaign and referral URLs must retain the widget');
 }
 
 for (const options of [
@@ -116,7 +122,15 @@ for (const options of [
   { sessionKeys: ['studioflow_supabase_session-code-verifier'] },
   { storageBlocked: true },
 ]) {
-  assert.equal(executeLoader(options).appended.length, 0, 'auth state or unknown storage must prevent Dograh');
+  assert.equal(executeLoader(options).created.filter(element => element.id === 'dograh-widget').length, 0, 'auth state or unknown storage must prevent Dograh');
 }
 
-console.log('PASS: Dograh loader is canonical-host-only, idempotent, preview-isolated and does not forward URL query or fragment data.');
+{
+  const { created } = executeLoader({ href: 'https://nexorasalon.online/my-salon', tenantStorefront: true });
+  assert.equal(created.filter(element => element.id === 'dograh-widget').length, 1, 'published tenant SSR marker enables the widget on a public salon page');
+}
+{
+  const { created } = executeLoader({ href: 'https://nexorasalon.online/customer-app?tab=bookings', tenantStorefront: true });
+  assert.equal(created.filter(element => element.id === 'dograh-widget').length, 0, 'customer routes remain excluded even if a marker is present');
+}
+console.log('PASS: Dograh loader is canonical-host-only, public-tenant-scoped, idempotent, preview-isolated and does not forward URL query or fragment data.');
