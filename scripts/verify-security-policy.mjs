@@ -124,7 +124,8 @@ assert.ok(dograhCspDirectives.get('script-src')?.has('https://app.dograh.com'), 
 assert.equal(dograhRuntimeHeaders['Content-Security-Policy'].split('https://app.dograh.com').length - 1, 1, 'Dograh script source must appear once');
 assert.ok(dograhCspDirectives.get('connect-src')?.has('https://api.dograh.com'), 'Dograh session API must be allowed only when enabled');
 assert.ok(dograhCspDirectives.get('connect-src')?.has('wss://api.dograh.com'), 'Dograh WebRTC signalling must be allowed only when enabled');
-assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('microphone=(self)'), 'Dograh voice must be allowed to request microphone access from the host page');
+assert.ok(dograhCspDirectives.get('frame-src')?.has('https://app.dograh.com'), 'Dograh iframe origin must be allowed only when enabled');
+assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('microphone=(self "https://app.dograh.com")'), 'Dograh voice must be allowed to request microphone access from the host page');
 assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('camera=()'), 'Dograh voice must not grant camera access');
 
 const appShell = readFileSync('index.html', 'utf8');
@@ -136,7 +137,7 @@ assert.ok(dograhLoader.includes("const DOGRAH_WIDGET_HOST = 'nexorasalon.online'
 assert.ok(dograhLoader.includes('https://app.dograh.com/embed/dograh-widget.js?token='), 'the generated Dograh widget URL must be preserved');
 assert.ok(dograhLoader.includes('data-dograh-context'), 'the loader must pass page context to Dograh');
 const serverSecuritySource = readFileSync('server.ts', 'utf8');
-assert.ok(serverSecuritySource.includes('isDograhLandingRequest(requestUrl, hostname, req.method)'), 'Dograh CSP and microphone permission must be enabled only for the canonical public home document');
+assert.ok(serverSecuritySource.includes('isDograhLandingRequest(requestUrl, hostname, req.method, Boolean(storefrontSlug))'), 'Dograh CSP and microphone permission must be enabled only for the canonical homepage or a published tenant storefront');
 for (const [path, hostname, method, expected] of [
   ['/', 'nexorasalon.online', 'GET', true],
   ['/', 'nexorasalon.online', 'HEAD', true],
@@ -148,11 +149,13 @@ for (const [path, hostname, method, expected] of [
   ['/?site=salon', 'nexorasalon.online', 'GET', false],
   ['/?app=customer', 'nexorasalon.online', 'GET', false],
   ['/pricing', 'nexorasalon.online', 'GET', false],
+  ['/my-salon', 'nexorasalon.online', 'GET', true, true],
+  ['/my-salon?tab=bookings', 'nexorasalon.online', 'GET', false, true],
   ['/api/health', 'nexorasalon.online', 'GET', false],
   ['/', 'preview.nexorasalon.online', 'GET', false],
   ['/', 'nexorasalon.online', 'POST', false],
 ]) {
-  assert.equal(isDograhLandingRequest(path, hostname, method), expected, `Dograh route policy mismatch: ${hostname} ${method} ${path}`);
+  assert.equal(isDograhLandingRequest(path, hostname, method, arguments[3] === true), expected, `Dograh route policy mismatch: ${hostname} ${method} ${path}`);
 }
 assert.ok(serverSecuritySource.includes('allowMicrophone: allowlistedTestStorefront || allowDograhWidget'), 'microphone access must remain scoped to the existing test surface or canonical public Dograh landing');
 
