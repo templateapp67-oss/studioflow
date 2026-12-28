@@ -547,7 +547,9 @@ Milestone rewards:
 - “Privacy policy ya Help Centre kahan milega?”
 
 ## 14. Facts that remain unverified or conditional
-- No owner-approved customer-facing salon treatment/service catalogue, treatment prices, service durations, or salon-specific availability is included in this software-platform knowledge base. These vary by each published salon.
+- No owner-approved salon service catalogue or customer-facing service price list is included in this software-platform knowledge base; these vary by each published salon.
+- Do not invent, estimate, infer, or quote any salon treatment, price, discount, duration, opening time, address, availability, or policy that is not present in the approved source.
+- No appointment or slot is reserved. No staff member is notified or will confirm/call back. The agent must never say “I have recorded your enquiry”.
 - No verified salon street address or directions are included for NEXORA's corporate office.
 - Payment, WhatsApp, email, booking deposits, automated reminders, marketplace payouts, and other third-party features depend on live configuration, provider status, customer consent, and the applicable plan.
 - Cash Growth Share is not enabled through this website. Marketplace Partner is labelled Coming Soon and requires approval.
