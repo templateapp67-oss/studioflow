@@ -124,7 +124,13 @@ const dograhCspDirectives = new Map(dograhRuntimeHeaders['Content-Security-Polic
   return [name, new Set(values)];
 }));
 assert.ok(dograhCspDirectives.get('script-src')?.has('https://app.dograh.com'), 'Dograh widget loader origin must be allowed only when enabled');
-assert.equal(dograhRuntimeHeaders['Content-Security-Policy'].split('https://app.dograh.com').length - 1, 1, 'Dograh script source must appear once');
+assert.equal(dograhCspDirectives.get('script-src')?.has('https://app.dograh.com'), true, 'Dograh script source must appear in script-src');
+assert.equal(dograhCspDirectives.get('frame-src')?.has('https://app.dograh.com'), true, 'Dograh widget frame source must appear in frame-src');
+assert.equal(
+  dograhRuntimeHeaders['Content-Security-Policy'].split('https://app.dograh.com').length - 1,
+  2,
+  'Dograh origin must appear exactly once in script-src and once in frame-src',
+);
 assert.ok(dograhCspDirectives.get('connect-src')?.has('https://api.dograh.com'), 'Dograh session API must be allowed only when enabled');
 assert.ok(dograhCspDirectives.get('connect-src')?.has('wss://api.dograh.com'), 'Dograh WebRTC signalling must be allowed only when enabled');
 assert.ok(dograhCspDirectives.get('frame-src')?.has('https://app.dograh.com'), 'Dograh iframe origin must be allowed only when enabled');
