@@ -148,6 +148,39 @@
         "source_commit": "8f0ad1139b366982fe3a502b8d2b14fe291cd9e2",
         "source_blob_sha": "78faee7a37e4704e1298bd5509301da22ba561ac"
       }
+    },
+    {
+      "version": "20261227090000",
+      "file": "20261227090000_studioflow_ink_enquiry_replay_guard.sql",
+      "name": "studioflow_ink_enquiry_replay_guard",
+      "purpose": "Reject duplicate tattoo enquiries within five minutes.",
+      "reason": "Pre-launch security review.",
+      "sha256": "deb00d36bd157a40ee37abde3703ed63d96abc9513b4de5c7dfbeb24a5744f4b",
+      "git_blob_sha": "d4c7440c3b82849d38247ac19236beec175308ce",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
+    },
+    {
+      "version": "20261227090100",
+      "file": "20261227090100_studioflow_ink_booking_burst_cap.sql",
+      "name": "studioflow_ink_booking_burst_cap",
+      "purpose": "Cap non-owner tattoo bookings per site at 20 per 10 minutes.",
+      "reason": "Pre-launch security review.",
+      "sha256": "839241252974c3b4e05d97603baecb613b2e4fd9c36f9a3e29ea8d48bba8cfb0",
+      "git_blob_sha": "b10bec4a974926247f148047ba47c7e9e54bf898",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
+    },
+    {
+      "version": "20261227090200",
+      "file": "20261227090200_studioflow_ink_reference_upload_access.sql",
+      "name": "studioflow_ink_reference_upload_access",
+      "purpose": "Remove anonymous direct upload to ink-references; apply after the website using signed uploads is live.",
+      "reason": "Pre-launch security review.",
+      "sha256": "1a68d6fe84277fd324c3ee3bf1a30e5c4f7e91e5a7ae1d61323dae7930ca2b8d",
+      "git_blob_sha": "ad03d8adb62f5d14a2fa7404c50a8d67a17757a0",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     }
   ],
   "deferred_owner_review": [

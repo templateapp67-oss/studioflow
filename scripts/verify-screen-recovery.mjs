@@ -2,7 +2,8 @@ import {build} from 'esbuild';
 import {spawnSync} from 'node:child_process';
 
 for (const mode of ['development','production']) {
-  const env = { DEV: mode === 'development', PROD: mode === 'production', MODE: mode, SSR: false };
+  const env = { DEV: mode === 'development', PROD: mode === 'production', MODE: mode, SSR: false,
+    VITE_SUPABASE_URL: 'https://zilwgiuiygqqardzutxi.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_offline_fixture' };
   const result = await build({
     entryPoints: ['scripts/verify-screen-recovery.tsx'],
     bundle: true,

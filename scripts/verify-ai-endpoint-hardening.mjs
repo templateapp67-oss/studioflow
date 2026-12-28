@@ -4,6 +4,9 @@ import { createServer } from 'node:net';
 import { existsSync, readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
+// No production fallback exists, so name an offline project.
+process.env.SUPABASE_URL ||= 'https://zilwgiuiygqqardzutxi.supabase.co';
+
 /**
  * Hardening of the AI routes (release gate).
  *

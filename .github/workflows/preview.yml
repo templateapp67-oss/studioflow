@@ -28,6 +28,11 @@ permissions:
   checks: write
   issues: write
 
+# Offline placeholders: builds in this workflow never borrow production.
+env:
+  VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL || 'https://studioflow-preview.invalid' }}
+  VITE_SUPABASE_ANON_KEY: ${{ vars.STAGING_SUPABASE_ANON_KEY || 'studioflow-offline-preview-fixture-key' }}
+
 jobs:
   prepare-assets:
     name: Convert remaining template heroes and verify PR
@@ -301,6 +306,9 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
+          # Previews never borrow production. Set the STAGING_* variables to give them data.
+          VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL || 'https://studioflow-preview.invalid' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.STAGING_SUPABASE_ANON_KEY || 'studioflow-offline-preview-fixture-key' }}
         run: vercel build --token="$VERCEL_TOKEN"
 
       - name: Deploy preview

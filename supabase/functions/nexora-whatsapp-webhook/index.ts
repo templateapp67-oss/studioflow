@@ -1,5 +1,7 @@
 // NEXORA salon-owned WhatsApp webhook and booking assistant.
 // Meta's signature is checked over the exact raw body before parsing.
+import { readTextLimited } from '../_shared/bodyLimit.ts';
+import { safeLogger } from '../_shared/safeLogger.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
 import { claimWebhookEvent, finishWebhookEvent, resolveWebhookEventId, webhookReplayToleranceSeconds } from '../_shared/webhookSecurity.ts';
@@ -865,8 +867,8 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST required.' }, 405);
 
   try {
-    const raw = await req.text();
-    if (raw.length > 1024 * 1024) return json({ error: 'Webhook payload too large.' }, 413);
+    const raw = await readTextLimited(req, 1024 * 1024);
+    if (raw === null) return json({ error: 'Webhook payload too large.' }, 413);
     const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     if (constantTimeEqual(bearer, serviceKey)) {
       const body = raw ? JSON.parse(raw) as Json : {};
@@ -996,7 +998,7 @@ Deno.serve(async (req: Request) => {
             const config = JSON.parse(env('WA_HUB_TENANTS') || '{}')[connection.owner_id];
             if (!config?.paymentConfiguration || config.numberId !== phoneNumberId) continue;
             const lookup = await fetch('https://graph.facebook.com/' + GRAPH_VERSION + '/' + phoneNumberId + '/payments/' + encodeURIComponent(config.paymentConfiguration) + '/' + ref,
-              {headers: {Authorization: 'Bearer ' + config.token}, redirect:'error'});
+              {headers: {Authorization: 'Bearer ' + config.token}, redirect:'error', signal: AbortSignal.timeout(10000)});
             if (!lookup.ok) throw new Error('Payment lookup failed');
             const details = await lookup.json();
             const order = await db.from('wa_orders').select('*').eq('owner_id',connection.owner_id).eq('link_id','wa_'+ref).maybeSingle();
@@ -1038,7 +1040,9 @@ Deno.serve(async (req: Request) => {
     // redelivery reclaims it. Messages thrown anywhere on this path are crafted
     // to carry only status and numeric codes — raw provider text never reaches
     // the wire. The webhook replay branch does not rely on this fallback.
-    return json({ error: error instanceof Error ? error.message : 'WhatsApp webhook processing failed.' }, 500);
+    safeLogger.error('[whatsapp-webhook] request failed', { error: error instanceof Error ? error.message : String(error) });
+    return json({ error: error instanceof Error && error.message.startsWith('Meta Graph API rejected ')
+      ? error.message : 'Request could not be completed.' }, 500);
   }
 });
 

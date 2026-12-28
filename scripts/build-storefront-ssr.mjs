@@ -1,3 +1,4 @@
+import { loadEnv } from 'vite';
 import { build } from 'esbuild';
 import { mkdir, readFile, unlink } from 'node:fs/promises';
 
@@ -38,6 +39,7 @@ function collectCss(key, seen = new Set(), css = new Set()) {
 }
 const templateCss = Object.fromEntries(Object.entries(templates).map(([type, key]) => [type, [...collectCss(key)]]));
 
+const ssrEnv = { ...loadEnv('production', process.cwd(), 'VITE_'), ...process.env };
 const rendererBuild = await build({
   metafile: true,
   entryPoints: ['server/storefrontRenderer.tsx'],
@@ -77,7 +79,11 @@ const rendererBuild = await build({
   },
   define: {
     'process.env.NODE_ENV': JSON.stringify('production'),
-    'import.meta.env': JSON.stringify({ DEV: false, PROD: true, MODE: 'production' }),
+    'import.meta.env': JSON.stringify({
+      DEV: false, PROD: true, MODE: 'production',
+      VITE_SUPABASE_URL: ssrEnv.VITE_SUPABASE_URL,
+      VITE_SUPABASE_PUBLISHABLE_KEY: ssrEnv.VITE_SUPABASE_PUBLISHABLE_KEY || ssrEnv.VITE_SUPABASE_ANON_KEY,
+    }),
     '__NEXORA_STOREFRONT_ASSET_HTML__': JSON.stringify(builtStorefrontShellHtml),
     '__NEXORA_STOREFRONT_TEMPLATE_CSS__': JSON.stringify(templateCss),
   },

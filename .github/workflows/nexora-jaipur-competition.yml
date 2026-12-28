@@ -30,6 +30,11 @@ concurrency:
   group: nexora-jaipur-competition-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}-${{ github.sha }}
   cancel-in-progress: false
 
+# Offline placeholders: builds in this workflow never borrow production.
+env:
+  VITE_SUPABASE_URL: ${{ vars.STAGING_SUPABASE_URL || 'https://studioflow-preview.invalid' }}
+  VITE_SUPABASE_ANON_KEY: ${{ vars.STAGING_SUPABASE_ANON_KEY || 'studioflow-offline-preview-fixture-key' }}
+
 jobs:
   full-verification:
     name: TypeScript, build and offline verification suite

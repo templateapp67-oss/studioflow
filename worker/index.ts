@@ -21,7 +21,7 @@ await startServer({ port, assets: env.ASSETS });
 const nodeHandler = httpServerHandler({ port });
 
 export default {
-  fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, _env?: unknown, ctx?: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
     // The Node HTTP adapter uses an internal HTTP connection even when
     // the visitor connected over HTTPS. Forward the actual Worker URL
     // scheme, replacing any client-supplied value, so the Express canonical
@@ -30,11 +30,31 @@ export default {
     // Never serve synthetic data to a non-loopback URL, even if a test binding
     // were accidentally configured on a deployed Worker.
     if (localAudit && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
-      return Promise.resolve(new Response('Local audit is loopback only', { status: 403 }));
+      return new Response('Local audit is loopback only', { status: 403 });
     }
     const headers = new Headers(request.headers);
     headers.set('x-forwarded-proto', url.protocol.slice(0, -1));
+    // Cloudflare does not set this header, so a visitor-supplied value is dropped.
+    headers.delete('x-forwarded-host');
+    // Rate limits key on the visitor, so forward only Cloudflare's verified address.
+    const visitor = request.headers.get('cf-connecting-ip');
+    if (visitor) headers.set('x-forwarded-for', visitor);
+    const edgeCache = (globalThis as { caches?: { default?: { match(r: Request): Promise<Response | undefined>; put(r: Request, s: Response): Promise<void> } } }).caches?.default;
+    const cacheable = !localAudit && Boolean(edgeCache && ctx) && request.method === 'GET' && url.pathname === '/'
+      && [...url.searchParams.keys()].join() === 'site';
+    if (cacheable) {
+      const hit = await edgeCache!.match(request);
+      if (hit) return hit;
+    }
     const response = nodeHandler.fetch(new Request(request, { headers }));
+    if (cacheable) {
+      const fresh = await response;
+      const control = fresh.headers.get('cache-control') ?? '';
+      if (fresh.status === 200 && control.includes('s-maxage') && !fresh.headers.has('set-cookie')) {
+        ctx!.waitUntil(edgeCache!.put(request, fresh.clone()));
+      }
+      return fresh;
+    }
     if (!localAudit || url.pathname !== '/api/health') return response;
     // CI must establish that the isolated mode actually started before it
     // sends any storefront request (otherwise that request could hit live DB).

@@ -1,3 +1,4 @@
+import { safeLogger } from '../_shared/safeLogger.ts';
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 // @ts-ignore Supabase Edge runtime pinned npm import.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
@@ -61,7 +62,10 @@ Deno.serve(async (req: Request) => {
     if (!ready) return json({ error: 'WhatsApp Business API is not configured for this salon.' }, 409);
 
     const claimed = await db.rpc('studioflow_campaign_claim', { p_owner: owner, p_campaign: body.campaign });
-    if (claimed.error) return json({ error: claimed.error.message }, 400);
+    if (claimed.error) {
+      safeLogger.error('[campaign-whatsapp] claim failed', { error: claimed.error.message });
+      return json({ error: 'Request could not be completed.' }, 400);
+    }
     const jobs = (claimed.data || []) as CampaignJob[];
     let accepted = 0;
     let failed = 0;

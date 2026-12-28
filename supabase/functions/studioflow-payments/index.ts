@@ -769,7 +769,8 @@ const expireUnpaidHolds=async()=>{
           .select('status,payment_link_status').eq('booking_id',booking.id).maybeSingle();
         if(latest?.status==='captured')return respond({error:'Payment was captured before cancellation completed. Contact the salon for a refund.'},409);
         if(latest?.payment_link_status!=='cancelled'&&latest?.payment_link_status!=='expired'){
-          return respond({error:error instanceof Error?error.message:'Razorpay could not cancel the payment link.'},502);
+          safeLogger.error('[payments] request failed', { error: error instanceof Error ? error.message : String(error) });
+          return respond({error:'Request could not be completed.'},502);
         }
       }
       const {error:updateError}=await service.from('studioflow_payment_orders')

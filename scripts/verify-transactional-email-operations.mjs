@@ -61,7 +61,7 @@ for (const event of ['email.delivered', 'email.bounced', 'email.failed', 'email.
   assert.ok(webhook.includes(event), 'webhook allows ' + event);
   assert.ok(eventMigration.includes("'" + event + "'"), 'database ingestion allows ' + event);
 }
-assert.ok(webhook.includes('raw.length > 256 * 1024'), 'webhook bounds raw request size');
+assert.ok(webhook.includes('readTextLimited(req, 256 * 1024)'), 'webhook bounds raw request size');
 assert.ok(webhook.includes('status: 500'), 'database outage returns 5xx so Resend may retry');
 assert.ok(eventMigration.includes('on conflict (event_id) do nothing'), 'provider event replay is idempotent');
 assert.ok(eventMigration.includes("p_event_type = 'email.bounced'") && eventMigration.includes('p_hard_bounce'), 'bounce distinguishes hard from soft bounce');

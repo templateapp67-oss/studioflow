@@ -52,6 +52,8 @@ import { safeLogger } from "./server/safeLogger";
 import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
 import storefrontHandler, { isPlatformNotFoundPath, resolveStorefrontSlug, shouldUseStorefrontSsr } from "./api/storefront";
 import { bookingDepositHandler } from "./server/bookingDeposit";
+import { inkReferenceUploadHandler } from "./server/inkReferenceUpload";
+import { assertRequiredEnvironment } from "./server/requiredEnv";
 import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
 import { requirePromotionPlan } from "./server/promotionPlanAccess";
 import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
@@ -131,12 +133,16 @@ export async function startServer(options: ServerStartOptions = {}) {
   const PORT = Number(options.port ?? (portArg >= 0 ? process.argv[portArg + 1] : process.env.PORT || 3000));
   if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('Invalid server port');
 
+  if (process.env.NODE_ENV === 'production') assertRequiredEnvironment();
+
   // Behind a proxy (Vercel sets VERCEL=1) the caller address arrives in
   // x-forwarded-for. `trust proxy` is enabled only there or when TRUST_PROXY is
   // set explicitly, so a directly exposed server cannot be spoofed into
   // resetting its own rate-limit budget with a forged header.
   const trustProxy = process.env.TRUST_PROXY || (process.env.VERCEL || process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare' ? '1' : '');
-  if (trustProxy) app.set('trust proxy', trustProxy);
+  // A hop count must be a number: Express reads the string "1" as an IP address,
+  // which left every visitor behind the proxy sharing one rate-limit bucket.
+  if (trustProxy) app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
   app.disable('x-powered-by');
 
   // AI prompts are small; capping the body keeps a large payload from reaching
@@ -222,7 +228,16 @@ export async function startServer(options: ServerStartOptions = {}) {
     });
   }
 
+  // Public reads use the bounded per-instance probe limiter: a limiter-store
+  // outage must not take published websites or health checks down.
+  const storefrontLimit = rateLimitLocalProbe({ name: 'storefront', windowMs: 60_000, max: 600 });
+  const sitemapLimit = rateLimitLocalProbe({ name: 'sitemap', windowMs: 60_000, max: 60 });
+  const healthLimit = rateLimitLocalProbe({ name: 'health', windowMs: 60_000, max: 120 });
+  app.use("/sitemap.xml", sitemapLimit);
   app.get("/sitemap.xml", sitemapHandler);
+
+  const inkUploadLimit = rateLimit({ name: 'ink-reference-upload', windowMs: 10 * 60 * 1000, max: 10 });
+  app.post("/api/ink-reference-upload", inkUploadLimit, asyncHandler(inkReferenceUploadHandler));
 
   // TEST-only provider endpoints. Every voice surface/provider flag defaults OFF.
   app.get('/api/voice/config', voiceConfigHandler);
@@ -259,7 +274,7 @@ export async function startServer(options: ServerStartOptions = {}) {
   app.post('/api/security-center', securityCenterLimit, securityCenterRoute);
 
   // API Routes
-  app.get("/api/health", (_req, res) => {
+  app.get("/api/health", healthLimit, (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const revision = process.env.STUDIOFLOW_GIT_COMMIT || "";
     res.json({ status: "ok", app: "StudioFlow White-label Salon OS", commit: /^[a-f0-9]{40}$/i.test(revision) ? revision : null });
@@ -294,6 +309,8 @@ export async function startServer(options: ServerStartOptions = {}) {
   // Manager-only operations on the demo-request register (listing, export and
   // erasure on request). The manager role is taken from the signed JWT's
   // server-controlled `app_metadata.site_role` claim.
+  const demoLeadsAdminLimit = rateLimit({ name: 'nexora-demo-leads', windowMs: 60_000, max: 30 });
+  app.use("/api/nexora-demo-leads", demoLeadsAdminLimit);
   app.post("/api/nexora-demo-leads", strictBody(DEMO_LEADS_ADMIN_SCHEMA, { maxBytes: 16 * 1024 }), asyncHandler(async (req, res) => {
     await nexoraDemoLeadsAdminHandler(
       {
@@ -796,7 +813,7 @@ Return strictly valid JSON in this format:
       const url = new URL(req.originalUrl, 'http://localhost');
       if (url.pathname !== '/' || robotsTagForRequest(url.pathname, url.search) ||
           url.searchParams.has('customer_ref') || !resolveStorefrontSlug(url, 'localhost')) return next();
-      void storefrontHandler(req, res).catch(next);
+      storefrontLimit(req, res, () => { void storefrontHandler(req, res).catch(next); });
     });
     // Source maps, TypeScript sources, CommonJS output and server bundles are
     // build artifacts / server-only files, never public assets. The build no
@@ -817,7 +834,7 @@ Return strictly valid JSON in this format:
     // document and differs from the Vercel rewrite.
     // Explicit SSR API parity with Vercel; must precede the unknown API catch-all.
     app.all("/api/storefront", (req, res, next) => {
-      void storefrontHandler(req, res).catch(next);
+      storefrontLimit(req, res, () => { void storefrontHandler(req, res).catch(next); });
     });
     app.use(options.assets ? workerAssetsMiddleware(options.assets) : express.static(distPath, { redirect: false }));
     app.all("/api/*", (_req, res) => {
@@ -885,7 +902,7 @@ Return strictly valid JSON in this format:
         && (!robotsTagForRequest(url.pathname, url.search)
           || ['app', 'customer', 'customer_ref'].some((key) => url.searchParams.has(key))))
         || isPlatformNotFoundPath(url)) {
-        void storefrontHandler(req, res).catch(next);
+        storefrontLimit(req, res, () => { void storefrontHandler(req, res).catch(next); });
         return;
       }
       res.sendFile(path.join(distPath, "index.html"));

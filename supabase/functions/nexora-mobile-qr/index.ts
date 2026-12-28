@@ -1,3 +1,4 @@
+import { safeLogger } from '../_shared/safeLogger.ts';
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
@@ -73,5 +74,5 @@ Deno.serve(async(req:Request)=>{
   });
   if(settled.error)throw new Error('Could not verify payment. Retry verification before paying again.');
   return json(settled.data,200,origin);
- }catch(_error){return json({error:_error instanceof Error?_error.message:'Payment could not be verified'},400,origin);}
+ }catch(_error){safeLogger.error('[mobile-qr] request failed', { error: _error instanceof Error ? _error.message : String(_error) });return json({error:'Request could not be completed.'},400,origin);}
 });

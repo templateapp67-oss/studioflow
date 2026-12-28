@@ -10,13 +10,13 @@ function load(path, names, db = {}, fakeFetch = async () => { throw new Error('U
   let handler;
   const context = vm.createContext({
     Request, Response, URL, TextEncoder, TextDecoder, Uint8Array, AbortSignal,
-    crypto: webcrypto, btoa, atob, console, Buffer,
+    crypto: webcrypto, btoa, atob, console, Buffer, TextDecoder, safeLogger: { error() {}, warn() {}, info() {}, log() {} },
     fetch: fakeFetch,
     Deno: { env: { get: key => ({ SUPABASE_URL: 'https://test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'test-only-service' })[key] }, serve: fn => { handler = fn; } },
     createClient: () => db,
   });
   const entry = readFileSync(path, 'utf8');
-  const shared = ['../_shared/sessionProtection.ts', '../_shared/webhookSecurity.ts']
+  const shared = ['../_shared/sessionProtection.ts', '../_shared/webhookSecurity.ts', '../_shared/bodyLimit.ts']
     .filter((name) => entry.includes(name))
     .map((name) => readFileSync('supabase/functions/_shared/' + name.slice('../_shared/'.length), 'utf8'));
   const source = (shared.join('\n') + (shared.length ? '\n' : '') + entry).replace(/^import .*from .*;\s*$/mg, '').replace(/^export /mg, '');

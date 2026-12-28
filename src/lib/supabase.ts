@@ -14,14 +14,19 @@ import { createUploadAdapter, type TransferProgress } from '../contracts/upload.
 //   VITE_SUPABASE_URL                 – project URL of the landing project
 //   VITE_SUPABASE_PUBLISHABLE_KEY     – publishable browser key (never the secret)
 //   VITE_SUPABASE_ANON_KEY            – legacy alias kept for older deployments
-const PROJECT_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
-const PUBLISHABLE_KEY = 'sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH';
 
 const env = (import.meta as any).env || {};
 // The configuration is validated before the client is created: a malformed URL
 // or a privileged key in a browser variable fails fast instead of silently
 // pointing the application at the wrong project.
-const resolved = resolveSupabaseConfig(env, PROJECT_URL, PUBLISHABLE_KEY);
+// Vite dev and production bundles must name their project. Offline tooling that
+// bundles this module without a Vite environment gets an unreachable placeholder.
+const inApp = Boolean((env as { DEV?: boolean }).DEV || (env as { PROD?: boolean }).PROD);
+const resolved = resolveSupabaseConfig(
+  env,
+  inApp ? '' : 'https://unconfigured.invalid',
+  inApp ? '' : 'sb_publishable_unconfigured',
+);
 const supabaseUrl: string = resolved.url;
 const supabasePublishableKey: string = resolved.publishableKey;
 

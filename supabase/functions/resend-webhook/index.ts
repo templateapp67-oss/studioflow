@@ -1,3 +1,4 @@
+import { readTextLimited } from '../_shared/bodyLimit.ts';
 import { Webhook } from "npm:svix@1";
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 
@@ -33,8 +34,8 @@ Deno.serve(async (req: Request) => {
     return new Response("Method not allowed", { status: 405 });
   }
 
-  const raw = await req.text();
-  if (!raw || raw.length > 256 * 1024) {
+  const raw = await readTextLimited(req, 256 * 1024);
+  if (!raw) {
     return new Response("Invalid request body", { status: 400 });
   }
 
