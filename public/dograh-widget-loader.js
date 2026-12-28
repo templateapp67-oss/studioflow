@@ -18,7 +18,8 @@
     'gclid', 'fbclid', 'ref', 'source', 'campaign'
   ]);
   const queryKeys = [...new URLSearchParams(window.location.search).keys()];
-  if (queryKeys.some((key) => !publicQueryKeys.has(key.toLowerCase()))) return;
+  if (queryKeys.some((key) => !publicQueryKeys.has(key.toLowerCase())
+    && !(isPublishedTenant && ['site', 's', 'subdomain'].includes(key.toLowerCase())))) return;
 
   // Never inject vendor code into an authenticated/app session or auth callback.
   if (window.location.hash && !/^#[a-z][a-z0-9_-]*$/i.test(window.location.hash)) return;
