@@ -108,6 +108,9 @@ has(config, "complete public website knowledge base", "The Dograh knowledge docu
 has(config, "Before answering any factual question about NEXORA", "All Nexora website topics must require knowledge retrieval.");
 has(config, "website assistant for NEXORA SalonOS", "The agent persona must be the SalonOS website/product assistant, not an individual salon receptionist.");
 has(config, "Explain how NEXORA's booking feature works when asked about the product.", "Product booking questions must be answered from website knowledge rather than treated as requests to book a customer.");
+has(config, "Do not route generic package wording to Lite/Grow/Standard/Premium prices.", "A salon treatment package must not be mistaken for a SalonOS subscription.");
+has(config, "include Free Forever (₹0) alongside the paid options where relevant.", "Generic software-plan guidance must include the free tier.");
+has(config, "assume nothing from the word “package” alone.", "Generic package questions must be disambiguated before quoting software prices.");
 has(config, "## 1. Company and product identity", "Company/product information must be in the knowledge document.");
 has(config, "## 2. What NEXORA SalonOS does", "Product capabilities must be in the knowledge document.");
 has(config, "## 3. Website templates — all 16", "All 16 website templates must be in the knowledge document.");
@@ -180,6 +183,11 @@ for (const required of [
   "never a question menu",
   "If the visitor's meaning is ambiguous",
   "politely explain the assistant's scope",
+  "Never require exact FAQ wording",
+  "Never tell the visitor to use only predefined questions",
+  "Free Forever (₹0)",
+  "Do not route generic package wording",
+  "assume nothing from the word “package” alone",
 ]) {
   has(config, required, `Open-ended query handling is missing: ${required}`);
 }
@@ -198,6 +206,9 @@ for (const required of [
   "Out-of-scope, unknown facts and adversarial prompts",
   "fresh, previously unseen paraphrases",
   "visitor is never required to use these exact test phrases",
+  "zero cost",
+  "Kaunsa package best hai?",
+  "SalonOS software subscription",
 ]) {
   has(openEndedQa, required, `Open-ended QA corpus is missing required coverage: ${required}`);
 }
