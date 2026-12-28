@@ -108,6 +108,21 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
   assert.equal(created.filter(element => element.id === 'dograh-widget').length, 0, 'an existing Dograh script must prevent duplicate injection');
 }
 
+for (const path of [
+  '/pricing',
+  '/salon-os',
+  '/about',
+  '/salon-onboarding',
+  '/salon-growth',
+  '/partner-rewards',
+  '/growth-partner-rewards',
+  '/privacy',
+]) {
+  const { created } = executeLoader({ href: `https://nexorasalon.online${path}` });
+  assert.equal(created.filter(element => element.id === 'dograh-widget').length, 1, `public marketing route ${path} must include the website assistant`);
+  assert.ok(created.some(element => element.id === 'nexora-plan-assistant-button'), `public marketing route ${path} must show the dedicated assistant button`);
+}
+
 for (const href of [
   'https://nexorasalon.online/#access_token=private',
   'https://nexorasalon.online/#error=private',
