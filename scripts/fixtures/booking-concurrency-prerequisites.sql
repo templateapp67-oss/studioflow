@@ -4,7 +4,7 @@
 create schema studioflow_private;
 create schema studioflow_android_private;
 create table auth.users(id uuid primary key,email text,banned_until timestamptz);
-create function auth.jwt() returns jsonb language sql stable as $select '{}'::jsonb$;
+create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;
 -- Disposable schema support for the pending Section 02 payment-order MFA migration.
 -- Synthetic only: this fixture never connects to or alters the production database.
 create table public.studioflow_payment_orders(
