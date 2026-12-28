@@ -63,6 +63,8 @@ Expected: explain the published customer web app and sign-in journey. For cancel
 ## 5. Plans, prices and recommendations
 
 - “Mere paas 4 employees hain. Kis plan ko compare karna chahiye?”
+- “Free se paid mein kab jaana chahiye?”
+- “Kya zero cost par bhi basic profile milta hai?”
 - “Monthly charge aur yearly payment ka actual difference samjhao.”
 - “Agar main abhi Free use karun toh kya missing rahega?”
 - “Trial ke baad automatic paise katega kya?”
@@ -140,6 +142,7 @@ Conversation D:
 
 ## 11. Ambiguous intent and clarification
 
+- “Kaunsa package best hai?” on a published salon storefront — clarify whether the visitor means the salon's treatment/service package or a NEXORA SalonOS software subscription. Never quote software plans based only on the word “package”.
 - “Package ka price kya hai?” — clarify whether the visitor means a SalonOS software subscription or an individual salon treatment package.
 - “Mujhe booking karni hai.” — clarify only whether they are asking how the SalonOS product booking flow works or requesting a real appointment; never collect real appointment details.
 - “Kya ye free hai?” — use context; if no clear referent, ask what “ye” refers to.
