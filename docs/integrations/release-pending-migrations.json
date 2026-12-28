@@ -1,5 +1,5 @@
 {
-  "status": "approved_pending_apply",
+  "status": "pending_owner_review",
   "purpose": "This ledger tracks not-yet-applied release candidates and their per-migration owner review status. Approved candidates retain their exact reviewed SQL hashes and may be applied only through the protected production release workflow; approval is not evidence of application. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
