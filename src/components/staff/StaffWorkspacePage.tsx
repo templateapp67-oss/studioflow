@@ -288,7 +288,7 @@ export function StaffWorkspacePage() {
   const renderPanel = () => {
     const canSettleBooking = (booking: Booking) =>
       can(role, 'process_pos_payments') ||
-      (can(role, 'manage_checkins') || (can(role, 'manage_checkins') || (can(role, 'complete_own_bookings') && booking.stylistId === context.staffId)));
+      (can(role, 'complete_own_bookings') && booking.stylistId === context.staffId);
 
     const handleMarkBalancePaid = async (booking: Booking) => {
       const due = bookingRemainingDue(booking);
