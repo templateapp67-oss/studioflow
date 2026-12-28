@@ -92,7 +92,7 @@ const jaipurSalon = {
 };
 let failNextJaipurSpecialistFetch = false;
 let failNextJaipurSlotFetch = false;
-let emptyNextJaipurSlotFetch = false;
+let emptyJaipurStylistSlots = false;
 const jaipurSlots = [
   ['17:30', '05:30 PM'], ['18:00', '06:00 PM'], ['18:30', '06:30 PM'],
   ['19:00', '07:00 PM'], ['19:30', '07:30 PM'],
@@ -209,8 +209,9 @@ try {
             failNextJaipurSlotFetch = false;
             return route.fulfill({ status: 503, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: '57014', message: 'Temporary availability service failure', details: null, hint: null }) });
           }
-          if (jaipur && emptyNextJaipurSlotFetch) {
-            emptyNextJaipurSlotFetch = false;
+          // Keep the selected specialist empty until the UI exercises its fallback;
+          // background Any-professional reads must not consume this fixture.
+          if (jaipur && emptyJaipurStylistSlots && body.p_stylist === stylistId) {
             return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
           }
           const rows = jaipur ? jaipurSlots.map(row => ({ ...row, stylistId })) : [{ time: '11:00', label: '11:00 AM', available: true, stylistId }];
@@ -558,14 +559,17 @@ try {
       await modal.getByRole('button', { name: 'Retry availability' }).click();
       await modal.getByText(/Temporary availability service failure/).waitFor({ state: 'hidden' });
     }
-    emptyNextJaipurSlotFetch = true;
+    // Ensure the previous retry completed before choosing the unavailable specialist.
+    await modal.getByRole('button', { name: 'Select 06:30 PM' }).waitFor({ state: 'visible' });
+    emptyJaipurStylistSlots = true;
     await modal.getByRole('button', { name: /Jaipur Stylist/ }).click();
-    await modal.getByText('No slots available for this date/stylist.', { exact: true }).waitFor({ state: 'visible' });
+    await modal.getByText('No slots available for this date/stylist. Try another date or choose Any available professional.', { exact: true }).waitFor({ state: 'visible' });
     await modal.getByRole('button', { name: 'Find next available date', exact: true }).waitFor({ state: 'visible' });
     await modal.getByRole('button', { name: 'Use Any available professional', exact: true }).waitFor({ state: 'visible' });
     await modal.getByRole('button', { name: 'Retry availability', exact: true }).waitFor({ state: 'visible' });
     await modal.getByRole('button', { name: 'Use Any available professional', exact: true }).click();
     await modal.getByRole('button', { name: 'Select 06:30 PM' }).waitFor({ state: 'visible' });
+    emptyJaipurStylistSlots = false;
     assert.equal(await modal.locator('.cr-fast-date-strip button').count(), 9, 'nine selectable near-term dates render');
     const otherDatePicker = modal.getByLabel('Choose another appointment date');
     await otherDatePicker.waitFor({ state: 'visible' });
