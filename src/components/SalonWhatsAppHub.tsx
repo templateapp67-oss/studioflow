@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { WhatsAppBilling, type BillingSnapshot } from "./WhatsAppBilling";
 import { supabase } from "../lib/supabase";
 import type { ClientRecord } from "../types";
 import "./salon-hub.css";
@@ -97,7 +98,21 @@ export function SalonWhatsAppHub({
   const flags = data.settings?.[0]?.flags || {},
     rules = data.settings?.[0]?.rules || {},
     provider = data.settings?.[0]?.provider || "cloud";
-  const on = desk || (tab === "bot" ? flags.bot !== false : !!flags[tab]),
+  const [billing, setBilling] = useState<BillingSnapshot>();
+  const featureByTab: Record<Tab, string> = {
+    broadcast: "campaign",
+    automation: "confirmed",
+    bot: "ai",
+    razorpay: "link",
+    inbox: "inbox",
+    checkout: "link",
+    ads: "ads",
+    extras: "birthday",
+  };
+  const entitled = desk || !!billing?.features.includes(featureByTab[tab]);
+  const on =
+      entitled &&
+      (desk || (tab === "bot" ? flags.bot !== false : !!flags[tab])),
     flows = form.flows || rules.flows || defaults;
   const update = (v: Row) => change((prev) => ({ ...prev, ...v }));
   const load = useCallback(async () => {
@@ -254,6 +269,7 @@ export function SalonWhatsAppHub({
           <input
             type="checkbox"
             checked={form[key] ?? rules[key] ?? false}
+            disabled={!billing?.features.includes(key)}
             onChange={(e) => update({ [key]: e.target.checked })}
           />
           {title}
@@ -322,6 +338,9 @@ export function SalonWhatsAppHub({
     locality: form.locality || "",
     radius_km: Number(form.radius || 3),
     daily_inr: Number(form.budget || 500),
+    branch_id: billing?.features.includes("branches")
+      ? form.adBranch || null
+      : null,
   };
   if (desk && ready && !data.threads?.length)
     return <p>No active salon conversations.</p>;
@@ -371,6 +390,7 @@ export function SalonWhatsAppHub({
         </nav>
       )}
       <div className="wh-body">
+        {!desk && <WhatsAppBilling owner={owner} onData={setBilling} />}
         {!desk && ready && !data.settings?.length && (
           <button type="button" disabled={busy} onClick={() => config({})}>
             Prepare templates for this salon
@@ -383,7 +403,7 @@ export function SalonWhatsAppHub({
               type="button"
               role="switch"
               aria-checked={on}
-              disabled={!ready || busy}
+              disabled={!ready || busy || !entitled}
               onClick={() => config({ flags: { ...flags, [tab]: !on } })}
             >
               {on ? "● On" : "○ Off"}
@@ -398,6 +418,9 @@ export function SalonWhatsAppHub({
                 ? "Turn on to configure this feature. Provider access is required for live actions."
                 : "")}
         </p>
+        {!entitled && (
+          <p>Upgrade or renew your WhatsApp plan to enable this feature.</p>
+        )}
         <fieldset disabled={!on || busy || !ready}>
           {tab === "broadcast" && (
             <>
@@ -635,6 +658,36 @@ export function SalonWhatsAppHub({
                 <details>
                   <summary>Reception access</summary>
                   {field("agent", "Staff Supabase user ID")}
+                  {billing?.features.includes("permissions") && (
+                    <>
+                      <label>
+                        Branch access
+                        <select
+                          value={form.agentBranch || ""}
+                          onChange={(e) =>
+                            update({ agentBranch: e.target.value })
+                          }
+                        >
+                          <option value="">All branches</option>
+                          {billing.branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="wh-line">
+                        <input
+                          type="checkbox"
+                          checked={form.agentReply !== false}
+                          onChange={(e) =>
+                            update({ agentReply: e.target.checked })
+                          }
+                        />
+                        Can reply and add notes
+                      </label>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
@@ -642,7 +695,20 @@ export function SalonWhatsAppHub({
                         async () =>
                           await supabase
                             .from("wa_agents")
-                            .insert({ owner_id: owner, agent_id: form.agent }),
+                            .insert({
+                              owner_id: owner,
+                              agent_id: form.agent,
+                              branch_id: billing?.features.includes(
+                                "permissions",
+                              )
+                                ? form.agentBranch || null
+                                : null,
+                              may_reply: billing?.features.includes(
+                                "permissions",
+                              )
+                                ? form.agentReply !== false
+                                : true,
+                            }),
                       )
                     }
                   >
@@ -777,7 +843,9 @@ export function SalonWhatsAppHub({
               {pick("kind", "Order type", ["Service", "Membership", "Product"])}
               {pick("method", "Checkout", [
                 "Razorpay link",
-                "WhatsApp Review and Pay",
+                ...(billing?.features.includes("checkout")
+                  ? ["WhatsApp Review and Pay"]
+                  : []),
               ])}
               {field("customer", "Customer WhatsApp number", "tel")}
               {field("description", "Bill details")}
@@ -821,6 +889,22 @@ export function SalonWhatsAppHub({
             <>
               {pick("copy", "Ad template", adCopy)}
               {field("locality", "Area or city")}
+              {billing?.features.includes("branches") && (
+                <label>
+                  Ad branch
+                  <select
+                    value={form.adBranch || ""}
+                    onChange={(e) => update({ adBranch: e.target.value })}
+                  >
+                    <option value="">All branches</option>
+                    {billing.branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {field("radius", "Radius (km)", "number", "3")}
               {field("budget", "Daily budget (₹)", "number", "500")}
               <article>

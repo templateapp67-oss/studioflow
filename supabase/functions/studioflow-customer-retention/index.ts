@@ -65,7 +65,15 @@ Deno.serve(async (request: Request) => {
             // Recheck consent, eligibility, and booking state just before dispatch.
             const latest = await db.rpc('studioflow_retention_recipient', { p_id: id });
             if (latest.error) throw new Error('Consent lookup failed');
-            if (latest.data) result = await sendRetentionMessage(latest.data as RetentionRecipient, { ...sender, template, language, version });
+            if (latest.data) {
+              const quota=await db.rpc('wa_reserve',{o:owner,k:'retention:'+id,f:'rebook'});
+              if(quota.error)throw Error('Quota check failed');
+              if(quota.data?.ok){
+                result=await sendRetentionMessage(latest.data as RetentionRecipient,{...sender,template,language,version});
+                const audit=await db.rpc('wa_receipt',{o:owner,k:'retention:'+id,external:result.id||null,stage:result.status==='accepted'?'accepted':result.status==='failed'?'failed':'check'});
+                if(audit.error)throw Error('Billing reconciliation failed');
+              }
+            }
           }
         }
       } catch {

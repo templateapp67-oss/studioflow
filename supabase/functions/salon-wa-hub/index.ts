@@ -38,6 +38,12 @@ const one = async (
   );
 const provider = (owner: string) =>
   JSON.parse(env("WA_HUB_TENANTS") || "{}")[owner] || {};
+class ProviderRejectedError extends Error {
+  constructor() {
+    super("Provider rejected the message request.");
+    this.name = "ProviderRejectedError";
+  }
+}
 async function post(endpoint: string, data: unknown, auth = "") {
   const r = await fetch(endpoint, {
     method: "POST",
@@ -49,9 +55,16 @@ async function post(endpoint: string, data: unknown, auth = "") {
     },
     body: JSON.stringify(data),
   });
-  const body = await r.json();
-  if (!r.ok || body.error || body.success === false)
-    throw Error("Provider declined request");
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    // A 4xx response confirms that the provider rejected the send. A 5xx,
+    // timeout or transport error may have happened after acceptance.
+    if (r.status >= 400 && r.status < 500)
+      throw new ProviderRejectedError();
+    throw Error("Provider outcome could not be confirmed.");
+  }
+  if (body.error || body.success === false)
+    throw new ProviderRejectedError();
   return body;
 }
 async function signed(raw: string, signature: string, secret: string) {
@@ -71,11 +84,11 @@ async function signed(raw: string, signature: string, secret: string) {
     enc.encode(raw),
   );
 }
-async function cloud(owner: string, to: string, payload: object) {
+async function cloud(owner: string, to: string, payload: object, connection?: any) {
   const c = provider(owner);
   if (!c.token || !/^\d+$/.test(c.numberId))
     throw Error("Cloud not configured");
-  const connected = await one("salon_whatsapp_connections", owner, {
+  const connected = connection || await one("salon_whatsapp_connections", owner, {
     phone_number_id: c.numberId,
     connection_status: "connected",
   });
@@ -107,6 +120,257 @@ const preferenceStore: Parameters<typeof resolveOwnerBookingAlerts>[0] = {
     }),
   }),
 };
+async function access(owner: string, feature: string) {
+  return get(await db.rpc("wa_access", { o: owner, f: feature })) === true;
+}
+async function reserve(owner: string, id: string, feature: string) {
+  return get(await db.rpc("wa_reserve", { o: owner, k: id, f: feature }));
+}
+function billingAuth() {
+  const id = env("WA_BILLING_RAZORPAY_KEY_ID"),
+    secret = env("WA_BILLING_RAZORPAY_KEY_SECRET");
+  if (
+    !id.startsWith("rzp_live_") ||
+    !secret ||
+    !env("WA_BILLING_WEBHOOK_SECRET")
+  )
+    throw Error("Live billing is not configured");
+  return "Basic " + btoa(id + ":" + secret);
+}
+async function billingWebhook(raw: string, req: Request) {
+  if (
+    !(await signed(
+      raw,
+      req.headers.get("x-razorpay-signature") || "",
+      env("WA_BILLING_WEBHOOK_SECRET"),
+    ))
+  )
+    return response({}, 401);
+  const b = JSON.parse(raw),
+    event = req.headers.get("x-razorpay-event-id");
+  const link = b.payload?.payment_link?.entity;
+  if (b.event === "payment_link.expired" || b.event === "payment_link.cancelled") {
+    const terminal = b.event === "payment_link.expired" ? "expired" : "cancelled";
+    if (!event || !link?.id || !link?.reference_id || link.currency !== "INR")
+      return response({}, 409);
+    const row = get(
+      await db.from("wa_topups").select("*").eq("id", link.reference_id).maybeSingle(),
+    );
+    if (!row || row.reference !== link.id || row.amount !== link.amount)
+      return response({}, 409);
+    // Verify the current provider state as well as the signed event. This
+    // prevents a delayed lifecycle event from retiring a link that was paid.
+    const auth = billingAuth();
+    const lookup = await fetch(
+      "https://api.razorpay.com/v1/payment_links/" + encodeURIComponent(link.id),
+      { headers: { Authorization: auth }, redirect: "error", signal: AbortSignal.timeout(12000) },
+    );
+    const verifiedLink = await lookup.json().catch(() => ({}));
+    if (!lookup.ok || verifiedLink.id !== row.reference ||
+        verifiedLink.reference_id !== row.id || verifiedLink.currency !== "INR" ||
+        verifiedLink.amount !== row.amount || verifiedLink.status !== terminal)
+      return response({}, 409);
+    // Only a still-pending request can move to a terminal state. A paid row
+    // is never downgraded by a delayed cancel/expiry webhook.
+    get(
+      await db.from("wa_topups").update({ status: terminal, event_id: event })
+        .eq("id", row.id).eq("owner_id", row.owner_id).eq("status", "pending"),
+    );
+    return response({ ok: true });
+  }
+  if (b.event !== "payment_link.paid") return response({ ignored: true });
+  const pay = b.payload?.payment?.entity;
+  if (
+    !event ||
+    !link ||
+    !pay ||
+    link.status !== "paid" ||
+    pay.status !== "captured" ||
+    link.currency !== "INR" ||
+    pay.currency !== "INR" ||
+    link.amount !== pay.amount ||
+    link.amount_paid !== pay.amount ||
+    !pay.id ||
+    !link.id ||
+    !link.reference_id
+  )
+    return response({}, 409);
+  const row = get(
+    await db
+      .from("wa_topups")
+      .select("*")
+      .eq("id", link.reference_id)
+      .maybeSingle(),
+  );
+  if (!row || row.reference !== link.id || row.amount !== pay.amount)
+    return response({}, 409);
+  // Independently verify BOTH the payment and its membership in this exact link.
+  // A same-amount captured payment from another link must never fund this wallet.
+  const auth = billingAuth();
+  const lookup = await fetch(
+    "https://api.razorpay.com/v1/payment_links/" + encodeURIComponent(link.id),
+    { headers: { Authorization: auth }, redirect: "error", signal: AbortSignal.timeout(12000) },
+  );
+  const verifiedLink = await lookup.json();
+  if (!lookup.ok || verifiedLink.id !== row.reference ||
+      verifiedLink.reference_id !== row.id || verifiedLink.currency !== "INR" ||
+      verifiedLink.status !== "paid" || verifiedLink.amount !== row.amount ||
+      verifiedLink.amount_paid !== row.amount ||
+      !Array.isArray(verifiedLink.payments) ||
+      !verifiedLink.payments.some((p: any) => p.payment_id === pay.id &&
+        p.status === "captured" && p.amount === row.amount))
+    return response({}, 409);
+  const r = await fetch(
+    "https://api.razorpay.com/v1/payments/" + encodeURIComponent(pay.id),
+    { headers: { Authorization: auth }, redirect: "error", signal: AbortSignal.timeout(12000) },
+  );
+  const actual = await r.json();
+  if (
+    !r.ok ||
+    actual.id !== pay.id ||
+    actual.currency !== "INR" ||
+    actual.status !== "captured" ||
+    actual.captured !== true ||
+    actual.amount !== row.amount ||
+    actual.amount_refunded !== 0
+  )
+    return response({}, 409);
+  get(
+    await db.rpc("wa_credit", {
+      i: row.id,
+      ref: link.id,
+      pay: pay.id,
+      evt: event,
+      paise: row.amount,
+    }),
+  );
+  return response({ ok: true });
+}
+async function billingAction(b: any, owner: string, user: any) {
+  const admin = env("WA_BILLING_ADMIN_IDS")
+    .split(",")
+    .map((s) => s.trim())
+    .includes(user.id);
+  if (b.action === "billing_admin_rates") {
+    if (!admin) return response({}, 403);
+    if (
+      !["marketing", "utility", "ai"].includes(b.kind) ||
+      !Number.isFinite(b.base) ||
+      b.base <= 0 ||
+      b.base > 100000 ||
+      !Number.isInteger(b.markup) ||
+      b.markup < 0 ||
+      b.markup > 100000
+    )
+      return response({}, 400);
+    get(
+      await db
+        .from("wa_rates")
+        .update({
+          base_paise: b.base,
+          markup_bps: b.markup,
+          updated_by: user.id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("kind", b.kind),
+    );
+    return response({ ok: true });
+  }
+  if (user.id !== owner) return response({}, 403);
+  if (b.action === "billing_snapshot") {
+    const data = get(await db.rpc("wa_billing", { o: owner }));
+    return response({ ...data, admin, auto_available: false });
+  }
+  if (!(await access(owner, "link")))
+    return response({ action: "upgrade" }, 409);
+  get(
+    await db
+      .from("whatsapp_wallets")
+      .upsert(
+        { owner_id: owner },
+        { onConflict: "owner_id", ignoreDuplicates: true },
+      ),
+  );
+  if (b.action === "billing_preferences") {
+    if (
+      !Number.isSafeInteger(b.threshold) ||
+      b.threshold < 0 ||
+      b.threshold > 10000000 ||
+      !Number.isSafeInteger(b.amount) ||
+      b.amount < 0 ||
+      b.amount > 10000000
+    )
+      return response({}, 400);
+    if (b.auto)
+      return response(
+        {
+          error: "Auto-top-up needs a verified Razorpay recurring mandate",
+          action: "mandate_required",
+        },
+        409,
+      );
+    get(
+      await db
+        .from("whatsapp_wallets")
+        .update({ threshold: b.threshold, amount: b.amount, auto_topup: false })
+        .eq("owner_id", owner),
+    );
+    return response({ ok: true });
+  }
+  if (b.action === "billing_topup") {
+    const auth = billingAuth();
+    if (
+      !Number.isSafeInteger(b.amount) ||
+      b.amount < 100 ||
+      b.amount > 10000000 ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.request)
+    )
+      return response({}, 400);
+    const old = get(
+      await db.from("wa_topups").select("*").eq("id", b.request).eq("owner_id", owner).maybeSingle(),
+    );
+    if (old) {
+      if (old.amount === b.amount && old.status === "pending" &&
+          /^https:\/\/rzp\.io\//.test(old.checkout_url || ""))
+        return response({ url: old.checkout_url });
+      return response({ error: "Existing top-up request. Check payment history." }, 409);
+    }
+    const row = get(
+      await db
+        .from("wa_topups")
+        .insert({ id: b.request, owner_id: owner, amount: b.amount })
+        .select()
+        .single(),
+    );
+    const link = await post(
+      "https://api.razorpay.com/v1/payment_links",
+      {
+        amount: row.amount,
+        currency: "INR",
+        reference_id: row.id,
+        description: "NEXORA WhatsApp credit",
+        accept_partial: false,
+        notify: { sms: false, email: false },
+      },
+      auth,
+    );
+    if (
+      !link.id ||
+      link.reference_id !== row.id ||
+      link.amount !== row.amount ||
+      !/^https:\/\/rzp\.io\//.test(link.short_url)
+    )
+      throw Error("Link mismatch");
+    get(
+      await db
+        .from("wa_topups")
+        .update({ reference: link.id, checkout_url: link.short_url, status: "pending" })
+        .eq("id", row.id),
+    );
+    return response({ url: link.short_url });
+  }
+  return response({}, 400);
+}
 async function dispatch(j: any) {
   const owner = j.owner_id;
   const [s, c, t] = await Promise.all([
@@ -159,6 +423,23 @@ async function dispatch(j: any) {
     customer_wa_id: j.phone,
   });
   if (conversation?.flow_state?.optOut) return { state: "blocked" };
+  let cloudConnection: any;
+  if (s.provider === "aisensy") {
+    if (!provider(owner).aisensy)
+      return { state: "blocked", detail: "Missing API campaign key" };
+  } else {
+    const c = provider(owner);
+    if (!c.token || !/^\d+$/.test(c.numberId))
+      return { state: "blocked", detail: "Cloud sender is not configured" };
+    cloudConnection = await one("salon_whatsapp_connections", owner, {
+      phone_number_id: c.numberId,
+      connection_status: "connected",
+    });
+    if (!cloudConnection?.webhook_subscribed)
+      return { state: "blocked", detail: "Cloud sender is not connected" };
+  }
+  const quota = await reserve(owner, "job:" + j.id, j.event);
+  if (!quota?.ok) return { state: "blocked", detail: JSON.stringify(quota) };
   let result;
   if (s.provider === "aisensy") {
     const apiKey = provider(owner).aisensy;
@@ -190,21 +471,27 @@ async function dispatch(j: any) {
             ]
           : [],
       },
-    });
+    }, cloudConnection);
   }
-  return {
-    state: "accepted",
-    external_id: result.messages?.[0]?.id || result.messageId || null,
-  };
+  const externalId = result.messages?.[0]?.id ||
+      result.submitted_message_id || result.messageId;
+  if (typeof externalId !== "string" || !externalId)
+    return { state: "check", detail: "Provider response missing message ID; reconcile before retrying" };
+  return { state: "accepted", external_id: externalId };
 }
 async function run() {
   const jobs = get(await db.rpc("wa_claim"));
   for (let i = 0; i < jobs.length; i += 5)
     await Promise.all(
       jobs.slice(i, i + 5).map(async (j: any) => {
-        const outcome = await dispatch(j).catch(() => ({
-          state: "check",
-          detail: "Check provider history before retrying",
+        const outcome = await dispatch(j).catch((error) => ({
+          // A provider 4xx is a confirmed rejection: the SQL job trigger
+          // releases any overage debit exactly once. Uncertain outcomes stay
+          // reserved for reconciliation to avoid a duplicate free send.
+          state: error instanceof ProviderRejectedError ? "failed" : "check",
+          detail: error instanceof ProviderRejectedError
+            ? "Provider rejected the request; usage was released."
+            : "Check provider history before retrying",
         }));
         get(
           await db
@@ -297,6 +584,7 @@ async function handler(req: Request) {
     const raw = await req.text();
     if (raw.length > 65536) return response({}, 413);
     const route = new URL(req.url).pathname.split("/").pop();
+    if (route === "billing-webhook") return await billingWebhook(raw, req);
     if (route === "orders") return await receipt(raw, req);
     if (route === "worker") {
       const secret = env("WA_HUB_WORKER");
@@ -323,6 +611,8 @@ async function handler(req: Request) {
         return response({}, 401);
       if (!b.id || !["delivered", "read", "failed"].includes(b.status))
         return response({}, 400);
+      // Record early receipts even before the worker attaches the provider ID.
+      get(await db.rpc("wa_receipt", { o: owner, k: null, external: b.id, stage: b.status }));
       get(
         await db
           .from("wa_jobs")
@@ -341,13 +631,26 @@ async function handler(req: Request) {
     const user = (await db.auth.getUser(token)).data.user;
     if (!user || user.is_anonymous || typeof owner !== "string")
       return response({}, 403);
+    if (typeof b.action === "string" && b.action.startsWith("billing_"))
+      return await billingAction(b, owner, user);
     const s = await one("wa_settings", owner);
     if (!s) return response({}, 403);
     const phone = String(b.phone || "");
-    if (b.action === "reply" && s.flags.inbox) {
+    if (
+      b.action === "reply" &&
+      s.flags.inbox &&
+      (await access(owner, "inbox"))
+    ) {
       if (
         user.id !== owner &&
-        !(await one("wa_agents", owner, { agent_id: user.id }))
+        !get(
+          await db.rpc("wa_staff_access", {
+            o: owner,
+            a: user.id,
+            p: phone,
+            writing: true,
+          }),
+        )
       )
         return response({}, 403);
       if (
@@ -366,7 +669,7 @@ async function handler(req: Request) {
       return response({ ok: true });
     }
     if (user.id !== owner) return response({}, 403);
-    if (b.action === "ad" && s.flags.ads) {
+    if (b.action === "ad" && s.flags.ads && (await access(owner, "ads"))) {
       const { adToken, account, page, imageHash } = provider(owner);
       if (
         !adToken ||
@@ -471,7 +774,13 @@ async function handler(req: Request) {
       );
       return response({ ok: true });
     }
-    if (b.action === "order" && s.flags.checkout && s.flags.razorpay) {
+    if (
+      b.action === "order" &&
+      s.flags.checkout &&
+      s.flags.razorpay &&
+      (await access(owner, "link")) &&
+      (!b.native || (await access(owner, "checkout")))
+    ) {
       const { razorId, razorSecret, paymentConfiguration, merchant } =
         provider(owner);
       if (
