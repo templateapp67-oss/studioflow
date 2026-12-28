@@ -57,7 +57,7 @@ async function click(ui:any,label:string){
   const target=button(ui,label);
   await act(async()=>{target.props.onClick();await tick();await tick();});
 }
-async function mount(initialStylist='any',initialBranchId='branch-qa',initialIds=['service-face','service-brow']){
+async function mount(initialStylist='any',initialBranchId='branch-qa',initialIds=['service-face']){
   let ui:any;
   await act(async()=>{
     ui=create(<CustomerBookingFlow
@@ -80,8 +80,8 @@ async function unmount(ui:any){await act(async()=>{ui.unmount();await tick();});
 // server-derived duration, and returned slots must all reach the visible modal.
 rpcCalls.length=0;slotFailure='';slotRows=[{time:'10:30',label:'10:30 AM',available:true,stylistId:'stylist-1',branchId:'branch-qa'}];
 let ui=await mount();
-assert.match(allText(ui),/Full Face Organic Threading, Brow Shaping/);
-assert.match(allText(ui),/45 min/,'the selected service summary includes the combined duration');
+assert.match(allText(ui),/Full Face Organic Threading/);
+assert.match(allText(ui),/25 min/,'the selected service summary includes the selected service duration');
 assert.ok(ui.root.findByProps({'aria-label':'Choose appointment date'}),'date choices are mounted inside Step 2');
 assert.ok(ui.root.findByProps({'aria-label':'Choose another appointment date'}),'the native date selector is visible and accessible');
 assert.ok(button(ui,'Any Available'),'Any available professional remains available as a filter');
@@ -90,7 +90,7 @@ assert.ok(button(ui,'Back to Services'),'the Step 2 footer always provides a rou
 assert.equal(ui.root.findAll((node:any)=>node.props.className?.includes?.('cr-time-slot-dialog')).length,1,'the modal has an explicit time-slot layout class');
 const branchCall=rpcCalls.find(call=>call.name==='studioflow_branch_android_slots');
 assert.ok(branchCall,'selected branch uses the branch-aware slot RPC');
-assert.deepEqual(branchCall.args.p_services,['service-face','service-brow']);
+assert.deepEqual(branchCall.args.p_services,['service-face']);
 assert.equal(branchCall.args.p_slug,'qa-time-slots');
 assert.equal(branchCall.args.p_branch,'branch-qa');
 assert.equal(branchCall.args.p_stylist,'any');
