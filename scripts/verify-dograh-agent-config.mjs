@@ -102,8 +102,14 @@ has(config, "₹832.29 per month", "Lite monthly price must be present in the pl
 has(config, "mujhe ek plan lena hai", "Hindi/Hinglish plan intent must trigger knowledge retrieval.");
 has(config, "retrieve the relevant section of the complete public-website knowledge base", "The workflow prompt must retrieve the relevant website section before answering.");
 
-// The agent may discuss preferences, but cannot claim persistence, notification, or booking.
-has(config, "The preferences are not stored or sent to the salon.", "The knowledge boundary must deny unconfigured enquiry storage.");
+// The agent must redirect booking requests without collecting preferences.
+has(config, "cannot book or store appointments under any circumstances", "The no-booking policy must be unconditional.");
+has(config, "Do not ask for appointment service, date, time, name, or phone number", "Appointment intent must not collect booking details.");
+has(config, "Do not confirm unverified prices or hours", "Unverified prices/hours must never be confirmed.");
+has(config, "officially published contact channels", "Booking intent must use official salon contacts.");
+has(config, "Saved workflow does not match the informational-only assistant policy", "Publish must reject stale prompts.");
+assert.doesNotMatch(config, /informational only unless|Which service are they interested in\?|What date do they prefer\?|What time do they prefer\?/i, "No conditional booking exception or appointment questionnaire.");
+has(config, "The preferences are not stored or sent to the salon as an appointment or enquiry record.", "The knowledge boundary must deny unconfigured enquiry storage.");
 has(config, "No appointment or slot is reserved.", "The agent must not claim a reservation.");
 has(config, "No staff member is notified or will confirm/call back.", "The agent must not claim staff follow-up.");
 has(config, "I have recorded your enquiry", "The prompt must prohibit recorded-enquiry claims.");

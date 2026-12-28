@@ -77,7 +77,7 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
   assert.match(planButton.textContent, /प्लान जानें/);
   const disclosure = created.find(element => element.id === 'nexora-dograh-disclosure');
   assert.ok(disclosure, 'the widget disclosure is rendered beside the launcher');
-  assert.ok(disclosure.children[0].textContent.includes('cannot book or store appointments'), 'disclosure states that the agent cannot book or store appointments');
+  assert.equal(disclosure.children[0].textContent, 'AI voice assistant only. It cannot book or store appointments, or confirm unverified prices or hours. For confirmed bookings, use the salon’s officially published contact channels.', 'disclosure states the complete informational-only policy');
   assert.equal(script.async, true);
   const widgetUrl = new URL(script.src);
   assert.equal(widgetUrl.origin, 'https://app.dograh.com');
