@@ -12,8 +12,8 @@ The connected Dograh dashboard was readable in this session. It showed:
 
 - Existing workflow: **Nexora Salon AI Receptionist**
 - Workflow ID: `16972`
-- Last user-confirmed live version: **v3 (Published)**, with the complete website knowledge document processed and attached.
-- The next knowledge/prompt revision adds open-ended intent handling, natural paraphrases, contextual follow-ups, multi-part requests, and clarifying questions instead of relying on a fixed FAQ list. Publishing it will create the next workflow version.
+- User-provided operation log (2026-12-28): complete public-website knowledge document processed, retrieval prompts and attachment saved, existing provider/model/voice preserved, and workflow **v4 published**. Website embedding was not changed.
+- This PR revision adds first-call name + city/place greeting, name + “ji” personalization on every later turn, verified Founder/CEO identification (Mr. Vijay Kumar Tiwari), and a closing with the official calling/WhatsApp number +91 78528 77721. This revision is not live until the new draft is synced and published.
 - The workflow graph remains the same existing Global Node, Start Call, Agent Node and End Call; no second workflow is created.
 - The existing model configuration `gemini-3.8-live / Kore` must remain unchanged.
 - The Add to Website form previously displayed `nexorasalon.online`, Voice Agent, Floating Widget, “Talk to Nexora”, and Bottom Right. The knowledge publish operation does not change website embed settings.
@@ -35,19 +35,26 @@ The administrator script now has four mutually exclusive operations. They are de
 
 Run from the trusted local checkout of `fix/dograh-plan-knowledge-website-cta`. The helper stores the Dograh API key once using Windows DPAPI under the current Windows profile, outside the repository. The encrypted file ACL is restricted to the current Windows user. Future executions load that saved key automatically; you do not need to create or enter a new key each time.
 
-Run this command from your existing PowerShell window:
+Run these commands from the existing PowerShell window. The two-step flow deliberately separates saving the workflow draft from publishing it:
 
 ```powershell
 Set-Location "C:\Users\Admin\studioflow"
 git pull --ff-only origin fix/dograh-plan-knowledge-website-cta
-.\scripts\Invoke-DograhKnowledgeUpdate.ps1
+# Sync and verify the complete knowledge base, then save the prompt changes as a draft only:
+.\scripts\Invoke-DograhKnowledgeUpdate.ps1 -DraftOnly
 ```
 
-On the first execution only, the helper asks for the existing Dograh API key if it is not already available in the current process environment. It saves a DPAPI-encrypted copy to `%LOCALAPPDATA%\Nexora\Dograh\dograh-api-key.dpapi`, runs the read-only preflight, refreshes and verifies knowledge processing, and publishes the updated existing workflow. Later executions reuse the encrypted local copy without prompting. The key is never written into Git, source files, or console output. The encrypted copy is decryptable only by the same Windows account on the same Windows installation. Keep the Windows account/profile available; the file cannot be transferred to another PC and decrypted there.
+After reviewing the successful draft/knowledge-sync output, publish that saved draft as a separate operation:
 
-The helper does not change the existing voice provider/model or the website embed configuration. If the saved key is revoked or expires, replace the local DPAPI file only after obtaining the replacement key; do not create a new key merely for routine updates.
+```powershell
+.\scripts\Invoke-DograhKnowledgeUpdate.ps1 -PublishOnly
+```
 
-The command block above refreshes the existing knowledge document, saves the new retrieval prompts, and publishes the updated version of workflow 16972. It intentionally does not enable or reconfigure the website widget. Run `--enable-widget --apply` only as a separate approved operation if the embed itself is inactive.
+The helper reuses `%LOCALAPPDATA%\Nexora\Dograh\dograh-api-key.dpapi` under the same Windows account; no new API key is required. On a machine where the DPAPI key has not yet been saved, it securely prompts once for the existing Dograh API key. The key is never written into Git, source files, or console output. Do not copy the encrypted file to another Windows profile or PC.
+
+`-DraftOnly` runs read-only preflight, refreshes/reprocesses the full knowledge document, verifies `processing_status=completed` and live content, saves the new workflow prompts and attachments, and does **not** publish. `-PublishOnly` rechecks the existing workflow and publishes only the saved prompt version after checking its required prompt text and knowledge attachment. Neither mode changes the existing Gemini provider/model, voice, or website embed token/settings. Do not run `-PublishOnly` unless the draft-only run completed successfully and the draft has been reviewed.
+
+The Node administrator script refuses CI execution. The PowerShell helper is a local Windows-only entry point and clears the process environment variables after its operations finish.
 
 The Node administrator script refuses CI execution. The PowerShell helper is a local Windows-only entry point and clears the process environment variables after its operations finish.
 
