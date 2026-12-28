@@ -100,4 +100,15 @@ assert.ok(checkout.indexOf('created?.alreadyPaid === true') < checkout.indexOf('
 assert.ok(payments.includes("supabase.rpc('studioflow_collect_balance'"), 'the remaining balance stays on the salon collection RPC');
 assert.ok(payments.includes("method: 'cash'") || payments.includes("'cash' | 'upi' | 'card'"), 'salon balance methods remain cash/UPI/card');
 
+const recoveryGuard = createAction.indexOf("if(!creds.configured)return respond({error:'Payment status cannot be verified");
+assert.ok(recoveryGuard >= 0 && recoveryGuard < createAction.indexOf("const payments=await provider"), 'missing gateway credentials fail closed before provider lookup');
+assert.ok(createAction.includes('if(!Array.isArray(payments?.items))'), 'malformed provider payment lists never reopen checkout');
+const reconcileStart = edge.indexOf("if(body.action==='reconcile')");
+const reconcile = edge.slice(reconcileStart, edge.indexOf("return respond({error:'Unknown payment action'}", reconcileStart));
+assert.ok(reconcile.includes("['refund_required','refunding','refunded','refund_failed']"), 'reconciliation preserves all refund states');
+assert.ok(reconcile.includes('captures.length>1'), 'reconciliation rejects multiple captures');
+assert.ok(reconcile.includes("payment.currency!=='INR'") && reconcile.includes('Number(payment.amount)!==Number(order.amount_paise)'), 'reconciliation verifies exact provider amount and currency');
+assert.ok(reconcile.includes("order.status!=='created'"), 'unknown reconciliation states fail closed');
+assert.ok(reconcile.includes("order.verified_at"), 'captured ledger rows require verification metadata');
+
 console.log('PASS Razorpay checkout readiness, auth preflight, valid INR amount gates and template wiring.');
