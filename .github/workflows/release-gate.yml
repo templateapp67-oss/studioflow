@@ -20,7 +20,7 @@ name: Release gate
 #     applicable upstream checks to become terminal before evaluating the exact SHA.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, validation/section04-ci-base-20261228]
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   pull_request_review:
     types: [submitted, edited, dismissed]
