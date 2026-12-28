@@ -125,23 +125,23 @@ try {
     );
     create function public.studioflow_active_staff_owner()
     returns uuid language sql stable security definer set search_path=''
-    as $ select owner_id from public.studioflow_staff_members
-      where user_id=auth.uid() and is_active limit 1 $;
+    as $function$ select owner_id from public.studioflow_staff_members
+      where user_id=auth.uid() and is_active limit 1 $function$;
     create function public.studioflow_current_staff_can(p_owner uuid,p_permission text)
     returns boolean language sql stable security definer set search_path=''
-    as $ select coalesce(bool_or(can_complete_own_bookings),false)
+    as $function$ select coalesce(bool_or(can_complete_own_bookings),false)
       from public.studioflow_staff_members
       where user_id=auth.uid() and owner_id=p_owner and is_active
-        and p_permission='complete_own_bookings' $;
+        and p_permission='complete_own_bookings' $function$;
     create function public.studioflow_current_staff_id(p_owner uuid)
     returns text language sql stable security definer set search_path=''
-    as $ select staff_key from public.studioflow_staff_members
-      where user_id=auth.uid() and owner_id=p_owner and is_active limit 1 $;
+    as $function$ select staff_key from public.studioflow_staff_members
+      where user_id=auth.uid() and owner_id=p_owner and is_active limit 1 $function$;
     create function public.studioflow_is_assigned_branch(p_owner uuid,p_branch text)
     returns boolean language sql stable security definer set search_path=''
-    as $ select exists(select 1 from public.studioflow_staff_members
+    as $function$ select exists(select 1 from public.studioflow_staff_members
       where user_id=auth.uid() and owner_id=p_owner and is_active
-        and branch_id::text=p_branch) $;
+        and branch_id::text=p_branch) $function$;
   `);
   await setup.query(sqlFile('supabase/migrations/20261228103000_studioflow_booking_progress_lifecycle.sql'));
   await setup.query(`
@@ -225,6 +225,60 @@ try {
   await setup.query("insert into public.ink_artists(id,site_id,name) values($1,$3,'Artist One'),($2,$3,'Artist Two')",[artist,artist2,inkOwner]);
 
   await setup.query("insert into public.ink_availability(site_id,artist_id,day_of_week,start_time,end_time) select $1,x,extract(dow from $3::date)::int,'09:00','17:00' from unnest($2::uuid[]) x",[inkOwner,[artist,artist2],date]);
+
+  // Assigned staff can start/complete their own appointment only. A service
+  // in progress remains a slot conflict and cannot be cancelled by the customer.
+  const lifecycleStaff=crypto.randomUUID(), lifecycleOtherStaff=crypto.randomUUID();
+  await setup.query('insert into auth.users(id,email) values($1,$2),($3,$4)',
+    [lifecycleStaff,'lifecycle-staff@example.test',lifecycleOtherStaff,'other-staff@example.test']);
+  await setup.query(`insert into public.studioflow_staff_members
+    (user_id,owner_id,staff_key,branch_id,is_active,can_complete_own_bookings)
+    values($1,$3,'one',$5,true,true),($2,$3,'two',$5,true,true)`,
+    [lifecycleStaff,lifecycleOtherStaff,owner,branchId]);
+  const lifecycleBooking=(await setup.query(`
+    insert into public.studioflow_bookings(
+      owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
+    ) values(
+      $1,$2,'one',
+      (((now() at time zone 'Asia/Kolkata')::date-1)+time '10:00') at time zone 'Asia/Kolkata',
+      (((now() at time zone 'Asia/Kolkata')::date-1)+time '11:00') at time zone 'Asia/Kolkata',
+      'confirmed',
+      jsonb_build_object('serviceId','cut','serviceName','Cut','date',
+        ((now() at time zone 'Asia/Kolkata')::date-1)::text,'time','10:00'),
+      $3
+    ) returning id
+  `,[owner,alice,branchId])).rows[0].id;
+  const lifecycleConn=await connect(), lifecycleOtherConn=await connect(), lifecycleCustomerConn=await connect();
+  await auth(lifecycleOtherConn,lifecycleOtherStaff);
+  await assert.rejects(
+    lifecycleOtherConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']),
+    /Booking unavailable/i,
+    'staff cannot start another specialist appointment'
+  );
+  await auth(lifecycleConn,lifecycleStaff);
+  await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']);
+  const startedRow=(await setup.query('select status,payload->>\'startedAt\' started_at from public.studioflow_bookings where id=$1',[lifecycleBooking])).rows[0];
+  assert.equal(startedRow.status,'in_progress');
+  assert.ok(startedRow.started_at,'service start timestamp is persisted');
+  assert.equal(Number((await setup.query("select count(*) n from public.studioflow_booking_lifecycle_events where booking_id=$1 and kind='in_progress'",[lifecycleBooking])).rows[0].n),1,'service start is audited once');
+  await auth(lifecycleCustomerConn,alice);
+  await assert.rejects(
+    lifecycleCustomerConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'cancelled']),
+    /Service has started/i,
+    'customer cannot cancel after service has started'
+  );
+  await assert.rejects(
+    setup.query(`insert into public.studioflow_bookings(
+      owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
+    ) select owner_id,$2,stylist_id,starts_at,ends_at,'confirmed',payload,branch_id
+      from public.studioflow_bookings where id=$1`,[lifecycleBooking,bob]),
+    /already has a booking at that time/i,
+    'in-progress bookings remain active slot conflicts'
+  );
+  await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'completed']);
+  assert.equal((await setup.query('select status from public.studioflow_bookings where id=$1',[lifecycleBooking])).rows[0].status,'completed');
+  console.log('PASS: assigned staff start/complete, cross-staff denial, post-start cancellation denial, lifecycle audit and in-progress slot locking.');
+  await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end()]);
 
   // Only assigned, active staff may start and complete their own service.
   // A started service remains an active conflict and cannot be customer-cancelled.
