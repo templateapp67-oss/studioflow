@@ -71,6 +71,7 @@ has(config, "no owner-approved salon service catalogue", "Missing salon facts mu
 has(config, "Do not invent, estimate, infer, or quote", "The agent must not invent salon facts.");
 has(config, 'retrieval_mode: "full_document"', "The verified-information boundary must not depend on an unconfigured embeddings provider.");
 has(config, "document_uuids", "The knowledge document must be attached to the receptionist flow.");
+has(config, "verify refreshed verified-information knowledge document", "After replacing knowledge content, fetch fresh processing status instead of reusing stale document metadata.");
 has(config, "## 5. Subscription plans and prices", "SalonOS plan prices must be available to knowledge retrieval.");
 has(config, "complete public website knowledge base", "The Dograh knowledge document must cover the complete public website.");
 has(config, "Before answering any factual question about NEXORA", "All Nexora website topics must require knowledge retrieval.");
