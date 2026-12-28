@@ -11,7 +11,20 @@
   const isPublishedTenant = Boolean(document.querySelector(
     'meta[name="nexora-public-tenant-storefront"][content="true"]'
   ));
-  if (window.location.pathname !== '/' && !isPublishedTenant) return;
+  const publicMarketingPaths = new Set([
+    '/',
+    '/pricing',
+    '/salon-os',
+    '/about',
+    '/salon-onboarding',
+    '/salon-growth',
+    '/partner-rewards',
+    '/growth-partner-rewards',
+    '/privacy'
+  ]);
+  const normalizedPath = window.location.pathname.replace(/\\/+$/, '') || '/';
+  const isPublicMarketingPage = publicMarketingPaths.has(normalizedPath);
+  if (!isPublicMarketingPage && !isPublishedTenant) return;
 
   const publicQueryKeys = new Set([
     'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
