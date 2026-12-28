@@ -70,7 +70,7 @@ export function isDograhLandingRequest(rawUrl, hostname, method = 'GET', allowPu
       : new URL(String(rawUrl || '/'), 'https://nexorasalon.online');
     const privateKeys = new Set(PRIVATE_ROOT_QUERY_KEYS);
     const isPublicRoot = url.pathname === '/';
-    const isPublicTenant = allowPublicTenant && url.pathname !== '/';
+    const isPublicTenant = allowPublicTenant && (url.pathname !== '/' || ['site', 's', 'subdomain'].some((key) => url.searchParams.has(key)));
     const hasOnlySafeQuery = [...url.searchParams.keys()].every((key) =>
       DOGRAH_PUBLIC_QUERY_KEYS.has(key.toLowerCase())
       || (isPublicTenant && ['path', 'site', 's', 'subdomain'].includes(key.toLowerCase()))
