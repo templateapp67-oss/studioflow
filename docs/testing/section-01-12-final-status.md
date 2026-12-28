@@ -3,13 +3,13 @@
 > **2026-12-27 update (supersedes the earlier candidate snapshot below):** production records **336** applied versions and the live Worker reports `24cf831f9c06c1b586c95350f9b11c56193d885e` (current `main`; Production run 52147996005 succeeded). This branch reconciled both ledgers — four legacy records now carry owner attestation from the owner-authorized PR #388 merge, seven applied dependency repairs plus `salon_wa_hub` are in the observed ledger (53 entries), and one candidate remains pending (`20261227181932_studioflow_revoked_session_guard.sql`). Read-only live counts on 2026-12-27: Resend 73 processed delivery webhooks / 13 delivered payment receipts; Razorpay booking payments 32 orders / 14 captured but **0 subscription orders**; WhatsApp **0 messages**; the revoked-session guard is **not deployed**. Verdict stays **NO-GO**; evidence: [`evidence/2026-12-27-live-proof-and-parity-attempt.json`](evidence/2026-12-27-live-proof-and-parity-attempt.json).
 
 
-**Status: NOT VERIFIED — release verdict NO-GO.** This is a local-candidate handoff plus read-only production evidence, not release approval or an independent Section 12 certification. This session opened PR #389 and ran its hosted CI (every workflow concludes success at the current head `cc277699`); it also performed read-only production observations on 2026-12-27. No merge, production migration, production data mutation, provider call/charge or Edge/Worker deployment was performed.
+**Status: NOT VERIFIED — release verdict NO-GO.** This is a local-candidate handoff plus read-only production evidence, not release approval or an independent Section 12 certification. This session opened PR #389 and ran its hosted CI (every workflow concludes success at the ledger commit `e01108e`); it also performed read-only production observations on 2026-12-27. No merge, production migration, production data mutation, provider call/charge or Edge/Worker deployment was performed.
 
 Superseding detail: [`../audits/2026-12-26-release-readiness-final-audit.md`](../audits/2026-12-26-release-readiness-final-audit.md). Scenario-level rows: [`nexora-section11-test-matrix.md`](nexora-section11-test-matrix.md).
 
 ## Candidate identity
 
-- Branch: `arena/ff1b3c47-studioflow`; base `0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8`, audited head `cc277699ddbe106f7208ef5bde7fc79e4580e76c`.
+- Branch: `arena/ff1b3c47-studioflow`; base `0ec4c3228c81ad5a6828c073ca2b4ddfabbbfbc8`, audited head `e01108e70cb525495c7d3bd932a8146c4af633be`.
 - Pull request: [#389](https://github.com/templateapp67-oss/studioflow/pull/389) — open, unmerged.
 - This pass changed documentation, evidence, migration-ledger records and one selftest fixture bootstrap (no gate assertions relaxed); application source and migration SQL are unchanged by this session.
 - Local environment: sandbox Linux, Node v22.22.3, `npm ci` lockfile install.
@@ -32,7 +32,7 @@ Superseding detail: [`../audits/2026-12-26-release-readiness-final-audit.md`](..
 | `verify-supabase.mjs` | **BLOCKED** | disposable staging target unset |
 | `verify-postgres-booking-concurrency.mjs` | **PASS (hosted)** | hosted disposable PostgreSQL, job 160574876972 on `924db29`; no local PostgreSQL |
 | Playwright suites | **PASS (hosted)** | Chromium + Firefox + WebKit on the exact commit, [job 160574877161](https://github.com/templateapp67-oss/studioflow/actions/runs/51935783246/job/160574877161); sandbox browser still blocked |
-| Hosted exact-SHA checks | **PASS** | Every workflow on head `cc277699` concludes success (CI, Cloudflare Preview CI, Security scans, dependency audit, Cloudflare Bun, Supabase Preview, Release gate). Earlier head `924db29` also passed the Release gate. Only the duplicate dashboard `Supabase Preview` integration reports `skipping` |
+| Hosted exact-SHA checks | **PASS** | Every workflow on head `e01108e` concludes success (CI, Cloudflare Preview CI, Security scans, dependency audit, Cloudflare Bun, Supabase Preview, Release gate). Earlier head `924db29` also passed the Release gate. Only the duplicate dashboard `Supabase Preview` integration reports `skipping` |
 
 The 10 skipped suites are prerequisite-gated, not passes: `verify-supabase`, `verify-booking-preview-browser`, `verify-live-seo-http`, `verify-nexora-interaction-responsiveness`, `verify-nexora-responsive-browser`, `verify-nexora-subscription-browser-e2e`, `verify-postgres-booking-concurrency`, `verify-preview-browser-e2e`, `verify-production-schema-parity`, `verify-qa-cross-browser`.
 

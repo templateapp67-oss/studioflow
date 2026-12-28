@@ -4,7 +4,7 @@
   "observedAt": "2026-12-27T18:40:00Z",
   "branch": "arena/ff1b3c47-studioflow",
   "pullRequest": "https://github.com/templateapp67-oss/studioflow/pull/389",
-  "candidateHead": "cc277699ddbe106f7208ef5bde7fc79e4580e76c",
+  "candidateHead": "e01108e70cb525495c7d3bd932a8146c4af633be",
   "method": "Read-only. Sandbox network probes with curl; out-of-band HTTPS GET through the page-fetch tool for the public host; read-only aggregate SELECTs through the Arena Supabase connector (no row payloads, no PII); GitHub API metadata. No migration, DDL, DML, provider call, deploy, merge or secret read.",
   "notPerformed": [
     "No Razorpay/Resend/Meta API request was made; the sandbox cannot reach those hosts and no plaintext credential was read or used.",
@@ -257,5 +257,42 @@
       }
     ],
     "interpretation": "Version parity is exact: 337 local executable sources = 336 applied versions + 1 unapplied candidate (the revoked-session guard). The published main ledger still lists the seven repairs as pending; this branch records them in the observed ledger and leaves only the guard pending, without editing main."
+  },
+  "hostedValidationOnLedgerCommit": {
+    "head": "e01108e70cb525495c7d3bd932a8146c4af633be",
+    "runs": [
+      {
+        "workflow": "CI",
+        "id": "52211237931",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "Cloudflare Preview CI (three-engine browser job)",
+        "id": "52211237867",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "Release gate",
+        "id": "52211237907",
+        "conclusion": "success",
+        "detail": "PASS, 0 blockers, 3 warnings"
+      },
+      {
+        "workflow": "Security scans",
+        "id": "52211237866",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "StudioFlow dependency audit",
+        "id": "52211237876",
+        "conclusion": "success"
+      },
+      {
+        "workflow": "Supabase Preview",
+        "id": "52211237891",
+        "conclusion": "success"
+      }
+    ],
+    "note": "This is the commit that carries the ledger reconciliation and the parity-selftest bootstrap. Any later commit in the pull request is documentation-only."
   }
 }
