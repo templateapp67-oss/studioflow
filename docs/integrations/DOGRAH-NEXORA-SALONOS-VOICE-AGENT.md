@@ -84,7 +84,7 @@ Dograh-related repository CI performs offline verification only and never requir
 
 ## Website embed
 
-The current PR branch loads `public/dograh-widget-loader.js` only for the HTTPS public home document on the exact host `nexorasalon.online`, without query parameters. Storefront, customer, owner, and other paths remain excluded. The browser loader also refuses auth callback fragments, persisted or legacy auth storage keys, and unavailable storage. It uses the existing Dograh-generated embed URL and sends only the public origin/path plus the India-local date as initial context. It deliberately does not send URL query parameters or fragments.
+The current integration loads the existing Dograh-generated embed URL on the HTTPS Nexora public homepage and published tenant storefront SSR pages on the exact canonical host `nexorasalon.online`. The tenant SSR document adds a marker only after the published public-site lookup succeeds; customer, owner, admin, staff, preview, and other routes remain excluded. The browser loader also refuses auth callback fragments, persisted or legacy auth storage keys, and unavailable storage. It sends only the public origin/path plus the India-local date as initial context; it never forwards URL query parameters or fragments.
 
 In Dograh Settings → Add to Website → Configure Widget, verify and save:
 
@@ -96,6 +96,8 @@ In Dograh Settings → Add to Website → Configure Widget, verify and save:
 6. Save Configurations. Then confirm the generated embed URL belongs to workflow 16972 and its token matches the loader on the PR branch.
 
 The embed token is designed to be browser-visible. Its key security boundary is Dograh's Allowed Domains list; it is not an admin API key. Never place a Dograh API key or Google API key in the widget URL, browser JavaScript, GitHub source, workflow prompt, or chat.
+
+The public launcher is accompanied by a light-mode disclosure: the assistant is AI-only, cannot book or store appointments, and cannot confirm unverified prices or hours. It directs visitors to the salon's officially published contact channels for confirmed bookings. The loader subscribes to Dograh's documented `onError` and `onStatusChange` callbacks; microphone/device permission failures show an English/Hinglish recovery message without attempting to request microphone access before the visitor clicks the widget.
 
 Dograh documents that voice embeds require HTTPS or localhost, use WebRTC/microphone access, and start only after the visitor clicks the floating voice control. An empty Allowed Domains list allows all sites and is not acceptable for production. See [Dograh Add to Website](https://docs.dograh.com/voice-agent/add-to-website).
 

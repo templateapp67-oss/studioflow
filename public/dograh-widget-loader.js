@@ -1,16 +1,27 @@
 /**
- * Loads the Nexora Salon Dograh voice widget on the canonical website only.
- * Preview hosts and local QA runs intentionally do not contact Dograh Cloud.
+ * Loads the published Nexora Salon AI Receptionist widget on public Nexora
+ * landing/storefront documents only. Dograh owns the generated embed token and
+ * widget UI; this bootstrap adds a truthful disclosure and recoverable errors.
  */
 (() => {
   const DOGRAH_WIDGET_HOST = 'nexorasalon.online';
   if (window.location.hostname.toLowerCase() !== DOGRAH_WIDGET_HOST) return;
-  if (window.location.protocol !== 'https:' || window.location.pathname !== '/') return;
-  const publicQueryKeys = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'ref', 'source', 'campaign']);
+  if (window.location.protocol !== 'https:') return;
+
+  const isPublishedTenant = Boolean(document.querySelector(
+    'meta[name="nexora-public-tenant-storefront"][content="true"]'
+  ));
+  if (window.location.pathname !== '/' && !isPublishedTenant) return;
+
+  const publicQueryKeys = new Set([
+    'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+    'gclid', 'fbclid', 'ref', 'source', 'campaign'
+  ]);
   const queryKeys = [...new URLSearchParams(window.location.search).keys()];
-  if (window.location.protocol !== 'https:' || window.location.pathname !== '/' || queryKeys.some((key) => !publicQueryKeys.has(key.toLowerCase()))) return;
-  // An auth callback fragment or stored session can cause the root router to
-  // hydrate into a private workspace. Never introduce vendor JS in that case.
+  if (queryKeys.some((key) => !publicQueryKeys.has(key.toLowerCase())
+    && !(isPublishedTenant && ['site', 's', 'subdomain'].includes(key.toLowerCase())))) return;
+
+  // Never inject vendor code into an authenticated/app session or auth callback.
   if (window.location.hash && !/^#[a-z][a-z0-9_-]*$/i.test(window.location.hash)) return;
   try {
     for (const storage of [window.localStorage, window.sessionStorage]) {
@@ -20,15 +31,74 @@
       }
     }
   } catch {
-    return; // Fail closed when browser storage is unavailable.
+    return;
   }
   if (document.getElementById('dograh-widget')) return;
 
+  const disclosure = document.createElement('aside');
+  disclosure.id = 'nexora-dograh-disclosure';
+  disclosure.setAttribute('role', 'note');
+  disclosure.setAttribute('aria-label', 'AI voice assistant information');
+  disclosure.style.cssText = [
+    'position:fixed',
+    'right:16px',
+    'bottom:82px',
+    'z-index:2147483000',
+    'width:min(290px,calc(100vw - 32px))',
+    'box-sizing:border-box',
+    'padding:10px 12px',
+    'border:1px solid #e5e7eb',
+    'border-radius:12px',
+    'background:#ffffff',
+    'color:#374151',
+    'box-shadow:0 4px 18px rgba(15,23,42,.10)',
+    'font:12px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+    'text-align:left',
+    'color-scheme:light'
+  ].join(';');
+  const disclosureText = document.createElement('p');
+  disclosureText.style.cssText = 'margin:0';
+  disclosureText.textContent = 'AI voice assistant only. It cannot book or store appointments, or confirm unverified prices or hours. For confirmed bookings, use the salon’s officially published contact channels.';
+  const errorText = document.createElement('p');
+  errorText.id = 'nexora-dograh-error';
+  errorText.setAttribute('role', 'status');
+  errorText.setAttribute('aria-live', 'polite');
+  errorText.style.cssText = 'display:none;margin:7px 0 0;color:#9f1239;font-weight:600';
+  disclosure.appendChild(disclosureText);
+  disclosure.appendChild(errorText);
+
+  const showError = (message) => {
+    errorText.textContent = message;
+    errorText.style.display = 'block';
+  };
+  const registerWidgetCallbacks = () => {
+    const api = window.DograhWidget;
+    if (!api) return false;
+    if (typeof api.onError === 'function') {
+      api.onError((error) => {
+        const detail = String(error && error.message || '').toLowerCase();
+        if (/permission|microphone|mic|notallowed|getusermedia|audio input|device/.test(detail)) {
+          showError('Microphone access blocked/unavailable. Chrome Site Settings → Microphone ko Allow karein, phir Retry karein. / Allow microphone access in browser settings, then retry.');
+        } else {
+          showError('Voice connection could not start. Please check your connection and tap Retry. / Voice call connect nahi hui; connection check karke Retry karein.');
+        }
+      });
+    }
+    if (typeof api.onStatusChange === 'function') {
+      api.onStatusChange((status) => {
+        if (status === 'connected') {
+          errorText.textContent = '';
+          errorText.style.display = 'none';
+        }
+      });
+    }
+    return true;
+  };
+
   const widgetScript = document.createElement('script');
   widgetScript.id = 'dograh-widget';
+  // Existing dashboard-generated Configure Widget URL/token is preserved.
   widgetScript.src = 'https://app.dograh.com/embed/dograh-widget.js?token=emb_TdCPjUtp0YNpfRwoOmrFEE_0FY-uDnr6GQ4QBWOOsbU&environment=production&apiEndpoint=https://api.dograh.com';
-  // Context is visitor-controlled in Dograh. Never forward URL query strings
-  // or fragments, which may contain booking identifiers or temporary tokens.
   const publicPageUrl = window.location.origin + window.location.pathname;
   const todayInIndia = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   widgetScript.setAttribute('data-dograh-context', JSON.stringify({
@@ -36,5 +106,18 @@
     today: todayInIndia
   }));
   widgetScript.async = true;
+  widgetScript.addEventListener('load', () => {
+    if (registerWidgetCallbacks()) return;
+    let attempts = 0;
+    const retry = () => {
+      if (registerWidgetCallbacks() || ++attempts >= 30) return;
+      window.setTimeout(retry, 100);
+    };
+    window.setTimeout(retry, 100);
+  });
+  widgetScript.addEventListener('error', () => {
+    showError('Voice assistant could not load. Please refresh the page and try again. / Voice assistant load nahi hua; page refresh karke dobara try karein.');
+  });
   (document.head || document.body || document.documentElement).appendChild(widgetScript);
+  (document.body || document.documentElement).appendChild(disclosure);
 })();

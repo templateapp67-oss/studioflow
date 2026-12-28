@@ -171,7 +171,7 @@ export async function startServer(options: ServerStartOptions = {}) {
       && isVoiceSalonAllowed(storefrontSlug),
     );
     const allowSameOriginFraming = isFrameableRootRequest(req.originalUrl, req.method);
-    const allowDograhWidget = isDograhLandingRequest(requestUrl, hostname, req.method);
+    const allowDograhWidget = isDograhLandingRequest(requestUrl, hostname, req.method, Boolean(storefrontSlug));
     const headerOptions = {
       allowSameOriginFraming,
       allowMicrophone: allowlistedTestStorefront || allowDograhWidget,
