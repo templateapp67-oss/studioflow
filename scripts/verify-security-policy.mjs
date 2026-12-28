@@ -97,6 +97,20 @@ requires('manifest-src', ["'self'"]);
 
 // Dograh is enabled only by the Cloudflare-hosted canonical Nexora request.
 // The default policy remains microphone-deny and does not trust Dograh origins.
+for (const [path, host, method, expected] of [
+  ['/', 'nexorasalon.online', 'GET', true],
+  ['/', 'NEXORASALON.ONLINE', 'HEAD', true],
+  ['/?utm_source=google&utm_campaign=winter', 'nexorasalon.online', 'GET', true],
+  ['/?ref=partner-123', 'nexorasalon.online', 'GET', true],
+  ['/?owner=1', 'nexorasalon.online', 'GET', false],
+  ['/?gclid=abc&app=customer', 'nexorasalon.online', 'GET', false],
+  ['/?site=public', 'nexorasalon.online', 'GET', false],
+  ['/customer-app', 'nexorasalon.online', 'GET', false],
+  ['/', 'nexorasalon.online.evil.example', 'GET', false],
+  ['/', 'nexorasalon.online', 'POST', false],
+]) {
+  assert.equal(isDograhLandingRequest(path, host, method), expected, `Dograh CSP eligibility: ${method} ${host}${path}`);
+}
 const defaultRuntimeHeaders = securityHeaders();
 assert.ok(defaultRuntimeHeaders['Permissions-Policy'].includes('microphone=()'));
 assert.ok(!defaultRuntimeHeaders['Content-Security-Policy'].includes('https://app.dograh.com'));
@@ -107,6 +121,7 @@ const dograhCspDirectives = new Map(dograhRuntimeHeaders['Content-Security-Polic
   return [name, new Set(values)];
 }));
 assert.ok(dograhCspDirectives.get('script-src')?.has('https://app.dograh.com'), 'Dograh widget loader origin must be allowed only when enabled');
+assert.equal(dograhRuntimeHeaders['Content-Security-Policy'].split('https://app.dograh.com').length - 1, 1, 'Dograh script source must appear once');
 assert.ok(dograhCspDirectives.get('connect-src')?.has('https://api.dograh.com'), 'Dograh session API must be allowed only when enabled');
 assert.ok(dograhCspDirectives.get('connect-src')?.has('wss://api.dograh.com'), 'Dograh WebRTC signalling must be allowed only when enabled');
 assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('microphone=(self)'), 'Dograh voice must be allowed to request microphone access from the host page');
@@ -125,6 +140,7 @@ assert.ok(serverSecuritySource.includes('isDograhLandingRequest(requestUrl, host
 for (const [path, hostname, method, expected] of [
   ['/', 'nexorasalon.online', 'GET', true],
   ['/', 'nexorasalon.online', 'HEAD', true],
+  ['/?owner=1', 'nexorasalon.online', 'GET', false],
   ['/?utm_source=google&utm_campaign=winter', 'nexorasalon.online', 'GET', true],
   ['/?ref=partner-123', 'nexorasalon.online', 'GET', true],
   ['/?owner=1', 'nexorasalon.online', 'GET', false],

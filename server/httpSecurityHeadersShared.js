@@ -58,6 +58,7 @@ export function isFrameableRootRequest(rawUrl, method = 'GET') {
   return Boolean(validSlug(requestedSlug));
 }
 
+// The vendor script is allowed only on the public marketing home document.
 // Dograh is enabled only on the canonical public homepage. Permit only known
 // marketing attribution parameters; private/app/auth query keys stay blocked.
 export function isDograhLandingRequest(rawUrl, hostname, method = 'GET') {
@@ -108,7 +109,7 @@ export function contentSecurityPolicy(options = {}) {
     "object-src 'none'",
     allowSameOriginFraming ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     "form-action 'self' https://*.supabase.co https://*.razorpay.com",
-    "script-src 'self' https://checkout.razorpay.com https://unpkg.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms https://c.bing.com https://embed.tawk.to https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js",
+    `script-src 'self' https://checkout.razorpay.com https://unpkg.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms https://c.bing.com https://embed.tawk.to https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://embed.tawk.to/_s/v4/app/",
     "style-src-attr 'unsafe-inline'",

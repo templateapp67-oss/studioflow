@@ -5,6 +5,7 @@
 (() => {
   const DOGRAH_WIDGET_HOST = 'nexorasalon.online';
   if (window.location.hostname.toLowerCase() !== DOGRAH_WIDGET_HOST) return;
+  if (window.location.protocol !== 'https:' || window.location.pathname !== '/') return;
   const publicQueryKeys = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'ref', 'source', 'campaign']);
   const queryKeys = [...new URLSearchParams(window.location.search).keys()];
   if (window.location.protocol !== 'https:' || window.location.pathname !== '/' || queryKeys.some((key) => !publicQueryKeys.has(key.toLowerCase()))) return;
