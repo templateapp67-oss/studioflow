@@ -956,7 +956,7 @@ const expireUnpaidHolds=async()=>{
       return respond({booking:data});
     }
     if(body.action==='status')return respond({configured:creds.configured,webhookConfigured:!!creds.webhookSecret,mode:creds.mode});
-    if(!creds.configured)return respond({error:'Platform payment gateway is not configured. The platform owner must add Razorpay credentials.'},503);
+    if(!creds.configured&&!['create','reconcile'].includes(body.action))return respond({error:'Platform payment gateway is not configured. The platform owner must add Razorpay credentials.'},503);
 
     if(body.action==='refundBooking'){
       if(typeof body.bookingId!=='string')return respond({error:'Booking reference required'},400);
@@ -989,20 +989,76 @@ const expireUnpaidHolds=async()=>{
       if(booking.status==='confirmed'&&Number(booking.payload?.servicePrice)===0){
         return respond({error:'This ₹0 discounted booking is already confirmed without Razorpay payment.'},409);
       }
-      if(booking.status!=='pending'||!booking.hold_expires_at||new Date(booking.hold_expires_at).getTime()<=Date.now())return respond({error:'Reservation expired. Choose another slot.'},409);
       const webOnlineCheckout=booking.web_checkout_method==='online';
-      if(webOnlineCheckout&&!webOnline)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
       const totalAmountPaise=Math.max(0,Math.round((Number(booking.payload?.servicePrice)||0)*100));
       const amount=depositPaise(booking.payload?.servicePrice);
       if(!Number.isSafeInteger(amount)||amount<100)return respond({error:'Service price is too low for online payment'},400);
-      const remainingAmountPaise=Math.max(0,totalAmountPaise-amount);
+
       const {data:existingOrder,error:lookupError}=await service.from('studioflow_payment_orders')
         .select('*').eq('booking_id',booking.id).maybeSingle();
       if(lookupError)return respond({error:'Payment status is temporarily unavailable. Recheck before retrying.'},503);
       let order=existingOrder;
+
+      const attributeMarketplaceBooking=async()=>{
+        if(!webOnlineCheckout)return true;
+        const {error:attributionError}=await service.rpc('studioflow_attribute_marketplace_checkout',{p_booking:booking.id});
+        if(attributionError){
+          safeLogger.error('studioflow_marketplace_booking_attribution_failed',{bookingId:booking.id});
+          return false;
+        }
+        return true;
+      };
+
       if(order&&['refund_required','refunding','refunded','refund_failed'].includes(order.status)){
-        return respond({error:'This reservation can no longer accept a new payment. Choose another slot.'},409);
+        return respond({error:'This reservation can no longer accept a new payment. Check the refund status before retrying.'},409);
       }
+      if(order){
+        if(!/^order_[a-zA-Z0-9]+$/.test(order.order_id)||order.amount_paise!==amount||order.currency!=='INR'){
+          return respond({error:'A different payment already exists for this booking. Recheck its payment status.'},409);
+        }
+        if(order.status==='captured'){
+          if(booking.status==='cancelled'){
+            return respond({error:'This reservation is cancelled. Check the original payment and refund status; do not pay again.'},409);
+          }
+          if(!order.payment_id||!order.verified_at){
+            return respond({error:'Payment is recorded but its verification is incomplete. Check payment status before retrying.'},503);
+          }
+          if(!await attributeMarketplaceBooking()){
+            return respond({error:'Marketplace booking attribution could not be verified. Do not pay again; retry status recovery.'},503);
+          }
+          return respond({alreadyPaid:true});
+        }
+        if(order.status!=='created'){
+          return respond({error:'This payment is in a state that cannot accept another checkout. Recheck its status before retrying.'},409);
+        }
+
+        // A successful capture may have reached Razorpay before the browser or
+        // webhook updated our ledger. Reconcile the existing order before ever
+        // returning it to Checkout again.
+        const payments=await provider('orders/'+encodeURIComponent(order.order_id)+'/payments');
+        const captured=(payments.items||[]).find((payment:any)=>payment.status==='captured');
+        if(captured){
+          if(captured.currency!=='INR'||Number(captured.amount)!==Number(order.amount_paise)){
+            safeLogger.error('studioflow_booking_capture_mismatch',{bookingId:booking.id,orderId:order.order_id});
+            return respond({error:'A captured payment does not match this booking. Do not pay again; contact salon support.'},409);
+          }
+          const settled=await settle(order.order_id,String(captured.id||''));
+          if(settled?.refund_required){
+            return respond({refund_required:true,refunded:settled.refunded===true});
+          }
+          if(!await attributeMarketplaceBooking()){
+            return respond({error:'Marketplace booking attribution could not be verified. Do not pay again; retry status recovery.'},503);
+          }
+          return respond({alreadyPaid:true});
+        }
+      }
+
+      if(!creds.configured)return respond({error:'Platform payment gateway is not configured. The platform owner must add Razorpay credentials.'},503);
+      if(booking.status!=='pending'||!booking.hold_expires_at||new Date(booking.hold_expires_at).getTime()<=Date.now()){
+        return respond({error:'Reservation expired. Choose another slot.'},409);
+      }
+      if(webOnlineCheckout&&!webOnline)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
+      const remainingAmountPaise=Math.max(0,totalAmountPaise-amount);
       if(!order){
         const created=await provider('orders',{method:'POST',body:JSON.stringify({
           amount,currency:'INR',receipt:String(booking.id).replace(/-/g,'').slice(0,40),payment_capture:1,
@@ -1018,11 +1074,14 @@ const expireUnpaidHolds=async()=>{
         if(result.error)throw new Error('Reservation changed. Choose another slot before paying.');
         order=result.data;
       }
-      if(!order||!/^order_[a-zA-Z0-9]+$/.test(order.order_id)||order.amount_paise!==amount)
+      if(!order||!/^order_[a-zA-Z0-9]+$/.test(order.order_id)||order.amount_paise!==amount||order.currency!=='INR')
         return respond({error:'A different payment already exists for this booking. Recheck its payment status.'},409);
-      if(webOnlineCheckout&&expectedWebMode==='test'&&creds.key.startsWith('rzp_test_')){
-        const {error:attributionError}=await service.rpc('studioflow_attribute_marketplace_checkout',{p_booking:booking.id});
-        if(attributionError)return respond({error:'Booking attribution could not be verified. Retry checkout.'},503);
+
+      // Attribution is internal ledger provenance, not a Razorpay transfer.
+      // It must be recorded for every eligible marketplace checkout in both
+      // Test and Live modes; the RPC safely returns false for ordinary salons.
+      if(!await attributeMarketplaceBooking()){
+        return respond({error:'Booking attribution could not be verified. Retry checkout before opening Razorpay.'},503);
       }
       return respond({
         keyId:creds.key,
