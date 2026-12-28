@@ -13,12 +13,12 @@ export function PlatformSections() {
           onBook={(selected) =>
             bookingAvailable ? onBook(selected) : booking()
           }
-          sections={[
+          sections={([
             "share",
             "social",
             "loyalty",
             "policies",
-          ].filter((section) => visible[section])}
+          ] as const).filter((section) => visible[section])}
         />
       </div>
     </>

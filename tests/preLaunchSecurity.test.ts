@@ -12,7 +12,7 @@ test('enquiry replay is rejected, a different message is accepted', async () => 
   const db = new PGlite();
   await db.exec(`create table public.ink_enquiries(id uuid primary key default gen_random_uuid(), site_id uuid,
     name text, phone text, email text, message text, created_at timestamptz default now());`);
-  await db.exec(migration('20261227090000_studioflow_ink_enquiry_replay_guard'));
+  await db.exec(migration('20261229090000_studioflow_ink_enquiry_replay_guard'));
   const send = (phone: string, message: string) =>
     db.query('select public.submit_ink_enquiry($1,$2,$3,$4,$5)', [SITE, 'Asha', phone, '', message]);
   await send('98765 43210', 'Hello there');
@@ -30,7 +30,7 @@ test('booking burst cap patches the insert branch once and exempts the owner', a
       if length(new.phone)<10 then raise exception 'Enter a valid phone number'; end if;
       return new; end $$;
     create trigger v before insert on public.ink_bookings for each row execute function studioflow_ink_private.validate_booking_write();`);
-  const sql = migration('20261227090100_studioflow_ink_booking_burst_cap');
+  const sql = migration('20261229090100_studioflow_ink_booking_burst_cap');
   await db.exec(sql);
   await db.exec(sql);
   const book = (n: number) => db.query('insert into public.ink_bookings(site_id,phone) values($1,$2)', [SITE, `90000000${n + 10}`]);

@@ -216,6 +216,7 @@ export interface PendingBookingFlowDraft {
   notes?: string;
   demo?: boolean;
   marketplace?: boolean;
+  voiceAdvance?: boolean;
   savedAt: number;
 }
 
@@ -260,6 +261,7 @@ export function consumePendingBookingFlow(demo = false): PendingBookingFlowDraft
       notes: typeof parsed.notes === 'string' ? parsed.notes : '',
       demo: Boolean(parsed.demo),
       ...(parsed.marketplace === true ? { marketplace: true } : {}),
+      ...(parsed.voiceAdvance === true ? { voiceAdvance: true } : {}),
       savedAt: parsed.savedAt,
     };
   } catch {

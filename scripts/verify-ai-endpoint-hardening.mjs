@@ -378,7 +378,7 @@ const alive = async () => (await fetch(`http://127.0.0.1:${port}/api/health`)).o
     assert.ok(await alive(), 'the server survived a non-object body');
 
     // P1: owner generators require a session.
-    for (const route of ['/api/generate-bio', '/api/generate-promo-copy', '/api/generate-promo-image', '/api/veda-website-content']) {
+    for (const route of ['/api/generate-bio', '/api/generate-promo-copy', '/api/generate-promo-image', '/api/veda-website-content', '/api/website-guide']) {
       const anonymous = await post(route, { businessName: 'Test' });
       assert.equal(anonymous.status, 401, `${route} requires a session`);
       assert.equal((await anonymous.json()).code, 'auth_required', `${route} reports auth_required`);
@@ -460,7 +460,7 @@ assert.deepEqual(
 );
 assert.ok(serverSource.includes('installProcessGuards()'), 'process guards are installed at boot');
 assert.ok(serverSource.includes('app.use(apiErrorHandler())'), 'a terminal error handler is registered');
-for (const route of ['/api/generate-bio', '/api/generate-promo-copy', '/api/generate-promo-image', '/api/veda-website-content']) {
+for (const route of ['/api/generate-bio', '/api/generate-promo-copy', '/api/generate-promo-image', '/api/veda-website-content', '/api/website-guide']) {
   assert.match(
     serverSource,
     new RegExp(`app\\.post\\("${route}", strictBody\\([^)]+\\), requireSignedIn, aiLimiters\\.`),

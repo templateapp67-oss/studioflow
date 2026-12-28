@@ -50,7 +50,7 @@ export interface BusinessTypeOption {
   description?: string;
   paletteName: string;
   badge: string;
-  defaultServices: Array<{ name: string; price: number; duration: number; category: string }>;
+  defaultServices: Array<{ name: string; price: number | null; duration: number; category: string }>;
   /** NEXORA catalogue metadata, mirrored from lib/nexoraTemplateCatalogue.ts. */
   displayName?: string;
   categoryId?: string;
