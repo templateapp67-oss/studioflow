@@ -8,7 +8,7 @@ export interface SecurityHeaderOptions {
   allowOfflineSupabasePreview?: boolean;
 }
 
-export function isDograhLandingRequest(rawUrl: string | URL, hostname: string, method?: string): boolean;
+export function isDograhLandingRequest(rawUrl: string | URL, hostname: string, method?: string, allowPublicTenant?: boolean): boolean;
 export function isFrameableRootRequest(rawUrl: string | URL, method?: string): boolean;
 export function isDograhLandingRequest(rawUrl: string | URL, hostname: string, method?: string): boolean;
 export function contentSecurityPolicy(options?: SecurityHeaderOptions): string;
