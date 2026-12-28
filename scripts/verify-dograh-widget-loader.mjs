@@ -30,7 +30,7 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
         setAttribute(name, value) {
           this.attributes[name] = value;
         },
-        addEventListener() {},
+        addEventListener(name, callback) { (this.listeners ||= {})[name] = callback; },
         appendChild(child) {
           (this.children ||= []).push(child);
         },
@@ -61,7 +61,7 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
     URLSearchParams,
   };
   vm.runInNewContext(source, context, { filename: 'dograh-widget-loader.js' });
-  return { appended, created };
+  return { appended, created, window };
 }
 
 {
@@ -106,6 +106,34 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
 {
   const { appended, created } = executeLoader({ hostname: 'nexorasalon.online', existingWidget: true });
   assert.equal(created.filter(element => element.id === 'dograh-widget').length, 0, 'an existing Dograh script must prevent duplicate injection');
+}
+
+{
+  const { created, window } = executeLoader({ href: 'https://nexorasalon.online/pricing' });
+  const script = created.find(element => element.id === 'dograh-widget');
+  const button = created.find(element => element.id === 'nexora-plan-assistant-button');
+  let statusListener;
+  let starts = 0;
+  let ends = 0;
+  window.DograhWidget = {
+    onStatusChange(callback) { statusListener = callback; },
+    onError() {},
+    start() { starts += 1; },
+    end() { ends += 1; },
+  };
+  script.listeners.load();
+  assert.equal(button.disabled, false, 'button enables after Dograh API is ready');
+  button.listeners.click();
+  assert.equal(starts, 1, 'first click starts the voice assistant');
+  statusListener('connecting');
+  button.listeners.click();
+  assert.equal(ends, 1, 'click while connecting ends the voice session');
+  statusListener('connected');
+  button.listeners.click();
+  assert.equal(ends, 2, 'click while connected ends the voice session');
+  statusListener('failed');
+  button.listeners.click();
+  assert.equal(starts, 2, 'click after failure retries the voice session');
 }
 
 for (const path of [
