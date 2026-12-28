@@ -312,7 +312,7 @@ try {
 
   const a=await connect(), b=await connect(), direct=await connect(), observer=await connect();
   await auth(a,alice); await auth(b,bob);
-  const web=(c,time,stylist='one')=>c.query('select public.studioflow_branch_book($1,$2) value',['race-salon',JSON.stringify({serviceId:'cut',stylistId:stylist,date,time,branchId,clientName:'Test Customer',clientPhone:'9876543210'})]);
+  const web=(c,time,stylist='one',request=crypto.randomUUID())=>c.query('select public.studioflow_branch_book($1,$2) value',['race-salon',JSON.stringify({serviceId:'cut',stylistId:stylist,date,time,branchId,requestId:request,clientName:'Test Customer',clientPhone:'9876543210'})]);
   const androidBook=(c,time,stylist='one',request=crypto.randomUUID())=>c.query('select public.studioflow_branch_android_book($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) value',['race-salon','["cut"]',date,time,stylist,'Test Customer','9876543210','',request,branchId]);
   const clean=async()=>{await setup.query('delete from public.studioflow_android_requests');await setup.query('delete from public.studioflow_payment_orders');await setup.query('delete from public.studioflow_bookings');};
   const count=async()=>Number((await setup.query("select count(*) n from public.studioflow_bookings where status in ('pending','confirmed') and (status='confirmed' or hold_expires_at is null or hold_expires_at>now())")).rows[0].n);
@@ -668,6 +668,19 @@ try {
   const retry=(await pending).value.rows[0].value;
   assert.equal(retry.id,first.id);assert.equal(await count(),1);
   console.log('PASS: concurrent identical request IDs return one reservation.');
+
+  // Website idempotency is the new Section 02 contract too: simultaneous
+  // retries using the same actor/request ID must replay the first booking.
+  await clean(); await auth(a,alice); await auth(b,alice); const webRequest=crypto.randomUUID();
+  await a.query('begin'); const webFirst=(await web(a,'09:00','one',webRequest)).rows[0].value;
+  pending=queryResult(web(b,'09:00','one',webRequest));
+  await assertBlocked(observer,b,a,pending,'concurrent identical website retries'); await a.query('commit');
+  const webRetry=(await pending).value;
+  assert.equal(webRetry.id,webFirst.id,'website replay returns the original booking');
+  assert.equal(await count(),1,'website retries create one real reservation');
+  await assert.rejects(web(b,'09:30','one',webRequest),/different booking payload/i,
+    'website request ID cannot be reused for a different booking payload');
+  console.log('PASS: website idempotency requires a valid request ID, replays concurrent identical retries, and rejects request-ID payload reuse.');
 
   await clean(); const demoRequest=crypto.randomUUID();
   const demo=(c,time)=>c.query('select public.studioflow_branch_demo_book($1,$2,$3,$4,$5,$6,$7,$8,$9) value',['race-salon','["cut"]',date,time,'one','Test Customer','9876543210',demoRequest,branchId]);
