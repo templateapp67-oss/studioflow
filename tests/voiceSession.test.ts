@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isVoiceBookingEntry, requestedVoiceBookingSlug } from '../src/lib/bookingDeepLink.ts';
 import {
   INITIAL_VOICE_SESSION,
   canStartVoiceSession,
@@ -717,4 +718,16 @@ test('Sarvam successful mocked SDK session notifies permission, waits for connec
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+// Voice checkout links are only public navigation hints; the real booking flow still validates availability and identity.
+
+test('voice checkout targets exactly one valid published-salon hint and rejects demo or booking-ID routes', () => {
+  assert.equal(requestedVoiceBookingSlug('?site=verified-salon&voice_booking=1'), 'verified-salon');
+  assert.equal(isVoiceBookingEntry('?tab=explore&voice_booking=1'), true);
+  for (const query of [
+    '?site=salon&voice_booking=1&demo=1', '?site=a&site=b&voice_booking=1',
+    '?site=https://evil.test&voice_booking=1', '?site=salon&voice_booking=1&voice_booking=1',
+    '?site=salon&voice_booking=1&booking=private', '?site=salon',
+  ]) assert.equal(requestedVoiceBookingSlug(query), '');
 });

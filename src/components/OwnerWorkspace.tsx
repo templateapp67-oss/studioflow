@@ -1,3 +1,5 @@
+import { WebsiteScreenGuide } from './WebsiteScreenGuide';
+import { editorGuideStage } from '../lib/websiteGuide';
 import { SalonNameInput } from './SalonNameInput';
 import {ClinicEnquiries} from './dermacure/ClinicEnquiries';
 import {AcademyEnquiriesPanel} from './vogue-noir/AcademyEnquiriesPanel';
@@ -101,6 +103,7 @@ type Props = {
   defaultOwnerModule?: number;
   /** Owner-only workspace section restored from the device's saved UI state. */
   initialModuleId?: number | null;
+  guideEnabled?: boolean;
 };
 
 const Field = ({ label, value, onChange, type = 'text' }: { label: string; value: string | number; onChange: (value: string) => void; type?: string }) => <label className="block"><span className="field-label">{label}</span><input type={type} value={value} onChange={(e) => onChange(e.target.value)} className="workspace-input" /></label>;
@@ -132,7 +135,7 @@ const Nav = ({id,label,icon,active,onClick,number}:{key?:React.Key;id:number;lab
 
 const ActionPage = ({ eyebrow, title, text, icon, action, onAction, secondary, onSecondary }: { eyebrow: string; title: string; text: string; icon: string; action: string; onAction: () => void; secondary?: string; onSecondary?: () => void }) => <section className="workspace-card action-page"><div className="action-icon"><span className="material-symbols-outlined">{icon}</span></div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="muted">{text}</p><div className="action-buttons"><button className="primary-action" onClick={onAction}>{action}</button>{secondary && <button className="secondary-action" onClick={onSecondary}>{secondary}</button>}</div></section>;
 
-export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner', defaultOwnerModule = 2, initialModuleId }) => {
+export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, syncError, accessRole = 'owner', defaultOwnerModule = 2, initialModuleId, guideEnabled = false }) => {
   const readLocationModule = useCallback(() => {
     const requested = new URLSearchParams(location.search).get('module');
     // No explicit ?module: staff land on their own operational home instead
@@ -298,6 +301,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
 
   const stepIndex=WEBSITE_EDIT_STEPS.findIndex(step=>step.id===active);
   const currentStep=WEBSITE_EDIT_STEPS[stepIndex];
+  const guideStage=editorGuideStage(active);
   // Role-level gating: staff roles only see modules their permissions allow.
   // The owner ('owner') sees everything, exactly as before.
   const visibleSteps=WEBSITE_EDIT_STEPS.filter(step=>canAccessModule(actorRole,step.id));
@@ -473,6 +477,8 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
               </button>
             )}
           </section>
+
+          {guideEnabled && actorRole==='owner' && activeAllowed && currentStep && guideStage && <WebsiteScreenGuide stage={guideStage} status={headerPublishing?'busy':headerPublishError||syncError?'blocked':published&&active===13?'published':'ready'} />}
 
           {activeAllowed ? (
             <div key={active} className="min-w-0">{renderContent()}</div>

@@ -42,3 +42,16 @@ export function customerBookingRecoveryPath(path: string): string {
   if (!target) return '';
   return target + '&role=customer&recovery=1';
 }
+
+/** A navigation-only flag. It never authorizes a booking or bypasses sign-in. */
+export function isVoiceBookingEntry(search: string): boolean {
+  const params = new URLSearchParams(search);
+  return params.getAll('voice_booking').length === 1 && params.get('voice_booking') === '1'
+    && !params.has('demo') && !params.has('booking');
+}
+
+export function requestedVoiceBookingSlug(search: string): string {
+  if (!isVoiceBookingEntry(search)) return '';
+  const sites = new URLSearchParams(search).getAll('site');
+  return sites.length === 1 && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(sites[0]) ? sites[0] : '';
+}
