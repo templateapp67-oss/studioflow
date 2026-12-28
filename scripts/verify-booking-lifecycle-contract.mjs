@@ -7,6 +7,7 @@ const action = read('src/components/BookingLifecycleActions.tsx');
 const owner = read('src/components/SaaSDashboard.tsx');
 const staff = read('src/components/staff/StaffWorkspacePage.tsx');
 const customer = read('src/components/customer/Appointments.tsx');
+const customerBookings = read('src/components/CustomerBookings.tsx');
 const modal = read('src/components/BookingModal.tsx');
 const types = read('src/types.ts');
 
@@ -50,6 +51,8 @@ assert.match(customer, /b\.status==='in_progress'/,
   'customer booking list recognises in-progress appointments');
 assert.match(customer, /filter==='In Progress'/,
   'customer can filter in-progress appointments');
+assert.match(customerBookings, /status === 'in_progress' \? 'In Progress'/,
+  'embedded customer booking list shows a human-readable in-progress status');
 assert.match(types, /status: 'confirmed' \| 'in_progress' \| 'completed'/,
   'shared appointment types include the persisted in-progress state');
 
