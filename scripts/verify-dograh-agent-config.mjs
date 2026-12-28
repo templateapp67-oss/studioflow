@@ -94,6 +94,8 @@ assert.doesNotMatch(
 has(config, "const WORKFLOW_ID = 16972;", "Only existing Dograh workflow 16972 may be changed.");
 has(config, 'const EMBED_HOST = "nexorasalon.online";', "The allowed host must remain exact.");
 has(config, "const workflowConfigurations = current.workflow_configurations || {};", "Knowledge updates must preserve the current workflow provider/model/voice settings.");
+has(config, 'await readFile(PUBLIC_PAGE_FAQ_DOCUMENT_PATH, "utf8")', "Dograh document construction must load the complete page-by-page FAQ source file.");
+has(config, 'BASE_VERIFIED_INFORMATION_DOCUMENT.trimEnd() + "\\n\\n" + PUBLIC_PAGE_FAQ_DOCUMENT.trim()', "Dograh upload must append all page FAQs to the base website knowledge document.");
 has(config, "existing Dograh provider, realtime model and voice settings were preserved", "Configuration output must confirm that model settings were left unchanged.");
 has(config, '/workflow/${WORKFLOW_ID}/publish', "The existing workflow must publish only after its draft is saved and validated.");
 
@@ -191,6 +193,48 @@ for (const required of [
 ]) {
   has(config, required, `Open-ended query handling is missing: ${required}`);
 }
+// All website FAQ sources are preserved page-by-page: static source arrays plus
+// the current published public.faqs snapshot. Enforce the per-page counts so a
+// page FAQ cannot silently disappear from the Dograh knowledge source.
+const pageFaqPath = "docs/integrations/DOGRAH-NEXORA-PUBLIC-PAGE-FAQ.md";
+assert.equal(existsSync(pageFaqPath), true, "The complete page-by-page FAQ source must be present.");
+const pageFaq = readFileSync(pageFaqPath, "utf8");
+for (const required of [
+  "## 1. Home — /",
+  "## 2. SalonOS product landing page — /salon-os",
+  "## 3. Pricing — /pricing",
+  "## 4. About Rogentara / NEXORA — /about",
+  "## 5. Salon onboarding — /salon-onboarding",
+  "## 6. Why NEXORA — /why-nexora",
+  "## 7. Growth Partner Rewards — /growth-partner-rewards",
+  "## 8. Public pages with no dedicated FAQ accordion",
+  "## 9. Exact source mapping and refresh rules",
+  "## 10. Completeness limits",
+  "public.faqs snapshot (15)",
+  "Source review date:** 2026-12-28",
+]) {
+  has(pageFaq, required, `Page-by-page FAQ source is missing: ${required}`);
+}
+const expectedPageFaqCounts = [
+  ["## 1. Home — /", "## 2. SalonOS product landing page — /salon-os", 14],
+  ["## 2. SalonOS product landing page — /salon-os", "## 3. Pricing — /pricing", 32],
+  ["## 3. Pricing — /pricing", "## 4. About Rogentara / NEXORA — /about", 17],
+  ["## 4. About Rogentara / NEXORA — /about", "## 5. Salon onboarding — /salon-onboarding", 5],
+  ["## 5. Salon onboarding — /salon-onboarding", "## 6. Why NEXORA — /why-nexora", 5],
+  ["## 6. Why NEXORA — /why-nexora", "## 7. Growth Partner Rewards — /growth-partner-rewards", 6],
+  ["## 7. Growth Partner Rewards — /growth-partner-rewards", "## 8. Public pages with no dedicated FAQ accordion", 5],
+];
+for (const [startHeading, endHeading, expectedCount] of expectedPageFaqCounts) {
+  const start = pageFaq.indexOf(startHeading);
+  const end = pageFaq.indexOf(endHeading, start + startHeading.length);
+  assert.ok(start >= 0 && end > start, `Page FAQ section boundaries are missing: ${startHeading}`);
+  const section = pageFaq.slice(start, end);
+  const actualCount = (section.match(/^\\*\\*Q:/gm) || []).length;
+  assert.equal(actualCount, expectedCount, `${startHeading} must contain exactly ${expectedCount} source Q&As; got ${actualCount}.`);
+}
+const totalPageFaqQuestions = (pageFaq.match(/^\\*\\*Q:/gm) || []).length;
+assert.equal(totalPageFaqQuestions, 84, `The complete FAQ source inventory must contain 84 entries; got ${totalPageFaqQuestions}.`);
+
 const openEndedQaPath = "docs/integrations/DOGRAH-NEXORA-WEBSITE-ASSISTANT-QA.md";
 assert.equal(existsSync(openEndedQaPath), true, "The internal open-ended assistant QA corpus must be present.");
 const openEndedQa = readFileSync(openEndedQaPath, "utf8");
