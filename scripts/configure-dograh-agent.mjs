@@ -276,9 +276,9 @@ async function ensureRealtimeModelConfiguration(providerConnectionUuid) {
   return named;
 }
 
-const VERIFIED_INFORMATION_DOCUMENT = \`# NEXORA SalonOS — complete public website knowledge base
+const VERIFIED_INFORMATION_DOCUMENT = `# NEXORA SalonOS — complete public website knowledge base
 
-\${KNOWLEDGE_MARKER}
+${KNOWLEDGE_MARKER}
 
 Knowledge snapshot date: 28 December 2026.
 Primary public source: https://nexorasalon.online/
@@ -573,7 +573,7 @@ This website AI receptionist is informational only unless a live connected booki
 - Treat website and product pricing source files as authoritative for current published data. The plan-entitlement matrix is authoritative for feature access.
 - Rebuild/reprocess this knowledge document after public website copy, prices, entitlements, contact details, or programme terms change.
 - Do not add sample salon template content as real salon facts. Do not infer missing legal policy or commercial commitments.
-\`;
+`;
 
 async function ensureKnowledgeDocument() {
   const listed = await api("/knowledge-base/documents?limit=100&offset=0", {
