@@ -71,9 +71,40 @@
     errorText.textContent = message;
     errorText.style.display = 'block';
   };
+  const planButton = document.createElement('button');
+  planButton.id = 'nexora-plan-assistant-button';
+  planButton.type = 'button';
+  planButton.textContent = 'प्लान जानें — AI से बात करें';
+  planButton.setAttribute('aria-label', 'Nexora SalonOS plans ke baare mein AI assistant se baat karein');
+  planButton.disabled = true;
+  planButton.style.cssText = [
+    'position:fixed',
+    'left:16px',
+    'bottom:18px',
+    'z-index:2147483001',
+    'max-width:calc(100vw - 32px)',
+    'padding:13px 18px',
+    'border:0',
+    'border-radius:999px',
+    'background:#171717',
+    'color:#ffffff',
+    'box-shadow:0 6px 22px rgba(0,0,0,.22)',
+    'font:600 14px/1.3 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+    'cursor:pointer'
+  ].join(';');
+
   const registerWidgetCallbacks = () => {
     const api = window.DograhWidget;
     if (!api) return false;
+    planButton.disabled = false;
+    if (typeof api.onStatusChange === 'function') {
+      api.onStatusChange((status) => {
+        planButton.textContent = status === 'connected' ? 'बातचीत समाप्त करें'
+          : status === 'connecting' ? 'कनेक्ट हो रहा है…'
+          : status === 'failed' ? 'फिर से बात करें'
+          : 'प्लान जानें — AI से बात करें';
+      });
+    }
     if (typeof api.onError === 'function') {
       api.onError((error) => {
         const detail = String(error && error.message || '').toLowerCase();
@@ -117,7 +148,25 @@
   });
   widgetScript.addEventListener('error', () => {
     showError('Voice assistant could not load. Please refresh the page and try again. / Voice assistant load nahi hua; page refresh karke dobara try karein.');
+    planButton.disabled = true;
+  });
+  planButton.addEventListener('click', () => {
+    const api = window.DograhWidget;
+    if (!api) {
+      showError('Assistant abhi load ho raha hai. Kripya kuch seconds baad dobara try karein.');
+      return;
+    }
+    try {
+      if (typeof api.start !== 'function') {
+        showError('Voice assistant start nahi ho paaya. Floating assistant button se retry karein.');
+        return;
+      }
+      api.start();
+    } catch {
+      showError('Voice assistant start nahi ho paaya. Microphone permission aur internet connection check karein.');
+    }
   });
   (document.head || document.body || document.documentElement).appendChild(widgetScript);
   (document.body || document.documentElement).appendChild(disclosure);
+  (document.body || document.documentElement).appendChild(planButton);
 })();
