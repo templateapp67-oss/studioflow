@@ -229,10 +229,10 @@ for (const [startHeading, endHeading, expectedCount] of expectedPageFaqCounts) {
   const end = pageFaq.indexOf(endHeading, start + startHeading.length);
   assert.ok(start >= 0 && end > start, `Page FAQ section boundaries are missing: ${startHeading}`);
   const section = pageFaq.slice(start, end);
-  const actualCount = (section.match(/^\\*\\*Q:/gm) || []).length;
+  const actualCount = (section.match(/^\*\*Q:/gm) || []).length;
   assert.equal(actualCount, expectedCount, `${startHeading} must contain exactly ${expectedCount} source Q&As; got ${actualCount}.`);
 }
-const totalPageFaqQuestions = (pageFaq.match(/^\\*\\*Q:/gm) || []).length;
+const totalPageFaqQuestions = (pageFaq.match(/^\*\*Q:/gm) || []).length;
 assert.equal(totalPageFaqQuestions, 84, `The complete FAQ source inventory must contain 84 entries; got ${totalPageFaqQuestions}.`);
 
 const openEndedQaPath = "docs/integrations/DOGRAH-NEXORA-WEBSITE-ASSISTANT-QA.md";
