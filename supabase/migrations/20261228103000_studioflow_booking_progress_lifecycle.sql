@@ -22,6 +22,8 @@ declare
   item record;
   definition text;
   updated_definition text;
+  booking_slots_updated boolean := false;
+  conflict_guard_updated boolean := false;
 begin
   for item in
     select p.oid, n.nspname, p.proname
@@ -41,8 +43,16 @@ begin
       'new.status not in (''pending'',''confirmed'',''in_progress'')');
     if updated_definition is distinct from definition then
       execute updated_definition;
+      if item.proname='booking_slots' then booking_slots_updated:=true; end if;
+      if item.proname='guard_booking_conflict' then conflict_guard_updated:=true; end if;
     end if;
   end loop;
+  if not booking_slots_updated then
+    raise exception 'Section 03 could not extend canonical booking_slots active-state checks';
+  end if;
+  if not conflict_guard_updated then
+    raise exception 'Section 03 could not extend the canonical booking conflict write guard';
+  end if;
 end;
 $migration$;
 
