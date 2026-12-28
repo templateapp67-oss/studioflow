@@ -23,16 +23,20 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
       return tenantStorefront ? { content: 'true' } : null;
     },
     createElement(tag) {
-      assert.equal(tag, 'script');
-      const script = {
+      const element = {
+        tagName: tag.toUpperCase(),
         attributes: {},
+        style: {},
         setAttribute(name, value) {
           this.attributes[name] = value;
         },
         addEventListener() {},
+        appendChild(child) {
+          (this.children ||= []).push(child);
+        },
       };
-      created.push(script);
-      return script;
+      created.push(element);
+      return element;
     },
     head: {
       appendChild(script) {
@@ -66,6 +70,9 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
   assert.equal(scripts.length, 1, 'the canonical host creates exactly one Dograh script');
   const script = scripts[0];
   assert.equal(script.id, 'dograh-widget');
+  const disclosure = created.find(element => element.id === 'nexora-dograh-disclosure');
+  assert.ok(disclosure, 'the widget disclosure is rendered beside the launcher');
+  assert.ok(disclosure.children[0].textContent.includes('cannot book or store appointments'), 'disclosure states that the agent cannot book or store appointments');
   assert.equal(script.async, true);
   const widgetUrl = new URL(script.src);
   assert.equal(widgetUrl.origin, 'https://app.dograh.com');
