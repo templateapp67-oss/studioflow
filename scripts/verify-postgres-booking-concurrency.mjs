@@ -233,7 +233,7 @@ try {
     [lifecycleStaff,'lifecycle-staff@example.test',lifecycleOtherStaff,'other-staff@example.test']);
   await setup.query(`insert into public.studioflow_staff_members
     (user_id,owner_id,staff_key,branch_id,is_active,can_complete_own_bookings)
-    values($1,$3,'one',$5,true,true),($2,$3,'two',$5,true,true)`,
+    values($1,$3,'one',$4,true,true),($2,$3,'two',$4,true,true)`,
     [lifecycleStaff,lifecycleOtherStaff,owner,branchId]);
   const lifecycleBooking=(await setup.query(`
     insert into public.studioflow_bookings(
