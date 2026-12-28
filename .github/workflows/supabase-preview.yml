@@ -9,7 +9,7 @@ name: Supabase Preview
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main]
+    branches: [main, validation/section03-ci-base-20261228]
   push:
     branches:
       - main
