@@ -440,7 +440,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                         </td>
                         <td className="py-3 px-2 text-right">
                           <div className="inline-flex flex-wrap justify-end gap-1.5">
-                            {(apt.status === 'confirmed' || apt.status === 'completed') && due > 0 && (
+                            {(apt.status === 'confirmed' || apt.status === 'in_progress' || apt.status === 'completed') && due > 0 && (
                               <button
                                 type="button"
                                 disabled={!!settlingAptId}
@@ -512,6 +512,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                       </div>
                       <span className={`inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize ${
                         apt.status === 'confirmed' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                        apt.status === 'in_progress' ? 'bg-amber-50 text-amber-800 border border-amber-200' :
                         apt.status === 'completed' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
                         'bg-gray-100 text-gray-600'
                       }`}>
