@@ -240,7 +240,7 @@ try {
   await setup.query(`insert into public.studioflow_staff_members
     (user_id,owner_id,staff_key,branch_id,is_active,can_complete_own_bookings,can_manage_checkins)
     values($1,$3,'one',$4,true,true,false),($2,$3,'two',$4,true,true,false),($5,$3,'frontdesk',$4,true,false,true)`,
-    [lifecycleStaff,lifecycleOtherStaff,owner,branchId]);
+    [lifecycleStaff,lifecycleOtherStaff,owner,branchId,lifecycleReceptionist]);
   const lifecycleBooking=(await setup.query(`
     insert into public.studioflow_bookings(
       owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
