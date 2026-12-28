@@ -39,6 +39,7 @@ expectRefusal(["--publish"], { GITHUB_ACTIONS: "true" }, /Dograh administration 
 expectRefusal([], {}, /Choose exactly one operation: --preflight, --configure, --publish, or --enable-widget/);
 expectRefusal(["--configure"], {}, /Dograh mutations require an explicit --apply opt-in/);
 expectRefusal(["--configure", "--apply"], {}, /DOGRAH_API_TOKEN is missing/);
+expectRefusal(["--publish", "--apply"], {}, /DOGRAH_API_TOKEN is missing/);
 expectRefusal(["--preflight", "--apply"], {}, /--preflight is read-only/);
 const loader = readFileSync("public/dograh-widget-loader.js", "utf8");
 const guide = readFileSync("docs/integrations/DOGRAH-NEXORA-SALONOS-VOICE-AGENT.md", "utf8");
@@ -49,7 +50,11 @@ function has(source, fragment, message) {
 
 // Keys must come from a trusted local environment and never be printed.
 has(config, "process.env.DOGRAH_API_TOKEN", "Dograh admin token must come from the environment.");
-has(config, "process.env.GOOGLE_AI_STUDIO_API_KEY", "Google AI Studio key must come from the environment.");
+assert.doesNotMatch(
+  config,
+  /GOOGLE_AI_STUDIO_API_KEY|ensureGoogleProviderConnection|ensureRealtimeModelConfiguration|model_configuration_override/,
+  "A knowledge-only update must not need a Google key or replace the existing provider/model configuration.",
+);
 assert.ok(
   !/console\.log\([^\n]*(DOGRAH_API_TOKEN|GOOGLE_AI_STUDIO_API_KEY|googleApiKey|dograhApiToken)/i.test(config),
   "The configuration script must not log secret values.",
@@ -58,12 +63,8 @@ assert.ok(
 // Pin the configuration to the existing receptionist and the exact public host.
 has(config, "const WORKFLOW_ID = 16972;", "Only existing Dograh workflow 16972 may be changed.");
 has(config, 'const EMBED_HOST = "nexorasalon.online";', "The allowed host must remain exact.");
-has(config, 'const PROVIDER_NAME = "NEXORA Google AI Studio";', "Use the named Google provider connection.");
-has(config, 'model: "gemini-3.8-live"', "The configured voice model must be Gemini 3.8 Live.");
-has(config, 'model: "gemini-3.1-flash-lite"', "The Realtime configuration must retain a separate Gemini Flash LLM.");
-has(config, 'voice: "Kore"', "The selected realtime voice must be in Dograh's supported list.");
-has(config, 'language: "hi"', "The realtime language default must be Hindi.");
-has(config, '"/model-connections/resolve"', "Dograh must validate the named model configuration before publish.");
+has(config, "const workflowConfigurations = current.workflow_configurations || {};", "Knowledge updates must preserve the current workflow provider/model/voice settings.");
+has(config, "existing Dograh provider, realtime model and voice settings were preserved", "Configuration output must confirm that model settings were left unchanged.");
 has(config, '/workflow/${WORKFLOW_ID}/publish', "The existing workflow must publish only after its draft is saved and validated.");
 
 // Salon-specific facts remain absent until the owner supplies an approved source.
@@ -75,6 +76,8 @@ has(config, "verify refreshed verified-information knowledge document", "After r
 has(config, "## 5. Subscription plans and prices", "SalonOS plan prices must be available to knowledge retrieval.");
 has(config, "complete public website knowledge base", "The Dograh knowledge document must cover the complete public website.");
 has(config, "Before answering any factual question about NEXORA", "All Nexora website topics must require knowledge retrieval.");
+has(config, "website assistant for NEXORA SalonOS", "The agent persona must be the SalonOS website/product assistant, not an individual salon receptionist.");
+has(config, "A question about how booking works inside NEXORA SalonOS is a product-information question", "Product booking questions must be answered from website knowledge rather than treated as requests to book a customer.");
 has(config, "## 1. Company and product identity", "Company/product information must be in the knowledge document.");
 has(config, "## 2. What NEXORA SalonOS does", "Product capabilities must be in the knowledge document.");
 has(config, "## 3. Website templates — all 16", "All 16 website templates must be in the knowledge document.");
