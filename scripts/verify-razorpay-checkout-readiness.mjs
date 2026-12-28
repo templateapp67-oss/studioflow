@@ -62,4 +62,40 @@ assert.equal(authCalls, sharedCalls, 'all shared template booking modals receive
 assert.ok(aurelia.includes('customerSignedIn={props.customerSignedIn} onCustomerAccount={props.onCustomerAccount}'), 'Aurelia receives customer auth state');
 assert.ok(kesh.includes('customerSignedIn={props.customerSignedIn}') && kesh.includes('onCustomerAccount={props.onCustomerAccount}'), 'KeshKraft receives customer auth state');
 
+
+const createStart = edge.indexOf("if(body.action==='create'){");
+const createEnd = edge.indexOf("if(body.action==='verify'){", createStart);
+assert.ok(createStart >= 0 && createEnd > createStart, 'booking payment create and verify actions are present');
+const createAction = edge.slice(createStart, createEnd);
+const existingOrderLookup = createAction.indexOf("select('*').eq('booking_id',booking.id).maybeSingle()");
+const capturedOrderGuard = createAction.indexOf("if(order.status==='captured')");
+const slotExpiryGuard = createAction.indexOf("booking.status!=='pending'");
+assert.ok(existingOrderLookup >= 0 && capturedOrderGuard > existingOrderLookup, 'existing booking payment is inspected before a new checkout is considered');
+assert.ok(capturedOrderGuard < slotExpiryGuard, 'a verified capture is recovered before an expired hold can trigger a fresh checkout');
+assert.ok(createAction.includes("if(order.status!=='created')"), 'unknown/non-retryable order states fail closed');
+assert.ok(createAction.includes("provider('orders/'+encodeURIComponent(order.order_id)+'/payments')"), 'existing Razorpay orders are reconciled against provider payment attempts before retry');
+assert.ok(createAction.includes("payment.currency!=='INR'||Number(captured.amount)!==Number(order.amount_paise)"), 'a captured amount/currency mismatch blocks another payment attempt');
+assert.ok(createAction.includes("return respond({alreadyPaid:true})"), 'a canonical captured order returns an explicit already-paid result');
+assert.ok(createAction.includes("return respond({refund_required:true,refunded:settled.refunded===true})"), 'a late capture surfaces its refund outcome instead of reopening checkout');
+
+const attributionBlock = createAction.slice(
+  createAction.indexOf('const attributeMarketplaceBooking=async()=>'),
+  createAction.indexOf('if(order&&[', createAction.indexOf('const attributeMarketplaceBooking=async()=>')),
+);
+assert.ok(attributionBlock.includes('if(!webOnlineCheckout)return true'), 'ordinary salon checkout does not create marketplace attribution');
+assert.ok(attributionBlock.includes("service.rpc('studioflow_attribute_marketplace_checkout'"), 'eligible marketplace checkout records its server-side provenance');
+assert.doesNotMatch(attributionBlock, /expectedWebMode|rzp_test_|creds\.mode/, 'marketplace attribution is not restricted to Razorpay Test Mode');
+assert.ok(createAction.includes('if(!await attributeMarketplaceBooking())'), 'marketplace attribution is required before Checkout is returned');
+
+const checkoutStart = payments.indexOf('async function startBookingDepositCheckout');
+const checkoutEnd = payments.indexOf('export async function reconcileBookingPayment', checkoutStart);
+const checkout = payments.slice(checkoutStart, checkoutEnd);
+assert.ok(checkout.includes("created?.alreadyPaid === true"), 'frontend recognizes a verified already-paid booking');
+assert.ok(checkout.includes('return reconcileBookingPayment(booking.id)'), 'frontend refreshes canonical booking state instead of reopening Razorpay');
+assert.ok(checkout.includes('created?.refund_required'), 'frontend surfaces late-capture refund state without offering another payment');
+assert.ok(checkout.indexOf('created?.alreadyPaid === true') < checkout.indexOf('await loadRazorpay()'), 'already-paid recovery exits before loading Razorpay Checkout');
+
+assert.ok(payments.includes("supabase.rpc('studioflow_collect_balance'"), 'the remaining balance stays on the salon collection RPC');
+assert.ok(payments.includes("method: 'cash'") || payments.includes("'cash' | 'upi' | 'card'"), 'salon balance methods remain cash/UPI/card');
+
 console.log('PASS Razorpay checkout readiness, auth preflight, valid INR amount gates and template wiring.');
