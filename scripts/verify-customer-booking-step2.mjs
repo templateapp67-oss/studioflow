@@ -20,6 +20,8 @@ for(const required of [
   'invalidStylistSelection',
 ]) assert.ok(booking.includes(required), 'Booking Step 2 is missing required UI/state contract: '+required);
 
+assert.ok(!booking.includes('StarBorderWrap'), 'booking modal actions must remain native buttons; animated canvas wrappers can intercept clicks and distort footer geometry');
+assert.match(layout, /\.cr-time-slot-dialog \.cr-step2-footer-actions>\.cr-primary\{flex:1 1 58%/s, 'native Continue button must occupy the flexible footer column');
 assert.match(layout, /\.cr-time-slot-dialog[^{]*\{[^}]*display:flex/s, 'time-slot modal must use a flex-column container');
 assert.match(layout, /\.cr-time-slot-dialog>\.cr-dialog-content\{[^}]*min-height:0/s, 'modal body must be a bounded scroll container');
 assert.match(layout, /\.cr-time-slot-dialog>\.cr-dialog-content::-webkit-scrollbar\{[^}]*display:none/s, 'the internal scrollbar artifact must be hidden without disabling scroll');
