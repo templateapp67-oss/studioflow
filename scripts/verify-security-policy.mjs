@@ -97,7 +97,7 @@ requires('manifest-src', ["'self'"]);
 
 // Dograh is enabled only by the Cloudflare-hosted canonical Nexora request.
 // The default policy remains microphone-deny and does not trust Dograh origins.
-for (const [path, host, method, expected] of [
+for (const [path, host, method, expected, allowTenant = false] of [
   ['/', 'nexorasalon.online', 'GET', true],
   ['/', 'NEXORASALON.ONLINE', 'HEAD', true],
   ['/?utm_source=google&utm_campaign=winter', 'nexorasalon.online', 'GET', true],
@@ -109,7 +109,7 @@ for (const [path, host, method, expected] of [
   ['/', 'nexorasalon.online.evil.example', 'GET', false],
   ['/', 'nexorasalon.online', 'POST', false],
 ]) {
-  assert.equal(isDograhLandingRequest(path, host, method), expected, `Dograh CSP eligibility: ${method} ${host}${path}`);
+  assert.equal(isDograhLandingRequest(path, host, method, allowTenant), expected, `Dograh CSP eligibility: ${method} ${host}${path}`);
 }
 const defaultRuntimeHeaders = securityHeaders();
 assert.ok(defaultRuntimeHeaders['Permissions-Policy'].includes('microphone=()'));
@@ -138,7 +138,7 @@ assert.ok(dograhLoader.includes('https://app.dograh.com/embed/dograh-widget.js?t
 assert.ok(dograhLoader.includes('data-dograh-context'), 'the loader must pass page context to Dograh');
 const serverSecuritySource = readFileSync('server.ts', 'utf8');
 assert.ok(serverSecuritySource.includes('isDograhLandingRequest(requestUrl, hostname, req.method, Boolean(storefrontSlug))'), 'Dograh CSP and microphone permission must be enabled only for the canonical homepage or a published tenant storefront');
-for (const [path, hostname, method, expected] of [
+for (const [path, hostname, method, expected, allowTenant = false] of [
   ['/', 'nexorasalon.online', 'GET', true],
   ['/', 'nexorasalon.online', 'HEAD', true],
   ['/?owner=1', 'nexorasalon.online', 'GET', false],
@@ -155,7 +155,7 @@ for (const [path, hostname, method, expected] of [
   ['/', 'preview.nexorasalon.online', 'GET', false],
   ['/', 'nexorasalon.online', 'POST', false],
 ]) {
-  assert.equal(isDograhLandingRequest(path, hostname, method, arguments[3] === true), expected, `Dograh route policy mismatch: ${hostname} ${method} ${path}`);
+  assert.equal(isDograhLandingRequest(path, hostname, method, allowTenant), expected, `Dograh route policy mismatch: ${hostname} ${method} ${path}`);
 }
 assert.ok(serverSecuritySource.includes('allowMicrophone: allowlistedTestStorefront || allowDograhWidget'), 'microphone access must remain scoped to the existing test surface or canonical public Dograh landing');
 
