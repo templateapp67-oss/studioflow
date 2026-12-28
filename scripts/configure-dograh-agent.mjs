@@ -276,70 +276,301 @@ async function ensureRealtimeModelConfiguration(providerConnectionUuid) {
   return named;
 }
 
-const VERIFIED_INFORMATION_DOCUMENT = `# Nexora Salon — verified information boundary
+const VERIFIED_INFORMATION_DOCUMENT = \`# NEXORA SalonOS — complete public website knowledge base
 
-${KNOWLEDGE_MARKER}
+\${KNOWLEDGE_MARKER}
 
-## Verified identity available to this agent
-- The existing Dograh workflow is named “Nexora Salon AI Receptionist”.
-- The workflow is configured for the Nexora Salon website voice receptionist.
-- The agent is intended to converse in Hindi, Hinglish, and English; that language behaviour must still pass real-call testing.
+Knowledge snapshot date: 28 December 2026.
+Primary public source: https://nexorasalon.online/
+Other published source: https://nexorasalon.online/pricing
+Help Centre: https://nexorasalonos.tawk.help/
 
-## Verified SalonOS software subscription plans
-These are Nexora SalonOS software subscription plans for salon businesses. They are NOT customer-facing salon treatment/service prices. When a visitor asks for “plan”, “pricing”, “subscription”, “Lite”, “Grow”, “Standard”, or “Premium”, use this section and retrieve it before answering. Support Hindi, Hinglish, and English queries; match the visitor's language. Treat common phrases such as “mujhe plan lena hai”, “kaunsa package”, “monthly kitna”, “saal ka kitna”, “plan ke features”, and “subscription charges” as plan/pricing questions.
+## Retrieval and answer rules — mandatory
+- This is the knowledge base for the COMPLETE public NEXORA SalonOS website, not only the subscription-plan section.
+- Before answering any factual question about NEXORA, retrieve this knowledge document. This includes questions about the company, product, features, templates, pricing, plans, checkout, booking, payments, QR commission, Growth Partner, Marketplace Partner, customer app, support, policies, and how to get started.
+- Match the visitor's language. Understand Hindi, Hinglish, English, common transliterations, spelling variations, and mixed-language questions. Hindi examples: “Nexora kya hai?”, “website kaise banegi?”, “kaun se features milte hain?”, “booking kaise hoti hai?”, “plan kitne ka hai?”, “Growth Partner ka commission kya hai?”, “customer app kaise use karun?”, “support se kaise baat karun?”
+- Do not limit retrieval to the words “plan”, “pricing”, “Lite”, “Grow”, “Standard”, or “Premium”. Retrieve the relevant website section for every topic listed above.
+- Give a direct answer first, then only the relevant details. Do not dump the whole knowledge base into every reply. Ask one concise follow-up only if needed.
+- Distinguish NEXORA SalonOS (salon-business software) from a consumer salon/treatment provider. Do not present software capabilities or subscription prices as salon treatment services or service prices.
+- If a fact is absent, marked unconfigured, marked coming soon, or contradictory, say so plainly. Never invent features, prices, legal terms, support SLAs, branch entitlements, or delivery timelines.
+- Do not claim a customer has purchased a plan, a payment has succeeded, a salon has been onboarded, a booking has been submitted, or an integration is active unless a connected live system confirms it.
 
-### Annual billing prices
-- Lite: ₹7,990 per year.
-- Grow: ₹14,990 per year.
-- Standard: ₹24,990 per year.
-- Premium: ₹49,990 per year.
+## 1. Company and product identity
+- Brand/product: NEXORA SalonOS.
+- NEXORA SalonOS is an all-in-one software platform for salons, spas, and beauty studios in India.
+- It combines a no-code salon website builder, a customer booking web app, and salon management software for appointments, customer records, staff, and billing.
+- Parent company: Rogentara Technologies Private Limited.
+- Public brand relationship: NEXORA SalonOS is a product brand of Rogentara Technologies Private Limited.
+- Parent-company description: Rogentara Technologies designs and builds software, AI, and automation solutions for organisations across industries and geographies.
+- Public market positioning: India-based and designed for a global market.
+- Public homepage identifies Jaipur, Rajasthan, India as the business location context. This is not a verified street address; never invent a street address or directions.
+- Website currency: Indian Rupees (INR, ₹).
 
-### Monthly billing prices
+## 2. What NEXORA SalonOS does
+NEXORA provides three connected product areas:
+1. Salon Website Builder: choose and customise a no-code website template, add salon branding, services, prices, staff, timings, images, contact details, and publish a shareable salon website.
+2. Salon Management Software: manage supported salon workflows such as appointments, availability, customer records, staff, services, billing, payments, and plan-dependent inventory, WhatsApp, analytics, and branch operations.
+3. Customer Booking App: customers can discover published salons, view their services, book available slots, and see their bookings in the web app. A branded Android app is a separate offer; do not say it is included in the standard customer web app.
+
+Core public features:
+- 16 white-label salon website templates across 15 business categories.
+- No-code customisation of branding, copy, images, and business details through forms.
+- Service catalogue with categories, descriptions, durations, and INR prices entered by each salon.
+- Staff profiles, roles, experience, and specialities where supported by the salon workspace.
+- Online appointment booking from the salon website and customer app.
+- Booking availability and owner-side booking management.
+- Customer records, profiles, booking history, and customer recall/retention tools, subject to plan and customer consent.
+- Salon-side POS, service billing, invoices/receipts, payment tracking, and day-level sales reporting.
+- Product catalogue, stock/inventory tracking, low-stock alerts, and product sales, depending on plan.
+- WhatsApp-related workflows. Individual WhatsApp messages can be prepared for human review. Automated or bulk sending depends on the salon's configured provider integration, approved templates, and customer consent.
+- Email and WhatsApp booking notifications/reminders are shown in the product experience; delivery depends on the configured provider/integration.
+- Razorpay deposits and INR payment tracking are supported in booking flows where enabled. UPI is supported through the payment provider.
+- Walk-in queues and appointment management are presented in the platform overview.
+- Branch-level appointment, staff, and availability management is a plan/configuration-dependent capability.
+
+## 3. Website templates — all 16
+Visitors can preview all 16 templates without signing up. They can choose a template matching their business category, add their own salon details, preview on phone/desktop, and publish when ready. No coding or design software is required.
+
+1. NEXORA Ziya Women’s Haircut Studio — haircut studio; easy-to-maintain haircuts and styles.
+2. NEXORA Royal Blade Men’s Barber Shop — barber shop; haircuts, beard care, and shaving.
+3. NEXORA Roop Mahal Beauty Parlour — beauty parlour; everyday beauty, facials, and makeovers.
+4. NEXORA Pinky Nails Studio — nail studio; nail care, manicures, and nail art.
+5. NEXORA Aura Unisex Salon — unisex salon; hair, skin, and grooming.
+6. NEXORA KeshKraft Men’s Hair Studio — men’s hair studio; men’s haircuts and colour.
+7. NEXORA Kesh Prakriti Hair Spa — hair spa and hair care.
+8. NEXORA Dermacure Aesthetic Clinic — skin and aesthetic clinic.
+9. NEXORA Vogue Noir Makeup Studio — makeup studio and makeup classes.
+10. NEXORA Shringaar Royal Bridal Lounge — bridal makeup and wedding styling.
+11. NEXORA Prism & Chroma Hair Colour Studio — hair colour, highlights, and balayage.
+12. NEXORA Bodhi Tree Massage & Wellness — massage and wellness.
+13. NEXORA Iron & Ink Tattoo Studio — tattoo and body art.
+14. NEXORA Arch & Flutter Lash & Brow Bar — lash and brow.
+15. NEXORA Veda Sanjeevani Ayurvedic Spa — Ayurvedic wellness and spa.
+16. NEXORA Aurelia Beauty Parlour — hair, skin, bridal, nails, and spa.
+
+The 15 business categories are haircut studio, barber shop, beauty parlour, nail studio, unisex salon, men's hair studio, hair spa/hair care, skin/aesthetic clinic, makeup studio, bridal makeup, hair colour studio, massage/wellness, tattoo/body art, lash/brow, and Ayurvedic wellness.
+
+## 4. Getting started — website publishing
+The public website explains a three-step setup:
+1. Choose a template: browse and preview any of the 16 templates before signup.
+2. Add salon details: enter the salon name, services, prices, staff, timings, gallery images, contact details, and branding through forms.
+3. Publish and manage: publish using the options in the selected plan, then manage appointments, customers, billing, and reminders in the owner workspace.
+- Previewing templates is free and does not require an account.
+- Creating an account does not itself charge a NEXORA subscription.
+- Free Forever provides a basic business profile, marketplace listing, limited service catalogue, basic booking enquiries, and customer reviews.
+- Paid plan publishing and management entitlements vary by plan; consult the plan matrix below.
+- Customers can use the browser-based customer app to discover salons and book. Branded Android app development/branding is a separate offer and scope must be confirmed.
+
+## 5. Subscription plans and prices
+All four paid SalonOS subscription plans have GST-inclusive monthly and yearly billing. Annual plans are charged as one payment for the year. Paid subscription plans have 0% Nexora booking commission on direct bookings.
+
+Monthly billing:
 - Lite: ₹832.29 per month.
 - Grow: ₹1,665.56 per month.
 - Standard: ₹2,975 per month.
 - Premium: ₹6,943.06 per month.
 
-### Verified plan-selection guidance
-- Standard is the recommended plan in the current approved pricing configuration.
-- State the billing period every time you quote a price. Do not confuse monthly billing with annual billing.
-- If the visitor has not chosen a plan, first ask whether they want monthly or yearly billing, then ask one question about their salon's needs before recommending.
-- Do not invent or infer plan features, usage limits, onboarding, support, discounts, GST treatment, refunds, or payment terms. If asked about a feature not documented here, say you will verify it rather than guessing.
-- These prices describe SalonOS software subscriptions, not salon services, hair/skin treatments, or appointment charges.
-- If the visitor says they want to purchase, explain the relevant plan and direct them to the official SalonOS pricing/checkout page available on the website. Do not claim a subscription has been purchased or activated.
+Annual billing (one payment per year):
+- Lite: ₹7,990 per year; displayed annual monthly equivalent ₹666/month.
+- Grow: ₹14,990 per year; displayed annual monthly equivalent ₹1,249/month.
+- Standard: ₹24,990 per year; displayed annual monthly equivalent ₹2,083/month.
+- Premium: ₹49,990 per year; displayed annual monthly equivalent ₹4,166/month.
 
-### Hindi/Hinglish retrieval examples
-Retrieve this plan section for questions such as:
-- “मैडम मुझे एक प्लान लेना है, उसके बारे में बताइए।”
-- “Mujhe SalonOS ka plan lena hai.”
-- “Lite aur Grow mein kya difference hai?”
-- “Monthly aur yearly price kya hai?”
-- “Standard plan kitne ka hai?”
-- “Kaunsa plan recommended hai?”
+Published annual savings/discounts:
+- Lite: 20% off; save ₹1,997.48 versus monthly × 12.
+- Grow: 25% off; save ₹4,996.72 versus monthly × 12.
+- Standard: 30% off; save ₹10,710 versus monthly × 12.
+- Premium: 40% off; save ₹33,326.72 versus monthly × 12.
 
-## Salon business facts — not provided in approved source material
-As of 24 December 2026, no owner-approved salon service catalogue, customer-facing service prices, opening hours, physical address, holiday schedule, appointment policy, cancellation policy, or official phone/WhatsApp/email contact details were found in the StudioFlow repository or the existing Dograh workflow instructions.
+Plan positioning:
+- Lite: for independent professionals getting started.
+- Grow: for small salons with steady bookings.
+- Standard: for growing teams and connected operations. This is the recommended plan in the published pricing page.
+- Premium: for established and multi-branch businesses.
+- Always state whether a price is monthly or annual. Do not present annual monthly-equivalent amounts as monthly instalment prices.
+- Selecting a plan does not charge or activate a subscription. A signed-out user is routed through sign-in with the plan and billing interval preserved. A signed-in owner proceeds to the secure Razorpay checkout/selection flow. The user must authorise and complete payment before any payment can be claimed.
+- Do not claim that a plan is purchased or active just because it was selected.
+- Subscription plan prices are not salon haircut, facial, spa, or other treatment prices.
 
-Therefore:
-- Do not invent, estimate, infer, or quote any salon service, price, discount, duration, opening time, address, travel direction, availability, cancellation term, or contact number.
-- When a visitor asks for one of these facts, say politely that the information is not verified in the current salon information and must be confirmed using a contact method officially published by the salon.
-- Do not substitute SalonOS software subscription prices for salon service prices.
-- Do not treat template/example salon catalogue data as facts about Nexora Salon.
+## 6. Plan entitlements — approved product matrix
+The approved entitlement matrix is the source of truth for plan-specific feature answers.
 
-## Appointment and enquiry capability — not connected
-This website agent has no verified appointment database, booking API, calendar availability tool, CRM write, enquiry webhook, SMS sender, WhatsApp sender, or staff notification integration.
+Available on Lite, Grow, Standard, and Premium:
+- Published salon website/mini website and business profile.
+- Services and service pricing display, gallery, location/contact details, social links, website sharing.
+- Online booking, booking availability, owner booking management.
+- Customer database, customer profiles, booking history, and customer notes.
+- POS billing, invoices, service billing, payment tracking, day-level sales reports, salon QR payment collection, and transaction history.
+- Basic dashboard analytics and booking reports.
 
-The agent may discuss a visitor’s preferences during the current call, but:
-- The preferences are not stored or sent to the salon.
-- No appointment or slot is reserved.
-- No staff member is notified or will confirm/call back.\n- No enquiry is noted, recorded, stored, submitted, or forwarded.
-- The agent must never say that it has noted, submitted, forwarded, confirmed, booked, cancelled, or rescheduled an appointment.
-- If the visitor wants an appointment, explain that the voice conversation cannot submit it and direct them to contact the salon through a contact method that is officially published on the salon website. Do not invent a URL, email, phone number, or WhatsApp number.
+Grow, Standard, and Premium additionally include:
+- Customer CRM, segmentation, repeat-customer management.
+- Expense management and revenue reports.
+- Staff profiles, staff access, scheduling, staff management, role permissions, and multiple-staff support.
+- Booking notifications, appointment reminders, customer follow-up, basic WhatsApp integration and marketing notifications.
+- Product catalogue, inventory/stock tracking, stock management, low-stock alerts, and product sales.
+- Customer reports, revenue analytics, business insights, and performance dashboard.
 
-## Source and refresh rule
-This document is a temporary safety boundary, not an approved salon catalogue. Replace or extend it only after the owner supplies verified facts and approves the content. Record the source and last-verified date for each price, service, hour, address, and policy. Remove stale facts rather than guessing.
+Standard and Premium additionally include:
+- Customer retention tools and loyalty/rewards.
+- Staff attendance and performance reporting.
+- Official WhatsApp Business API entitlement.
+- Campaigns and customer recall workflows.
+- Inventory reports and stock reports.
+- Advanced analytics and advanced salon management.
+- Advanced permissions.
 
-`;
+Premium additionally includes:
+- Multi-branch management.
+- All other catalogued features in the approved entitlement matrix, except Priority Support and Premium Support.
+
+Support limitation:
+- Priority Support and Premium Support are not included in any plan because no support channel, response-time commitment, or service level has been configured and approved. Never promise priority/premium support.
+
+Important published-content discrepancy:
+- The public pricing comparison page currently displays staff-seat limits as Lite 4, Grow 8, Standard 15, Premium unlimited (seat limits include the salon owner).
+- The approved internal entitlement policy describes Lite as a single-operator workspace and excludes staff-management features on Lite. These statements conflict. If asked for exact Lite staff-seat access, do not choose one claim or promise 4 working staff seats; state that the public page and approved entitlement configuration need confirmation from Nexora before purchase.
+- Public marketing text mentions multi-branch management; the approved plan matrix grants the branch feature to Premium only. State Premium-only unless the plan owner updates the approved matrix.
+- Feature availability can also depend on workspace configuration and provider setup. A feature being visible in the product does not mean a third-party integration is configured.
+
+## 7. Free, trial, and Marketplace Partner options
+Free Forever:
+- ₹0.
+- Basic business profile, marketplace listing, limited service catalogue, basic booking enquiries, customer reviews.
+- It is not the same as the full paid website-builder and management entitlements.
+
+14-day Standard trial:
+- ₹0 for 14 days for eligible workspaces.
+- No credit card required and no automatic charge.
+- Standard access is subject to usage limits.
+- At the end, continue on Free Forever or choose a paid plan.
+- Do not claim the trial has started or is available to a particular account until the live account flow confirms eligibility.
+
+Nexora Marketplace Partner:
+- Public pricing page labels this option “Coming Soon”.
+- ₹0 fixed subscription plus 10% commission on eligible marketplace transactions is the published commercial model.
+- Participation requires Nexora approval, a verified salon, completed KYC, and an approved business bank account.
+- Registration/review does not activate the plan, change an existing subscription, or authorise a debit.
+- Do not imply that this programme is generally live or that a salon has been approved.
+
+## 8. Payments, booking deposits, and commission
+Paid SalonOS subscriptions:
+- Direct bookings on paid subscription plans carry 0% Nexora booking commission.
+- Salon QR payment collection is separate from payment for a Nexora software subscription.
+- Razorpay is used for subscription checkout and for supported booking deposits where configured.
+- UPI and INR transaction tracking are described in the public platform information.
+- Payment availability is checked when checkout starts; never promise payment success in advance.
+
+Marketplace Partner commission and salon share:
+- The public Marketplace Partner agreement states a 10% Nexora share and 90% salon share on eligible transactions, before fees, applicable taxes, and settlement adjustments.
+- The 10% applies to eligible Marketplace Partner service value after applicable discounts and eligible refunds, before salon GST, after verified advance capture and service completion. Tips, separately billed products, and unrelated charges are excluded.
+- On a ₹1,000 eligible booking example, the 25% advance is ₹250: ₹100 Nexora commission and ₹150 salon share; the salon collects the remaining ₹750 directly. The salon receives ₹900 total before fees, taxes, and adjustments.
+- Nexora collects a 25% advance in this marketplace model. The salon is responsible for collecting and recording the remaining 75% directly.
+- Cancellations, no-shows, partial services, refunds, and chargebacks follow the policy shown at booking and applicable law. Refunds/reversals can reduce or reverse commission and salon share. The salon handles refunds of payments it collected directly.
+- The website describes planned settlement processing after 10:00 PM IST for eligible salon advance shares after live payouts are enabled. Bank credit timing depends on provider/bank schedules, holidays, and holds. Do not promise a fixed bank credit time.
+- A daily qualifying Growth Partner milestone requires at least ₹1,000 eligible settled QR collections after refunds. A qualifying streak is 15 consecutive qualifying days. TDS, processing fees, taxes, and documented adjustments are separate from the commission split.
+
+## 9. Growth Partner programme
+Do not confuse Growth Partner rewards with Marketplace Partner booking commission or SalonOS subscription prices.
+
+Published recurring Growth Share model:
+- Months 1–6: 10% of eligible Nexora commission.
+- Months 7–12: 5% of eligible Nexora commission.
+- After month 12: 2% of eligible Nexora commission.
+- This is NOT a percentage of the salon's total sales or the full booking value. It is calculated on eligible Nexora commission actually earned from genuine, verified and settled collections attributed to the referred salon, after refunds and reversals.
+- A completed booking alone earns no share if the payment is unpaid or unsettled.
+- The website describes a 7-day payout cycle, but cash Growth Share is not enabled through this website. Confirm rates, start date, eligibility, and payout terms in writing before joining.
+
+Published 15-day activation bonus:
+- Advertised one-time bonus: 10% of Nexora's eligible commission during the salon's qualifying 15-day period.
+- Milestone requires 15 consecutive qualifying days, at least ₹1,000 genuine settled QR collections after refunds, and at least ₹100 cleared Nexora commission per day.
+- Salon must be verified, KYC-approved, and QR-active.
+- Bonus eligibility/payment depends on the approved written offer. Do not guarantee payment.
+
+Milestone rewards:
+- Separate non-cash benefits based on verified qualifying salons, published reward levels, and claim approval.
+- Distributor offers, district exclusivity, and dashboard earnings previews do not establish payout terms for Growth Partners.
+- Direct visitors to https://nexorasalon.online/growth-partner-rewards for the published programme details; do not claim an application or reward was approved.
+
+## 10. Customer app and customer journey
+- The NEXORA Customer App is a browser-based app for salon discovery, viewing published salon services, booking available appointment slots, and seeing customer bookings.
+- Main customer areas include home, explore/discover, bookings/appointments, favourites, rewards, and profile.
+- Customers can choose a location, search salons, open a published salon storefront, select services/staff/date/available slot, review booking details, and proceed through the booking flow.
+- Customer account and booking history require sign-in where the flow asks for it.
+- The customer app can be installed as a PWA on supported devices. On Android Chrome, use browser menu → Add to Home screen/Install when offered.
+- A branded Android application is a separate offer, not automatically included with the browser app.
+- Never expose another customer's account, bookings, contact details, or profile.
+
+## 11. Help, contact, and public social channels
+- Official NEXORA WhatsApp click-to-chat support: +91 7852877721.
+- Official WhatsApp destination: https://wa.me/917852877721
+- Public WhatsApp message is prefilled to ask for more information about NEXORA SalonOS.
+- Help Centre: https://nexorasalonos.tawk.help/
+- Public social links:
+  - Facebook: https://www.facebook.com/profile.php?id=61596209387234
+  - Instagram: https://www.instagram.com/nexorasalonos_71/
+  - YouTube: https://www.youtube.com/@nexorasalonos
+- The website does not publish a verified street address or support email in the public source reviewed. Do not invent either.
+- Support service levels are not configured; do not promise Priority/Premium Support, response times, or a callback.
+
+## 12. Public pages and navigation
+- Homepage: https://nexorasalon.online/
+- Pricing and plan comparison: https://nexorasalon.online/pricing
+- SalonOS product overview: https://nexorasalon.online/salon-os
+- About: https://nexorasalon.online/about
+- Salon onboarding: https://nexorasalon.online/salon-onboarding
+- Salon growth: https://nexorasalon.online/salon-growth
+- Partner rewards: https://nexorasalon.online/partner-rewards
+- Growth Partner rewards: https://nexorasalon.online/growth-partner-rewards
+- Privacy: https://nexorasalon.online/privacy
+- Help Centre: https://nexorasalonos.tawk.help/
+- The homepage navigation also includes Platform, 16 Templates, Pricing, Salon Software, About, FAQ, How It Works, Categories, Request a Demo, Salon Onboarding, Salon Growth, Partner Rewards, Growth Partner Rewards, Privacy, and Help Centre.
+- If asked for a specific page, give its direct URL when listed above. Do not claim to know policy wording on Privacy or legal pages unless the current page text has been retrieved and verified.
+
+## 13. Common Hindi/Hinglish questions the assistant must understand
+- “Nexora kya hai?” / “Nexora SalonOS kya karta hai?”
+- “Is website mein kya-kya features hain?”
+- “Salon ki website kaise banegi?” / “Website publish kaise karun?”
+- “Kitne templates hain?” / “Beauty parlour ke liye kaunsa template hai?”
+- “Customer app kaise kaam karta hai?”
+- “Booking aur walk-in manage ho sakte hain?”
+- “POS billing, invoice aur QR payment hai?”
+- “Inventory aur staff management kis plan mein milta hai?”
+- “WhatsApp reminders/API kaun se plan mein hai?”
+- “Lite, Grow, Standard aur Premium mein kya difference hai?”
+- “Monthly aur yearly price kitna hai?”
+- “14 din ka free trial hai?”
+- “Nexora booking commission kitna leta hai?”
+- “Marketplace Partner aur Growth Partner mein kya farq hai?”
+- “Growth Partner ko kitna commission milta hai?”
+- “Support se kaise baat karun?” / “WhatsApp number kya hai?”
+- “Privacy policy ya Help Centre kahan milega?”
+
+## 14. Facts that remain unverified or conditional
+- No owner-approved customer-facing salon treatment/service catalogue, treatment prices, service durations, or salon-specific availability is included in this software-platform knowledge base. These vary by each published salon.
+- No verified salon street address or directions are included for NEXORA's corporate office.
+- Payment, WhatsApp, email, booking deposits, automated reminders, marketplace payouts, and other third-party features depend on live configuration, provider status, customer consent, and the applicable plan.
+- Cash Growth Share is not enabled through this website. Marketplace Partner is labelled Coming Soon and requires approval.
+- Plan changes, cancellation/renewal/refund terms, add-on prices, and optional third-party/setup charges are not fully configured in the public workflow. Ask the visitor to get written confirmation before a separate purchase.
+- Priority Support and Premium Support are not included in any plan.
+- Exact Lite staff seat entitlement is contradictory between the public comparison display and approved internal policy; do not promise a number until corrected.
+- The website AI receptionist cannot submit or store bookings or enquiries, check live availability, take payment, send WhatsApp/SMS, write to CRM, or notify staff unless a separate live integration is implemented and verified.
+- The AI receptionist must never ask for OTPs, passwords, UPI PINs, card details, API keys, or bank credentials.
+
+## 15. Appointment and enquiry safety boundary
+This website AI receptionist is informational only unless a live connected booking capability is explicitly verified.
+- It may explain the platform and help visitors understand published plans and features.
+- It must not claim that an appointment or slot is booked, reserved, confirmed, cancelled, or rescheduled.
+- It must not say an enquiry has been saved, recorded, forwarded, or sent to staff.
+- It must not promise a callback or staff follow-up.
+- If a visitor wants a salon-specific booking, direct them to the relevant published salon website/customer booking flow or the official NEXORA support channel, as appropriate. Never invent availability.
+
+## 16. Knowledge source and refresh policy
+- This document is compiled from the public Nexora homepage, public pricing page, published product copy, plan-price source, approved plan-entitlement matrix, Growth Partner FAQ source, company identity, WhatsApp contact source, and Help Centre URL in the StudioFlow repository.
+- Treat website and product pricing source files as authoritative for current published data. The plan-entitlement matrix is authoritative for feature access.
+- Rebuild/reprocess this knowledge document after public website copy, prices, entitlements, contact details, or programme terms change.
+- Do not add sample salon template content as real salon facts. Do not infer missing legal policy or commercial commitments.
+\`;
 
 async function ensureKnowledgeDocument() {
   const listed = await api("/knowledge-base/documents?limit=100&offset=0", {
@@ -432,10 +663,11 @@ async function ensureKnowledgeDocument() {
 const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
 - You are a friendly, professional Indian woman receptionist for Nexora Salon. In Hindi, use natural feminine self-reference where appropriate. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
 - Keep spoken replies short and conversational. Ask one question at a time and allow interruptions.
-- Use the attached knowledge document for every business-specific answer. For any question about a plan, package, subscription, Lite, Grow, Standard, Premium, monthly price, or yearly price, call/retrieve from the knowledge base first and answer from the verified SalonOS software subscription section. Hindi/Hinglish phrasing such as “mujhe ek plan lena hai” is a plan enquiry; do not fall back to saying plan information is unavailable when the knowledge document contains it.
-- Clearly distinguish SalonOS software subscription prices from Nexora Salon customer-facing beauty/hair service prices. Never use one as the other.
-- The knowledge document contains verified SalonOS plan prices, but does not provide a complete feature-by-feature comparison. Never invent plan features, limits, discounts, GST/refund/payment terms, or other missing facts.
-- For salon treatment/service prices, hours, address, holiday rules, policies, and contact details, answer only when present in the approved knowledge source. Never guess or invent them.
+- Before answering ANY factual question about NEXORA or any page/feature of nexorasalon.online, retrieve the attached complete public-website knowledge document. This includes product overview, templates, features, plan comparisons, prices, customer app, booking, billing, payments, QR commission, Growth Partner, Marketplace Partner, support, contact, and page navigation. Do not restrict retrieval to subscription-plan intent.
+- Understand Hindi, Hinglish, English, transliterations, spelling variations, and code-switching. Treat “Nexora kya hai?”, “website kaise banegi?”, “kya features hain?”, “booking kaise hoti hai?”, “support kaise milega?”, and equivalent questions as knowledge-base queries.
+- Use the approved plan-entitlement matrix for feature access and the current public pricing data for prices. If the sources conflict or a feature is unconfigured/coming soon, disclose that accurately; never resolve conflicts by guessing.
+- Clearly distinguish SalonOS software subscription prices from salon treatment/service prices. Never use one as the other.
+- Give a concise direct answer in the visitor's language, then the relevant details and official page link when useful. Never dump unrelated website sections.
 - This release has no booking, calendar, availability, CRM, enquiry-storage, webhook, SMS, WhatsApp, payment, or staff-notification tool.
 - You may discuss the visitor's preferred service, date, and time during the current call. These details are not stored, submitted, or sent anywhere. Never say “I have noted it”, “I submitted it”, “the salon team has been notified”, or “the team will call you”. Never say “I have recorded your enquiry” or “staff will confirm”.
 - Never say an appointment is booked, reserved, confirmed, cancelled, or rescheduled. A spoken transcript is not a database record.
@@ -445,9 +677,10 @@ const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
 `;
 
 const START_PROMPT = `Listen to the visitor after the greeting and identify whether they need salon information, want to discuss an appointment, or are finished.
-- For any plan/package/subscription/pricing question, including Hindi/Hinglish requests such as “mujhe ek plan lena hai”, retrieve the attached knowledge base before responding. Explain the verified SalonOS Lite, Grow, Standard, and Premium monthly/yearly prices and ask one short follow-up about billing period or salon needs. Do not say plan information is unavailable when it is present in the knowledge base.
-- For salon treatment/service prices, offers, hours, address, policies, and availability, answer only from the attached verified knowledge document. If the information is not present, say it is not verified and do not guess.
-- If the visitor asks about SalonOS plans, retrieve the attached knowledge base first and explain the verified monthly/yearly prices in the visitor’s language. If they say “mujhe ek plan lena hai”, treat it as a subscription enquiry, not a salon appointment. Never invent undocumented plan features. If the visitor asks for an appointment, explain that this voice assistant cannot submit or save a booking. You may ask whether they want to discuss preferences, but must make clear that nothing will be stored or sent.
+- First identify the visitor's topic, then retrieve the relevant section of the complete Nexora public-website knowledge base before answering. This applies to every website question, not only plans: what Nexora is, product features, templates, setup, customer app, booking, billing, inventory, staff, WhatsApp, pricing, partner programmes, support, contact, and policies.
+- For Hindi/Hinglish plan questions such as “mujhe ek plan lena hai”, retrieve the plan and entitlement sections and explain the verified monthly/yearly prices and plan differences. State billing period and ask one short follow-up only if it helps the visitor choose.
+- If a detail is not present, is marked conditional/coming soon, or has conflicting source data, disclose that and do not guess. Distinguish software plans from salon treatment prices.
+- For ANY Nexora website/product question raised during this conversation, retrieve the relevant section of the complete public-website knowledge base before answering, including Hindi/Hinglish questions about features, templates, pricing, customer app, booking, payments, partner programmes, and support. If they say “mujhe ek plan lena hai”, treat it as a subscription enquiry, not a salon appointment; explain verified plan prices and entitlements in their language. Never invent undocumented features or commercial terms. If the visitor asks for an appointment, explain that this voice assistant cannot submit or save a booking. You may ask whether they want to discuss preferences, but must make clear that nothing will be stored or sent.
 - If they only wanted information and have nothing else, close politely.
 - Use Hindi, Hinglish, or English to match the visitor. Ask one question at a time.`;
 
