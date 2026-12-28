@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, arena/4c4b1ebb-studioflow]
   pull_request:
-    branches: [main]
+    branches: [main, validation/section04-ci-base-20261228]
   workflow_dispatch:
 
 permissions:
