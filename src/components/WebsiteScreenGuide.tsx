@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, Volume2, X, ShieldCheck } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { WEBSITE_GUIDE, guideAnswer, isGuideIntent, isGuideStage, localGuideIntent, safeGuideQuestion, type GuideStage, type GuideStatus, type GuideLanguage } from '../lib/websiteGuide';
+import { KHUSHI_GUIDE_GREETING, KHUSHI_GUIDE_CLOSING, isGuideClosing, WEBSITE_GUIDE, guideAnswer, isGuideIntent, isGuideStage, localGuideIntent, safeGuideQuestion, type GuideStage, type GuideStatus, type GuideLanguage } from '../lib/websiteGuide';
 
 type Recognition = {
  lang: string; continuous: boolean; interimResults: boolean;
@@ -28,6 +28,8 @@ export function WebsiteScreenGuide({stage, status = 'ready'}: {stage: GuideStage
  const request=useRef<AbortController|null>(null);
  const recognition=useRef<Recognition|null>(null);
  const speaking=useRef(false);
+ const greeted=useRef(false);
+ const isHidden=()=>document.visibilityState==='hidden';
  const epoch=useRef(0);
  const next=guideAnswer(stage,'next',language,stage,status);
  const stop=useCallback(()=>{
@@ -58,19 +60,20 @@ export function WebsiteScreenGuide({stage, status = 'ready'}: {stage: GuideStage
    setMicAvailable(Boolean((browser.SpeechRecognition||browser.webkitSpeechRecognition)&&policy?.allowsFeature('microphone')!==false));
    const visibility=()=>{
      if(document.visibilityState==='hidden'){
-       stop();setOpen(false);setVoice(false);setBusy(false);setListening(false);setQuestion('');setAnswer('');
+       greeted.current=false;stop();setOpen(false);setVoice(false);setBusy(false);setListening(false);setQuestion('');setAnswer('');
      }
    };
    document.addEventListener('visibilitychange',visibility);
    return ()=>{document.removeEventListener('visibilitychange',visibility);stop();};
  },[stop]);
  function close(){
-   stop();setOpen(false);setVoice(false);setBusy(false);setListening(false);setQuestion('');setAnswer('');setNotice('');
+   greeted.current=false;stop();setOpen(false);setVoice(false);setBusy(false);setListening(false);setQuestion('');setAnswer('');setNotice('');
  }
  async function ask(){
    if(!open||busy||listening||document.visibilityState==='hidden')return;
    const text=safeGuideQuestion(question);
    if(!text){setNotice('Ask a short website-building question. Do not include private details, OTPs, URLs or credentials.');return;}
+   if(isGuideClosing(text)){setQuestion('');setNotice('');setAnswer(KHUSHI_GUIDE_CLOSING[language]);setSource('local');if(voice)speak(KHUSHI_GUIDE_CLOSING[language]);return;}
    setNotice('');setQuestion('');setBusy(true);
    request.current?.abort();const controller=new AbortController();request.current=controller;
    const id=++epoch.current;
@@ -92,11 +95,12 @@ export function WebsiteScreenGuide({stage, status = 'ready'}: {stage: GuideStage
      }
    }catch{/* Same safe local screen guidance works if AI is unavailable. */}
    finally{window.clearTimeout(timer);if(request.current===controller)request.current=null;}
-   if(epoch.current!==id||document.visibilityState==='hidden')return;
+   if(epoch.current!==id||isHidden())return;
    const message=guideAnswer(result.stage,result.intent,language,stage,status);
    setAnswer(message);setSource(mode);setBusy(false);
    if(voice)speak(message);
  }
+ function speakGuide(){const message=greeted.current?next:KHUSHI_GUIDE_GREETING[language]+' '+next;greeted.current=true;speak(message);}
  function startMic(){
    if(!micAvailable||!open||listening||busy||document.visibilityState==='hidden')return;
    const browser=window as RecognitionWindow;
@@ -114,15 +118,16 @@ export function WebsiteScreenGuide({stage, status = 'ready'}: {stage: GuideStage
  }
  return <section className="my-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 text-slate-900" aria-label="Nexora website screen guide" data-testid="website-screen-guide">
    <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 p-3">
-     <div className="flex items-center gap-2"><ShieldCheck size={18} className="text-indigo-700"/><div><strong className="text-sm">Nexora AI Website Guide</strong><p className="text-xs text-slate-600">Current screen: {WEBSITE_GUIDE[stage].title}</p></div></div>
+     <div className="flex items-center gap-2"><ShieldCheck size={18} className="text-indigo-700"/><div><strong className="text-sm">Khushi · NEXORA AI Website Guide</strong><p className="text-xs text-slate-600">Current screen: {WEBSITE_GUIDE[stage].title}</p></div></div>
      <button type="button" className="min-h-11 rounded-lg bg-indigo-700 px-3 text-sm font-semibold text-white" aria-expanded={open} onClick={()=>open?close():setOpen(true)}>{open?'Close guide':'Guide me'}</button>
    </div>
    {open&&<div className="space-y-3 border-t border-indigo-200 p-3">
      <p className="text-xs text-slate-600">Only the current Nexora builder step is visible to this guide. No screen sharing, screenshots, other tabs, desktop or filled form values. You control every edit and publish.</p>
+     <p className="text-sm leading-relaxed">{KHUSHI_GUIDE_GREETING[language]}</p>
      <div className="flex flex-wrap items-center gap-2">
        <label className="text-xs font-semibold">Language <select aria-label="Guide language" className="rounded-lg border bg-white p-2" value={language} onChange={e=>setLanguage(e.target.value==='en'?'en':'hi')}><option value="hi">हिन्दी / Hinglish</option><option value="en">English</option></select></label>
-       <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 text-xs font-semibold" onClick={()=>speak(next)}><Volume2 size={16}/> Listen</button>
-       <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={voice} onChange={e=>{setVoice(e.target.checked);if(e.target.checked)speak(next);else if(speaking.current&&'speechSynthesis' in window){window.speechSynthesis.cancel();speaking.current=false;}}}/> Speak next steps and answers</label>
+       <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 text-xs font-semibold" onClick={speakGuide}><Volume2 size={16}/> Listen</button>
+       <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={voice} onChange={e=>{setVoice(e.target.checked);if(e.target.checked)speakGuide();else if(speaking.current&&'speechSynthesis' in window){window.speechSynthesis.cancel();speaking.current=false;}}}/> Speak next steps and answers</label>
      </div>
      <div className="rounded-xl border border-indigo-100 bg-white p-3 text-sm leading-relaxed" aria-live="polite" data-testid="website-guide-current">{next}</div>
      <form className="space-y-2" onSubmit={e=>{e.preventDefault();void ask();}}>

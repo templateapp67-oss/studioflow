@@ -3,6 +3,8 @@
 ## User-visible workflow
 In the signed-in owner website creation wizard and website editor, choose **Guide me**. The panel automatically follows the current application-owned step (11 onboarding steps, 18 editor steps and preview/publish). It shows instructions in Hindi or English; **Listen** reads them aloud and the optional voice switch announces the next step and answers. Ask a question about the current workflow. If the configured Gemini service is reachable, it classifies the question into an allowlisted guide topic and intent; otherwise the same local guidance works without AI credentials. The app shows which source was used.
 
+Khushi introduces herself, mentions all four public enquiry roles, and explains the current-step website guide. The public Dograh assistant handles role enquiries separately. The guide gives the approved farewell only for a standalone ending request, not a follow-up question. Voice playback remains opt-in.
+
 This is functional screen-state awareness, not pixel/screenshot vision or desktop screen sharing. It integrates into the first-party owner workspace rather than injecting the public Dograh widget into a signed-in session. Every edit, click, save, payment and publish remains a user action. Template-specific customizer overlays and account/business-tool screens intentionally do not expose the guide.
 
 ## Privacy boundary

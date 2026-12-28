@@ -21,7 +21,7 @@ The connected Dograh dashboard was readable in this session. It showed:
 - Existing workflow: **Nexora Salon AI Receptionist**
 - Workflow ID: `16972`
 - User-provided operation log (2026-12-28): complete public-website knowledge document processed, retrieval prompts and attachment saved, existing provider/model/voice preserved, and workflow **v4 published**. Website embedding was not changed.
-- This PR revision adds first-call name + city/place greeting, name + “ji” personalization on every later turn, verified Founder/CEO identification (Mr. Vijay Kumar Tiwari), and a closing with the official calling/WhatsApp number +91 78528 77721. This revision is not live until the new draft is synced and published.
+- This revision introduces Khushi with Customer, Growth Partner, Job Post/Search and Investor enquiry guidance, plus the separate signed-in Guide me panel for current-step website creation. Names are voluntary; use name + “ji” when supplied, except the exact final farewell. Job and investor answers are limited to verified NEXORA information. This revision is not live until the new provider draft is synced and published.
 - The workflow graph remains the same existing Global Node, Start Call, Agent Node and End Call; no second workflow is created.
 - The existing model configuration `gemini-3.8-live / Kore` must remain unchanged.
 - The Add to Website form previously displayed `nexorasalon.online`, Voice Agent, Floating Widget, “Talk to Nexora”, and Bottom Right. The knowledge publish operation does not change website embed settings.
@@ -135,7 +135,7 @@ Use or adapt these rules in the existing Global Node:
 
 Keep the first greeting short, with room for the visitor to speak:
 
-> Namaste! Welcome to Nexora Salon. Main aapki kaise help kar sakti hoon? How can I help you today?
+> Namaste! Mera naam Khushi hai, main aapki NEXORA AI Assistant hoon. Main Customer, Growth Partner, Job Post/Search aur Investor—sabhi NEXORA enquiries mein aapki madad kar sakti hoon. NEXORA Website Builder mein Guide me kholkar aap apne current builder step ke hisaab se website create karne mein step-by-step guidance le sakte hain. Batayiye, aaj aapko kis kaam mein madad chahiye?
 
 ### Start Call / Greeting node
 
@@ -147,7 +147,11 @@ Immediately explain that the AI voice assistant cannot book or store appointment
 
 ### End Call — Closing
 
-Thank the visitor warmly in their language. If they requested a booking, remind them that no booking has been made and they must complete the customer checkout for confirmation, or use the salon's approved contact route if checkout is unavailable.
+Only when the visitor ends the conversation, use the following farewell (or its natural English translation):
+
+> Aapki madad karke bahut accha laga. Mujhe aapse baat karke khushi hui! Namaste!
+
+If they requested a booking, before the farewell, remind them that no booking has been made and they must complete the customer checkout for confirmation, or use the salon's approved contact route if checkout is unavailable.
 
 ## Verified SalonOS subscription-plan knowledge
 

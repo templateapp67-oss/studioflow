@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateBody, WEBSITE_GUIDE_SCHEMA } from '../server/httpValidation.ts';
-import { GUIDE_STAGES, WEBSITE_GUIDE, wizardGuideStage, editorGuideStage, guideAnswer, localGuideIntent, safeGuideQuestion, isGuideStage, isGuideIntent } from '../src/lib/websiteGuide.ts';
+import { KHUSHI_GUIDE_GREETING, KHUSHI_GUIDE_CLOSING, isGuideClosing, GUIDE_STAGES, WEBSITE_GUIDE, wizardGuideStage, editorGuideStage, guideAnswer, localGuideIntent, safeGuideQuestion, isGuideStage, isGuideIntent } from '../src/lib/websiteGuide.ts';
 
+for(const lang of ['hi','en']) {
+ assert.match(KHUSHI_GUIDE_GREETING[lang], /Khushi/);
+ for(const role of ['Customer','Growth Partner','Job Post/Search','Investor']) assert.ok(KHUSHI_GUIDE_GREETING[lang].includes(role));
+ assert.doesNotMatch(KHUSHI_GUIDE_GREETING[lang], /Mujhe aapse baat karke khushi hui/);
+}
+assert.equal(KHUSHI_GUIDE_CLOSING.hi, "Aapki madad karke bahut accha laga. Mujhe aapse baat karke khushi hui! Namaste!");
+for(const end of ['bye','thank you','done','धन्यवाद','thanks!']) assert.equal(isGuideClosing(end),true);
+for(const next of ['done, what next?','thank you, logo kaise lagaye?']) assert.equal(isGuideClosing(next),false);
 const read=path=>readFileSync(new URL('../'+path, import.meta.url),'utf8');
 const wizard=read('src/components/OnboardingWizard.tsx');
 const owner=read('src/components/OwnerWorkspace.tsx');

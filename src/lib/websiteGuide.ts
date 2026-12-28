@@ -5,6 +5,18 @@ export const GUIDE_INTENTS = ['next','check','problem','outside'] as const;
 export type GuideIntent = typeof GUIDE_INTENTS[number];
 export type GuideStatus = 'ready' | 'busy' | 'blocked' | 'published';
 export type GuideLanguage = 'hi' | 'en';
+
+export const KHUSHI_GUIDE_GREETING: Record<GuideLanguage,string> = {
+ hi: 'Namaste! Mera naam Khushi hai, main aapki NEXORA AI Assistant hoon. Customer, Growth Partner, Job Post/Search aur Investor enquiries ke liye NEXORA public assistant aapki madad kar sakti hai. Yahan main sirf aapke current NEXORA builder step ke hisaab se website create karne mein guide karti hoon. Batayiye, aaj aapko kis kaam mein madad chahiye?',
+ en: 'Hello! I am Khushi, your NEXORA AI Assistant. The public assistant helps with Customer, Growth Partner, Job Post/Search and Investor enquiries. Here I guide you through website creation using only your current NEXORA builder step. How can I help today?'
+};
+export const KHUSHI_GUIDE_CLOSING: Record<GuideLanguage,string> = {
+ hi: "Aapki madad karke bahut accha laga. Mujhe aapse baat karke khushi hui! Namaste!",
+ en: 'It was lovely helping you. I enjoyed talking with you! Goodbye!'
+};
+export function isGuideClosing(question:string):boolean {
+ return /^(?:bye|goodbye|thank you|thanks|done|धन्यवाद|अलविदा|शुक्रिया|हो गया|shukriya|dhanyavaad)[.!।\s]*$/iu.test(question.trim());
+}
 type GuideText = { title: string; en: string; hi: string; checkEn: string; checkHi: string };
 export const WEBSITE_GUIDE: Record<GuideStage, GuideText> = {
  business:{title:'Business details',en:'Enter your salon name, public contact details, city and address. Add a tagline and about text if available. Continue when the required details are complete.',hi:'अपने सैलून का नाम, पब्लिक संपर्क, शहर और पता भरें। Tagline और About भी जोड़ें। जरूरी जानकारी पूरी होने पर Continue दबाएँ।',checkEn:'Check spelling and use only the phone and address you want customers to see.',checkHi:'नाम की स्पेलिंग और ग्राहकों को दिखने वाला फोन व पता जाँचें।'},
