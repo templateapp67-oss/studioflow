@@ -93,6 +93,8 @@ try {
   // The third migration must restore its guards after the first is replayed.
   await setup.query(bookingRepair); await setup.query(inkRepair); await setup.query(crossLedgerRepair);
   await setup.query(advanceDepositRepair); await setup.query(advanceDepositRepair);
+  await setup.query(sqlFile('supabase/migrations/20261228090000_studioflow_universal_staff_availability_blocks.sql'));
+  await setup.query(sqlFile('supabase/migrations/20261228090000_studioflow_universal_staff_availability_blocks.sql'));
   console.log('PASS: installation refuses unreviewed active rows, snapshot collisions and function drift; failures roll back atomically.');
   const branch=sqlFile('supabase/migrations/20261114115141_studioflow_branch_android_slots.sql');
   for(const name of ['studioflow_branch_book','studioflow_branch_android_book','studioflow_android_reschedule','studioflow_branch_available_slots']){
