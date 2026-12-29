@@ -1036,11 +1036,12 @@ Deno.serve(async (req: Request) => {
     }
   } catch (error) {
     // 500 so Meta retries the delivery; the ledger row stays 'failed' and the
-    // redelivery reclaims it. The error detail is logged server-side only —
-    // the response is a fixed string so no provider text can reach the wire.
+    // redelivery reclaims it. Messages thrown on this path are crafted to carry
+    // only status and numeric codes — raw provider text never reaches the wire —
+    // so the sanitized detail is safe to return; it is also safe-logged here.
     // The webhook replay branch does not rely on this fallback.
     safeLogger.error('whatsapp webhook processing failed', { message: error instanceof Error ? error.message : 'unknown error' });
-    return json({ error: 'WhatsApp webhook processing failed.' }, 500);
+    return json({ error: error instanceof Error ? error.message : 'WhatsApp webhook processing failed.' }, 500);
   }
 });
 

@@ -1,60 +1,61 @@
-// Public Iron Ink site API: site details, availability, enquiry intake and
-// booking creation. Anon-key only by design — this function must NEVER be
-// given the service-role key; booking intake is throttled by a database
-// trigger (see the ink_bookings rate-limit migration).
+// Public, serverless Template 12 API for StudioFlow and external consumers such as
+// GlowSlot. Uses only the project's anon key: RLS, validated RPCs and table
+// triggers remain the authorization boundary. Never add a service-role key here.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
-
-const MAX_BODY_BYTES = 32768;
-
-function publicJson(body: unknown, status = 200, extra: Record<string, string> = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra },
-  });
-}
-
-function readBoundedBody(req: Request) {
-  if (Number(req.headers.get('content-length') || 0) > MAX_BODY_BYTES) return null;
-  return req.text().then((raw) => {
-    if (raw.length > MAX_BODY_BYTES) return null;
-    try { return JSON.parse(raw) as Record<string, unknown>; } catch { return undefined; }
-  });
-}
-
-Deno.serve(async (req) => {
-  if (Number(req.headers.get('content-length') || 0) > MAX_BODY_BYTES) return publicJson({ error: 'Request too large' }, 413);
-  const body = await readBoundedBody(req);
-  if (body === null) return publicJson({ error: 'Request too large' }, 413);
-  if (body === undefined) return publicJson({ error: 'Invalid JSON' }, 400);
-  const action = body.action || 'site';
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!);
-  try {
-    if (action === 'site') {
-      const { data, error } = await db.from('ink_sites').select('slug,title,theme,description,hero_image_url,phone,email,address,NULL as map_url,NULL as map_embed_url,business_hours,slot_count,slot_minutes,walk_in_fee_paise,consent_text,consent_version,allow_walk_ins').eq('slug', body.slug).maybeSingle();
-      if (error) throw error;
-      if (!data) return publicJson({ error: 'Site not found' }, 404);
-      return publicJson(data);
-    }
-    if (action === 'availability') {
-      const { data, error } = await db.from('ink_bookings').select('starts_at').eq('site_id', body.site_id).gte('starts_at', body.date + 'T00:00:00+05:30').lt('starts_at', body.date + 'T23:59:59+05:30').order('starts_at');
-      if (error) throw error;
-      return publicJson(data || []);
-    }
-    if (action === 'create_booking') {
-      const { data, error } = await db.rpc('ink_bookings_create', { p_site: body.site_id, p_client_name: body.client_name, p_phone: body.client_phone, p_service: body.service, p_starts_at: body.starts_at, p_reference: body.reference_image_url ?? null, p_notes: body.notes ?? null });
-      if (error) throw error;
-      return publicJson(data);
-    }
-    if (action === 'enquiry') {
-      const { data, error } = await db.rpc('ink_enquiries_submit', { p_site: body.site_id, p_name: body.name, p_phone: body.phone, p_design_idea: body.design_idea, p_preferred_date: body.preferred_date ?? null, p_reference_image_url: body.reference_image_url ?? null });
-      if (error) throw error;
-      return publicJson(data);
-    }
-    return publicJson({ error: 'Unknown action' }, 400);
-  } catch (error: any) {
-    const message = error?.message || '';
-    if (/rate limit|too many requests|rate-limited/i.test(message)) return publicJson({ error: 'Too many requests. Please try again later.' }, 429, { 'Retry-After': '600' });
-    if (/invalid (client name|phone|service|date|time|site|design idea|reference image)/i.test(message)) return publicJson({ error: message }, 422);
-    return publicJson({ error: 'Request failed' }, 500);
+const cors={
+ 'Access-Control-Allow-Origin':'*',
+ 'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',
+ 'Access-Control-Allow-Methods':'POST, OPTIONS',
+ // Browser callers must be able to read the back-off hint on a limited request.
+ 'Access-Control-Expose-Headers':'retry-after',
+ 'Content-Type':'application/json; charset=utf-8',
+};
+const json=(payload:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(payload),{status,headers:{...cors,...extra}});
+Deno.serve(async request=>{
+ if(request.method==='OPTIONS')return new Response('ok',{headers:cors});
+ if(request.method!=='POST')return json({error:'POST required'},405);
+ const url=Deno.env.get('SUPABASE_URL');const anon=Deno.env.get('SUPABASE_ANON_KEY');
+ if(!url||!anon)return json({error:'Template 12 API is not configured'},503);
+ if(Number(request.headers.get('content-length')||0)>32768)return json({error:'Request too large'},413);
+ const rawBody=await request.text();
+ if(new TextEncoder().encode(rawBody).length>32768)return json({error:'Request too large'},413);
+ let body:Record<string,unknown>;try{body=JSON.parse(rawBody) as Record<string,unknown>;}catch{return json({error:'Invalid JSON body'},400);}
+ const action=String(body.action||'');
+ const client=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:request.headers.get('Authorization')||`Bearer ${anon}`}}});
+ try{
+  if(action==='site'){
+   const slug=String(body.slug||'').trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{2,62}$/.test(slug))return json({error:'A valid published site slug is required'},400);
+   const {data,error}=await client.rpc('get_template12_site_by_slug',{p_slug:slug});if(error)throw error;return json({data});
   }
+  if(action==='availability'){
+   const siteId=String(body.siteId||'');const artistId=String(body.artistId||'');const date=String(body.date||'');const duration=Number(body.durationMin||60);
+   if(!/^[0-9a-f-]{36}$/i.test(siteId)||!/^[0-9a-f-]{36}$/i.test(artistId)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isInteger(duration)||duration<1||duration>1440)return json({error:'Invalid availability request'},400);
+   const {data,error}=await client.rpc('get_available_slots',{p_site_id:siteId,p_artist_id:artistId,p_date:date,p_duration_min:duration});if(error)throw error;return json({data:data||[]});
+  }
+  if(action==='create_booking'){
+   const args=body.booking as Record<string,unknown>|undefined;if(!args||typeof args!=='object')return json({error:'Booking payload is required'},400);
+   const {data,error}=await client.rpc('create_booking',{
+    p_site_id:args.siteId,p_customer_name:args.customerName,p_phone:args.phone,p_email:args.email||'',p_category_id:args.categoryId,p_artist_id:args.artistId,
+    p_booking_date:args.bookingDate,p_start_time:args.startTime,p_customer_birth_date:args.birthDate,p_size_cm:args.sizeCm??null,p_placement:args.placement||'',p_description:args.description||'',p_reference_images:args.referenceImages||[],
+   });if(error)throw error;return json({data},201);
+  }
+  if(action==='enquiry'){
+   const e=body.enquiry as Record<string,unknown>|undefined;if(!e||typeof e!=='object')return json({error:'Enquiry payload is required'},400);
+   const {data,error}=await client.rpc('submit_ink_enquiry',{p_site_id:e.siteId,p_name:e.name,p_phone:e.phone||'',p_email:e.email||'',p_message:e.message});if(error)throw error;return json({id:data},201);
+  }
+  return json({error:'Unknown action'},400);
+ }catch(error){
+  const message=error instanceof Error?error.message:'Request failed';
+  // The database ceiling (G-03: ink_enquiries_ip_rate_limit) raises these exact
+  // messages on the table itself, so they also apply to direct PostgREST calls.
+  // A limited caller gets 429 with the window length, not a validation error.
+  if(/too many enquiries|receiving too many enquiries/i.test(message)){
+   return json({error:message,code:'rate_limited',retryAfterSeconds:600},429,{'Retry-After':'600'});
+  }
+  const status=/available|age|phone|email|valid|required|too many|unknown site|artist|category/i.test(message)?422:500;
+  // Only known validation failures may echo their (safe) message. Raw
+  // Postgres/RPC errors leak schema and constraint details to anonymous
+  // callers, so unexpected failures return a generic message.
+  return json({error:status===422?message:'Request failed. Please try again.'},status);
+ }
 });
