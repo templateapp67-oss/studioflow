@@ -237,7 +237,7 @@ for (const [index, businessType] of templateIds.entries()) {
 console.log('PASS: Dograh loader is canonical-host-only, public-tenant-scoped, idempotent, preview-isolated and does not forward URL query or fragment data.');
 
 const uiSource = readFileSync('public/nexora-voice-ui.js', 'utf8');
-const uiCss = readFileSync('public/nexora-voice-ui.css', 'utf8');
+const uiCss = readFileSync('src/styles/nexora-voice-ui.css', 'utf8');
 function executeUi({tenant=false, eligible=true}={}) {
  const elements=new Map(), observers=new Map();
  const make=(id, text='')=>{const e={id,textContent:text,attributes:{},hidden:false,removed:false,setAttribute(n,v){this.attributes[n]=v},getAttribute(n){return this.attributes[n]},remove(){this.removed=true}};elements.set(id,e);return e};
@@ -285,3 +285,11 @@ assert.doesNotMatch(uiSource,/getDisplayMedia|getUserMedia|api\.start\(|api\.end
 const appShell=readFileSync('index.html','utf8'),renderer=readFileSync('server/storefrontRenderer.tsx','utf8');
 for(const file of [appShell,renderer])assert.ok(file.indexOf('dograh-widget-loader.js')<file.indexOf('nexora-voice-ui.js'),'UI adapter follows original bootstrap');
 console.log('PASS: single native launcher, no marketing booking popup, scoped tenant checkout and recoverable microphone notice.');
+
+const entry=readFileSync('src/main.tsx','utf8');
+assert.ok(entry.includes("import './styles/nexora-voice-ui.css'"),'voice CSS must be bundled by Vite into the hashed entry stylesheet');
+assert.doesNotMatch(appShell,/href="\/nexora-voice-ui\.css/,'no standalone stylesheet may replace the prerendered Vite entry stylesheet');
+const prerender=readFileSync('scripts/prerender-public.tsx','utf8');
+assert.ok(prerender.includes('const voiceScripts ='),'prerender must reuse the same-origin voice bootstraps from the built shell');
+assert.equal((prerender.match(/\$\{voiceScripts\}/g)||[]).length,4,'salon-os, pricing, privacy and ecosystem documents include the same two voice scripts');
+console.log('PASS: bundled voice CSS and prerendered public voice script wiring.');

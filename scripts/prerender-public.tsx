@@ -194,6 +194,8 @@ await writeFile(indexPath, indexHtmlWithNoScriptFallback.replace(rootMarker, `<d
 // prerendered homepage does, or marketing routes never hydrate.
 const moduleScript = (indexHtml.match(/<script type="module"[^>]*><\/script>/g) ?? []).join('\n');
 const clarityScript = indexHtml.match(/<script async src="\/clarity\.js"><\/script>/)?.[0] ?? '';
+const voiceScripts = (indexHtml.match(/<script\b[^>]*src="\/(?:dograh-widget-loader|nexora-voice-ui)\.js(?:\?[^"]*)?"[^>]*><\/script>/g) ?? []).join('\n');
+if (!voiceScripts.includes('/dograh-widget-loader.js') || !voiceScripts.includes('/nexora-voice-ui.js')) throw new Error('Expected both same-origin public voice scripts in the built shell.');
 const stylesheet = indexHtml.match(/<link rel="stylesheet"[^>]*>/)?.[0] ?? '';
 if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected the built entry script, async Clarity loader and stylesheet in dist/index.html.');
 
@@ -298,6 +300,7 @@ ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
 <div id="root">${renderedLanding}</div>
+${voiceScripts}
 </body>
 </html>`;
 await mkdir(join(dist, 'salon-os'), { recursive: true });
@@ -349,6 +352,7 @@ ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
 <div id="root">${renderedPricing}</div>
+${voiceScripts}
 </body>
 </html>`;
 await mkdir(join(dist, 'pricing'), { recursive: true });
@@ -431,6 +435,7 @@ ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
 <div id="root">${renderedPrivacy}</div>
+${voiceScripts}
 </body>
 </html>`;
 await mkdir(join(dist, 'privacy'), { recursive: true });
@@ -493,6 +498,7 @@ ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
 <div id="root">${rendered}</div>
+${voiceScripts}
 </body>
 </html>`;
   const directory = join(dist, path.slice(1));
