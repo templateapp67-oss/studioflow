@@ -201,7 +201,7 @@ try {
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
         }
         if ((url.pathname === '/rest/v1/rpc/studioflow_booking_specialists' || url.pathname === '/rest/v1/rpc/studioflow_branch_specialists')
-          && body.p_service_id === serviceId && body.p_slug === jaipurSalon.slug
+          && body.p_service_id === serviceId && body.p_slug === (jaipur ? jaipurSalon.slug : fixtureSalon.slug)
           && (url.pathname.endsWith('_branch_specialists') ? typeof body.p_branch === 'string' : Object.keys(body).sort().join(',') === 'p_service_id,p_slug')) {
           if (jaipur && failNextJaipurSpecialistFetch) {
             failNextJaipurSpecialistFetch = false;
@@ -210,7 +210,7 @@ try {
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ published: true, specialistIds: [stylistId] }) });
         }
         if ((url.pathname === '/rest/v1/rpc/studioflow_android_slots' || url.pathname === '/rest/v1/rpc/studioflow_branch_android_slots')
-          && body.p_slug === jaipurSalon.slug && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date)
+          && body.p_slug === (jaipur ? jaipurSalon.slug : fixtureSalon.slug) && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date)
           && ['any', stylistId].includes(body.p_stylist)
           && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === serviceId
           && (url.pathname.endsWith('_branch_android_slots') ? typeof body.p_branch === 'string' : !Object.hasOwn(body, 'p_branch'))) {
