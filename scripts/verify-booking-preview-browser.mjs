@@ -122,6 +122,7 @@ try {
   await context.routeWebSocket(/.*/, socket => socket.close());
   const deniedWrites = [];
   const supabaseCalls = [];
+  const slotRpcDiagnostics = [];
   let directoryPhase = false;
   const cors = {
     'access-control-allow-origin': '*',
@@ -163,6 +164,11 @@ try {
     }
     if (url.hostname.toLowerCase() === supabaseHost) {
       supabaseCalls.push(`${method} ${url.pathname}`);
+      if (method === 'POST' && /studioflow_(?:branch_)?android_slots|studioflow_(?:branch_)?booking_specialists|studioflow_(?:branch_)?specialists/.test(url.pathname)) {
+        let rpcBody;
+        try { rpcBody = request.postDataJSON(); } catch { rpcBody = null; }
+        slotRpcDiagnostics.push({ path: url.pathname, body: rpcBody });
+      }
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' });
       if (directoryPhase && method === 'GET' && url.pathname === '/functions/v1/studioflow-payments') {
         return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"webCheckout":{"online":true,"venue":false,"mode":"test"}}' });
@@ -499,6 +505,16 @@ try {
   await flow.waitFor({ state: 'visible' });
   assert.match(await flow.innerText(), /Synthetic Haircut/, 'directory selects the synthetic service');
   await flow.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
+  try {
+    await flow.getByRole('button', { name: /11:00 AM/ }).waitFor({ state: 'visible', timeout: 12000 });
+  } catch (error) {
+    console.error('SYNTHETIC_SLOT_FIXTURE_DIAGNOSTICS', JSON.stringify({
+      rpcCalls: slotRpcDiagnostics,
+      supabaseCalls: supabaseCalls.slice(requestStart),
+      modalText: (await flow.innerText()).slice(0, 3000),
+    }));
+    throw error;
+  }
   await flow.getByRole('button', { name: /11:00 AM/ }).click();
   const syntheticContinue = flow.getByRole('button', { name: 'Continue →' });
   assert.equal(await syntheticContinue.evaluate(element => element.parentElement?.classList.contains('nx-star-border-wrap') || false), false,
