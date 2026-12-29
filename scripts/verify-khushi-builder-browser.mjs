@@ -37,7 +37,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         window.__khushiSpeech=[];window.__khushiSpeechVoices=[];window.__khushiVoiceEvents=[];
         window.__khushiTranscript='Mujhe yahan kya naam add karna hai?';
         class FixtureRecognition {
-          start(){window.__khushiVoiceEvents.push('start');this.aborted=false;setTimeout(()=>{if(this.aborted)return;this.onstart?.();if(this.aborted)return;const transcript=window.__khushiTranscript;window.__khushiTranscript='';if(transcript)this.onresult?.({results:[[{transcript}]]});this.onend?.();},75);}
+          start(){window.__khushiFeed=null;window.__khushiVoiceEvents.push('start');this.aborted=false;setTimeout(()=>{if(this.aborted)return;this.onstart?.();if(this.aborted)return;const transcript=window.__khushiTranscript;window.__khushiTranscript='';if(transcript){this.onresult?.({results:[[{transcript}]]});this.onend?.();}else window.__khushiFeed=(text)=>{if(!this.aborted){window.__khushiFeed=null;this.onresult?.({results:[[{transcript:text}]]});this.onend?.();}};},75);}
           abort(){this.aborted=true;window.__khushiVoiceEvents.push('abort');}
         }
         Object.defineProperty(window,'SpeechRecognition',{value:FixtureRecognition,configurable:true});
@@ -81,8 +81,8 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         if(url.pathname==='/templates/khushi-qa-red.png'||url.pathname==='/templates/khushi-qa-private.png')return route.fulfill({status:200,contentType:'image/png',body:Buffer.from(url.pathname.endsWith('red.png')?'iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAIklEQVR4nGP8KiLCQA3ARBVTRg0aNWjUoFGDRg0aNYgiAABIrwFN2KsbyQAAAABJRU5ErkJggg==':'iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAIklEQVR4nGN8zfCagRqAiSqmjBo0atCoQaMGjRo0ahBFAAA4vwIGVVg7GAAAAABJRU5ErkJggg==','base64')});
         if(url.pathname==='/api/website-guide'&&method==='POST'){
           const body=request.postDataJSON();guideRequests.push(body);
-          if(body.designFrame)return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'check',designSeen:true,answer:'Logo ka laal rang saaf dikh raha hai. Brand section mein contrast check karein.'}});
-          if(body.conversation==='1')return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'next',target:null,answer:guideRequests.length===1?"Aapke 'Salon name' box mein entry bhari hui hai. Ab tagline check karein.":"Tagline box mein salon ki khaas baat likhein."}});
+          if(body.designFrame&&/logo ka color/i.test(body.question))return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'check',designSeen:true,answer:'Logo ka laal rang saaf dikh raha hai. Brand section mein contrast check karein.'}});
+          if(body.conversation==='1')return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'next',target:null,designSeen:Boolean(body.designFrame),answer:guideRequests.length===1?"Aapke 'Salon name' box mein entry bhari hui hai. Ab tagline check karein.":"Tagline box mein salon ki khaas baat likhein."}});
           return route.fulfill({status:200,json:{source:'local'}});
         }
         if(url.pathname.startsWith('/api/')&&url.pathname!=='/api/health'){
@@ -114,68 +114,42 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       const bounds=await launcher.boundingBox();assert.ok(bounds);
       await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();await page.mouse.move(bounds.x-90,bounds.y-90,{steps:5});await page.mouse.up();
       assert.ok((await launcher.boundingBox()).y<bounds.y-40,'launcher moves');
-      await guide.getByRole('button',{name:'Talk to Khushi (Live Website Builder Guide)'}).click();
-      assert.equal(await page.evaluate(()=>window.__khushiSpeech.length),0,'opening alone must not autoplay');
-      assert.equal(await guide.getByRole('button',{name:'Share safe view & start voice call',exact:true}).count(),1,'initial call button includes consent');
-      await guide.getByRole('button',{name:'Share safe builder view'}).click();
-      assert.equal(await page.evaluate(()=>window.__khushiSpeech.length),0,'sharing alone must not autoplay');
-      assert.equal(await guide.getByRole('button',{name:'Speak & ask Khushi'}).count(),1,'one visible microphone control in expanded panel');
-      assert.match(await guide.getByTestId('khushi-voice-selection').textContent(),/Indian female voice: Microsoft Kalpana/);
-      // Scroll the actual builder field into the unobscured upper portion.
-      await salon.evaluate(el=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-140);});
-      await salon.click();
-      await salon.fill('');
-      const fields=guide.getByText('Visible fields',{exact:true});
-      await fields.waitFor();
-      await fields.click();
-      await guide.getByRole('listitem').filter({hasText:'Salon name · Empty'}).waitFor({timeout:10000});
-      phase='Next and selected control';
-      await guide.getByTestId('khushi-next-guide').click();
-      await guide.getByText(/Yeh field abhi khaali hai/i).waitFor({timeout:10000});
-      await guide.getByRole('button',{name:/Show control .* on builder/}).waitFor();
-      phase='live filled field state';
+      assert.equal(await guide.getByRole('button').count(),1,'one character only');
+      assert.ok(bounds.width<=60&&bounds.height<=60,'compact assistant');
+      assert.equal(await page.evaluate(()=>window.__khushiVoiceEvents.length),0,'drag does not start a call');
+      // Put approved artwork and a private swatch on the visible Builder root.
       await salon.fill('Synthetic Khushi Salon');
-      await guide.getByRole('listitem').filter({hasText:'Salon name · Filled'}).waitFor({timeout:10000});
-      // Voice answer uses the same focused field from the real DOM, not a
-      // fabricated answer; only audio input/output devices are simulated.
-      await salon.evaluate(el=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-140);});
-      await salon.click();
-      phase='simulated speech integration';
-      await guide.getByRole('button',{name:'Minimize messages'}).click();
-      assert.equal(await guide.getByTestId('khushi-message-panel').count(),0);
-      assert.equal(await guide.getByRole('button',{name:'Speak & ask Khushi'}).count(),1,'one compact microphone control');
-      await guide.getByRole('button',{name:'Speak & ask Khushi'}).click();
-      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
-      assert.deepEqual(await page.evaluate(()=>window.__khushiVoiceEvents.slice(0,4)),['start','abort','speak','start'],'permission first, no self-listening, welcome then microphone resumes');
-      assert.ok(await page.evaluate(()=>window.__khushiSpeechVoices.every(v=>v==='Microsoft Kalpana')),'Hindi female voice selected');
-      await guide.getByRole('button',{name:'Open messages'}).click();
-      await guide.getByText(/'Salon name'.*bhari hui/i).waitFor({timeout:10000});
-      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
-      assert.equal(guideRequests[0].conversation,'1');assert.ok(guideRequests[0].context);assert.ok(!JSON.stringify(guideRequests[0]).includes('Synthetic Khushi Salon'));assert.equal(await salon.inputValue(),'Synthetic Khushi Salon','assistant must not edit the field');
-      assert.equal(await guide.getByText(/Synthetic Khushi Salon/).count(),0,'filled value must not enter guide');
-      assert.equal(await guide.getByRole('button',{name:/Show control .* on builder/}).count(),0,'a null AI target clears the old focused-field highlight');
-      await page.waitForFunction(()=>window.__khushiVoiceEvents.filter(v=>v==='start').length>=3,'microphone automatically resumes after answer');
-      await page.waitForFunction(()=>!document.querySelector('[data-testid="website-screen-guide"]')?.textContent?.includes('Listening'));
-      await guide.getByLabel('Ask a question about this website').fill('Aur ab kya likhu?');
-      await guide.getByRole('button',{name:'Ask guide'}).click();
-      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('salon ki khaas baat')));
-      assert.equal(guideRequests.length,2);assert.equal(JSON.parse(guideRequests[1].history).length,2);
-      assert.ok(!JSON.stringify(guideRequests[1]).includes('Synthetic Khushi Salon'),'no filled form value in history');
-      phase='consented visual design with actual image pixels';
-      assert.ok(guideRequests.every(body=>!body.designFrame),'no design frame before separate consent');
-      await page.waitForTimeout(500);
-      await guide.getByLabel('Share visual design (logo, photos, layout)').check();
-      await guide.getByRole('button',{name:'Minimize messages'}).click();
       await salon.evaluate(el=>{
         const root=el.closest('[data-khushi-builder="true"]');
         const area=document.createElement('div');area.dataset.testid='vision-swatch';area.style.cssText='display:flex;gap:12px;padding:8px;background:white';
         const approved=document.createElement('img');approved.src='/templates/khushi-qa-red.png';approved.style.cssText='width:100px;height:80px;object-fit:fill';area.append(approved);
         const hidden=document.createElement('img');hidden.src='/templates/khushi-qa-private.png';hidden.style.cssText=approved.style.cssText;hidden.setAttribute('data-khushi-private','true');area.append(hidden);
-        root.prepend(area);area.scrollIntoView({block:'center'});
+        root.prepend(area);
       });
       await page.getByTestId('vision-swatch').locator('img').first().evaluate(img=>img.decode());
-      await page.evaluate(()=>{window.__khushiTranscript='Logo ka color kaisa hai?';});
-      await guide.getByRole('button',{name:'Speak & ask Khushi'}).click();
+      await salon.evaluate(el=>{el.scrollIntoView({block:'center'});});
+      await salon.click();
+      phase='one click welcome, field awareness and live voice';
+      assert.match(await launcher.getAttribute('aria-label'),/share only approved visible NEXORA builder/);
+      await launcher.click();
+      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
+      assert.deepEqual(await page.evaluate(()=>window.__khushiVoiceEvents.slice(0,4)),['start','abort','speak','start'],'permission first, welcome then listening');
+      assert.ok(await page.evaluate(()=>window.__khushiSpeechVoices.every(v=>v==='Microsoft Kalpana')));
+      assert.equal(guideRequests[0].conversation,'1');assert.ok(guideRequests[0].context);
+      assert.ok(JSON.parse(guideRequests[0].context).fields.some(f=>f[0]===1&&f[1]===2),'live filled Salon name status');
+      assert.ok(!JSON.stringify(guideRequests[0]).includes('Synthetic Khushi Salon'));
+      assert.equal(await salon.inputValue(),'Synthetic Khushi Salon','no automatic edits');
+      await page.waitForFunction(()=>typeof window.__khushiFeed==='function');
+      await salon.fill('');
+      await salon.click();
+      await page.evaluate(()=>window.__khushiFeed('Aur ab kya likhu?'));
+      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('salon ki khaas baat')));
+      assert.equal(guideRequests.length,2);assert.equal(JSON.parse(guideRequests[1].history).length,2);
+      assert.ok(JSON.parse(guideRequests[1].context).fields.some(f=>f[0]===1&&f[1]===1),'live empty field status');
+      phase='automatic approved design vision from same single call';
+      await page.getByTestId('vision-swatch').evaluate(el=>el.scrollIntoView({block:'center'}));
+      await page.waitForFunction(()=>window.__khushiVoiceEvents.filter(v=>v==='start').length>=4&&typeof window.__khushiFeed==='function');
+      await page.evaluate(()=>window.__khushiFeed('Logo ka color kaisa hai?'));
       await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('laal rang')));
       assert.equal(guideRequests.length,3);const frame=guideRequests[2].designFrame;
       assert.ok(typeof frame==='string'&&frame.length<=96000,'bounded JPEG');
@@ -187,18 +161,13 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         return {red,privateMagenta,width:img.width,height:img.height};
       },frame);
       assert.ok(pixels.red>100,'real approved image must be rasterized into the transmitted frame');assert.equal(pixels.privateMagenta,0,'private image must not appear');assert.ok(pixels.width<=768&&pixels.height<=768);
-      await guide.getByRole('button',{name:'Open messages'}).click();
-      await guide.getByText('Khushi · Live AI Vision',{exact:true}).waitFor();
-      await guide.getByLabel('Share visual design (logo, photos, layout)').uncheck();
-      await guide.getByRole('button',{name:'Stop sharing'}).click();
-      assert.equal(await guide.getByRole('button',{name:/Show control .* on builder/}).count(),0);
-      phase='one-click call after stopping safe view';
-      const priorStarts=await page.evaluate(()=>window.__khushiVoiceEvents.filter(v=>v==='start').length);
-      await guide.getByRole('button',{name:'Share safe view & start voice call',exact:true}).click();
-      await page.waitForFunction(n=>window.__khushiVoiceEvents.filter(v=>v==='start').length>=n+2,priorStarts);
-      await guide.getByRole('button',{name:'Open messages'}).click();
-      assert.equal(await guide.getByRole('button',{name:'Stop sharing',exact:true}).count(),1,'one-click activation granted safe view');
-      await guide.getByRole('button',{name:'Stop sharing',exact:true}).click();
+      assert.equal(await guide.getAttribute('data-design-seen'),'true','AI acknowledged the actual design frame');
+      assert.equal(await guide.getByTestId('khushi-message-panel').count(),0,'no message panel at any point');
+      assert.equal(await guide.getByRole('button').count(),1,'one character throughout call');
+      await launcher.click();assert.equal(await launcher.getAttribute('aria-pressed'),'false','same character stops voice and sharing');
+      const afterStop=guideRequests.length;
+      await page.waitForTimeout(350);
+      assert.equal(guideRequests.length,afterStop,'no request after stop');
       assert.deepEqual(unexpectedWrites,[],'no publish, payment or booking actions');
       evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,visionActualImagePixels:true,visionPrivatePixelsExcluded:true,actualMicrophoneHardware:false});
     } catch(error) {
