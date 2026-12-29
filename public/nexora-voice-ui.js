@@ -1,10 +1,9 @@
 /** Presentation-only adapter: uses existing public launcher; never accesses embed credentials. */
 (() => {
   if (window.location.hostname.toLowerCase() !== 'nexorasalon.online' || window.location.protocol !== 'https:') return;
-  // The hosted call page belongs to the existing published public voice agent.
-  // Unlike the vendor script, a noreferrer cross-origin link cannot read this
-  // origin's session storage, DOM, form values or authentication tokens.
-  // Only the marked public homepage gets this fallback, never the owner app.
+  // Only the public homepage can mount a separate-origin voice micro-document.
+  // Never load the provider into a signed-in parent document. A native widget
+  // that mounts first keeps owning the call; otherwise the iframe owns it.
   const homeQueryKeys = new Set(['utm_source','utm_medium','utm_campaign','utm_term','utm_content','gclid','fbclid','ref','source','campaign']);
   const publicHome = () => window.location.pathname === '/'
     && [...new URLSearchParams(window.location.search).keys()].every(key => homeQueryKeys.has(key.toLowerCase()))
@@ -12,23 +11,36 @@
     && Boolean(document.getElementById('public-home-title') && document.getElementById('public-main-content'))
     && !document.querySelector('meta[name="nexora-public-tenant-storefront"][content="true"]');
   const fallbackId = 'nexora-home-voice-fallback';
+  let waitForNative = false;
+  let waited = false;
   const syncHomeFallback = () => {
     const existing = document.getElementById(fallbackId);
     if (!publicHome()) { existing?.remove(); return; }
-    if (existing) return;
-    const link = document.createElement('a');
-    link.id = fallbackId;
-    link.setAttribute('href', 'https://app.dograh.com/share/tbaOjhPMno7WmgaflR7Sj2OiTwmRqINh');
-    link.setAttribute('target', '_blank');
-    link.setAttribute('rel', 'noopener noreferrer');
-    link.setAttribute('referrerpolicy', 'no-referrer');
-    link.setAttribute('aria-label', 'Talk to Khushi, NEXORA AI voice assistant (opens voice call page)');
-    link.textContent = '🎙 Talk to Khushi';
-    document.body.appendChild(link);
+    if (existing || document.getElementById('dograh-widget-cta')) return;
+    if (document.getElementById('dograh-widget') && !waited) {
+      if (!waitForNative) {
+        waitForNative = true;
+        window.setTimeout(() => { waited = true; syncHomeFallback(); }, 2500);
+      }
+      return;
+    }
+    const frame = document.createElement('iframe');
+    frame.id = fallbackId;
+    frame.setAttribute('src', 'https://www.nexorasalon.online/_nexora/voice-frame');
+    frame.setAttribute('title', 'Talk to Khushi — NEXORA AI voice assistant');
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.setAttribute('allow', 'microphone https://www.nexorasalon.online https://app.dograh.com; autoplay https://www.nexorasalon.online https://app.dograh.com');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    document.body.appendChild(frame);
   };
+  if (typeof window.addEventListener === 'function') window.addEventListener('message', event => {
+    const frame = document.getElementById(fallbackId);
+    if (!frame || !publicHome() || event.origin !== 'https://www.nexorasalon.online' || event.source !== frame.contentWindow) return;
+    if (event.data === 'nexora-voice-expanded') frame.setAttribute('data-call-expanded', 'true');
+    else if (event.data === 'nexora-voice-collapsed') frame.removeAttribute('data-call-expanded');
+  });
   if (window.location.pathname === '/' && !document.getElementById(fallbackId)) {
     syncHomeFallback();
-    // Covers delayed hydration and removal of the public document content.
     if (typeof MutationObserver === 'function') {
       new MutationObserver(syncHomeFallback).observe(document.body, { childList:true, subtree:true });
     }
@@ -91,4 +103,5 @@
     useInformationScope();
   }
 })();
+
 

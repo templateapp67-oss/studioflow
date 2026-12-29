@@ -181,6 +181,8 @@ export async function startServer(options: ServerStartOptions = {}) {
       allowSameOriginFraming,
       allowMicrophone: allowlistedTestStorefront || allowDograhWidget || isKhushiBuilderVoiceRequest(requestUrl, hostname, req.method),
       allowDograhWidget,
+      allowHomepageVoiceFrame: allowDograhWidget && requestUrl.pathname === '/' && !storefrontSlug
+        && process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare',
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
       allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam') && isSarvamBrowserSdkReady(),
       allowOfflineSupabasePreview: process.env.STUDIOFLOW_PREVIEW_ISOLATION === '1',
@@ -949,3 +951,4 @@ Return strictly valid JSON in this format:
   });
   return httpServer;
 }
+

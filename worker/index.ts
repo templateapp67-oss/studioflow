@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import storefrontRenderer from '../dist/storefront-renderer.cjs';
 import { configureStorefrontRenderer, configureWorkerPublicStorefrontLookup } from '../api/storefront';
 import { startServer } from '../server';
+import { homepageVoiceFrame } from './homepageVoiceFrame.js';
 
 const port = 8787;
 // Read the explicit Worker binding, not the bridged Node process environment.
@@ -32,6 +33,12 @@ export default {
     if (localAudit && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
       return Promise.resolve(new Response('Local audit is loopback only', { status: 403 }));
     }
+    const voiceFrame = homepageVoiceFrame(request, async () => {
+      const asset = await env.ASSETS.fetch(new Request('https://www.nexorasalon.online/dograh-widget-loader.js'));
+      if (!asset.ok) throw new Error('Public voice loader unavailable');
+      return asset.text();
+    });
+    if (voiceFrame) return Promise.resolve(voiceFrame);
     const headers = new Headers(request.headers);
     headers.set('x-forwarded-proto', url.protocol.slice(0, -1));
     const response = nodeHandler.fetch(new Request(request, { headers }));
@@ -45,3 +52,4 @@ export default {
     });
   },
 };
+
