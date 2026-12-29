@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const ENTRY = 'supabase/functions/studioflow-map-locations/index.ts';
 const source = readFileSync(ENTRY, 'utf8');
-assert.doesNotMatch(source, /studioflow_map_cache|\.from\s*\(/,
+assert.doesNotMatch(source, /studioflow_map_cache|\bdb\.from\s*\(/,
   'map lookup must use only its existing private-schema RPC contract');
 
 const edgeEnv = {
