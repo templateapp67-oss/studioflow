@@ -121,7 +121,10 @@ assert.equal(workerConfig.vars.SUPABASE_URL, 'https://zilwgiuiygqqardzutxi.supab
 
 assert.match(workerEntry, /httpServerHandler/);
 assert.match(workerEntry, /configureStorefrontRenderer/);
-assert.match(workerEntry, /startServer\(\{ port, assets: env\.ASSETS \}\)/);
+assert.match(workerEntry, /startServer\(\{ port, assets: env\.ASSETS, khushiLiveStore: khushiNamespace \? durableLiveStore\(khushiNamespace\) : undefined \}\)/);
+assert.match(workerEntry, /KHUSHI_LIVE_SESSIONS/);
+assert.ok(workerConfig.durable_objects?.bindings?.some(binding => binding.name === 'KHUSHI_LIVE_SESSIONS' && binding.class_name === 'KhushiLiveSession'), 'live Builder store must be bound to the isolated Durable Object');
+assert.ok(workerConfig.migrations?.some(migration => migration.new_sqlite_classes?.includes('KhushiLiveSession')), 'live Builder store requires the SQLite Durable Object migration');
 assert.match(workerAssets, /binding\.fetch\.bind\(binding\)/);
 assert.match(workerAssets, /workerSendFileMiddleware/);
 assert.match(workerAssets, /req\.path === '\/' \? '\/index\.html'/, 'root route must map to the actual static index asset when HTML canonicalization is disabled');

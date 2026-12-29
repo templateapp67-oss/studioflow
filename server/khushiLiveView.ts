@@ -1,11 +1,11 @@
 import type { Express, RequestHandler } from 'express';
 import { createHash } from 'node:crypto';
-import { asyncHandler } from './httpSafety';
-import { rateLimit } from './rateLimit';
-import { parseVisualLayout, CONTROL_LABELS, validVisualTarget } from '../src/lib/visualGuide';
-import { parseBuilderContext, FIELDS, SECTIONS, PLACEHOLDERS, fieldTarget, fieldAnswer } from '../src/lib/builderFieldGuide';
-import { isGuideStage, WEBSITE_GUIDE, safeGuideQuestion, safeConversationAnswer } from '../src/lib/websiteGuide';
-import { parseDesignFrame } from './designGuideFrame';
+import { asyncHandler } from './httpSafety.js';
+import { rateLimit } from './rateLimit.js';
+import { parseVisualLayout, CONTROL_LABELS, validVisualTarget } from '../src/lib/visualGuide.js';
+import { parseBuilderContext, FIELDS, SECTIONS, PLACEHOLDERS, fieldTarget, fieldAnswer } from '../src/lib/builderFieldGuide.js';
+import { isGuideStage, WEBSITE_GUIDE, safeGuideQuestion, safeConversationAnswer } from '../src/lib/websiteGuide.js';
+import { parseDesignFrame } from './designGuideFrame.js';
 import { isDesignGuideStage } from '../src/lib/designGuideProtocol.js';
 
 export const LIVE_VIEW_TTL_MS = 18_000;
