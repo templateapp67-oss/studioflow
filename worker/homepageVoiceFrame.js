@@ -61,7 +61,9 @@ export function homepageVoiceFrame(request, readLoader) {
   if (u.hostname !== HOST || u.pathname !== HOME_VOICE_FRAME_PATH) return null;
   if (u.protocol !== 'https:' || u.port || u.search || !['GET','HEAD'].includes(request.method)
       || request.headers.get('Sec-Fetch-Dest') !== 'iframe'
-      || request.headers.get('Sec-Fetch-Site') !== 'same-site') {
+      // An iframe reloading itself (Retry) sends same-origin, not same-site.
+      // frame-ancestors still restricts embedding to the exact apex origin.
+      || !['same-site','same-origin'].includes(request.headers.get('Sec-Fetch-Site'))) {
     return new Response('Voice frame is available on NEXORA homepage only.', {status:404,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}});
   }
   return Promise.resolve().then(readLoader).then(source => {

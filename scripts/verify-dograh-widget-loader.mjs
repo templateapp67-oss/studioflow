@@ -324,6 +324,12 @@ assert.doesNotMatch(uiSource,/app\.dograh\.com\/share|_blank|window\.open/,'no h
  const reqHeaders={'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':'same-site'};
  const response=await homepageVoiceFrame(new Request(frameUrl,{headers:reqHeaders}),async()=>source);
  assert.equal(response.status,200);
+ const retryHeaders={...reqHeaders,'Sec-Fetch-Site':'same-origin'};
+ const retryResponse=await homepageVoiceFrame(new Request(frameUrl,{headers:retryHeaders}),async()=>source);
+ assert.equal(retryResponse.status,200,'same-origin iframe retry remains available');
+ assert.equal(retryResponse.headers.get('Content-Security-Policy'),response.headers.get('Content-Security-Policy'),'retry preserves exact frame ancestor and CSP');
+ for(const site of ['cross-site','none',''])assert.equal(homepageVoiceFrame(new Request(frameUrl,{headers:{...reqHeaders,'Sec-Fetch-Site':site}})).status,404,'unrelated initiators rejected');
+ assert.equal(homepageVoiceFrame(new Request(frameUrl,{headers:{...retryHeaders,'Sec-Fetch-Dest':'document'}})).status,404,'top-level same-origin navigation rejected');
  const html=await response.text();
  const originalEmbed=source.match(/widgetScript\.src = '([^']+)'/)[1];
  assert.ok(html.includes(new URL(originalEmbed).href),'same published Dograh embed, no new provider');

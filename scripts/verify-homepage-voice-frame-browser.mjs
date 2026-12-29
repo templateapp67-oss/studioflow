@@ -14,22 +14,35 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
   try {
    if(signedIn)await context.addInitScript(()=>{if(location.origin==='https://nexorasalon.online')localStorage.setItem('studioflow_supabase_session','fixture-only-no-real-data')});
    const page=await context.newPage();
+   let providerRequests=0;
+   let frameRequests=0;
    await context.route('**/*',async route=>{
     const url=route.request().url();
-    if(url===parent)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowDograhWidget:true,allowHomepageVoiceFrame:true})},body:'<!doctype html><html><head><style>'+css+'</style></head><body><main id="public-main-content"><h1 id="public-home-title">NEXORA</h1></main><script defer src="/dograh-widget-loader.js"></script><script defer src="/nexora-voice-ui.js"></script></body></html>'});
+    if(url===parent)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowDograhWidget:true,allowHomepageVoiceFrame:true})},body:'<!doctype html><html><head><link rel="stylesheet" href="/voice-fixture.css"></head><body><main id="public-main-content"><h1 id="public-home-title">NEXORA</h1></main><script defer src="/dograh-widget-loader.js"></script><script defer src="/nexora-voice-ui.js"></script></body></html>'});
+    if(url===parent+'voice-fixture.css')return route.fulfill({contentType:'text/css',body:css});
     if(url===frameURL){
-     const res=await homepageVoiceFrame(new Request(url,{headers:{'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':'same-site'}}),async()=>loader);
+     frameRequests++;
+     const res=await homepageVoiceFrame(new Request(url,{headers:await route.request().allHeaders()}),async()=>loader);
      return route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()});
     }
     if(url===parent+'dograh-widget-loader.js'||url===parent+'nexora-voice-ui.js')return route.fulfill({contentType:'application/javascript',body:readFileSync('public/'+new URL(url).pathname.slice(1),'utf8')});
-    if(url.startsWith('https://app.dograh.com/embed/dograh-widget.js'))return route.fulfill({contentType:'application/javascript',body:`(()=>{const root=document.createElement('div');root.id='dograh-widget-root';const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Nexora';b.onclick=()=>{b.textContent=b.textContent==='Talk to Nexora'?'End call':'Talk to Nexora'};b.style.cssText='position:fixed;right:20px;bottom:20px;background:#10b981;border:0;border-radius:20px;padding:12px;';root.append(b);document.body.append(root);window.DograhWidget={setContext(){},onStatusChange(){},onError(){},onCallEnd(){},start(){},end(){}}})();`});
+    if(url.startsWith('https://app.dograh.com/embed/dograh-widget.js')){
+     providerRequests++;
+     if(signedIn && providerRequests===1)return route.abort('failed');
+     return route.fulfill({contentType:'application/javascript',body:`(()=>{const root=document.createElement('div');root.id='dograh-widget-root';const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Nexora';b.onclick=()=>{b.textContent=b.textContent==='Talk to Nexora'?'End call':'Talk to Nexora'};b.style.cssText='position:fixed;right:20px;bottom:20px;background:#10b981;border:0;border-radius:20px;padding:12px;';root.append(b);document.body.append(root);window.DograhWidget={setContext(){},onStatusChange(){},onError(){},onCallEnd(){},start(){},end(){}}})();`});
+    }
     return route.abort();
    });
    await page.goto(parent);
    if(signedIn){
     const frame=page.frameLocator('#nexora-home-voice-fallback');
+    const retry=frame.getByRole('button',{name:'Voice unavailable · Retry'});
+    await retry.waitFor({timeout:15000});
+    await retry.click();
     const b=frame.getByRole('button',{name:'Talk to Nexora'});
     await b.waitFor({timeout:10000});
+    assert.equal(frameRequests,2,'Retry reloads the isolated frame instead of navigating the homepage');
+    assert.equal(providerRequests,2,'Retry actually attempts to load the provider again');
     assert.equal(await page.locator('#dograh-widget').count(),0,'provider script never enters the signed-in parent');
     const f=page.frames().find(f=>f.url()===frameURL);
     assert.ok(f);
