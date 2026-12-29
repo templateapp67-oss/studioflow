@@ -1,6 +1,38 @@
 /** Presentation-only adapter: uses existing public launcher; never accesses embed credentials. */
 (() => {
   if (window.location.hostname.toLowerCase() !== 'nexorasalon.online' || window.location.protocol !== 'https:') return;
+  // The hosted call page belongs to the existing published public voice agent.
+  // Unlike the vendor script, a noreferrer cross-origin link cannot read this
+  // origin's session storage, DOM, form values or authentication tokens.
+  // Only the marked public homepage gets this fallback, never the owner app.
+  const homeQueryKeys = new Set(['utm_source','utm_medium','utm_campaign','utm_term','utm_content','gclid','fbclid','ref','source','campaign']);
+  const publicHome = () => window.location.pathname === '/'
+    && [...new URLSearchParams(window.location.search).keys()].every(key => homeQueryKeys.has(key.toLowerCase()))
+    && (!window.location.hash || /^#[a-z][a-z0-9_-]*$/i.test(window.location.hash))
+    && Boolean(document.getElementById('public-home-title') && document.getElementById('public-main-content'))
+    && !document.querySelector('meta[name="nexora-public-tenant-storefront"][content="true"]');
+  const fallbackId = 'nexora-home-voice-fallback';
+  const syncHomeFallback = () => {
+    const existing = document.getElementById(fallbackId);
+    if (!publicHome()) { existing?.remove(); return; }
+    if (existing) return;
+    const link = document.createElement('a');
+    link.id = fallbackId;
+    link.setAttribute('href', 'https://app.dograh.com/share/tbaOjhPMno7WmgaflR7Sj2OiTwmRqINh');
+    link.setAttribute('target', '_blank');
+    link.setAttribute('rel', 'noopener noreferrer');
+    link.setAttribute('referrerpolicy', 'no-referrer');
+    link.setAttribute('aria-label', 'Talk to Khushi, NEXORA AI voice assistant (opens voice call page)');
+    link.textContent = '🎙 Talk to Khushi';
+    document.body.appendChild(link);
+  };
+  if (window.location.pathname === '/' && !document.getElementById(fallbackId)) {
+    syncHomeFallback();
+    // Covers delayed hydration and removal of the public document content.
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(syncHomeFallback).observe(document.body, { childList:true, subtree:true });
+    }
+  }
   // The original bootstrap is the sole authority for public route/auth eligibility.
   if (!document.getElementById('dograh-widget') || document.getElementById('nexora-voice-status')) return;
   const legacyButton = document.getElementById('nexora-plan-assistant-button');
@@ -59,3 +91,4 @@
     useInformationScope();
   }
 })();
+
