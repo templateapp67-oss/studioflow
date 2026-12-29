@@ -302,7 +302,8 @@ export async function startServer(options: ServerStartOptions = {}) {
   // Manager-only operations on the demo-request register (listing, export and
   // erasure on request). The manager role is taken from the signed JWT's
   // server-controlled `app_metadata.site_role` claim.
-  app.post("/api/nexora-demo-leads", strictBody(DEMO_LEADS_ADMIN_SCHEMA, { maxBytes: 16 * 1024 }), asyncHandler(async (req, res) => {
+  const demoLeadsAdminLimiter = rateLimit({ name: 'nexora-demo-leads-admin', windowMs: 60_000, max: 30 });
+  app.post("/api/nexora-demo-leads", strictBody(DEMO_LEADS_ADMIN_SCHEMA, { maxBytes: 16 * 1024 }), demoLeadsAdminLimiter, asyncHandler(async (req, res) => {
     await nexoraDemoLeadsAdminHandler(
       {
         method: req.method,
@@ -399,13 +400,13 @@ Specialties: ${specialties}
 Return strictly valid JSON in this format:
 {"tagline": "...", "bio": "..."}`;
 
-      const response = await ai.models.generateContent({
+      const response = await withTimeout(ai.models.generateContent({
         model: 'gemini-3.8-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json'
         }
-      });
+      }), 20000, 'AI provider timeout');
 
       const text = response.text;
       if (text) {
@@ -460,7 +461,7 @@ Return strictly valid JSON in this format:
       const validAspectRatios = ["1:1", "3:4", "4:3", "9:16", "16:9"];
       const chosenAspect = validAspectRatios.includes(aspectRatio) ? aspectRatio : "1:1";
 
-      const response = await ai.models.generateContent({
+      const response = await withTimeout(ai.models.generateContent({
         model: 'gemini-3.1-flash-lite-image',
         contents: {
           parts: [{ text: detailedPrompt }],
@@ -470,7 +471,7 @@ Return strictly valid JSON in this format:
             aspectRatio: chosenAspect,
           },
         },
-      });
+      }), 45000, 'AI provider timeout');
 
       let generatedImageUrl: string | null = null;
       if (response.candidates && response.candidates[0]?.content?.parts) {
@@ -501,7 +502,7 @@ Return strictly valid JSON in this format:
       return res.json({
         success: false,
         imageUrl: null,
-        error: err?.message || "Failed to generate promotional image with AI.",
+        error: "Failed to generate promotional image with AI.",
       });
     }
   }));
@@ -555,13 +556,13 @@ Return strictly JSON with the following keys:
   "badgeText": "Short badge text for image corner (e.g. '20% OFF TODAY' or 'FESTIVE SPECIAL', max 4 words)"
 }`;
 
-      const response = await ai.models.generateContent({
+      const response = await withTimeout(ai.models.generateContent({
         model: 'gemini-3.8-flash',
         contents: prompt,
         config: {
           responseMimeType: 'application/json'
         }
-      });
+      }), 20000, 'AI provider timeout');
 
       const text = response.text;
       if (text) {
@@ -725,8 +726,11 @@ Return strictly valid JSON in this format:
     }
   }));
 
-  // Email Service Status Endpoint (legacy path preserved)
-  app.get("/api/email-service-status", emailStatusHandler);
+  // Email Service Status Endpoint (legacy path preserved). Unauthenticated
+  // and credential-free, so it gets the same bounded per-instance probe
+  // budget as the Security Center GET probe.
+  const publicStatusProbeLimit = rateLimitLocalProbe({ name: 'public-status-probe', windowMs: 60_000, max: 60 });
+  app.get("/api/email-service-status", publicStatusProbeLimit, emailStatusHandler);
 
   // Staff invite delivery (Resend). The invite itself is created in Postgres by
   // `studioflow_staff_invite_create`; this route only mails the link for that
@@ -734,7 +738,7 @@ Return strictly valid JSON in this format:
   // RESEND_API_KEY it answers 503 and returns the copyable link instead of
   // pretending the email went out.
   const staffInviteLimiter = rateLimit({ name: 'staff-invite-email', windowMs: 10 * 60 * 1000, max: 20 });
-  app.get("/api/staff-invite-status", staffInviteStatus);
+  app.get("/api/staff-invite-status", publicStatusProbeLimit, staffInviteStatus);
   app.post("/api/send-staff-invite", strictBody(STAFF_INVITE_SCHEMA, { maxBytes: 16 * 1024 }), staffInviteLimiter, staffInviteEmailHandler);
 
   // Automated Booking Email Endpoint (Resend integration). The shared handler

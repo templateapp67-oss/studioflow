@@ -799,6 +799,84 @@
       "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-27 returned exactly one row for version 20261226074803 / studioflow_owner_pos_dependency_repair with cardinality(statements)=12; the local source blob/sha256 match. Recorded applied by Production run 51978421304 (main e7d97db) and present after the 2026-12-27 main deployment 24cf831f. History only; approval and stored-byte equality are not inferred.",
       "evidence_ledger_entry": "docs/testing/evidence/2026-12-27-live-proof-and-parity-attempt.json",
       "prior_release_state": "pending_owner_review"
+    },
+    {
+      "version": "20261227170000",
+      "name": "studioflow_website_booking_idempotency",
+      "file": "20261227170000_studioflow_website_booking_idempotency.sql",
+      "git_blob_sha": "92ed87fbdbd0ef3b3af89a5f4b806dc188e3a84c",
+      "sha256": "8a36b620e234cab086b39290e42a281d670160afa208a883d219026014d3132e",
+      "database_statement_count": 6,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-29",
+      "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261227170000 / studioflow_website_booking_idempotency with cardinality(statements)=6; local source blob/sha256 match the owner-approved pending record. Moved from release-pending-migrations after direct production verification on 2026-12-29; the pending approval recorded authorization only, not application state.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261227171000",
+      "name": "nexora_staff_schedule_privacy",
+      "file": "20261227171000_nexora_staff_schedule_privacy.sql",
+      "git_blob_sha": "28538d547318429bf32a1d1f9b07b60f25e11a78",
+      "sha256": "376c66a009ca22aa435ecc04188955d8b235199a8215b08b1ae0dac17d210ace",
+      "database_statement_count": 4,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-29",
+      "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261227171000 / nexora_staff_schedule_privacy with cardinality(statements)=4; local source blob/sha256 match the owner-approved pending record. Moved from release-pending-migrations after direct production verification on 2026-12-29; the pending approval recorded authorization only, not application state.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261227172000",
+      "name": "studioflow_payment_orders_mfa_policy_reconcile",
+      "file": "20261227172000_studioflow_payment_orders_mfa_policy_reconcile.sql",
+      "git_blob_sha": "4e4d3290c4579519a09de2141911bb1959878194",
+      "sha256": "fb82b6ebecc5c93218c8e764b6e7457cfeaa267eb95c93fe99328ef4e07ff3ac",
+      "database_statement_count": 7,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-29",
+      "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261227172000 / studioflow_payment_orders_mfa_policy_reconcile with cardinality(statements)=7; local source blob/sha256 match the owner-approved pending record. Moved from release-pending-migrations after direct production verification on 2026-12-29; the pending approval recorded authorization only, not application state.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261227181932",
+      "name": "studioflow_revoked_session_guard",
+      "file": "20261227181932_studioflow_revoked_session_guard.sql",
+      "git_blob_sha": "bb35eaa9ba9654b086a6079a6f7b104968beb6ba",
+      "sha256": "93c4a71db791db8d87403fe887c0ba747ce5e21b72756ba7784f7996284500d8",
+      "database_statement_count": 11,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-29",
+      "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261227181932 / studioflow_revoked_session_guard with cardinality(statements)=11; local source blob/sha256 match the owner-approved pending record (PR #389 review). Moved from release-pending-migrations after direct production verification on 2026-12-29. 20261228120000 remains pending: production has no schema row, table, trigger or claim function for it.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261228090000",
+      "name": "studioflow_universal_staff_availability_blocks",
+      "file": "20261228090000_studioflow_universal_staff_availability_blocks.sql",
+      "git_blob_sha": "5d17cde75c16d9a2c2f3e31a1e1ea63310f56f45",
+      "sha256": "aedc2a3476cb84dfe815fa966c40e7aece8c6f112e228b624b2eb9ccff75927e",
+      "database_statement_count": 8,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-29",
+      "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261228090000 / studioflow_universal_staff_availability_blocks with cardinality(statements)=8; local source blob/sha256 match the owner-approved pending record. Moved from release-pending-migrations after direct production verification on 2026-12-29; the pending approval recorded authorization only, not application state.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261228103000",
+      "name": "studioflow_booking_progress_lifecycle",
+      "file": "20261228103000_studioflow_booking_progress_lifecycle.sql",
+      "git_blob_sha": "21dbe99315f7e256fcfc034b2babedbaef353bb4",
+      "sha256": "13f3949e7b6b0a9b960f1f833c9749082452162f5ce0791752cd033966a5aaec",
+      "database_statement_count": 14,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-29",
+      "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261228103000 / studioflow_booking_progress_lifecycle with cardinality(statements)=14; local source blob/sha256 match the owner-approved pending record. Moved from release-pending-migrations after direct production verification on 2026-12-29; the pending approval recorded authorization only, not application state.",
+      "prior_release_state": "approved_pending_apply"
     }
   ]
 }

@@ -3,6 +3,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
 import { claimWebhookEvent, finishWebhookEvent, resolveWebhookEventId, webhookReplayToleranceSeconds } from '../_shared/webhookSecurity.ts';
+import { safeLogger } from '../_shared/safeLogger.ts';
 
 type Json = Record<string, any>;
 const GRAPH_VERSION = (Deno.env.get('META_GRAPH_API_VERSION') || 'v27.0').trim();
@@ -996,7 +997,7 @@ Deno.serve(async (req: Request) => {
             const config = JSON.parse(env('WA_HUB_TENANTS') || '{}')[connection.owner_id];
             if (!config?.paymentConfiguration || config.numberId !== phoneNumberId) continue;
             const lookup = await fetch('https://graph.facebook.com/' + GRAPH_VERSION + '/' + phoneNumberId + '/payments/' + encodeURIComponent(config.paymentConfiguration) + '/' + ref,
-              {headers: {Authorization: 'Bearer ' + config.token}, redirect:'error'});
+              {headers: {Authorization: 'Bearer ' + config.token}, redirect:'error', signal: AbortSignal.timeout(10000)});
             if (!lookup.ok) throw new Error('Payment lookup failed');
             const details = await lookup.json();
             const order = await db.from('wa_orders').select('*').eq('owner_id',connection.owner_id).eq('link_id','wa_'+ref).maybeSingle();
@@ -1035,9 +1036,11 @@ Deno.serve(async (req: Request) => {
     }
   } catch (error) {
     // 500 so Meta retries the delivery; the ledger row stays 'failed' and the
-    // redelivery reclaims it. Messages thrown anywhere on this path are crafted
-    // to carry only status and numeric codes — raw provider text never reaches
-    // the wire. The webhook replay branch does not rely on this fallback.
+    // redelivery reclaims it. Messages thrown on this path are crafted to carry
+    // only status and numeric codes — raw provider text never reaches the wire —
+    // so the sanitized detail is safe to return; it is also safe-logged here.
+    // The webhook replay branch does not rely on this fallback.
+    safeLogger.error('whatsapp webhook processing failed', { message: error instanceof Error ? error.message : 'unknown error' });
     return json({ error: error instanceof Error ? error.message : 'WhatsApp webhook processing failed.' }, 500);
   }
 });
