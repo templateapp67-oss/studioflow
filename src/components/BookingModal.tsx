@@ -583,17 +583,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setIsSubmitting(true); setSubmitError('');
     try {
     const cleanPhone = sanitizeIndianPhone(guestPhone);
-    const cityCode = profile.city?.toUpperCase().includes('BENGALURU') ? 'BLR'
-      : profile.city?.toUpperCase().includes('MUMBAI') ? 'BOM'
-      : profile.city?.toUpperCase().includes('DELHI') ? 'DEL'
-      : profile.city?.toUpperCase().includes('HYDERABAD') ? 'HYD'
-      : profile.city?.toUpperCase().includes('JAIPUR') ? 'JPR'
-      : profile.city?.toUpperCase().includes('CHENNAI') ? 'MAA'
-      : profile.city?.toUpperCase().includes('PUNE') ? 'PNQ'
-      : 'IND';
-
-    const refNum = `NX-${cityCode}-${Math.floor(10000 + Math.random() * 90000)}`;
-    setBookingRef(refNum);
+    setBookingRef('');
 
     if(!selectedServices.length||!specialistsReady||!specialistCheck?.published||!eligibleStylists.length)throw new Error('Choose services and an available specialist first.');
     if(branchChoices.length>0&&!selectedBranchId) throw new Error('Choose a location before booking.');
@@ -637,7 +627,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if(!reservedBooking.current){
       const { error: birthDateError } = await supabase.rpc('studioflow_save_booking_birth_date', { p_dob: guestDob });
       if (birthDateError) throw new Error('Could not save your date of birth. Please check it and try again.');
-      const reservation=await onAddAppointment(newApt);if(!reservation)throw new Error('Booking was not saved. Please retry.');reservedBooking.current=reservation;reservedRequest.current=requestKey;setServerTotal(reservation.servicePrice);setBookingRef(reservation.id);
+      const reservation=await onAddAppointment(newApt);if(!reservation)throw new Error('Booking was not saved. Please retry.');reservedBooking.current=reservation;reservedRequest.current=requestKey;setServerTotal(reservation.servicePrice);setBookingRef(reservation.bookingReference || reservation.id);
       if(Number(reservation.servicePrice)!==totalPrice)throw new Error('The salon updated the payable amount. Review it before continuing.');
     }
     if((consultation || initialBookingNote) && consultationMessage.trim()){
@@ -671,7 +661,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const prepared = await prepareWebCheckout(reservedBooking.current.id, guestEmail, zeroCouponFree ? 'online' : paymentMethod, whatsappConsent);
     const saved = zeroCouponFree || prepared.status === 'confirmed' ? prepared : await payBookingDeposit(prepared);
     if (saved.status !== 'confirmed') throw new Error('Booking confirmation is pending. Recheck payment status.');
-    setBookingRef(saved.id);
+    setBookingRef(saved.bookingReference || saved.id);
     setServerStatus(saved.status);
     setPaidAmount(saved.amountPaid);
     setServerTotal(saved.servicePrice ?? totalPrice);
@@ -693,7 +683,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         serviceName: newApt.serviceName,
         stylistName: newApt.stylistName,
         dateTime: `${bookingDate} at ${bookingTime}`,
-        refCode: refNum,
+        refCode: saved.bookingReference || reservedBooking.current?.bookingReference || saved.id,
         price: totalPrice
       });
     }
