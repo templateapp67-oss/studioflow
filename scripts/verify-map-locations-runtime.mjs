@@ -143,9 +143,11 @@ const lastRpc = (name) => state.rpcCalls.filter((entry) => entry.name === name).
   state.claim = { status: 'lookup', query: 'Jaipur, India', accuracy: 'city', token: 'fixture-claim-token' };
   state.saved = true;
   globalThis.__mapTestFetch = async (url, init) => {
-    assert.match(String(url), /^https:\/\/nominatim\.openstreetmap\.org\/search\?/);
-    assert.match(String(url), /countrycodes=in/);
-    assert.match(String(url), /q=Jaipur(?:\+|%20)India/);
+    const lookupUrl = new URL(String(url));
+    assert.equal(lookupUrl.origin, 'https://nominatim.openstreetmap.org');
+    assert.equal(lookupUrl.pathname, '/search');
+    assert.equal(lookupUrl.searchParams.get('countrycodes'), 'in');
+    assert.equal(lookupUrl.searchParams.get('q'), 'Jaipur, India');
     assert.equal(init.headers.Referer, 'https://nexorasalon.online/');
     return Response.json([{ lat: '26.9124', lon: '75.7873', display_name: 'Jaipur, Rajasthan, India' }]);
   };
