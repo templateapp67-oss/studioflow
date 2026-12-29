@@ -7,8 +7,8 @@ export type GuideStatus = 'ready' | 'busy' | 'blocked' | 'published';
 export type GuideLanguage = 'hi' | 'en';
 
 export const KHUSHI_GUIDE_GREETING: Record<GuideLanguage,string> = {
- hi: 'Namaste! Mera naam Khushi hai, main aapki NEXORA AI Assistant hoon. Customer, Growth Partner, Job Post/Search aur Investor enquiries ke liye NEXORA public assistant aapki madad kar sakti hai. Yahan main aapke current NEXORA builder step ke hisaab se guide karti hoon. Jab aap safe builder view share karenge, main uske numbered controls dekh kar bhi madad kar sakti hoon. Batayiye, aaj aapko kis kaam mein madad chahiye?',
- en: 'Hello! I am Khushi, your NEXORA AI Assistant. The public assistant helps with Customer, Growth Partner, Job Post/Search and Investor enquiries. Here I guide you through website creation using your current NEXORA builder step. When you share the safe builder view, I can also guide you using its numbered controls. How can I help today?'
+ hi: 'Namaste! Mera naam Khushi hai, main aapki NEXORA AI Assistant hoon. Customer, Growth Partner, Job Post/Search aur Investor enquiries ke liye NEXORA public assistant aapki madad kar sakti hai. Yahan main aapke current NEXORA builder step ke hisaab se guide karti hoon. Jab aap safe builder view share karenge, main uske visible section aur field ke naam dekh kar bhi madad kar sakti hoon. Batayiye, aaj aapko kis kaam mein madad chahiye?',
+ en: 'Hello! I am Khushi, your NEXORA AI Assistant. The public assistant helps with Customer, Growth Partner, Job Post/Search and Investor enquiries. Here I guide you through website creation using your current NEXORA builder step. When you share the safe builder view, I can also guide you using its visible section and field labels. How can I help today?'
 };
 export const KHUSHI_GUIDE_CLOSING: Record<GuideLanguage,string> = {
  hi: "Aapki madad karke bahut accha laga. Mujhe aapse baat karke khushi hui! Namaste!",
@@ -67,6 +67,6 @@ export function localGuideIntent(question: string, current: GuideStage): {stage:
 export function safeGuideQuestion(value: unknown): string {
  if(typeof value !== 'string') return '';
  const q=value.trim();
- if(!q || q.length>240 || /[\u0000-\u001f\u007f]|https?:\/\/|www\.|\b\d{6,}\b|(?:\d[\s-]*){8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:api.?key|password|passcode|otp|upi.?pin|card.?number|secret|token|पासवर्ड|ओटीपी|पिन)\s*[:=]/i.test(q))return '';
+ if(!q || q.length>240 || /[\u0000-\u001f\u007f]|https?:\/\/|www\.|\b\d{6,}\b|(?:\d[\s-]*){8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:api.?key|password|passcode|otp|upi.?pin|card.?number|secret|token|पासवर्ड|ओटीपी|पिन)(?:\s*[:=]|\s+\S+)/i.test(q))return '';
  return q;
 }

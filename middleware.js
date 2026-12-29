@@ -6,6 +6,7 @@
 import {
   isFrameableRootRequest,
   isDograhLandingRequest,
+  isKhushiBuilderVoiceRequest,
   securityHeaders,
 } from './server/httpSecurityHeadersShared.js';
 
@@ -15,7 +16,7 @@ function withSecurityHeaders(response, requestUrl, method) {
   const policy = securityHeaders({
     upgradeInsecureRequests: true,
     allowSameOriginFraming: isFrameableRootRequest(requestUrl, method),
-    allowMicrophone: allowDograhWidget,
+    allowMicrophone: allowDograhWidget || isKhushiBuilderVoiceRequest(requestUrl, requestUrl.hostname, method),
     allowDograhWidget,
   });
   for (const [name, value] of Object.entries(policy)) headers.set(name, value);

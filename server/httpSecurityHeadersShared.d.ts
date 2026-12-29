@@ -15,3 +15,5 @@ export function contentSecurityPolicy(options?: SecurityHeaderOptions): string;
 export const PERMISSIONS_POLICY: string;
 export const HSTS_VALUE: string;
 export function securityHeaders(options?: SecurityHeaderOptions): Record<string, string>;
+
+export function isKhushiBuilderVoiceRequest(rawUrl: string | URL, hostname: string, method?: string): boolean;
