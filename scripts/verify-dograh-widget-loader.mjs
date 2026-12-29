@@ -238,7 +238,7 @@ console.log('PASS: Dograh loader is canonical-host-only, public-tenant-scoped, i
 
 const uiSource = readFileSync('public/nexora-voice-ui.js', 'utf8');
 const uiCss = readFileSync('src/styles/nexora-voice-ui.css', 'utf8');
-function executeUi({tenant=false, eligible=true}={}) {
+function executeUi({tenant=false, eligible=true, homepage=false, href='https://nexorasalon.online/'}={}) {
  const elements=new Map(), observers=new Map();
  const make=(id, text='')=>{const e={id,textContent:text,attributes:{},hidden:false,removed:false,setAttribute(n,v){this.attributes[n]=v},getAttribute(n){return this.attributes[n]},remove(){this.removed=true}};elements.set(id,e);return e};
  const button=make('nexora-plan-assistant-button','प्लान जानें'), disclosure=make('nexora-dograh-disclosure');
@@ -248,13 +248,14 @@ function executeUi({tenant=false, eligible=true}={}) {
  booking.setAttribute('href',tenant?'/customer-app?site=salon&voice_booking=1':'/customer-app?tab=explore&voice_booking=1');
  const root=make('root');
  if(eligible)make('dograh-widget');
+ if(homepage){make('public-home-title');make('public-main-content');}
  if(tenant)make('nexora-published-site-data',JSON.stringify({slug:'salon'}));
  let scope=null;
- const window={location:new URL('https://nexorasalon.online/'),DograhWidget:{setContext(x){scope=x}},setTimeout(){}};
+ const window={location:new URL(href),DograhWidget:{setContext(x){scope=x}},setTimeout(){}};
  const document={documentElement:root,querySelector(){return tenant?{}:null},getElementById:id=>elements.get(id)||null,createElement:()=>make('new'),body:{appendChild(e){elements.set(e.id,e)}}};
  class MutationObserver{constructor(cb){this.cb=cb}observe(el){observers.set(el,this.cb)}}
  vm.runInNewContext(uiSource,{window,document,MutationObserver,URLSearchParams,JSON,encodeURIComponent});
- return {button,disclosure,error,booking,root,status:elements.get('nexora-voice-status'),scope,observers};
+ return {button,disclosure,error,booking,root,status:elements.get('nexora-voice-status'),fallback:elements.get('nexora-home-voice-fallback'),scope,observers,elements,document};
 }
 {
  const a=executeUi();
@@ -280,6 +281,34 @@ function executeUi({tenant=false, eligible=true}={}) {
  assert.equal(a.scope,null,'tenant context unchanged');
 }
 assert.equal(executeUi({eligible:false}).status,undefined,'private/preview surfaces without bootstrap are untouched');
+
+{
+ const a=executeUi({eligible:false,homepage:true});
+ assert.ok(a.fallback,'a public homepage remains able to launch voice even if the provider script was suppressed');
+ assert.equal(a.fallback.attributes.href,'https://app.dograh.com/share/tbaOjhPMno7WmgaflR7Sj2OiTwmRqINh');
+ assert.equal(a.fallback.attributes.target,'_blank');
+ assert.equal(a.fallback.attributes.rel,'noopener noreferrer');
+ assert.equal(a.fallback.attributes.referrerpolicy,'no-referrer');
+ assert.equal(a.status,undefined,'fallback does not initialize vendor script or call controls');
+ const update=a.observers.get(a.document.body);
+ update();
+ assert.equal(a.elements.get('nexora-home-voice-fallback'),a.fallback,'fallback is idempotent');
+ a.elements.delete('public-home-title');
+ update();
+ assert.equal(a.fallback.removed,true,'leaving the public homepage removes the fallback');
+}
+assert.ok(executeUi({homepage:true,href:'https://nexorasalon.online/?utm_source=facebook'}).fallback);
+for(const options of [
+ {homepage:false}, {homepage:true,tenant:true},
+ {homepage:true,href:'https://nexorasalon.online/?app=1'},
+ {homepage:true,href:'https://nexorasalon.online/#access_token=private'},
+ {homepage:true,href:'https://nexorasalon.online/login'},
+ {homepage:true,href:'https://nexorasalon.online.evil.example/'},
+ {homepage:true,href:'http://nexorasalon.online/'}
+])assert.equal(executeUi(options).fallback,undefined,'no fallback on private or unrelated documents');
+assert.match(uiCss,/body:has\(#dograh-widget-cta\) #nexora-home-voice-fallback \{ display:none !important; \}/,'native launcher suppresses the fallback without duplicate buttons');
+console.log('PASS: public homepage fallback is isolated, idempotent and suppressed by the native launcher.');
+
 assert.match(uiCss,/#nexora-plan-assistant-button,[\s\S]*display: none !important/);
 assert.doesNotMatch(uiSource,/getDisplayMedia|getUserMedia|api\.start\(|api\.end\(|emb_[A-Za-z0-9_-]+/,'adapter does not access media or credentials');
 const appShell=readFileSync('index.html','utf8'),renderer=readFileSync('server/storefrontRenderer.tsx','utf8');
@@ -293,3 +322,4 @@ const prerender=readFileSync('scripts/prerender-public.tsx','utf8');
 assert.ok(prerender.includes('const voiceScripts ='),'prerender must reuse the same-origin voice bootstraps from the built shell');
 assert.equal((prerender.match(/\$\{voiceScripts\}/g)||[]).length,4,'salon-os, pricing, privacy and ecosystem documents include the same two voice scripts');
 console.log('PASS: bundled voice CSS and prerendered public voice script wiring.');
+
