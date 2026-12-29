@@ -490,6 +490,12 @@ assert(migrateJob.indexOf('Apply production migrations (manual apply_and_deploy 
   'the changed payments Edge Function must deploy only after approved production migrations');
 const paymentsHealthStep=getMigrateStep('Verify deployed StudioFlow payments health (read-only)');
 assert(paymentsHealthStep.includes('node scripts/verify-studioflow-payments-live.mjs'));
+assert(paymentsHealthStep.includes("if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'"));
+const paymentsHealthScript=readFileSync('scripts/verify-studioflow-payments-live.mjs','utf8');
+assert(paymentsHealthScript.includes("assert.equal(projectRef,'zilwgiuiygqqardzutxi'"));
+assert(paymentsHealthScript.includes("body?.configured,true"));
+assert(paymentsHealthScript.includes("body?.webhookConfigured,true"));
+assert(paymentsHealthScript.includes("body?.webCheckout?.online,true"));
 assert(migrateJob.indexOf('Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)')
   < migrateJob.indexOf('Verify deployed StudioFlow payments health (read-only)'),
   'the read-only payments health check must run after the Edge Function deploy');
@@ -501,7 +507,6 @@ const hostedSteps=[
   'Apply production migrations (manual apply_and_deploy only)',
   'Deploy reviewed Edge Functions (manual apply_and_deploy only)',
   'Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)',
-  'Verify deployed StudioFlow payments health (read-only)',
 ];
 for(const stepName of hostedSteps){
   assert(migrateJob.indexOf('Validate Supabase migration credentials')<migrateJob.indexOf(stepName),
@@ -786,7 +791,7 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
     }
 
     const calls=readFileSync(callsFile,'utf8').trim().split(/\r?\n/).map(line=>JSON.parse(line));
-    assert.equal(calls.length,5);
+    assert.equal(calls.length,6,'the separate protected payment-function release adds one explicit Supabase CLI command');
     for(const call of calls){
       assert.equal(call.envRef,EXPECTED_REF,'propagated SUPABASE_PROJECT_REF env has zero whitespace');
     }
@@ -808,6 +813,10 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'staff-attendance',
       `--remote=${EXPECTED_REF}`,'--use-api','--yes',
     ]);
+    assert.deepEqual(calls[5].argv,[
+      'functions','deploy','studioflow-payments',
+      `--remote=${EXPECTED_REF}`,'--use-api','--yes',
+    ],'the separate reviewed payment release must target only studioflow-payments');
   } finally {
     rmSync(tempRoot,{recursive:true,force:true});
   }
