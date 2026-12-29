@@ -289,7 +289,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <label htmlFor="wizard-salon-name" className="font-bold text-gray-700">Salon name</label>
                     <input
                       type="text"
-                      data-testid="wizard-salon-name"
+                      data-testid="wizard-salon-name" data-khushi-field="Salon name"
                       id="wizard-salon-name"
                       maxLength={120}
                       value={candidate || ''}
@@ -373,7 +373,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <label className="font-bold text-gray-700">City</label>
                     <input
                       type="text"
-                      value={profile.city || ''}
+                      data-khushi-field="City" value={profile.city || ''}
                       onChange={(e) => {
                         const val = e.target.value;
                         setProfile((prev) => ({ ...prev, city: val }));
@@ -386,7 +386,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <label className="font-bold text-gray-700">Studio Address</label>
                     <input
                       type="text"
-                      value={profile.address || ''}
+                      data-khushi-field="Studio Address" value={profile.address || ''}
                       onChange={(e) => {
                         const val = e.target.value;
                         setProfile((prev) => ({ ...prev, address: val }));
@@ -400,7 +400,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       <label htmlFor="wizard-tagline" className="font-bold text-gray-700">Business Tagline</label>
                       <button type="button" data-khushi-control="Generate tagline" onClick={copy.regenerateTagline} disabled={!profile.businessName?.trim() || !profile.businessType || copy.taglineStatus === 'loading'} className="text-emerald-800 font-bold hover:underline disabled:opacity-50">Regenerate tagline</button>
                     </div>
-                    <input data-khushi-control="Tagline" id="wizard-tagline" type="text" maxLength={160} value={profile.tagline || ''} onChange={e => copy.editTagline(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
+                    <input data-khushi-field="Business Tagline" data-khushi-control="Tagline" id="wizard-tagline" type="text" maxLength={160} value={profile.tagline || ''} onChange={e => copy.editTagline(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
                     {copy.taglineStatus === 'loading' && <p role="status" className="mt-1 text-gray-600">Generating tagline…</p>}
                     {copy.taglineStatus === 'error' && <p role="alert" className="mt-1 text-red-700">Could not generate a tagline. You can write one or try again.</p>}
                   </div>
@@ -409,7 +409,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       <label htmlFor="wizard-about" className="font-bold text-gray-700">Tell customers about your business</label>
                       <button type="button" data-khushi-control="Generate about" onClick={() => void copy.writeAbout()} disabled={copy.aboutStatus === 'loading'} className="text-emerald-800 font-bold text-xs hover:underline disabled:opacity-50">{copy.aboutStatus === 'loading' ? 'Writing…' : 'Write with AI'}</button>
                     </div>
-                    <textarea data-khushi-control="About" id="wizard-about" rows={5} maxLength={5000} value={profile.about || ''} onChange={e => copy.editAbout(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
+                    <textarea data-khushi-field="Tell customers about your business" data-khushi-control="About" id="wizard-about" rows={5} maxLength={5000} value={profile.about || ''} onChange={e => copy.editAbout(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
                     {copy.aboutStatus === 'loading' && <p role="status" className="mt-1 text-gray-600">Writing your description…</p>}
                     {copy.aboutStatus === 'error' && <p role="alert" className="mt-1 text-red-700">Could not write a description. Please try again or write your own.</p>}
                     <p className="mt-1 text-gray-500">AI uses these business details and sends them to Google for generation. Review the draft for accuracy before publishing.</p>

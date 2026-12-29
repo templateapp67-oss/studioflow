@@ -1037,7 +1037,6 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
           {(['desktop','tablet','mobile'] as const).map(mode=><button key={mode} type="button" className="secondary-action min-h-11 capitalize" aria-pressed={mode===clientDevice} onClick={()=>setClientDevice(mode)}>{mode}</button>)}
         </div>
       </div>
-      {!archCustomizer&&!vedaCustomizer&&<div className="mx-auto w-full max-w-6xl px-4"><WebsiteScreenGuide stage="preview" /></div>}
       <div className="h-[min(78dvh,60rem)] min-h-64">
         <WebsiteDeviceFrame mode={clientDevice} title="Client-facing salon preview" minHeight={0}>{doc=>
           <Suspense fallback={<p role="status" className="p-4 text-center">Loading website preview…</p>}>
