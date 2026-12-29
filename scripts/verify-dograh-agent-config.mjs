@@ -297,3 +297,7 @@ for (const required of [
   has(evidenceTemplate, required, `Evidence template is missing required coverage: ${required}`);
 }
 console.log("PASS: Dograh configuration is secret-safe and workflow-pinned; desktop/Android language, WebRTC, privacy, persistence and release-evidence coverage is present.");
+
+const singleUi = readFileSync('public/nexora-voice-ui.js','utf8');
+has(singleUi, "booking_checkout_scope:'platform_information'", 'Public marketing assistant uses information-only scope.');
+has(config, 'do not instruct the visitor to click a booking CTA on this page', 'Marketing scope must not advertise a missing booking CTA.');
