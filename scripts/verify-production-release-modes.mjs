@@ -489,9 +489,9 @@ assert(migrateJob.indexOf('Apply production migrations (manual apply_and_deploy 
   < migrateJob.indexOf('Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)'),
   'the changed payments Edge Function must deploy only after approved production migrations');
 const paymentsHealthStep=getMigrateStep('Verify deployed StudioFlow payments health (read-only)');
-assert(paymentsHealthStep.includes('node scripts/verify-studioflow-payments-live.mjs'));
+assert(paymentsHealthStep.includes('node scripts/production-studioflow-payments-health.mjs'));
 assert(paymentsHealthStep.includes("if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'"));
-const paymentsHealthScript=readFileSync('scripts/verify-studioflow-payments-live.mjs','utf8');
+const paymentsHealthScript=readFileSync('scripts/production-studioflow-payments-health.mjs','utf8');
 assert(paymentsHealthScript.includes("assert.equal(projectRef,'zilwgiuiygqqardzutxi'"));
 assert(paymentsHealthScript.includes("body?.configured,true"));
 assert(paymentsHealthScript.includes("body?.webhookConfigured,true"));
