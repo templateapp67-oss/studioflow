@@ -44,7 +44,9 @@ export function parseLiveView(raw: unknown): LiveView | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const v = raw as Record<string, unknown>;
   if (Object.keys(v).some(k=>!['stage','visual','context','designFrame'].includes(k))) return null;
-  if (!isGuideStage(v.stage) || v.stage==='payment' || v.stage==='booking') return null;
+  if (!isGuideStage(v.stage)) return null;
+  // Private steps expose only the stage identifier: no DOM, fields or image.
+  if ((v.stage==='payment'||v.stage==='booking') && (v.visual!=='[]'||v.context!==JSON.stringify({section:0,fields:[],focus:0})||v.designFrame!==undefined)) return null;
   const visual = parseVisualLayout(v.visual);
   if (typeof v.visual!=='string' || typeof v.context!=='string') return null;
   if (!visual && v.visual!=='[]') return null;
@@ -97,7 +99,7 @@ export function describeView(view: LiveView, question: string) {
     disabled:Boolean(disabled),
   }));
   const target=fieldTarget(ctx,question,i=>validVisualTarget(visual,i));
-  return {stage,section:SECTIONS[ctx.section-1]||WEBSITE_GUIDE[stage].title,focusedControl:ctx.focus||null,controls,nextField:target?controls[target-1]?.label:null,fieldAdvice:target?fieldAnswer(ctx,target,WEBSITE_GUIDE[stage].title,'hi'):null};
+  return {stage,stageAdvice:WEBSITE_GUIDE[stage].hi,section:SECTIONS[ctx.section-1]||WEBSITE_GUIDE[stage].title,focusedControl:ctx.focus||null,controls,nextField:target?controls[target-1]?.label:null,fieldAdvice:target?fieldAnswer(ctx,target,WEBSITE_GUIDE[stage].title,'hi'):null};
 }
 
 async function visionAdvice(view: LiveView, question:string, description:NonNullable<ReturnType<typeof describeView>>):Promise<string|null> {

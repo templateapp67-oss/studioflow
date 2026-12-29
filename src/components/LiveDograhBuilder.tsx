@@ -15,7 +15,7 @@ type Options={stage:GuideStage;visualRoot?:RefObject<HTMLDivElement|null>;design
  * uploads only approved redacted context while the user has explicitly started it. */
 export function LiveDograhBuilder(props:Options){
   const {stage,visualRoot}=props;
-  const allowed=Boolean(visualRoot&&stage!=='payment'&&stage!=='booking');
+  const allowed=Boolean(visualRoot);
   const latest=useRef(props);latest.current=props;
   const frame=useRef<HTMLIFrameElement>(null);
   const auth=useRef('');
@@ -92,12 +92,13 @@ export function LiveDograhBuilder(props:Options){
       const current=latest.current;
       if(lastStage.current===current.stage&&Date.now()-lastWriteAt.current<1800)return;
       const node=current.visualRoot?.current;
-      if(!node||current.stage==='booking'||current.stage==='payment'){stopRef.current();return;}
+      if(!node){stopRef.current();return;}
       const id=session.current;const controller=new AbortController();inFlight.current=controller;
       try{
-        const snap=snapshotBuilder(node,focused.current);
-        const visual=JSON.stringify(snap.layout);
-        const context=JSON.stringify(snap.layout.length?snap.context:{section:0,fields:[],focus:0});
+        const restricted=current.stage==='booking'||current.stage==='payment';
+        const snap=restricted?null:snapshotBuilder(node,focused.current);
+        const visual=JSON.stringify(snap?.layout??[]);
+        const context=JSON.stringify(snap?.layout.length?snap.context:{section:0,fields:[],focus:0});
         const view:{stage:GuideStage;visual:string;context:string;designFrame?:string}={stage:current.stage,visual,context};
         const publish=async(candidate:typeof view)=>{
           if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return false;
@@ -109,7 +110,7 @@ export function LiveDograhBuilder(props:Options){
         };
         // Replace the old stage immediately, before asynchronous image rendering.
         if(lastStage.current!==current.stage && !(await publish(view)))return;
-        if(isDesignGuideStage(current.stage)){
+        if(snap&&isDesignGuideStage(current.stage)){
           const design=await captureBuilderDesign(node,snap,current.designMedia||[],controller.signal);
           if(design)view.designFrame=design.jpeg;
         }

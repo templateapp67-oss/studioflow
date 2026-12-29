@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
+import { homepageVoiceFrame } from '../worker/homepageVoiceFrame.js';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
 const [source,visualSource,fieldsSource,guideSource,designSource,designProtocol,frameSource,ui,wrapper,headers]=await Promise.all([
 'server/khushiLiveView.ts','src/lib/visualGuide.ts','src/lib/builderFieldGuide.ts','src/lib/websiteGuide.ts','server/designGuideFrame.ts','src/lib/designGuideProtocol.js','worker/homepageVoiceFrame.js','src/components/LiveDograhBuilder.tsx','src/components/WebsiteScreenGuide.tsx','server/httpSecurityHeadersShared.js'].map(read));
@@ -22,6 +23,18 @@ assert.ok(fieldId);
 assert.ok(live.parseLiveView(view));
 assert.equal(live.parseLiveView({...view,stage:'payment'}),null);
 assert.equal(live.parseLiveView({...view,stage:'booking'}),null);
+for(const stage of ['payment','booking']){
+ const privateView={stage,visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})};
+ assert.ok(live.parseLiveView(privateView));
+ assert.equal(live.parseLiveView({...privateView,designFrame:'data:image/jpeg;base64,x'}),null);
+ assert.equal(live.describeView(privateView,'What next?').controls.length,0);
+ assert.ok(live.describeView(privateView,'What next?').stageAdvice);
+}
+for(const stage of guide.GUIDE_STAGES){
+ const blank={stage,visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})};
+ assert.ok(live.parseLiveView(blank),stage);
+ assert.ok(live.describeView(blank,'What next?').stageAdvice,stage);
+}
 assert.equal(live.parseLiveView({...view,password:'not permitted'}),null);
 assert.equal(live.parseLiveView({...view,context:JSON.stringify({section:0,fields:[[fieldId,1,0,'PRIVATE']],focus:1})}),null);
 assert.equal(live.parseLiveView({...view,designFrame:'https://example.invalid/image'}),null);
@@ -56,6 +69,24 @@ assert.match(ui,/snapshotBuilder/);
 assert.match(ui,/e\.origin!==FRAME_ORIGIN\|\|e\.source!==frame\.current/);
 assert.doesNotMatch(ui,/getDisplayMedia|SpeechRecognition|speechSynthesis|window\.open\(/);
 assert.match(wrapper,/https:\/\/nexorasalon\.online'\) return <LiveDograhBuilder/);
+const request=path=>new Request('https://www.nexorasalon.online'+path,{headers:{'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':'same-site'}});
+let publicReads=0;
+const fixture='https://app.dograh.com/embed/dograh-widget.js?token=emb_fixture_public&environment=production&apiEndpoint=https://api.dograh.com';
+const loader=()=>{publicReads++;return "widgetScript.src = '"+fixture+"'";};
+const builderResponse=await homepageVoiceFrame(request('/_nexora/builder-voice-frame'),loader);
+assert.equal(builderResponse.status,200);
+assert.equal(publicReads,0);
+const builderHtml=await builderResponse.text();
+assert.match(builderHtml,/id="khushi-character"/);
+assert.match(builderHtml,/emb_i-qEKudjrA_mUMGrpc0rp4y6gv9WgrjoHs43cqChK3c/);
+assert.doesNotMatch(builderHtml,/emb_fixture_public|app\.dograh\.com\/share\//);
+assert.match(builderResponse.headers.get('Content-Security-Policy'),/frame-ancestors https:\/\/nexorasalon\.online/);
+const homepageResponse=await homepageVoiceFrame(request('/_nexora/voice-frame'),loader);
+assert.equal(homepageResponse.status,200);
+assert.equal(publicReads,1);
+assert.match(await homepageResponse.text(),/emb_fixture_public/);
+const direct=homepageVoiceFrame(new Request('https://www.nexorasalon.online/_nexora/builder-voice-frame'),loader);
+assert.equal(direct.status,404);
 const security=moduleInVM(headers);
 assert.equal(security.isBuilderVoiceFrameRequest('/?token=secret','nexorasalon.online'),false);
 assert.equal(security.isBuilderVoiceFrameRequest('/?site=salon','nexorasalon.online'),false);

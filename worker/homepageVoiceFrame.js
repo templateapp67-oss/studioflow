@@ -4,6 +4,8 @@ export const HOME_VOICE_FRAME_PATH = '/_nexora/voice-frame';
 export const BUILDER_VOICE_FRAME_PATH = '/_nexora/builder-voice-frame';
 const PARENT = 'https://nexorasalon.online';
 const HOST = 'www.nexorasalon.online';
+// Public embed identifier for Builder-only workflow 17203; never reuse the homepage workflow.
+const BUILDER_PROVIDER_URL = 'https://app.dograh.com/embed/dograh-widget.js?token=emb_i-qEKudjrA_mUMGrpc0rp4y6gv9WgrjoHs43cqChK3c&environment=production&apiEndpoint=https://api.dograh.com';
 function frameDocument(providerUrl) {
 const script = `
 (() => {
@@ -91,9 +93,9 @@ export function homepageVoiceFrame(request, readLoader) {
       || !['same-site','same-origin'].includes(request.headers.get('Sec-Fetch-Site'))) {
     return new Response('Voice frame is available on NEXORA homepage only.', {status:404,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}});
   }
-  return Promise.resolve().then(readLoader).then(source => {
-    // Resolve the original public embed URL from the deployed static loader.
-    const providerUrl = source.match(/widgetScript\.src = '([^']+)'/)?.[1];
+  return Promise.resolve().then(async () => {
+    // Keep public reception unchanged; Builder uses its dedicated headless workflow.
+    const providerUrl = builder ? BUILDER_PROVIDER_URL : (await readLoader()).match(/widgetScript\.src = '([^']+)'/)?.[1];
     const provider = new URL(providerUrl || 'about:blank');
     if (provider.origin !== 'https://app.dograh.com' || provider.pathname !== '/embed/dograh-widget.js'
         || !/^emb_[A-Za-z0-9_-]+$/.test(provider.searchParams.get('token') || '')
