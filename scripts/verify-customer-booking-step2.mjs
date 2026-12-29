@@ -38,6 +38,9 @@ assert.match(layout, /\.cr-booking-dialog\.cr-booking-flow-dialog \.cr-service>b
 assert.match(branchSlots, /sum\(greatest\(1,coalesce\(nullif\(s->>'durationMinutes'/, 'server RPC must derive combined duration from selected published service IDs');
 assert.match(branchSlots, /slot\+total_minutes\*interval '1 minute'/, 'the computed duration must constrain available slot end time');
 
+assert.ok(browser.includes("body.p_slug === (jaipur ? jaipurSalon.slug : fixtureSalon.slug)"), 'slot and specialist fixtures must match both the synthetic directory salon and Jaipur salon; a Jaipur-only matcher leaves the initial 11:00 AM booking flow without availability');
+assert.ok(!browser.includes('body.p_slug === jaipurSalon.slug &&'), 'booking RPC fixtures must not reject the initial synthetic salon slug');
+
 assert.ok(browser.includes("const otherDatePicker = modal.getByLabel('Choose another appointment date')"),
   'desktop/mobile browser verification must exercise the visible date picker');
 assert.ok(browser.includes("const backToServices = modal.getByRole('button', { name: 'Back to Services', exact: true });"),
