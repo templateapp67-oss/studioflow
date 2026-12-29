@@ -506,6 +506,22 @@ jobs:
           studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
+      - name: Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
+        env:
+          SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        # This Phase 08 function is intentionally excluded from the generic
+        # deploy list. This explicit path is only for the owner-approved
+        # Section 04 payment-function release, after the approved migrations.
+        run: supabase functions deploy studioflow-payments --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
+      - name: Verify deployed StudioFlow payments health (read-only)
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
+        env:
+          SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
+        run: node scripts/verify-studioflow-payments-live.mjs
+
   deploy_subscription_function:
     name: Check studioflow-subscriptions Edge Function release
     needs: [ci, changes, migrate]

@@ -482,6 +482,17 @@ assert(parityStep.includes("steps.supabase_credentials.outputs.configured == 'tr
 assert(migrateJob.indexOf('Require zero tracked production schema dependencies before release')
   < migrateJob.indexOf('Deploy reviewed Edge Functions (manual apply_and_deploy only)'),
   'strict schema parity must run before any reviewed Edge Function deployment');
+const paymentsDeployStep=getMigrateStep('Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)');
+assert(paymentsDeployStep.includes("if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'"));
+assert(paymentsDeployStep.includes('supabase functions deploy studioflow-payments'));
+assert(migrateJob.indexOf('Apply production migrations (manual apply_and_deploy only)')
+  < migrateJob.indexOf('Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)'),
+  'the changed payments Edge Function must deploy only after approved production migrations');
+const paymentsHealthStep=getMigrateStep('Verify deployed StudioFlow payments health (read-only)');
+assert(paymentsHealthStep.includes('node scripts/verify-studioflow-payments-live.mjs'));
+assert(migrateJob.indexOf('Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)')
+  < migrateJob.indexOf('Verify deployed StudioFlow payments health (read-only)'),
+  'the read-only payments health check must run after the Edge Function deploy');
 
 const hostedSteps=[
   'Verify local and remote Supabase migration history',
@@ -489,6 +500,8 @@ const hostedSteps=[
   'Migration dry-run (remote production database)',
   'Apply production migrations (manual apply_and_deploy only)',
   'Deploy reviewed Edge Functions (manual apply_and_deploy only)',
+  'Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)',
+  'Verify deployed StudioFlow payments health (read-only)',
 ];
 for(const stepName of hostedSteps){
   assert(migrateJob.indexOf('Validate Supabase migration credentials')<migrateJob.indexOf(stepName),

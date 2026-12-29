@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { parseVisualLayout, validVisualTarget, localVisualTarget, VISUAL_WIDTH, VISUAL_HEIGHT } from '../src/lib/visualGuide.ts';
+import { renderVisualLayout } from '../server/visualGuidePng.ts';
+import { inflateSync } from 'node:zlib';
 import { validateBody, WEBSITE_GUIDE_SCHEMA } from '../server/httpValidation.ts';
 import { KHUSHI_GUIDE_GREETING, KHUSHI_GUIDE_CLOSING, isGuideClosing, GUIDE_STAGES, WEBSITE_GUIDE, wizardGuideStage, editorGuideStage, guideAnswer, localGuideIntent, safeGuideQuestion, isGuideStage, isGuideIntent } from '../src/lib/websiteGuide.ts';
 
@@ -66,3 +69,34 @@ assert.match(server,/app\.post\("\/api\/website-guide", strictBody\(WEBSITE_GUID
 assert.match(server,/isGuideStage\(value\.stage\) && isGuideIntent\(value\.intent\)/);
 assert.match(validator,/export const WEBSITE_GUIDE_SCHEMA/);
 console.log('PASS: 11 onboarding screens, 18 editor screens, owner-only wiring, scoped context, safe local fallback, authenticated bounded AI classification and capture-free privacy boundary.');
+
+const layout=[[7,10,20,80,30,0],[0,20,60,80,30,1]];
+const serialized=JSON.stringify(layout);
+assert.deepEqual(parseVisualLayout(serialized),layout);
+assert.equal(validVisualTarget(layout,1),true);
+for(const target of [0,2,3,'1',null,1.5])assert.equal(validVisualTarget(layout,target),false);
+assert.equal(localVisualTarget(layout,'continue','brand'),1);
+for(const bad of ['{"image":"data:image/png;base64,abc"}','[[0,0,0,10,10,0,"private"]]', '[[99,0,0,10,10,0]]','[[0,-1,0,10,10,0]]','[[0,479,0,10,10,0]]','[[0,0,0,1,1,2]]','[[0,0,0,1,1,"0"]]','[]',JSON.stringify(Array(25).fill(layout[0]))])assert.equal(parseVisualLayout(bad),null);
+assert.equal(validateBody({stage:'brand',question:'help',visual:serialized},WEBSITE_GUIDE_SCHEMA,2048).ok,true);
+assert.equal(validateBody({stage:'brand',question:'help',visual:{screenshot:'private'}},WEBSITE_GUIDE_SCHEMA,2048).ok,false);
+const image=renderVisualLayout(layout);
+assert.deepEqual([...image.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+assert.equal(image.readUInt32BE(16),VISUAL_WIDTH);
+assert.equal(image.readUInt32BE(20),VISUAL_HEIGHT);
+const idat=image.indexOf(Buffer.from('IDAT'));
+assert.equal(inflateSync(image.subarray(idat+4,idat+4+image.readUInt32BE(idat-4))).length,(VISUAL_WIDTH*3+1)*VISUAL_HEIGHT);
+const capture=read('src/lib/captureBuilder.ts');
+assert.match(capture,/root\.querySelectorAll/);
+assert.match(capture,/root\.dataset\.khushiBuilder/);
+assert.doesNotMatch(capture,/\.value\b|innerText|textContent|innerHTML|\.src\b|\.href\b|getDisplayMedia|querySelectorAll\(.*iframe/);
+assert.match(capture,/data-khushi-private/);
+assert.match(component,/Share safe builder view/);
+assert.match(component,/Stop sharing/);
+assert.match(component,/visual:JSON\.stringify\(shared\)/);
+assert.match(component,/stage!=='payment'&&stage!=='booking'/);
+assert.match(wizard,/ref=\{visualRoot\} data-khushi-builder="true"/);
+assert.match(owner,/ref=\{visualRoot\} data-khushi-builder="true"/);
+assert.match(server,/parseVisualLayout\(input\.visual\)/);
+assert.match(server,/inlineData:\{mimeType:'image\/png',data:renderVisualLayout\(visual\)/);
+assert.match(server,/validVisualTarget\(visual,value\.target\)/);
+console.log('PASS: opt-in visual control map, bounded numeric protocol, generated PNG image, private-stage exclusion and validated control selection.');

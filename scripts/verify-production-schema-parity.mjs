@@ -175,29 +175,57 @@ for (const gone of ['user_email', 'is_read']) {
 }
 if (!missingCols.length) ok('the removed user_email/is_read columns are indeed absent');
 
+// The revoked-session migration adds a restrictive policy in addition to the
+// two original owner policies. Determine the expected policy set from actual
+// applied migration history, not the pending ledger or a blanket extra-policy allowance.
+const guardVersion = '20261227181932';
+const guardApplied = applied.some((row) => row.version === guardVersion);
 const inboxPolicies = await query(`
-  select policyname, cmd, roles::text as roles
+  select policyname, cmd, roles::text as roles, permissive, qual, with_check
     from pg_policies where schemaname='public' and tablename='in_app_notifications'
    order by policyname`);
 const byName = new Map(inboxPolicies.map((p) => [p.policyname, p]));
+const expectedPolicies = [
+  ['notifications_select_owner', 'SELECT', 'PERMISSIVE'],
+  ['notifications_update_owner', 'UPDATE', 'PERMISSIVE'],
+];
+if (guardApplied) expectedPolicies.push(['studioflow_notification_active_session', 'ALL', 'RESTRICTIVE']);
 
-if (inboxPolicies.length !== 2) {
-  drift('in_app_notifications must carry exactly two policies (select, update)',
-    inboxPolicies.map((p) => `${p.policyname} ${p.cmd} ${p.roles}`));
+const policySetDescription = guardApplied
+  ? 'exactly three policies (select, update, active-session guard)'
+  : 'exactly two policies (select, update)';
+if (inboxPolicies.length !== expectedPolicies.length ||
+    expectedPolicies.some(([name]) => !byName.has(name))) {
+  drift('in_app_notifications must carry ' + policySetDescription,
+    inboxPolicies.map((p) => `${p.policyname} ${p.cmd} ${p.roles} ${p.permissive}`));
 } else {
-  ok('the inbox carries exactly two policies');
+  ok('the inbox carries ' + policySetDescription);
 }
 
-for (const [name, cmd] of [['notifications_select_owner', 'SELECT'],
-  ['notifications_update_owner', 'UPDATE']]) {
+let policyContractValid = true;
+for (const [name, cmd, permissive] of expectedPolicies) {
   const policy = byName.get(name);
-  if (!policy) { drift(`${name} is missing from the inbox`); continue; }
-  if (policy.cmd !== cmd) drift(`${name} has command ${policy.cmd}, expected ${cmd}`);
-  if (policy.roles !== '{authenticated}') {
-    drift(`${name} targets ${policy.roles}, expected {authenticated}`);
+  if (!policy) { drift(`${name} is missing from the inbox`); policyContractValid = false; continue; }
+  if (policy.cmd !== cmd || policy.roles !== '{authenticated}' || policy.permissive !== permissive) {
+    drift(`${name} must be ${permissive} ${cmd} for {authenticated}`,
+      `actual: ${policy.permissive} ${policy.cmd} ${policy.roles}`);
+    policyContractValid = false;
   }
 }
-if (byName.size === 2) ok('both inbox policies target authenticated');
+if (guardApplied && byName.has('studioflow_notification_active_session')) {
+  const guard = byName.get('studioflow_notification_active_session');
+  // pg_get_expr renders the reviewed scalar SELECT with a default alias.
+  // Normalize whitespace only; reject widened expressions, missing predicates,
+  // and any different function (including an OR/AND modification).
+  const normalize = (value) => String(value ?? '').replace(/\s+/g, '').toLowerCase();
+  const expected = '(selectstudioflow_private.auth_session_is_active()asauth_session_is_active)';
+  if (normalize(guard.qual) !== expected || normalize(guard.with_check) !== expected) {
+    drift('studioflow_notification_active_session must enforce the reviewed session predicate in USING and WITH CHECK',
+      [guard.qual, guard.with_check]);
+    policyContractValid = false;
+  }
+}
+if (policyContractValid) ok('all expected inbox policies retain their commands, roles and access mode');
 
 // INSERT and DELETE must not be reachable by a browser role: rows are written by
 // a SECURITY DEFINER trigger, and history must not be client-destroyable.
