@@ -20,6 +20,11 @@ const PRIVATE_ROOT_QUERY_KEYS = [
   'token',
 ];
 
+const DOGRAH_PUBLIC_QUERY_KEYS = new Set([
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+  'gclid', 'fbclid', 'ref', 'source', 'campaign',
+]);
+
 function validSlug(value) {
   const slug = String(value || '').trim().toLowerCase();
   return /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(slug) ? slug : '';
@@ -53,6 +58,33 @@ export function isFrameableRootRequest(rawUrl, method = 'GET') {
   return Boolean(validSlug(requestedSlug));
 }
 
+// The vendor script is allowed only on the public marketing home document.
+// Dograh is enabled only on the canonical public homepage. Permit only known
+// marketing attribution parameters; private/app/auth query keys stay blocked.
+export function isDograhLandingRequest(rawUrl, hostname, method = 'GET', allowPublicTenant = false) {
+  if (String(hostname).toLowerCase() !== 'nexorasalon.online') return false;
+  if (!['GET', 'HEAD'].includes(String(method).toUpperCase())) return false;
+  try {
+    const url = rawUrl instanceof URL
+      ? new URL(rawUrl.toString())
+      : new URL(String(rawUrl || '/'), 'https://nexorasalon.online');
+    const privateKeys = new Set(PRIVATE_ROOT_QUERY_KEYS);
+    const publicMarketingPaths = new Set(['/', '/pricing', '/salon-os', '/about', '/salon-onboarding', '/salon-growth', '/partner-rewards', '/growth-partner-rewards', '/privacy']);
+    const isPublicRoot = publicMarketingPaths.has(url.pathname.replace(/\/+$/, '') || '/');
+    const isPublicTenant = allowPublicTenant && (url.pathname !== '/' || ['site', 's', 'subdomain'].some((key) => url.searchParams.has(key)));
+    const hasOnlySafeQuery = [...url.searchParams.keys()].every((key) =>
+      DOGRAH_PUBLIC_QUERY_KEYS.has(key.toLowerCase())
+      || (isPublicTenant && ['path', 'site', 's', 'subdomain'].includes(key.toLowerCase()))
+    );
+    return url.origin === 'https://nexorasalon.online'
+      && (isPublicRoot || isPublicTenant)
+      && ![...url.searchParams.keys()].some((key) => privateKeys.has(key.toLowerCase()))
+      && hasOnlySafeQuery;
+  } catch {
+    return false;
+  }
+}
+
 /** Permissions-Policy stays deny-by-default; delegation only to real embeds. */
 export const PERMISSIONS_POLICY = [
   'accelerometer=()',
@@ -78,6 +110,7 @@ export function contentSecurityPolicy(options = {}) {
   const allowSameOriginFraming = options.allowSameOriginFraming === true;
   const allowOpenAIRealtime = options.allowOpenAIRealtime === true;
   const allowSarvamRealtime = options.allowSarvamRealtime === true;
+  const allowDograhWidget = options.allowDograhWidget === true;
   const allowOfflineSupabasePreview = options.allowOfflineSupabasePreview === true;
   const directives = [
     "default-src 'self'",
@@ -85,7 +118,7 @@ export function contentSecurityPolicy(options = {}) {
     "object-src 'none'",
     allowSameOriginFraming ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
     "form-action 'self' https://*.supabase.co https://*.razorpay.com",
-    "script-src 'self' https://checkout.razorpay.com https://unpkg.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms https://c.bing.com https://embed.tawk.to https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js",
+    `script-src 'self' https://checkout.razorpay.com https://unpkg.com https://connect.facebook.net https://www.clarity.ms https://*.clarity.ms https://c.bing.com https://embed.tawk.to https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js`,
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://embed.tawk.to/_s/v4/app/",
     "style-src-attr 'unsafe-inline'",
@@ -96,15 +129,19 @@ export function contentSecurityPolicy(options = {}) {
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ];
+  const scriptSrcIndex = directives.findIndex((directive) => directive.startsWith('script-src '));
+  if (allowDograhWidget && scriptSrcIndex >= 0) directives[scriptSrcIndex] += ' https://app.dograh.com';
   const connectSrc = [
     "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.razorpay.com https://*.clarity.ms https://c.bing.com https://nominatim.openstreetmap.org https://images.unsplash.com https://raw.githubusercontent.com https://*.pexels.com https://img.youtube.com https://i.ytimg.com https://*.fbcdn.net https://*.cdninstagram.com https://www.clarity.ms https://*.clarity.ms https://*.tawk.to wss://*.tawk.to",
   ];
   if (allowOpenAIRealtime) connectSrc.push('https://api.openai.com');
   if (allowSarvamRealtime) connectSrc.push('wss://apps.sarvam.ai');
+  if (allowDograhWidget) connectSrc.push('https://api.dograh.com', 'wss://api.dograh.com');
   // This reserved fixture host is used only by isolated browser previews. It is
   // omitted from the default and production policies.
   if (allowOfflineSupabasePreview) connectSrc.push('https://studioflow-preview.invalid');
   const frameSrcIndex = directives.findIndex((directive) => directive.startsWith('frame-src '));
+  if (frameSrcIndex >= 0 && allowDograhWidget) directives[frameSrcIndex] += ' https://app.dograh.com';
   if (frameSrcIndex >= 0) directives.splice(frameSrcIndex, 0, connectSrc.join(' '));
   else directives.push(connectSrc.join(' '));
   if (options.upgradeInsecureRequests) directives.push('upgrade-insecure-requests');
@@ -114,13 +151,15 @@ export function contentSecurityPolicy(options = {}) {
 /** Header values enforced by Express and the Vercel root middleware. */
 export function securityHeaders(options = {}) {
   const allowSameOriginFraming = options.allowSameOriginFraming === true;
-  const allowMicrophone = options.allowMicrophone === true;
+  const allowMicrophone = options.allowMicrophone === true || options.allowDograhWidget === true;
   return {
     'Strict-Transport-Security': HSTS_VALUE,
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': allowSameOriginFraming ? 'SAMEORIGIN' : 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': allowMicrophone ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self)') : PERMISSIONS_POLICY,
+    'Permissions-Policy': options.allowDograhWidget === true
+      ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self "https://app.dograh.com")')
+      : allowMicrophone ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self)') : PERMISSIONS_POLICY,
     'Content-Security-Policy': contentSecurityPolicy(options),
   };
 }

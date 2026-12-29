@@ -1,4 +1,5 @@
 import { AuthMfaChallenge } from '../AuthMfa';
+import { BookingLifecycleActions } from '../BookingLifecycleActions';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuthSession } from '../../lib/useAuthSession';
@@ -182,23 +183,6 @@ export function StaffWorkspacePage() {
     });
   }, [ready, session?.user?.id]);
 
-  const completeOwnBooking = async (booking: Booking) => {
-    setError('');
-    setUpdatingBookingId(booking.id);
-    try {
-      const { error: updateError } = await supabase.rpc('studioflow_update_booking', {
-        p_id: booking.id,
-        p_status: 'completed',
-      });
-      if (updateError) throw new Error(updateError.message);
-      await load();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The appointment could not be completed.');
-    } finally {
-      setUpdatingBookingId('');
-    }
-  };
-
   const role = context ? normalizeAccessRole(context.role) : null;
   // No branch and no explicit "all branches" grant: the database returns no
   // branch data, so the screen says so plainly instead of looking broken.
@@ -334,7 +318,7 @@ export function StaffWorkspacePage() {
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-                <tr><th className="p-2.5">Client</th><th className="p-2.5">Service</th><th className="p-2.5">When</th><th className="p-2.5">Specialist</th><th className="p-2.5">Status</th><th className="p-2.5">Payment</th></tr>
+                <tr><th className="p-2.5">Client</th><th className="p-2.5">Service</th><th className="p-2.5">When</th><th className="p-2.5">Specialist</th><th className="p-2.5">Status</th><th className="p-2.5">Payment</th><th className="p-2.5">Action</th></tr>
               </thead>
               <tbody>
                 {myBookings.slice(0, 50).map((booking) => {
@@ -358,7 +342,7 @@ export function StaffWorkspacePage() {
                       ) : (
                         <span className="text-xs text-slate-600">₹{booking.amountPaid.toLocaleString('en-IN')} / ₹{booking.servicePrice.toLocaleString('en-IN')}</span>
                       )}
-                      {(booking.status === 'confirmed' || booking.status === 'completed') && due > 0 && canSettleBooking(booking) ? (
+                      {(booking.status === 'confirmed' || booking.status === 'in_progress' || booking.status === 'completed') && due > 0 && canSettleBooking(booking) ? (
                         <div className="mt-1.5">
                           <button
                             type="button"
@@ -371,10 +355,16 @@ export function StaffWorkspacePage() {
                         </div>
                       ) : null}
                     </td>
+                    <td className="p-2.5">
+                      {(can(role, 'manage_checkins') || (can(role, 'complete_own_bookings') && booking.stylistId === context.staffId))
+                        && ['confirmed','in_progress'].includes(booking.status) ? (
+                          <BookingLifecycleActions bookingId={booking.id} status={booking.status} onUpdated={load}/>
+                        ) : <span className="text-xs text-slate-400">—</span>}
+                    </td>
                   </tr>
                   );
                 })}
-                {!myBookings.length ? <tr><td colSpan={6} className="p-6 text-center text-sm text-slate-500">No bookings yet. New appointments appear here automatically.</td></tr> : null}
+                {!myBookings.length ? <tr><td colSpan={7} className="p-6 text-center text-sm text-slate-500">No bookings yet. New appointments appear here automatically.</td></tr> : null}
               </tbody>
             </table>
           </div>
@@ -384,7 +374,7 @@ export function StaffWorkspacePage() {
     }
 
     if (activePanel === 'Payments & POS') {
-      const pendingBalanceBookings = myBookings.filter((b) => (b.status === 'confirmed' || b.status === 'completed') && bookingRemainingDue(b) > 0);
+      const pendingBalanceBookings = myBookings.filter((b) => (b.status === 'confirmed' || b.status === 'in_progress' || b.status === 'completed') && bookingRemainingDue(b) > 0);
       return (
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
@@ -509,7 +499,7 @@ export function StaffWorkspacePage() {
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#900c3f]">NEXORA SalonOS · Staff</p>
             <h1 className="truncate text-lg font-extrabold text-slate-900">{workspace?.profile?.businessName || context.salonName || 'Salon workspace'}</h1>
             <p className="mt-0.5 text-xs text-slate-600">
-              {context.staffName || 'Team member'} · <strong className="font-bold text-purple-700">{ROLE_SHORT_LABELS[role]}</strong>
+              {context.staffName || 'Team member'} · <strong className="font-bold text-purple-700">{(role ? ROLE_SHORT_LABELS[role] : 'Unknown role')}</strong>
               {' · '}
               {context.allBranches
                 ? 'All branches'
@@ -548,7 +538,7 @@ export function StaffWorkspacePage() {
         {accessChanged ? (
           <p role="status" className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm font-semibold text-sky-900">
             The salon owner updated your access. This screen has been refreshed — your role is now{' '}
-            {ROLE_SHORT_LABELS[role]}.{' '}
+            {(role ? ROLE_SHORT_LABELS[role] : 'Unknown role')}.{' '}
             <button type="button" className="font-bold underline" onClick={() => setAccessChanged(false)}>Dismiss</button>
           </p>
         ) : null}
@@ -590,7 +580,7 @@ export function StaffWorkspacePage() {
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-4">
           <h2 className="text-sm font-extrabold text-slate-900">What your access covers</h2>
           <p className="mt-1 text-xs text-slate-600">
-            {ROLE_SHORT_LABELS[role]} · your workspace is filtered by this list, and the salon database enforces the same rules.
+            {(role ? ROLE_SHORT_LABELS[role] : 'Unknown role')} · your workspace is filtered by this list, and the salon database enforces the same rules.
           </p>
           <ul className="mt-2 grid gap-1 sm:grid-cols-2">
             {context.permissions.map((permission) => (

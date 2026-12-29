@@ -4,7 +4,7 @@ import {parseBookingSlots,type BookingSlot} from '../lib/bookingSlots';
 import {TemplateBookingPreview,templatePreviewSlots} from '../lib/templateBookingPreview';
 import { OwnerDraftBookingPreview } from '../lib/ownerBookingPreview';
 import {StaffPortfolio} from './StaffPortfolio';
-import {isBookingServiceActive, localEligibleSpecialists, previewDraftSpecialists, resolveBookingSpecialists, specialistExpertise, summarizeBookingServices, toggleBookingService} from '../lib/bookingSelection';
+import {hasBookablePrice, isBookingServiceActive, localEligibleSpecialists, previewDraftSpecialists, resolveBookingSpecialists, specialistExpertise, summarizeBookingServices, toggleBookingService} from '../lib/bookingSelection';
 import {MensJoinWaitlist} from './keshkraft/KeshKraftInteractions';
 import type { ConsultationDetails } from "./dermacure/consultation";
 import {BookingCoupon,useBookingCoupon} from './BookingCoupon';
@@ -148,6 +148,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const stylists = inputStylists || aliasStylistsList || INITIAL_STYLISTS;
   const requestedService = inputInitialService || aliasService;
   const initialService = requestedService ? services.find(service => service.id === requestedService.id) : undefined;
+  const firstPricedService = services.find(hasBookablePrice);
+  const initialServiceIds = () => hasBookablePrice(initialService) ? [initialService.id] : !requestedService && firstPricedService ? [firstPricedService.id] : [];
   const initialStylist = inputInitialStylist || aliasStylist;
   const onAddAppointment = inputOnAddAppointment || (aliasOnConfirmBooking ? (apt: Appointment) => {
     aliasOnConfirmBooking({
@@ -182,9 +184,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Step 1: Branch, Service & Specialist
 
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(
-    initialService ? [initialService.id] : !requestedService && services[0] ? [services[0].id] : []
+    initialServiceIds()
   );
-  const selectedServices = selectedServiceIds.map(id => services.find(service => service.id === id)).filter((service): service is SalonService => !!service);
+  const selectedServices = selectedServiceIds.map(id => services.find(service => service.id === id)).filter(hasBookablePrice);
   const selectedService = selectedServices[0]; // Legacy primary-service contract.
   const bookingServiceIds = selectedServices.map(service => service.id);
   const bundleKey = JSON.stringify(bookingServiceIds);
@@ -316,11 +318,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     return()=>{active=false;};
   },[isOpen,isDraft,isTemplatePreview,specialistKey,specialistRetry,branchReady,branchChoices.length,draftPreviewStylists]);
   const chooseService=(service:SalonService)=>{
-    if(reservedBooking.current||isSubmitting)return;
+    if(reservedBooking.current||isSubmitting||!hasBookablePrice(service))return;
     setSelectedServiceIds(ids=>toggleBookingService(ids,service.id));
     setServerTotal(null);setSelectedStylist(ANY_SPECIALIST);setBookingTime('');setAvailableSlots([]);
   };
-  const extras=services.filter(s=>(profile.bookingAddOnServiceIds||[]).includes(s.id));
+  const extras=services.filter(hasBookablePrice).filter(s=>(profile.bookingAddOnServiceIds||[]).includes(s.id));
   // Template 03 (Aura) validates coupons with its own Supabase RPC; every other
   // template keeps using the original shared booking coupon endpoint.
   const isAuraCheckout=profile.businessType==='unisex_salon';
@@ -456,7 +458,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Initialize the chosen service only when opening or when the parent launches
   // a different service. Never undo the customer's own selections.
-  useEffect(()=>{if(isOpen)setSelectedServiceIds(initialService?[initialService.id]:!requestedService&&services[0]?[services[0].id]:[]);},[isOpen,requestedService?.id,initialService?.id]);
+  useEffect(()=>{if(isOpen)setSelectedServiceIds(initialServiceIds());},[isOpen,requestedService?.id,initialService?.id]);
   useEffect(()=>{if(isOpen)setSelectedStylist(initialStylist||ANY_SPECIALIST);},[isOpen,initialStylist?.id]);
 
   useEffect(()=>{if(isOpen){if(initialCouponCode?.trim())coupon.change(initialCouponCode.trim());else coupon.remove();setPreviewStylistId(null);setServerTotal(null);setConsultationNoteWarning('');reservedBooking.current=null;reservedRequest.current='';bookingRequest.current=crypto.randomUUID();if(initialSlot){setBookingDate(initialSlot.date);setSelectedBranchId(initialSlot.branchId||'');setCurrentStep(initialSlot.branchId||(profile.branches||[]).length<2?'datetime':'service');}else setCurrentStep('service');}},[isOpen,initialSlot?.date,initialSlot?.time,initialSlot?.branchId,initialCouponCode]);
@@ -586,17 +588,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       throw new Error('Booking session expired. Close this form and start a new booking.');
     }
     const cleanPhone = sanitizeIndianPhone(guestPhone);
-    const cityCode = profile.city?.toUpperCase().includes('BENGALURU') ? 'BLR'
-      : profile.city?.toUpperCase().includes('MUMBAI') ? 'BOM'
-      : profile.city?.toUpperCase().includes('DELHI') ? 'DEL'
-      : profile.city?.toUpperCase().includes('HYDERABAD') ? 'HYD'
-      : profile.city?.toUpperCase().includes('JAIPUR') ? 'JPR'
-      : profile.city?.toUpperCase().includes('CHENNAI') ? 'MAA'
-      : profile.city?.toUpperCase().includes('PUNE') ? 'PNQ'
-      : 'IND';
-
-    const refNum = `NX-${cityCode}-${Math.floor(10000 + Math.random() * 90000)}`;
-    setBookingRef(refNum);
+    setBookingRef('');
 
     if(!selectedServices.length||!specialistsReady||!specialistCheck?.published||!eligibleStylists.length)throw new Error('Choose services and an available specialist first.');
     if(branchChoices.length>0&&!selectedBranchId) throw new Error('Choose a location before booking.');
@@ -640,7 +632,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if(!reservedBooking.current){
       const { error: birthDateError } = await supabase.rpc('studioflow_save_booking_birth_date', { p_dob: guestDob });
       if (birthDateError) throw new Error('Could not save your date of birth. Please check it and try again.');
-      const reservation=await onAddAppointment(newApt);if(!reservation)throw new Error('Booking was not saved. Please retry.');reservedBooking.current=reservation;reservedRequest.current=requestKey;setServerTotal(reservation.servicePrice);setBookingRef(reservation.id);
+      const reservation=await onAddAppointment(newApt);if(!reservation)throw new Error('Booking was not saved. Please retry.');reservedBooking.current=reservation;reservedRequest.current=requestKey;setServerTotal(reservation.servicePrice);setBookingRef(reservation.bookingReference || reservation.id);
       if(Number(reservation.servicePrice)!==totalPrice)throw new Error('The salon updated the payable amount. Review it before continuing.');
     }
     if((consultation || initialBookingNote) && consultationMessage.trim()){
@@ -674,7 +666,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     const prepared = await prepareWebCheckout(reservedBooking.current.id, guestEmail, zeroCouponFree ? 'online' : paymentMethod, whatsappConsent);
     const saved = zeroCouponFree || prepared.status === 'confirmed' ? prepared : await payBookingDeposit(prepared);
     if (saved.status !== 'confirmed') throw new Error('Booking confirmation is pending. Recheck payment status.');
-    setBookingRef(saved.id);
+    setBookingRef(saved.bookingReference || saved.id);
     setServerStatus(saved.status);
     setPaidAmount(saved.amountPaid);
     setServerTotal(saved.servicePrice ?? totalPrice);
@@ -696,7 +688,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         serviceName: newApt.serviceName,
         stylistName: newApt.stylistName,
         dateTime: `${bookingDate} at ${bookingTime}`,
-        refCode: refNum,
+        refCode: saved.bookingReference || reservedBooking.current?.bookingReference || saved.id,
         price: totalPrice
       });
     }
@@ -815,7 +807,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     coupon.remove();
     setGuestDob('');setGuestDobError('');
     setPreviewStylistId(null);setServerTotal(null);reservedBooking.current=null;reservedRequest.current='';setPaidAmount(0);setSubmitError('');
-    setCurrentStep('service');setSelectedServiceIds(initialService?[initialService.id]:!requestedService&&services[0]?[services[0].id]:[]);setSelectedStylist(ANY_SPECIALIST);setBookingTime('');bookingRequest.current=crypto.randomUUID();
+    setCurrentStep('service');setSelectedServiceIds(initialServiceIds());setSelectedStylist(ANY_SPECIALIST);setBookingTime('');bookingRequest.current=crypto.randomUUID();
 
     setBookingRef('');
 
@@ -931,7 +923,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     All prices in ₹ INR
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 mb-3">Choose one or more services (up to 10). One specialist will handle your entire appointment.</p>
+                <p className="text-xs text-slate-600 mb-3">Choose one or more services (up to 10). One specialist will handle your entire appointment. Services marked price on request require contacting the salon before booking.</p>
                 <div className="grid grid-cols-1 gap-2" role="group" aria-label="Services">
                   {(services || []).map((srv) => {
                     const isSelected = bookingServiceIds.includes(srv.id);
@@ -939,7 +931,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       <button
                         type="button" role="checkbox" aria-checked={isSelected}
                         aria-label={`Select service ${srv.name}`}
-                        disabled={!!reservedBooking.current||(!isSelected&&bookingServiceIds.length>=10)}
+                        disabled={!hasBookablePrice(srv)||!!reservedBooking.current||(!isSelected&&bookingServiceIds.length>=10)}
                         key={srv.id}
                         onClick={() => chooseService(srv)}
                         className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
@@ -969,7 +961,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         </div>
                         <div className="text-right shrink-0">
                           <div className="font-extrabold text-sm text-slate-900 font-mono">
-                            ₹{srv.price.toLocaleString('en-IN')}
+                            {hasBookablePrice(srv) ? `₹${srv.price.toLocaleString('en-IN')}` : 'Price on request'}
                           </div>
                           {isSelected && (
                             <span className="text-[10px] font-bold text-emerald-600 flex items-center justify-end gap-0.5">

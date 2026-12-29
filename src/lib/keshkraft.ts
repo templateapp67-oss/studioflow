@@ -368,7 +368,7 @@ export function mensConfig(
     ...MENS_DEFAULTS,
     ...raw,
     ...Object.fromEntries(
-      [
+      ([
         "gallery",
         "videos",
         "reviews",
@@ -380,7 +380,7 @@ export function mensConfig(
         "hours",
         "breaks",
         "leave",
-      ].map((k) => [k, Array.isArray(raw?.[k]) ? raw[k] : MENS_DEFAULTS[k]]),
+      ] as const).map((k) => [k, Array.isArray(raw?.[k]) ? raw[k] : MENS_DEFAULTS[k]]),
     ),
   };
 }

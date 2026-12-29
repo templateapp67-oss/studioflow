@@ -61,7 +61,7 @@ function amountValue(value: unknown): number {
 
 function serviceRows(booking: Booking, totalAmount: number): BookingReceiptLineItem[] {
   const payload = booking.payload && typeof booking.payload === 'object' ? booking.payload : {};
-  const source = Array.isArray(payload.serviceItems) ? payload.serviceItems
+  const source: unknown[] = Array.isArray(payload.serviceItems) ? payload.serviceItems
     : Array.isArray(payload.lineItems) ? payload.lineItems
       : Array.isArray(payload.items) ? payload.items
         : Array.isArray(payload.services) ? payload.services : [];

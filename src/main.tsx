@@ -6,6 +6,7 @@ import { installScreenRecovery } from './lib/loadScreen';
 import { registerCustomerPwa } from './lib/customerPwa';
 import { installClientErrorReporting } from './lib/reportError';
 import './index.css';
+import './styles/nexora-voice-ui.css';
 import './components/LinkReveal.css';
 import './components/StarBorder.css';
 import './components/PeekRating.css';

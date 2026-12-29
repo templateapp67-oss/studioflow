@@ -96,6 +96,85 @@ try {
   await setup.query(sqlFile('supabase/migrations/20261228090000_studioflow_universal_staff_availability_blocks.sql'));
   await setup.query(sqlFile('supabase/migrations/20261228090000_studioflow_universal_staff_availability_blocks.sql'));
   console.log('PASS: installation refuses unreviewed active rows, snapshot collisions and function drift; failures roll back atomically.');
+  // Run the four prerequisite migrations in the exact release dependency order.
+  for (const migration of [
+    '20261227170000_studioflow_website_booking_idempotency.sql',
+    '20261227171000_nexora_staff_schedule_privacy.sql',
+    '20261227172000_studioflow_payment_orders_mfa_policy_reconcile.sql',
+    '20261228090000_studioflow_universal_staff_availability_blocks.sql',
+  ]) {
+    await setup.query(sqlFile(`supabase/migrations/${migration}`));
+  }
+  assert.equal((await setup.query("select to_regprocedure('studioflow_private.book(text,jsonb)') is not null present")).rows[0].present, true, 'website booking idempotency migration applied');
+  assert.equal((await setup.query("select has_table_privilege('anon','public.staff_schedules','select') present")).rows[0].present, false, 'raw staff schedules remain private from anon');
+  assert.equal((await setup.query("select permissive='RESTRICTIVE' present from pg_policies where schemaname='public' and tablename='studioflow_payment_orders' and policyname='studioflow_verified_mfa'")).rows[0].present, true, 'payment-order MFA policy is restrictive');
+  assert.equal((await setup.query("select has_table_privilege('service_role','public.studioflow_payment_orders','select') and has_table_privilege('service_role','public.studioflow_payment_orders','update') present")).rows[0].present, true, 'payment worker service-role grants are preserved');
+  assert.equal((await setup.query("select to_regprocedure('studioflow_private.booking_staff_blocked(uuid,uuid,date,text,time,time)') is not null present")).rows[0].present, true, 'universal staff availability migration applied');
+
+
+  // Minimal disposable representation of the released slot-pass lifecycle.
+  // This applies the Section 03 migration to real PostgreSQL, not production.
+  await setup.query(`
+    alter table public.studioflow_bookings
+      add column slot_revision integer not null default 1,
+      add column booking_reference text,
+      add column slot_pass_code text;
+    create table public.studioflow_booking_lifecycle_events(
+      booking_id uuid not null references public.studioflow_bookings(id) on delete cascade,
+      event_key text primary key,
+      kind text not null check(kind in ('confirmed','rescheduled','cancelled','completed')),
+      revision integer not null,
+      actor_id uuid,
+      previous jsonb,
+      current jsonb,
+      created_at timestamptz not null default now()
+    );
+    create table public.studioflow_staff_members(
+      user_id uuid not null,
+      owner_id uuid not null,
+      staff_key text not null,
+      branch_id uuid,
+      is_active boolean not null default true,
+      can_complete_own_bookings boolean not null default false,
+      can_manage_checkins boolean not null default false,
+      primary key(user_id,owner_id)
+    );
+    create function public.studioflow_active_staff_owner()
+    returns uuid language sql stable security definer set search_path=''
+    as $function$ select owner_id from public.studioflow_staff_members
+      where user_id=auth.uid() and is_active limit 1 $function$;
+    create function public.studioflow_current_staff_can(p_owner uuid,p_permission text)
+    returns boolean language sql stable security definer set search_path=''
+    as $function$ select coalesce(bool_or(
+        case p_permission
+          when 'complete_own_bookings' then can_complete_own_bookings
+          when 'manage_checkins' then can_manage_checkins
+          else false
+        end
+      ),false)
+      from public.studioflow_staff_members
+      where user_id=auth.uid() and owner_id=p_owner and is_active $function$;
+    create function public.studioflow_current_staff_id(p_owner uuid)
+    returns text language sql stable security definer set search_path=''
+    as $function$ select staff_key from public.studioflow_staff_members
+      where user_id=auth.uid() and owner_id=p_owner and is_active limit 1 $function$;
+    create function public.studioflow_is_assigned_branch(p_owner uuid,p_branch text)
+    returns boolean language sql stable security definer set search_path=''
+    as $function$ select exists(select 1 from public.studioflow_staff_members
+      where user_id=auth.uid() and owner_id=p_owner and is_active
+        and branch_id::text=p_branch) $function$;
+  `);
+  await setup.query(sqlFile('supabase/migrations/20261228103000_studioflow_booking_progress_lifecycle.sql'));
+  assert.equal((await setup.query("select to_regprocedure('studioflow_private.update_booking(uuid,text)') is not null present")).rows[0].present, true, 'booking lifecycle migration applied after its four prerequisites');
+  await setup.query(`
+    create function public.studioflow_update_booking(p_id uuid,p_status text)
+    returns jsonb language sql security invoker set search_path=''
+    as $function$ select studioflow_private.update_booking(p_id,p_status) $function$;
+    grant execute on function public.studioflow_update_booking(uuid,text) to authenticated;
+    grant execute on function studioflow_private.update_booking(uuid,text) to authenticated;
+  `);
+  console.log('PASS: Section 03 in-progress migration applied to disposable PostgreSQL.');
+
   const branch=sqlFile('supabase/migrations/20261114115141_studioflow_branch_android_slots.sql');
   for(const name of ['studioflow_branch_book','studioflow_branch_android_book','studioflow_android_reschedule','studioflow_branch_available_slots']){
     await setup.query(matchDefinition(branch,new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\$\\$;`,'i'),name));
@@ -166,7 +245,94 @@ try {
   await setup.query('insert into public.branches(id,site_id,name,is_active,operating_hours) values($1,$2,$3,true,$4)',[branchId,owner,'Main',JSON.stringify(days)]);
   await setup.query("insert into public.ink_categories(id,site_id,slug,name,\"group\",duration_min) values($1,$2,'one-hour','One hour','tattoo_style',60)",[category,inkOwner]);
   await setup.query("insert into public.ink_artists(id,site_id,name) values($1,$3,'Artist One'),($2,$3,'Artist Two')",[artist,artist2,inkOwner]);
+
   await setup.query("insert into public.ink_availability(site_id,artist_id,day_of_week,start_time,end_time) select $1,x,extract(dow from $3::date)::int,'09:00','17:00' from unnest($2::uuid[]) x",[inkOwner,[artist,artist2],date]);
+
+  // Assigned staff can start/complete their own appointment only. A service
+  // in progress remains a slot conflict and cannot be cancelled by the customer.
+  const lifecycleStaff=crypto.randomUUID(), lifecycleOtherStaff=crypto.randomUUID(), lifecycleReceptionist=crypto.randomUUID();
+  await setup.query('insert into auth.users(id,email) values($1,$2),($3,$4),($5,$6)',
+    [lifecycleStaff,'lifecycle-staff@example.test',lifecycleOtherStaff,'other-staff@example.test',lifecycleReceptionist,'frontdesk@example.test']);
+  await setup.query(`insert into public.studioflow_staff_members
+    (user_id,owner_id,staff_key,branch_id,is_active,can_complete_own_bookings,can_manage_checkins)
+    values($1,$3,'one',$4,true,true,false),($2,$3,'two',$4,true,true,false),($5,$3,'frontdesk',$4,true,false,true)`,
+    [lifecycleStaff,lifecycleOtherStaff,owner,branchId,lifecycleReceptionist]);
+  const lifecycleBooking=(await setup.query(`
+    insert into public.studioflow_bookings(
+      owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
+    ) values(
+      $1,$2,'one',
+      (((now() at time zone 'Asia/Kolkata')::date-1)+time '10:00') at time zone 'Asia/Kolkata',
+      (((now() at time zone 'Asia/Kolkata')::date-1)+time '11:00') at time zone 'Asia/Kolkata',
+      'confirmed',
+      jsonb_build_object('serviceId','cut','serviceName','Cut','date',
+        ((now() at time zone 'Asia/Kolkata')::date-1)::text,'time','10:00'),
+      $3
+    ) returning id
+  `,[owner,alice,branchId])).rows[0].id;
+  const lifecycleConn=await connect(), lifecycleOtherConn=await connect(), lifecycleCustomerConn=await connect(), lifecycleOwnerConn=await connect();
+  await auth(lifecycleOtherConn,lifecycleOtherStaff);
+  await assert.rejects(
+    lifecycleOtherConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']),
+    /Booking unavailable/i,
+    'staff cannot start another specialist appointment'
+  );
+  await auth(lifecycleConn,lifecycleStaff);
+  await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']);
+  const startedRow=(await setup.query('select status,payload->>\'startedAt\' started_at from public.studioflow_bookings where id=$1',[lifecycleBooking])).rows[0];
+  assert.equal(startedRow.status,'in_progress');
+  assert.ok(startedRow.started_at,'service start timestamp is persisted');
+  assert.equal(Number((await setup.query("select count(*) n from public.studioflow_booking_lifecycle_events where booking_id=$1 and kind='in_progress'",[lifecycleBooking])).rows[0].n),1,'service start is audited once');
+  await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'in_progress']);
+  assert.equal(Number((await setup.query("select count(*) n from public.studioflow_booking_lifecycle_events where booking_id=$1 and kind='in_progress'",[lifecycleBooking])).rows[0].n),1,'idempotent repeat start does not duplicate lifecycle audit');
+  await auth(lifecycleOwnerConn,owner);
+  await assert.rejects(
+    lifecycleOwnerConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'confirmed']),
+    /cannot be reset to another state/i,
+    'owner cannot reset an in-progress appointment to confirmed'
+  );
+  await assert.rejects(
+    lifecycleOwnerConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'cancelled']),
+    /Service has started/i,
+    'owner cannot cancel an in-progress appointment'
+  );
+  await auth(lifecycleCustomerConn,alice);
+  await assert.rejects(
+    lifecycleCustomerConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'cancelled']),
+    /Service has started/i,
+    'customer cannot cancel after service has started'
+  );
+  await assert.rejects(
+    setup.query(`insert into public.studioflow_bookings(
+      owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
+    ) select owner_id,$2,stylist_id,starts_at,ends_at,'confirmed',payload,branch_id
+      from public.studioflow_bookings where id=$1`,[lifecycleBooking,bob]),
+    /already has a booking at that time/i,
+    'in-progress bookings remain active slot conflicts'
+  );
+  await lifecycleConn.query('select public.studioflow_update_booking($1,$2)',[lifecycleBooking,'completed']);
+  assert.equal((await setup.query('select status from public.studioflow_bookings where id=$1',[lifecycleBooking])).rows[0].status,'completed');
+
+  const frontDeskBooking=(await setup.query(`
+    insert into public.studioflow_bookings(
+      owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id
+    ) values(
+      $1,$2,'two',
+      (((now() at time zone 'Asia/Kolkata')::date-1)+time '12:00') at time zone 'Asia/Kolkata',
+      (((now() at time zone 'Asia/Kolkata')::date-1)+time '13:00') at time zone 'Asia/Kolkata',
+      'confirmed',
+      jsonb_build_object('serviceId','cut','serviceName','Cut','date',
+        ((now() at time zone 'Asia/Kolkata')::date-1)::text,'time','12:00'),
+      $3
+    ) returning id
+  `,[owner,alice,branchId])).rows[0].id;
+  const receptionistConn=await connect();
+  await auth(receptionistConn,lifecycleReceptionist);
+  await receptionistConn.query('select public.studioflow_update_booking($1,$2)',[frontDeskBooking,'in_progress']);
+  await receptionistConn.query('select public.studioflow_update_booking($1,$2)',[frontDeskBooking,'completed']);
+  assert.equal((await setup.query('select status from public.studioflow_bookings where id=$1',[frontDeskBooking])).rows[0].status,'completed');
+  console.log('PASS: assigned staff start/complete, receptionist branch-scoped check-in, cross-staff denial, post-start cancellation denial, lifecycle audit and in-progress slot locking.');
+  await Promise.all([lifecycleConn.end(),lifecycleOtherConn.end(),lifecycleCustomerConn.end(),lifecycleOwnerConn.end(),receptionistConn.end()]);
 
   // Exercise the full optional migration section on PostgreSQL too, with the
   // actual historical after-save catalogue-sync trigger and distinct UUIDs.
@@ -199,6 +365,7 @@ try {
   });
   const websiteRpc=(c,request)=>c.query('select public.studioflow_branch_book($1,$2) value',['race-salon',JSON.stringify(request)]);
   const web=(c,time,stylist='one')=>websiteRpc(c,websiteRequest(crypto.randomUUID(),time,stylist));
+  const web=(c,time,stylist='one',request=crypto.randomUUID())=>c.query('select public.studioflow_branch_book($1,$2) value',['race-salon',JSON.stringify({serviceId:'cut',stylistId:stylist,date,time,branchId,requestId:request,clientName:'Test Customer',clientPhone:'9876543210'})]);
   const androidBook=(c,time,stylist='one',request=crypto.randomUUID())=>c.query('select public.studioflow_branch_android_book($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) value',['race-salon','["cut"]',date,time,stylist,'Test Customer','9876543210','',request,branchId]);
   const clean=async()=>{await setup.query('delete from public.studioflow_android_requests');await setup.query('delete from public.studioflow_payment_orders');await setup.query('delete from public.studioflow_bookings');};
   const count=async()=>Number((await setup.query("select count(*) n from public.studioflow_bookings where status in ('pending','confirmed') and (status='confirmed' or hold_expires_at is null or hold_expires_at>now())")).rows[0].n);
@@ -643,6 +810,19 @@ try {
   const retry=(await pending).value.rows[0].value;
   assert.equal(retry.id,first.id);assert.equal(await count(),1);
   console.log('PASS: concurrent identical request IDs return one reservation.');
+
+  // Website idempotency is the new Section 02 contract too: simultaneous
+  // retries using the same actor/request ID must replay the first booking.
+  await clean(); await auth(a,alice); await auth(b,alice); const webRequest=crypto.randomUUID();
+  await a.query('begin'); const webFirst=(await web(a,'09:00','one',webRequest)).rows[0].value;
+  pending=queryResult(web(b,'09:00','one',webRequest));
+  await assertBlocked(observer,b,a,pending,'concurrent identical website retries'); await a.query('commit');
+  const webRetry=(await pending).value.rows[0].value;
+  assert.equal(webRetry.id,webFirst.id,'website replay returns the original booking');
+  assert.equal(await count(),1,'website retries create one real reservation');
+  await assert.rejects(web(b,'09:30','one',webRequest),/different booking payload/i,
+    'website request ID cannot be reused for a different booking payload');
+  console.log('PASS: website idempotency requires a valid request ID, replays concurrent identical retries, and rejects request-ID payload reuse.');
 
   await clean(); const demoRequest=crypto.randomUUID();
   const demo=(c,time)=>c.query('select public.studioflow_branch_demo_book($1,$2,$3,$4,$5,$6,$7,$8,$9) value',['race-salon','["cut"]',date,time,'one','Test Customer','9876543210',demoRequest,branchId]);

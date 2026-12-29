@@ -190,7 +190,7 @@ export function BookingSection() {
                 </option>
               ))}
             </select>
-            {selectedService && bookableServices.find(s => s.id === selectedService) && <p role="status">{(() => { const s = bookableServices.find(item => item.id === selectedService)!; return `${s.name} · ${profile.currency || "₹"}${s.price.toLocaleString("en-IN")}${s.showDuration !== false && s.durationMinutes > 0 ? ` · ${s.durationMinutes} min` : ""}`; })()}</p>}
+            {selectedService && bookableServices.find(s => s.id === selectedService) && <p role="status">{(() => { const s = bookableServices.find(item => item.id === selectedService)!; return `${s.name} · ${s.price === null ? "Price on request" : `${profile.currency || "₹"}${s.price.toLocaleString("en-IN")}`}${s.showDuration !== false && s.durationMinutes > 0 ? ` · ${s.durationMinutes} min` : ""}`; })()}</p>}
             <div className="dc-form-grid">
               <label>
                 Preferred date

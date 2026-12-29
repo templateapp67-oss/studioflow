@@ -37,7 +37,7 @@ export function readGoogleOAuthIntent(): GoogleOAuthIntent | null {
       (value.mode === 'signin' || value.mode === 'signup') &&
       typeof value.createdAt === 'number' &&
       Date.now() - value.createdAt <= MAX_AGE_MS;
-    if (!valid) {
+    if (!valid || typeof value.createdAt !== 'number') {
       sessionStorage.removeItem(STORAGE_KEY);
       return null;
     }

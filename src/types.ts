@@ -50,7 +50,7 @@ export interface BusinessTypeOption {
   description?: string;
   paletteName: string;
   badge: string;
-  defaultServices: Array<{ name: string; price: number; duration: number; category: string }>;
+  defaultServices: Array<{ name: string; price: number | null; duration: number; category: string }>;
   /** NEXORA catalogue metadata, mirrored from lib/nexoraTemplateCatalogue.ts. */
   displayName?: string;
   categoryId?: string;
@@ -484,7 +484,7 @@ export interface Appointment {
   stylistName: string;
   date: string; // YYYY-MM-DD
   time: string; // HH:MM
-  status: 'confirmed' | 'completed' | 'cancelled' | 'pending';
+  status: 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'pending';
   paymentStatus: 'paid_deposit' | 'paid_full' | 'pay_at_salon' | 'partial_paid' | 'expired' | 'refund_pending' | 'refund_failed' | 'partially_refunded' | 'refunded';
   payment_status?: 'pending' | 'partial_paid' | 'paid_full' | 'pay_at_salon' | 'cancelled';
   paymentRecordStatus?: string;

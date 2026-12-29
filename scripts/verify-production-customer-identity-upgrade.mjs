@@ -85,4 +85,23 @@ try {
   await assert.rejects(db.query("update auth.users set phone=$1,phone_confirmed_at=now() where id=$2",['+919876543210',id(1)]),error=>error.code==='23505');
   assert.deepEqual((await db.query('select id,phone,phone_confirmed_at,raw_user_meta_data from auth.users order by id')).rows,authBefore,'new duplicate claim and verification roll back without changing identities');
   console.log('PASS: populated predecessor upgrade, repeat apply, exact collision inventory, legacy contact preservation, remaining identity migration chain and duplicate-claim rejection.');
+  // Exercise the new forward-only migration against the real populated
+  // predecessor guard chain, not only against an isolated replacement guard.
+  const hydration=read('20261222100000_customer_profile_verified_hydration.sql');
+  await db.exec(hydration);
+  await db.exec(hydration);
+  for (const customerId of [id(1),id(2)]) {
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)",[customerId]);
+    const {rows:[{profile}]}=await db.query('select studioflow_android_private.profile() as profile');
+    assert.equal(profile.customer_id,customerId,'hydration must never select another customer');
+    assert.equal(profile.phone_identity_status,'ambiguous');
+    assert.ok(profile.phone_identity_conflict_count>0);
+  }
+  assert.deepEqual((await db.query('select customer_id,phone,whatsapp_number from public.studioflow_android_profiles order by customer_id')).rows,before,'hydration preserves existing legacy contacts');
+  assert.deepEqual((await db.query('select id,phone,phone_confirmed_at,raw_user_meta_data from auth.users order by id')).rows,authBefore,'hydration never changes Auth ownership or verification');
+  await db.query("select set_config('request.jwt.claim.sub','',false)");
+  await assert.rejects(db.query('select studioflow_android_private.profile()'),{code:'42501'});
+  assert.equal((await db.query("select has_function_privilege('anon','studioflow_android_private.own_customer_profile_result()','EXECUTE') as allowed")).rows[0].allowed,false);
+  console.log('PASS: new hydration on populated predecessor guard chain, repeat apply, exact Auth UID, preserved contacts and denied anonymous profile.');
+
 } finally { await db.close(); }

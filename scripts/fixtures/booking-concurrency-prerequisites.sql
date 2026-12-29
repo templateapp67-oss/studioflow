@@ -5,6 +5,57 @@ create schema studioflow_private;
 create schema studioflow_android_private;
 create table auth.users(id uuid primary key,email text,banned_until timestamptz);
 create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;
+-- Disposable schema support for the pending Section 02 payment-order MFA migration.
+-- Synthetic only: this fixture never connects to or alters the production database.
+create table public.studioflow_payment_orders(
+  id uuid primary key default gen_random_uuid(),
+  -- The production payment-order ledger permits one registered order per booking.
+  booking_id uuid not null unique,
+  order_id text not null unique,
+  amount_paise bigint not null,
+  currency text not null default 'INR',
+  status text not null default 'created',
+  payment_id text,
+  verified_at timestamptz,
+  created_at timestamptz not null default now()
+);
+alter table public.studioflow_payment_orders enable row level security;
+grant select,insert,update,delete on public.studioflow_payment_orders to service_role;
+grant select on public.studioflow_payment_orders to authenticated;
+create function studioflow_private.mfa_session_allowed()
+returns boolean language sql stable set search_path=''
+as $function$ select coalesce(auth.jwt()->>'aal'='aal2',false) $function$;
+
+-- Existing attendance and approved-leave tables used by the universal availability migration.
+create table public.salon_staff_attendance_profiles(
+  owner_id uuid not null,
+  staff_key text not null,
+  active boolean not null default true,
+  primary key(owner_id,staff_key)
+);
+create table public.salon_staff_attendance_shifts(
+  owner_id uuid not null,
+  staff_key text not null,
+  weekday smallint not null,
+  is_weekly_off boolean not null default false,
+  primary key(owner_id,staff_key,weekday)
+);
+create table public.salon_staff_attendance_records(
+  owner_id uuid not null,
+  staff_key text not null,
+  attendance_date date not null,
+  status text,
+  active_break_started_at timestamptz,
+  check_out timestamptz,
+  primary key(owner_id,staff_key,attendance_date)
+);
+create table public.salon_staff_leave_requests(
+  owner_id uuid not null,
+  staff_key text not null,
+  start_date date not null,
+  end_date date not null,
+  status text not null
+);
 create schema storage;
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(bucket_id text,name text,owner uuid,metadata jsonb);
