@@ -181,7 +181,7 @@ let demoCreated=0;confirmed=0;
 functionPrototype.invoke=async()=>{throw new Error('Demo must never invoke payments')};
 (supabase as any).rpc=async(name:string,args:any)=>{if(name==='studioflow_public_branches')return{data:[],error:null};if(name==='studioflow_booking_specialists')return{data:{published:true,specialistIds:['stylist']},error:null};if(name==='studioflow_android_slots')return{data:[{time:'11:00',label:'11:00 AM',available:true,stylistId:'stylist'}],error:null};assert.equal(name,'studioflow_demo_book');assert.deepEqual(args.p_services,['cut']);demoCreated++;return{data:{id:'demo',payload:{demo:true,servicePrice:0}},error:null}};
 let demoFlow:any;await act(async()=>{demoFlow=create(<CustomerBookingFlow demo salon={salon} initialIds={['cut']} session={member} customerProfile={{full_name:'Demo Member',phone:'9876543210'}} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>confirmed++}/>)});
-assert.equal(demoFlow.root.findAllByProps({className:'cr-selection-panel'})[1].props.hidden,false,'A preselected service opens on date and time');
+assert.equal(demoFlow.root.findAll((node:any)=>node.props.className==='cr-selection-panel cr-time-slot-step').length,1,'A preselected service mounts the date and time step directly');assert.equal(demoFlow.root.findAll((node:any)=>node.props.className==='cr-selection-panel cr-services-step').length,0,'The services step is not mounted while the date step is active');
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props['aria-label']==='Select 11:00 AM').props.onClick());
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Continue →').props.onClick());
 assert.ok(JSON.stringify(demoFlow.toJSON()).includes('DEMO — NO PAYMENT'));

@@ -92,6 +92,8 @@ const jaipurSalon = {
 };
 let failNextJaipurSpecialistFetch = false;
 let failNextJaipurSlotFetch = false;
+let emptyJaipurStylistSlots = false;
+const jaipurSlotFixtureRequests = [];
 const jaipurSlots = [
   ['17:30', '05:30 PM'], ['18:00', '06:00 PM'], ['18:30', '06:30 PM'],
   ['19:00', '07:00 PM'], ['19:30', '07:30 PM'],
@@ -120,6 +122,7 @@ try {
   await context.routeWebSocket(/.*/, socket => socket.close());
   const deniedWrites = [];
   const supabaseCalls = [];
+  const slotRpcDiagnostics = [];
   let directoryPhase = false;
   const cors = {
     'access-control-allow-origin': '*',
@@ -161,6 +164,11 @@ try {
     }
     if (url.hostname.toLowerCase() === supabaseHost) {
       supabaseCalls.push(`${method} ${url.pathname}`);
+      if (method === 'POST' && /studioflow_(?:branch_)?android_slots|studioflow_(?:branch_)?booking_specialists|studioflow_(?:branch_)?specialists/.test(url.pathname)) {
+        let rpcBody;
+        try { rpcBody = request.postDataJSON(); } catch { rpcBody = null; }
+        slotRpcDiagnostics.push({ path: url.pathname, body: rpcBody });
+      }
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' });
       if (directoryPhase && method === 'GET' && url.pathname === '/functions/v1/studioflow-payments') {
         return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"webCheckout":{"online":true,"venue":false,"mode":"test"}}' });
@@ -192,23 +200,31 @@ try {
         if (url.pathname === '/rest/v1/rpc/studioflow_public_branches' && Object.keys(body).length === 1) {
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
         }
-        if (url.pathname === '/rest/v1/rpc/studioflow_booking_specialists'
-          && Object.keys(body).sort().join(',') === 'p_service_id,p_slug' && body.p_service_id === serviceId) {
+        if ((url.pathname === '/rest/v1/rpc/studioflow_booking_specialists' || url.pathname === '/rest/v1/rpc/studioflow_branch_specialists')
+          && body.p_service_id === serviceId && body.p_slug === (jaipur ? jaipurSalon.slug : fixtureSalon.slug)
+          && (url.pathname.endsWith('_branch_specialists') ? typeof body.p_branch === 'string' : Object.keys(body).sort().join(',') === 'p_service_id,p_slug')) {
           if (jaipur && failNextJaipurSpecialistFetch) {
             failNextJaipurSpecialistFetch = false;
             return route.fulfill({ status: 503, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: '57014', message: 'Temporary specialist service failure', details: null, hint: null }) });
           }
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ published: true, specialistIds: [stylistId] }) });
         }
-        if (url.pathname === '/rest/v1/rpc/studioflow_android_slots'
-          && Object.keys(body).sort().join(',') === 'p_date,p_services,p_slug,p_stylist'
-          && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date) && body.p_stylist === 'any'
-          && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === serviceId) {
+        if ((url.pathname === '/rest/v1/rpc/studioflow_android_slots' || url.pathname === '/rest/v1/rpc/studioflow_branch_android_slots')
+          && body.p_slug === (jaipur ? jaipurSalon.slug : fixtureSalon.slug) && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date)
+          && ['any', stylistId].includes(body.p_stylist)
+          && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === serviceId
+          && (url.pathname.endsWith('_branch_android_slots') ? typeof body.p_branch === 'string' : !Object.hasOwn(body, 'p_branch'))) {
+          jaipurSlotFixtureRequests.push({ path: url.pathname, stylist: body.p_stylist, date: body.p_date, branch: body.p_branch || null });
           if (jaipur && failNextJaipurSlotFetch) {
             failNextJaipurSlotFetch = false;
             return route.fulfill({ status: 503, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: '57014', message: 'Temporary availability service failure', details: null, hint: null }) });
           }
-          const rows = jaipur ? jaipurSlots : [{ time: '11:00', label: '11:00 AM', available: true, stylistId }];
+          // Keep the selected specialist empty until the UI exercises its fallback;
+          // background Any-professional reads must not consume this fixture.
+          if (jaipur && emptyJaipurStylistSlots && body.p_stylist === stylistId) {
+            return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
+          }
+          const rows = jaipur ? jaipurSlots.map(row => ({ ...row, stylistId })) : [{ time: '11:00', label: '11:00 AM', available: true, stylistId }];
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(rows) });
         }
       }
@@ -489,8 +505,23 @@ try {
   await flow.waitFor({ state: 'visible' });
   assert.match(await flow.innerText(), /Synthetic Haircut/, 'directory selects the synthetic service');
   await flow.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
+  try {
+    await flow.getByRole('button', { name: /11:00 AM/ }).waitFor({ state: 'visible', timeout: 12000 });
+  } catch (error) {
+    console.error('SYNTHETIC_SLOT_FIXTURE_DIAGNOSTICS', JSON.stringify({
+      rpcCalls: slotRpcDiagnostics,
+      supabaseCalls: supabaseCalls.slice(requestStart),
+      modalText: (await flow.innerText()).slice(0, 3000),
+    }));
+    throw error;
+  }
   await flow.getByRole('button', { name: /11:00 AM/ }).click();
-  await flow.getByRole('button', { name: 'Continue →' }).click();
+  const syntheticContinue = flow.getByRole('button', { name: 'Continue →' });
+  assert.equal(await syntheticContinue.evaluate(element => element.parentElement?.classList.contains('nx-star-border-wrap') || false), false,
+    'booking Continue remains a native button without an animated canvas hit target');
+  assert.equal(await syntheticContinue.evaluate(element => element.getBoundingClientRect().bottom <= innerHeight + 1), true,
+    'booking Continue footer is reachable inside the viewport');
+  await syntheticContinue.click();
   assert.match(await flow.innerText(), /Synthetic Haircut/);
   assert.match(await flow.innerText(), /BOOKING DETAILS/);
   assert.match(await flow.innerText(), /YOUR DETAILS/);
@@ -548,7 +579,42 @@ try {
       await modal.getByRole('button', { name: 'Retry availability' }).click();
       await modal.getByText(/Temporary availability service failure/).waitFor({ state: 'hidden' });
     }
+    // Ensure the previous retry completed before choosing the unavailable specialist.
+    // Report the exact fixture RPCs if the slot response did not reach the UI;
+    // this catches endpoint/argument drift instead of timing out without context.
+    try {
+      await modal.getByRole('button', { name: 'Select 06:30 PM' }).waitFor({ state: 'visible', timeout: 10000 });
+    } catch (error) {
+      console.error('JAIPUR_SLOT_FIXTURE_DIAGNOSTICS', JSON.stringify({
+        requests: jaipurSlotFixtureRequests,
+        rpcCalls: supabaseCalls.filter(call => /studioflow_(?:branch_)?(?:android_slots|booking_specialists|branch_specialists)/.test(call)),
+        modalText: (await modal.innerText()).slice(0, 2400),
+      }));
+      throw error;
+    }
+    emptyJaipurStylistSlots = true;
+    await modal.getByRole('button', { name: /Jaipur Stylist/ }).click();
+    await modal.getByText('No slots available for this date/stylist. Try another date or choose Any available professional.', { exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Find next available date', exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Use Any available professional', exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Retry availability', exact: true }).waitFor({ state: 'visible' });
+    await modal.getByRole('button', { name: 'Use Any available professional', exact: true }).click();
+    await modal.getByRole('button', { name: 'Select 06:30 PM' }).waitFor({ state: 'visible' });
+    emptyJaipurStylistSlots = false;
     assert.equal(await modal.locator('.cr-fast-date-strip button').count(), 9, 'nine selectable near-term dates render');
+    const otherDatePicker = modal.getByLabel('Choose another appointment date');
+    await otherDatePicker.waitFor({ state: 'visible' });
+    assert.equal(await otherDatePicker.evaluate(element => getComputedStyle(element).opacity), '1',
+      'the native date picker is visibly rendered rather than hidden under a transparent overlay');
+    const backToServices = modal.getByRole('button', { name: 'Back to Services', exact: true });
+    await backToServices.waitFor({ state: 'visible' });
+    await backToServices.click();
+    await modal.getByRole('heading', { name: /Select Services/ }).waitFor({ state: 'visible' });
+    const selectSlotButton = modal.getByRole('button', { name: 'Select Slot →', exact: true });
+    assert.equal(await selectSlotButton.evaluate(element => element.parentElement?.classList.contains('nx-star-border-wrap') || false), false,
+      'Select Slot remains a native button without an animated canvas hit target');
+    await selectSlotButton.click();
+    await modal.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
     for (const label of ['05:30 PM', '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM']) {
       await modal.getByRole('button', { name: `Select ${label}` }).waitFor({ state: 'visible' });
     }
@@ -598,6 +664,8 @@ try {
 
     await modal.getByRole('button', { name: 'Select 06:30 PM' }).click();
     assert.equal(await continueButton.isDisabled(), false, 'a validated date/time enables Continue');
+    assert.equal(await continueButton.evaluate(element => element.parentElement?.classList.contains('nx-star-border-wrap') || false), false,
+      'Continue remains a native button without an animated canvas hit target');
     await continueButton.click();
     await modal.locator('.cr-zip-booking-progress span[aria-current="step"]').filter({ hasText: '3 · Confirm' }).waitFor({ state: 'visible' });
     await modal.getByRole('heading', { name: '1. BOOKING DETAILS', exact: true }).waitFor({ state: 'visible' });
