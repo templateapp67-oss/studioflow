@@ -132,7 +132,9 @@ const lastRpc = (name) => state.rpcCalls.filter((entry) => entry.name === name).
   resetCalls();
   state.rateLimit = { allowed: true, retryAfterSeconds: 60 };
   state.rpcError = true;
-  const response = await call({ kind: 'salon', key: 'jaipur-salon' }, { headers: { origin } });
+  const response = await call({ kind: 'salon', key: 'jaipur-salon' }, {
+    headers: { origin, 'x-forwarded-for': '203.0.113.21' },
+  });
   assert.equal(response.status, 503, 'rate-limit backend failure is fail-closed');
   assert.equal(state.rpcCalls.some(x => x.name === 'studioflow_map_claim'), false);
   state.rpcError = null;
