@@ -38,6 +38,7 @@ jobs:
     outputs:
       migrations_changed: ${{ steps.detect.outputs.migrations_changed }}
       subscription_function_changed: ${{ steps.detect.outputs.subscription_function_changed }}
+      map_locations_function_changed: ${{ steps.detect.outputs.map_locations_function_changed }}
     steps:
       - name: Validate manual release mode
         if: github.event_name == 'workflow_dispatch'
@@ -71,12 +72,14 @@ jobs:
           if [[ -z "$BEFORE_SHA" ]]; then
             echo "migrations_changed=false" >> "$GITHUB_OUTPUT"
             echo "subscription_function_changed=false" >> "$GITHUB_OUTPUT"
+            echo "map_locations_function_changed=false" >> "$GITHUB_OUTPUT"
             echo "No push comparison is available; manual release mode controls migration handling."
             exit 0
           fi
           if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
             echo "migrations_changed=true" >> "$GITHUB_OUTPUT"
             echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
+            echo "map_locations_function_changed=true" >> "$GITHUB_OUTPUT"
             echo "Initial push: require the Supabase migration safety job."
             exit 0
           fi
@@ -106,6 +109,15 @@ jobs:
             printf '%s\n' "$subscription_function_files"
           else
             echo "subscription_function_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          map_locations_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- supabase/functions/studioflow-map-locations/)"
+          if [[ -n "$map_locations_function_files" ]]; then
+            echo "map_locations_function_changed=true" >> "$GITHUB_OUTPUT"
+            echo "The map-location Edge Function source changed; deploy only studioflow-map-locations after production parity and migration dry-run pass."
+            printf '%s\n' "$map_locations_function_files"
+          else
+            echo "map_locations_function_changed=false" >> "$GITHUB_OUTPUT"
           fi
 
   migrate:
@@ -522,6 +534,67 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
         run: node scripts/production-studioflow-payments-health.mjs
 
+  deploy_map_locations_function:
+    name: Deploy changed studioflow-map-locations Edge Function
+    needs: [ci, changes, migrate]
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      needs.ci.result == 'success' &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.migrations_changed == 'false' &&
+      needs.migrate.result == 'success' &&
+      needs.migrate.outputs.pending_migrations == '0' &&
+      needs.migrate.outputs.supabase_configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production-db
+    steps:
+      - name: Verify map function release decision
+        id: release_decision
+        shell: bash
+        env:
+          MAP_LOCATIONS_FUNCTION_CHANGED: ${{ needs.changes.outputs.map_locations_function_changed }}
+        run: |
+          set -euo pipefail
+          case "$MAP_LOCATIONS_FUNCTION_CHANGED" in
+            true)
+              echo 'deploy=true' >> "$GITHUB_OUTPUT"
+              message='Map-location Edge Function source changed; deploying the exact reviewed main commit.'
+              ;;
+            false)
+              echo 'deploy=false' >> "$GITHUB_OUTPUT"
+              message='Map-location Edge Function unchanged; no function deployment is required.'
+              ;;
+            *)
+              echo '::error::Missing or invalid map-location function change detection result.'
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "$message"
+          printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v5 # nosemgrep
+        if: steps.release_decision.outputs.deploy == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Install Supabase CLI v3.0.0
+        if: steps.release_decision.outputs.deploy == 'true'
+        uses: supabase/setup-cli@v3 # nosemgrep
+        with:
+          version: 3.0.0
+
+      - name: Deploy only the reviewed map-location Edge Function
+        if: steps.release_decision.outputs.deploy == 'true'
+        env:
+          SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy studioflow-map-locations --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
+
   deploy_subscription_function:
     name: Check studioflow-subscriptions Edge Function release
     needs: [ci, changes, migrate]
@@ -584,7 +657,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloudflare Workers
-    needs: [ci, changes, migrate, deploy_subscription_function]
+    needs: [ci, changes, migrate, deploy_subscription_function, deploy_map_locations_function]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
@@ -594,6 +667,7 @@ jobs:
       (
         (github.event_name == 'push' &&
           needs.deploy_subscription_function.result == 'success' &&
+          needs.deploy_map_locations_function.result == 'success' &&
           needs.changes.outputs.migrations_changed == 'false' &&
           needs.migrate.result == 'success' &&
           needs.migrate.outputs.pending_migrations == '0') ||
