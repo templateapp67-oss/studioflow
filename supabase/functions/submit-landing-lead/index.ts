@@ -353,6 +353,10 @@ Deno.serve(async (request: Request) => {
   const idempotencyKey = IDEMPOTENCY_KEY.test(asString(body.idempotency_key, 64))
     ? asString(body.idempotency_key, 64)
     : null;
+  // Replay protection: mirror of the server handler rule — a submission
+  // without a valid idempotency key is never stored, so a retry always
+  // collapses onto the same lead row instead of creating a duplicate.
+  if (!idempotencyKey) return json(INVALID, 400, origin);
 
   const row = {
     lead_type: leadType,

@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { homepageVoiceFrame } from '../worker/homepageVoiceFrame.js';
+import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
+
+// No real provider requests, paid calls, credentials or microphones are used.
+export async function verifyHomepageVoiceFrameBrowser(browser) {
+ const css=readFileSync('src/styles/nexora-voice-ui.css','utf8');
+ const loader=readFileSync('public/dograh-widget-loader.js','utf8');
+ const parent='https://nexorasalon.online/';
+ const frameURL='https://www.nexorasalon.online/_nexora/voice-frame';
+ for(const signedIn of [true,false]){
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  try {
+   if(signedIn)await context.addInitScript(()=>{if(location.origin==='https://nexorasalon.online')localStorage.setItem('studioflow_supabase_session','fixture-only-no-real-data')});
+   const page=await context.newPage();
+   let providerRequests=0;
+   let frameRequests=0;
+   await context.route('**/*',async route=>{
+    const url=route.request().url();
+    if(url===parent)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowDograhWidget:true,allowHomepageVoiceFrame:true})},body:'<!doctype html><html><head><link rel="stylesheet" href="/voice-fixture.css"></head><body><main id="public-main-content"><h1 id="public-home-title">NEXORA</h1></main><script defer src="/dograh-widget-loader.js"></script><script defer src="/nexora-voice-ui.js"></script></body></html>'});
+    if(url===parent+'voice-fixture.css')return route.fulfill({contentType:'text/css',body:css});
+    if(url===frameURL){
+     frameRequests++;
+     // Playwright fulfills intercepted requests before the network stack can
+     // reliably attach Fetch Metadata. Model the two real navigation cases
+     // explicitly; the route unit suite separately rejects all other values.
+     // The retry must still be a real browser reload, verified by request counts.
+     const fetchSite=frameRequests===1?'same-site':'same-origin';
+     const res=await homepageVoiceFrame(new Request(url,{headers:{'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':fetchSite}}),async()=>loader);
+     assert.equal(res.status,200,`voice frame request ${frameRequests} (${fetchSite}) must be accepted`);
+     return route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()});
+    }
+    if(url===parent+'dograh-widget-loader.js'||url===parent+'nexora-voice-ui.js')return route.fulfill({contentType:'application/javascript',body:readFileSync('public/'+new URL(url).pathname.slice(1),'utf8')});
+    if(url.startsWith('https://app.dograh.com/embed/dograh-widget.js')){
+     providerRequests++;
+     if(signedIn && providerRequests===1)return route.abort('failed');
+     return route.fulfill({contentType:'application/javascript',body:`(()=>{const root=document.createElement('div');root.id='dograh-widget-root';const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Nexora';b.onclick=()=>{b.textContent=b.textContent==='Talk to Nexora'?'End call':'Talk to Nexora'};b.style.cssText='position:fixed;right:20px;bottom:20px;background:#10b981;border:0;border-radius:20px;padding:12px;';root.append(b);document.body.append(root);window.DograhWidget={setContext(){},onStatusChange(){},onError(){},onCallEnd(){},start(){},end(){}}})();`});
+    }
+    return route.abort();
+   });
+   await page.goto(parent);
+   if(signedIn){
+    const frame=page.frameLocator('#nexora-home-voice-fallback');
+    const retry=frame.getByRole('button',{name:'Voice unavailable · Retry'});
+    try{await retry.waitFor({timeout:15000})}catch(error){
+     console.error('Voice fixture retry state:',{frameRequests,providerRequests,framePresent:await page.locator('#nexora-home-voice-fallback').count()});
+     throw error;
+    }
+    await retry.click();
+    const b=frame.getByRole('button',{name:'Talk to Nexora'});
+    await b.waitFor({timeout:10000});
+    assert.equal(frameRequests,2,'Retry reloads the isolated frame instead of navigating the homepage');
+    assert.equal(providerRequests,2,'Retry actually attempts to load the provider again');
+    assert.equal(await page.locator('#dograh-widget').count(),0,'provider script never enters the signed-in parent');
+    const f=page.frames().find(f=>f.url()===frameURL);
+    assert.ok(f);
+    const result=await f.evaluate(()=>{let blocked=false;try{void parent.document.body}catch{blocked=true}return {blocked,mic:document.featurePolicy?.allowsFeature('microphone'),auth:localStorage.getItem('studioflow_supabase_session')}});
+    assert.equal(result.blocked,true,'frame cannot read parent document');
+    assert.equal(result.mic,true,'microphone permission is delegated to the frame');
+    assert.equal(result.auth,null,'frame cannot read parent auth storage');
+    await b.click();
+    await frame.getByRole('button',{name:'End call'}).waitFor();
+    await frame.getByRole('button',{name:'End call'}).click();
+    await b.waitFor();
+   }else{
+    await page.getByRole('button',{name:'Talk to Nexora'}).waitFor({timeout:10000});
+    assert.equal(await page.locator('#nexora-home-voice-fallback').count(),0,'anonymous native widget has no duplicate frame');
+   }
+   assert.equal(context.pages().length,1,'never open another tab');
+   assert.equal(page.url(),parent);
+  }finally{await context.close()}
+ }
+ console.log('PASS: Chromium public homepage mock voice start/end, signed-in isolation, microphone policy and anonymous single launcher; no paid call.');
+}
