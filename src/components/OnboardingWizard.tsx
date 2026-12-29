@@ -90,6 +90,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const [brandUploading, setBrandUploading] = useState(false);
   const checking = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const visualRoot = useRef<HTMLDivElement>(null);
   const copy = useOnboardingCopy({ ...profile, businessName: candidate }, setProfile, currentStep === 3);
   const stepIndex = creationSteps.findIndex(step => step.id === currentStep);
   const totalSteps = creationSteps.length;
@@ -155,13 +156,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   return (
     <main className="sf-owner-editor min-h-screen bg-white pb-12 pt-4 text-slate-900 sm:pt-8" data-testid="onboarding-wizard">
       <div className="mx-auto w-full max-w-4xl px-3 sm:px-6">
-        {guideEnabled && guideStage && <WebsiteScreenGuide stage={guideStage} status={checkingName||brandUploading?'busy':currentStep===3&&nameError?'blocked':'ready'} />}
+        {guideEnabled && guideStage && <WebsiteScreenGuide visualRoot={visualRoot} stage={guideStage} status={checkingName||brandUploading?'busy':currentStep===3&&nameError?'blocked':'ready'} />}
         <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <h1 ref={heading} tabIndex={-1} className="mb-2 text-2xl font-bold outline-none">Create Your Website</h1>
           <p className="mb-2 text-sm font-medium text-slate-700">Step {stepIndex+1} of {totalSteps} · {creationSteps[stepIndex].title}</p>
           <progress className="block h-2 w-full accent-emerald-700" value={stepIndex+1} max={totalSteps} aria-label="Website creation progress" />
         </div>
-        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-8">
+        <div ref={visualRoot} data-khushi-builder="true" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-8">
 
           {/* STEP 2: Business Type Grid (Matches Screenshot 2) */}
           {currentStep === 2 && (
@@ -184,7 +185,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       type="button"
                       key={bt.id}
                       data-template-id={bt.id}
-                      data-testid={`wizard-template-${bt.id}`}
+                      data-khushi-control="Choose template" data-testid={`wizard-template-${bt.id}`}
                       aria-pressed={isSelected}
                       onClick={() => handleBusinessTypeSelect(bt.id)}
                       className={`text-left p-4 rounded-xl border-2 cursor-pointer transition-all flex items-start gap-3 relative ${
@@ -397,18 +398,18 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div className="sm:col-span-2">
                     <div className="flex justify-between items-center mb-1">
                       <label htmlFor="wizard-tagline" className="font-bold text-gray-700">Business Tagline</label>
-                      <button type="button" onClick={copy.regenerateTagline} disabled={!profile.businessName?.trim() || !profile.businessType || copy.taglineStatus === 'loading'} className="text-emerald-800 font-bold hover:underline disabled:opacity-50">Regenerate tagline</button>
+                      <button type="button" data-khushi-control="Generate tagline" onClick={copy.regenerateTagline} disabled={!profile.businessName?.trim() || !profile.businessType || copy.taglineStatus === 'loading'} className="text-emerald-800 font-bold hover:underline disabled:opacity-50">Regenerate tagline</button>
                     </div>
-                    <input id="wizard-tagline" type="text" maxLength={160} value={profile.tagline || ''} onChange={e => copy.editTagline(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
+                    <input data-khushi-control="Tagline" id="wizard-tagline" type="text" maxLength={160} value={profile.tagline || ''} onChange={e => copy.editTagline(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
                     {copy.taglineStatus === 'loading' && <p role="status" className="mt-1 text-gray-600">Generating tagline…</p>}
                     {copy.taglineStatus === 'error' && <p role="alert" className="mt-1 text-red-700">Could not generate a tagline. You can write one or try again.</p>}
                   </div>
                   <div className="sm:col-span-2">
                     <div className="flex justify-between items-center mb-1">
                       <label htmlFor="wizard-about" className="font-bold text-gray-700">Tell customers about your business</label>
-                      <button type="button" onClick={() => void copy.writeAbout()} disabled={copy.aboutStatus === 'loading'} className="text-emerald-800 font-bold text-xs hover:underline disabled:opacity-50">{copy.aboutStatus === 'loading' ? 'Writing…' : 'Write with AI'}</button>
+                      <button type="button" data-khushi-control="Generate about" onClick={() => void copy.writeAbout()} disabled={copy.aboutStatus === 'loading'} className="text-emerald-800 font-bold text-xs hover:underline disabled:opacity-50">{copy.aboutStatus === 'loading' ? 'Writing…' : 'Write with AI'}</button>
                     </div>
-                    <textarea id="wizard-about" rows={5} maxLength={5000} value={profile.about || ''} onChange={e => copy.editAbout(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
+                    <textarea data-khushi-control="About" id="wizard-about" rows={5} maxLength={5000} value={profile.about || ''} onChange={e => copy.editAbout(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
                     {copy.aboutStatus === 'loading' && <p role="status" className="mt-1 text-gray-600">Writing your description…</p>}
                     {copy.aboutStatus === 'error' && <p role="alert" className="mt-1 text-red-700">Could not write a description. Please try again or write your own.</p>}
                     <p className="mt-1 text-gray-500">AI uses these business details and sends them to Google for generation. Review the draft for accuracy before publishing.</p>
@@ -553,7 +554,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               {currentStep === 7 && (
                 <div className="space-y-4">
                   <TeamManagement setServices={setServices} businessType={profile.businessType} stylists={stylists} setStylists={setStylists} services={services} primaryAccentColor="#047857" />
-                  <BranchStaffScheduleEditor branches={profile.branches || []} stylists={stylists} setStylists={setStylists}/>
+                  <BranchStaffScheduleEditor profile={profile} setProfile={setProfile} branches={profile.branches || []} stylists={stylists} setStylists={setStylists}/>
                   <p className="text-xs text-gray-500">Team changes and branch schedules sync to your published website. Remove sample specialists, add your team, then assign each person to the locations where they work.</p>
                 </div>
               )}
@@ -616,7 +617,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             <div className="mt-6 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-4">
               <button
                 type="button"
-                onClick={prevStep}
+                data-khushi-control="Back" onClick={prevStep}
                 disabled={stepIndex === 0 || checkingName || brandUploading}
                 className="min-h-11 px-4 py-2.5 rounded-lg border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1"
               >
@@ -627,7 +628,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  data-testid="wizard-continue"
+                  data-khushi-control="Continue / Preview" data-testid="wizard-continue"
                   onClick={() => void nextStep()}
                   disabled={checkingName || brandUploading}
                   className="primary-action"

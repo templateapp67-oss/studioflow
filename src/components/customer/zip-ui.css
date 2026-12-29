@@ -38,3 +38,263 @@ body:has(.cr-zip-ui){background:#f0edf8}body:has(.cr-zip-ui.cr-dark){background:
 .cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-content{flex:1 1 auto;min-height:0;height:auto;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-content>.cr-selection-panel{min-height:0}
 @media(max-width:520px){.cr-zip-ui .cr-overlay:has(.cr-zip-booking-progress){padding:8px;align-items:center}.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress){height:90dvh;max-height:90dvh;border-radius:20px}.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-content{max-height:none;padding:13px}.cr-zip-ui .cr-booking-dialog:has(.cr-zip-booking-progress)>.cr-dialog-footer{padding-bottom:calc(12px + env(safe-area-inset-bottom))}}
+
+
+/* Customer booking time-slot modal: explicit layout independent of :has(). */
+.cr-time-slot-dialog{
+  height:min(90dvh,860px);
+  max-height:calc(100dvh - 16px);
+  min-height:0;
+  width:min(860px,100%);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.cr-time-slot-dialog>.cr-dialog-header,
+.cr-time-slot-dialog>.cr-zip-booking-progress,
+.cr-time-slot-dialog>.cr-dialog-footer{
+  flex:0 0 auto;
+  min-height:0;
+  position:relative;
+  z-index:1;
+}
+.cr-time-slot-dialog>.cr-dialog-content{
+  flex:1 1 auto;
+  min-height:0;
+  height:auto;
+  max-height:none;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+}
+.cr-time-slot-dialog>.cr-dialog-content::-webkit-scrollbar{width:0;height:0;display:none}
+.cr-time-slot-dialog .cr-selection-panel{display:block;width:100%;min-width:0;min-height:0;flex:0 0 auto}
+.cr-time-slot-dialog .cr-selection-panel[hidden]{display:none!important}
+.cr-time-slot-dialog .cr-specialist-picker{min-width:0}
+.cr-time-slot-dialog .cr-stylist-select{display:flex;gap:10px;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.cr-time-slot-dialog .cr-stylist-select::-webkit-scrollbar{display:none}
+.cr-time-slot-dialog .cr-fast-date-strip{max-width:100%;min-width:0;scrollbar-width:none}
+.cr-time-slot-dialog .cr-fast-date-strip::-webkit-scrollbar{display:none}
+.cr-time-slot-dialog .cr-fast-date-more{
+  position:relative;
+  display:flex;
+  flex:0 0 132px;
+  min-width:132px;
+  min-height:72px;
+  height:auto;
+  flex-direction:column;
+  align-items:stretch;
+  justify-content:center;
+  gap:5px;
+  padding:7px 9px;
+  border:1px solid var(--cr-fast-border);
+  border-radius:13px;
+  background:#fff;
+  color:var(--cr-fast-ink);
+  cursor:pointer;
+}
+.cr-time-slot-dialog .cr-fast-date-more>span{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:750}
+.cr-time-slot-dialog .cr-fast-date-more>input{
+  position:static;
+  inset:auto;
+  display:block;
+  width:100%;
+  min-width:0;
+  height:36px;
+  min-height:36px;
+  padding:4px 5px;
+  border:1px solid var(--cr-fast-border);
+  border-radius:8px;
+  background:#fff;
+  color:var(--cr-fast-ink);
+  font-size:11px;
+  opacity:1;
+  cursor:pointer;
+}
+.cr-time-slot-dialog .cr-step2-recovery-state{display:grid;gap:8px;min-width:0}
+.cr-time-slot-dialog .cr-step2-recovery-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;margin:2px 0 8px}
+.cr-time-slot-dialog .cr-step2-recovery-actions>button{min-height:42px;max-width:100%;white-space:normal}
+.cr-time-slot-dialog .cr-step2-footer{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.cr-time-slot-dialog .cr-step2-footer-actions{display:flex;align-items:stretch;gap:9px;width:100%;min-width:0;margin-top:10px}
+.cr-time-slot-dialog .cr-step2-footer-actions>.cr-outline{flex:0 1 42%;min-width:0;min-height:48px;white-space:normal}
+.cr-time-slot-dialog .cr-step2-footer-actions>.cr-primary{flex:1 1 58%;width:auto;min-width:0;min-height:48px}
+.cr-time-slot-dialog .cr-step2-continue-hint{display:block;min-height:16px;margin-top:8px}
+@media(max-width:520px){
+  .cr-time-slot-dialog{height:90dvh;max-height:90dvh;min-height:0;border-radius:20px 20px 0 0}
+  .cr-time-slot-dialog>.cr-dialog-content{max-height:none;min-height:0;padding:13px}
+  .cr-time-slot-dialog>.cr-dialog-header{min-height:64px}
+  .cr-time-slot-dialog>.cr-dialog-footer{padding:12px 13px calc(12px + env(safe-area-inset-bottom))}
+  .cr-time-slot-dialog .cr-step2-footer-actions>.cr-outline{flex-basis:42%;font-size:11px!important;padding:9px}
+  .cr-time-slot-dialog .cr-step2-footer-actions>.cr-primary{flex-basis:58%}
+  .cr-time-slot-dialog .cr-step2-recovery-actions>button{flex:1 1 auto}
+}
+@media(prefers-reduced-motion:reduce){
+  .cr-time-slot-dialog .cr-step2-slot-skeleton span,
+  .cr-time-slot-dialog .cr-step2-skeleton-row span{animation:none;background:#eef0f4}
+}
+
+
+/* High-specificity modal layout: outrank the legacy :has(progress) sizing rules. */
+.cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog{
+  box-sizing:border-box;
+  position:relative;
+  width:min(860px,calc(100vw - 16px));
+  height:min(90dvh,860px)!important;
+  max-height:calc(100dvh - 16px)!important;
+  min-height:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+}
+.cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-header,
+.cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog>.cr-zip-booking-progress,
+.cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+  box-sizing:border-box;
+  flex:0 0 auto!important;
+  min-height:0;
+  width:100%;
+}
+.cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-content{
+  box-sizing:border-box;
+  flex:1 1 0px!important;
+  flex-basis:0!important;
+  height:0!important;
+  min-height:0!important;
+  max-height:none!important;
+  width:100%;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+  position:relative!important;
+  inset:auto!important;
+  align-self:stretch;
+  margin-top:auto;
+  z-index:2;
+  transform:none!important;
+}
+@media(max-width:520px){
+  .cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog{
+    height:90dvh!important;
+    max-height:90dvh!important;
+    width:calc(100vw - 16px);
+    border-radius:20px 20px 0 0;
+  }
+  .cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-header{min-height:64px}
+  .cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-content{padding:13px}
+  .cr-zip-ui .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+    padding:12px 13px calc(12px + env(safe-area-inset-bottom));
+  }
+}
+
+
+/* Shared booking modal visibility/layout contract.
+   These selectors are intentionally not scoped to .cr-zip-ui: BookingFlow is
+   shared by every salon template, including the voice-booking entry point. */
+.cr-booking-dialog.cr-booking-flow-dialog{
+  box-sizing:border-box;
+  position:relative;
+  z-index:101;
+  display:flex!important;
+  flex-direction:column!important;
+  width:min(860px,calc(100vw - 16px));
+  height:min(90dvh,860px)!important;
+  max-height:calc(100dvh - 16px)!important;
+  min-height:0!important;
+  overflow:hidden!important;
+  isolation:isolate;
+}
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-header,
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-zip-booking-progress,
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+  box-sizing:border-box;
+  position:relative;
+  z-index:2;
+  flex:0 0 auto!important;
+  min-height:0;
+}
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-content{
+  box-sizing:border-box;
+  position:relative;
+  z-index:1;
+  display:block;
+  flex:1 1 0px!important;
+  flex-basis:0!important;
+  width:100%;
+  height:0!important;
+  min-height:0!important;
+  max-height:none!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  visibility:visible!important;
+  opacity:1!important;
+  color:var(--cr-ink,#211a2b);
+  background:var(--cr-page,#fff);
+}
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-content>.cr-selection-panel{
+  display:block!important;
+  position:relative;
+  z-index:1;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  visibility:visible!important;
+  opacity:1!important;
+  transform:none;
+  color:var(--cr-ink,#211a2b);
+  background:transparent;
+  animation:none;
+}
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service{
+  position:relative;
+  z-index:1;
+  display:flex;
+  visibility:visible!important;
+  opacity:1!important;
+  transform:none;
+  color:var(--cr-ink,#211a2b);
+  background:var(--cr-surface,#fff);
+}
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service h4,
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service-info,
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service-info p,
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service-info>div{
+  visibility:visible!important;
+  opacity:1!important;
+  color:inherit;
+}
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service>button{
+  position:relative;
+  z-index:2;
+  visibility:visible!important;
+  opacity:1!important;
+  min-height:40px;
+}
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+  position:relative!important;
+  inset:auto!important;
+  align-self:stretch;
+  margin-top:auto;
+  z-index:3;
+  transform:none!important;
+}
+@media(max-width:520px){
+  .cr-booking-dialog.cr-booking-flow-dialog{
+    width:calc(100vw - 16px);
+    height:90dvh!important;
+    max-height:90dvh!important;
+    border-radius:20px 20px 0 0;
+  }
+  .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-content{
+    padding:13px;
+  }
+  .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+    padding-bottom:calc(12px + env(safe-area-inset-bottom));
+  }
+}

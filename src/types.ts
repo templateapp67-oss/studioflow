@@ -280,6 +280,19 @@ export interface SalonProfile {
   demoGalleryInitialized?:boolean;
   demoGalleryType?:BusinessTypeId;
   demoVideosInitialized?:boolean;
+  /** Private date-specific salon, branch and staff blocks consumed by the shared booking RPC. */
+  bookingBlocks?: Array<{
+    id: string;
+    scope: 'salon' | 'branch' | 'staff';
+    kind: 'holiday' | 'closure' | 'blocked_slot';
+    branchId?: string;
+    staffId?: string;
+    startDate: string;
+    endDate: string;
+    fromTime?: string;
+    toTime?: string;
+    reason?: string;
+  }>;
   bookingRules?: {leadHours:number;cancellationWindow:number};
   promoCampaign?: PromoCampaign;
   websiteSections?: Record<string, boolean>;
@@ -407,6 +420,8 @@ export interface DaySchedule {
   enabled: boolean;
   fromTime: string;
   toTime: string;
+  /** Explicit staff break windows; bookings may not overlap these intervals. */
+  breaks?: Array<{ fromTime: string; toTime: string }>;
 }
 
 export interface StaffWorkPhoto {id:string;imageUrl:string;caption:string;serviceId?:string;consented:boolean;}
@@ -469,7 +484,7 @@ export interface Appointment {
   stylistName: string;
   date: string; // YYYY-MM-DD
   time: string; // HH:MM
-  status: 'confirmed' | 'completed' | 'cancelled' | 'pending';
+  status: 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'pending';
   paymentStatus: 'paid_deposit' | 'paid_full' | 'pay_at_salon' | 'partial_paid' | 'expired' | 'refund_pending' | 'refund_failed' | 'partially_refunded' | 'refunded';
   payment_status?: 'pending' | 'partial_paid' | 'paid_full' | 'pay_at_salon' | 'cancelled';
   paymentRecordStatus?: string;
