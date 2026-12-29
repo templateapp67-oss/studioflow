@@ -16,7 +16,12 @@ function load(path, names, db = {}, fakeFetch = async () => { throw new Error('U
     createClient: () => db,
   });
   const entry = readFileSync(path, 'utf8');
-  const shared = ['../_shared/sessionProtection.ts', '../_shared/webhookSecurity.ts']
+  const shared = [
+    '../_shared/sessionProtection.ts',
+    '../_shared/webhookSecurity.ts',
+    '../_shared/browserCors.ts',
+    '../_shared/safeLogger.ts',
+  ]
     .filter((name) => entry.includes(name))
     .map((name) => readFileSync('supabase/functions/_shared/' + name.slice('../_shared/'.length), 'utf8'));
   const source = (shared.join('\n') + (shared.length ? '\n' : '') + entry).replace(/^import .*from .*;\s*$/mg, '').replace(/^export /mg, '');

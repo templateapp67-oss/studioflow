@@ -5,11 +5,17 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 
 const MAX_BODY_BYTES = 32768;
+const PUBLIC_CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Cache-Control': 'no-store',
+};
 
 function publicJson(body: unknown, status = 200, extra: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra },
+    headers: { ...PUBLIC_CORS_HEADERS, 'Content-Type': 'application/json', ...extra },
   });
 }
 
@@ -22,6 +28,8 @@ function readBoundedBody(req: Request) {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 200, headers: PUBLIC_CORS_HEADERS });
+  if (req.method !== 'POST') return publicJson({ error: 'Method not allowed' }, 405);
   if (Number(req.headers.get('content-length') || 0) > MAX_BODY_BYTES) return publicJson({ error: 'Request too large' }, 413);
   const body = await readBoundedBody(req);
   if (body === null) return publicJson({ error: 'Request too large' }, 413);
@@ -43,18 +51,27 @@ Deno.serve(async (req) => {
     if (action === 'create_booking') {
       const { data, error } = await db.rpc('ink_bookings_create', { p_site: body.site_id, p_client_name: body.client_name, p_phone: body.client_phone, p_service: body.service, p_starts_at: body.starts_at, p_reference: body.reference_image_url ?? null, p_notes: body.notes ?? null });
       if (error) throw error;
-      return publicJson(data);
+      return publicJson(data, 201);
     }
     if (action === 'enquiry') {
       const { data, error } = await db.rpc('ink_enquiries_submit', { p_site: body.site_id, p_name: body.name, p_phone: body.phone, p_design_idea: body.design_idea, p_preferred_date: body.preferred_date ?? null, p_reference_image_url: body.reference_image_url ?? null });
       if (error) throw error;
-      return publicJson(data);
+      return publicJson(data, 201);
     }
     return publicJson({ error: 'Unknown action' }, 400);
   } catch (error: any) {
     const message = error?.message || '';
-    if (/rate limit|too many requests|rate-limited/i.test(message)) return publicJson({ error: 'Too many requests. Please try again later.' }, 429, { 'Retry-After': '600' });
+    if (/rate limit|too many requests|too many enquiries|too many bookings|rate-limited/i.test(message)) {
+      const errorMessage = /enquir/i.test(message)
+        ? 'Too many enquiries. Please try again later.'
+        : 'Too many requests. Please try again later.';
+      return publicJson(
+        { code: 'rate_limited', error: errorMessage },
+        429,
+        { 'Retry-After': '600', 'Access-Control-Expose-Headers': 'Retry-After' },
+      );
+    }
     if (/invalid (client name|phone|service|date|time|site|design idea|reference image)/i.test(message)) return publicJson({ error: message }, 422);
-    return publicJson({ error: 'Request failed' }, 500);
+    return publicJson({ error: 'Request failed. Please try again.' }, 500);
   }
 });
