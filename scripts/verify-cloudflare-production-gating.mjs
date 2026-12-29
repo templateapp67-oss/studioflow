@@ -127,5 +127,28 @@ const productionWorkflow = readFileSync('.github/workflows/production.yml', 'utf
 assert.match(productionWorkflow, /Block production apply while owner-review migrations remain/);
 assert.match(productionWorkflow, /PENDING_OWNER_REVIEW_COUNT > 0/);
 assert.match(productionWorkflow, /No migration or Edge Function deployment will run/);
-assert.doesNotMatch(productionWorkflow, /studioflow-booking-emails|studioflow-email-retry|studioflow-payments/);
-console.log('PASS: gated releases are PENDING; Cloudflare Worker deployment failures and stale-SHA health failures are distinct; the current owner-review migrations are surfaced and block apply; Phase 08 Edge Functions remain excluded from redeploy.');
+function productionStep(name) {
+  const marker = `      - name: ${name}\n`;
+  const start = productionWorkflow.indexOf(marker);
+  assert.notEqual(start, -1, `missing production workflow step: ${name}`);
+  const next = productionWorkflow.indexOf('\n      - name: ', start + marker.length);
+  return productionWorkflow.slice(start, next === -1 ? productionWorkflow.length : next);
+}
+const genericEdgeDeploy = productionStep('Deploy reviewed Edge Functions (manual apply_and_deploy only)');
+assert.doesNotMatch(genericEdgeDeploy, /studioflow-booking-emails|studioflow-email-retry|studioflow-payments/,
+  'Phase 08 functions must stay excluded from the generic Edge Function redeploy list');
+const paymentsDeploy = productionStep('Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)');
+assert.match(paymentsDeploy, /if: github\.event_name == 'workflow_dispatch' && inputs\.release_mode == 'apply_and_deploy'/);
+assert.match(paymentsDeploy, /run: supabase functions deploy studioflow-payments/);
+const paymentsHealth = productionStep('Verify deployed StudioFlow payments health (read-only)');
+assert.match(paymentsHealth, /if: github\.event_name == 'workflow_dispatch' && inputs\.release_mode == 'apply_and_deploy'/);
+assert.match(paymentsHealth, /node scripts\/production-studioflow-payments-health\.mjs/);
+assert.ok(
+  productionWorkflow.indexOf('Apply production migrations (manual apply_and_deploy only)')
+    < productionWorkflow.indexOf('Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)'),
+  'payments Edge Function deploy must follow the approved migration apply');
+assert.ok(
+  productionWorkflow.indexOf('Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)')
+    < productionWorkflow.indexOf('Verify deployed StudioFlow payments health (read-only)'),
+  'payments health must be checked after the dedicated function deploy');
+console.log('PASS: release gates remain strict; Phase 08 functions stay excluded from the generic deploy list; studioflow-payments deploys only in the owner-approved apply_and_deploy path after migrations, then runs a read-only health check.');
