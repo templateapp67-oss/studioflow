@@ -190,3 +190,111 @@ body:has(.cr-zip-ui){background:#f0edf8}body:has(.cr-zip-ui.cr-dark){background:
     padding:12px 13px calc(12px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* Shared booking modal visibility/layout contract.
+   These selectors are intentionally not scoped to .cr-zip-ui: BookingFlow is
+   shared by every salon template, including the voice-booking entry point. */
+.cr-booking-dialog.cr-booking-flow-dialog{
+  box-sizing:border-box;
+  position:relative;
+  z-index:101;
+  display:flex!important;
+  flex-direction:column!important;
+  width:min(860px,calc(100vw - 16px));
+  height:min(90dvh,860px)!important;
+  max-height:calc(100dvh - 16px)!important;
+  min-height:0!important;
+  overflow:hidden!important;
+  isolation:isolate;
+}
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-header,
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-zip-booking-progress,
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+  box-sizing:border-box;
+  position:relative;
+  z-index:2;
+  flex:0 0 auto!important;
+  min-height:0;
+}
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-content{
+  box-sizing:border-box;
+  position:relative;
+  z-index:1;
+  display:block;
+  flex:1 1 0px!important;
+  flex-basis:0!important;
+  width:100%;
+  height:0!important;
+  min-height:0!important;
+  max-height:none!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  visibility:visible!important;
+  opacity:1!important;
+  color:var(--cr-ink,#211a2b);
+  background:var(--cr-page,#fff);
+}
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-content>.cr-selection-panel{
+  display:block!important;
+  position:relative;
+  z-index:1;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  visibility:visible!important;
+  opacity:1!important;
+  transform:none;
+  color:var(--cr-ink,#211a2b);
+  background:transparent;
+  animation:none;
+}
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service{
+  position:relative;
+  z-index:1;
+  display:flex;
+  visibility:visible!important;
+  opacity:1!important;
+  transform:none;
+  color:var(--cr-ink,#211a2b);
+  background:var(--cr-surface,#fff);
+}
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service h4,
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service-info,
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service-info p,
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service-info>div{
+  visibility:visible!important;
+  opacity:1!important;
+  color:inherit;
+}
+.cr-booking-dialog.cr-booking-flow-dialog .cr-service>button{
+  position:relative;
+  z-index:2;
+  visibility:visible!important;
+  opacity:1!important;
+  min-height:40px;
+}
+.cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+  position:relative!important;
+  inset:auto!important;
+  align-self:stretch;
+  margin-top:auto;
+  z-index:3;
+  transform:none!important;
+}
+@media(max-width:520px){
+  .cr-booking-dialog.cr-booking-flow-dialog{
+    width:calc(100vw - 16px);
+    height:90dvh!important;
+    max-height:90dvh!important;
+    border-radius:20px 20px 0 0;
+  }
+  .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-content{
+    padding:13px;
+  }
+  .cr-booking-dialog.cr-booking-flow-dialog>.cr-dialog-footer{
+    padding-bottom:calc(12px + env(safe-area-inset-bottom));
+  }
+}
