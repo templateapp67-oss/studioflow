@@ -1,0 +1,137 @@
+import {useEffect,useRef,useState,type RefObject} from 'react';
+import {supabase} from '../lib/supabase';
+import {snapshotBuilder} from '../lib/captureBuilder';
+import {captureBuilderDesign} from '../lib/builderVision';
+import {isDesignGuideStage} from '../lib/designGuideProtocol.js';
+import type {GuideStage} from '../lib/websiteGuide';
+
+const FRAME_ORIGIN='https://www.nexorasalon.online';
+const ENDPOINT='/api/khushi-live-view';
+function randomSession(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+}
+type Options={stage:GuideStage;visualRoot?:RefObject<HTMLDivElement|null>;designMedia?:readonly string[]};
+/** Actual one-click Dograh call lives in isolated cross-origin document. Parent
+ * uploads only approved redacted context while the user has explicitly started it. */
+export function LiveDograhBuilder(props:Options){
+  const {stage,visualRoot}=props;
+  const allowed=Boolean(visualRoot&&stage!=='payment'&&stage!=='booking');
+  const latest=useRef(props);latest.current=props;
+  const frame=useRef<HTMLIFrameElement>(null);
+  const auth=useRef('');
+  const session=useRef('');
+  const active=useRef(false);
+  const revision=useRef(0);
+  const last=useRef('');
+  const inFlight=useRef<AbortController|null>(null);
+  const lastWriteAt=useRef(0);
+  const lastStage=useRef<GuideStage|null>(null);
+  const [available,setAvailable]=useState(false);
+  const [notice,setNotice]=useState('Loading Khushi');
+  const [calling,setCalling]=useState(false);
+  const [pos,setPos]=useState<{left:number;top:number}|null>(null);
+  const position=useRef<{left:number;top:number}|null>(null);
+  const focused=useRef<HTMLElement|null>(null);
+  const tickRef=useRef<()=>void>(()=>{});
+  const sendSession=()=>frame.current?.contentWindow?.postMessage({type:'khushi-session',session:session.current},FRAME_ORIGIN);
+  const stop=()=>{
+    const old=session.current;const wasActive=active.current;
+    active.current=false;setCalling(false);inFlight.current?.abort();inFlight.current=null;
+    if(wasActive&&old&&auth.current)void fetch(ENDPOINT,{method:'POST',cache:'no-store',keepalive:true,headers:{'content-type':'application/json',Authorization:'Bearer '+auth.current},body:JSON.stringify({session:old,close:true})}).catch(()=>{});
+    session.current=randomSession();revision.current=0;last.current='';lastWriteAt.current=0;lastStage.current=null;focused.current=null;
+    frame.current?.contentWindow?.postMessage({type:'khushi-end'},FRAME_ORIGIN);
+    sendSession();
+  };
+  const stopRef=useRef(stop);stopRef.current=stop;
+  useEffect(()=>{
+    if(!allowed)return;
+    let cancelled=false;
+    void supabase.auth.getSession().then(async({data})=>{
+      const token=data.session?.access_token;
+      if(!token||cancelled)return;
+      auth.current=token;
+      const r=await fetch(ENDPOINT+'/status',{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+      const data2=await r.json();
+      if(cancelled)return;
+      if(r.ok&&data2.available===true){session.current=randomSession();setAvailable(true);setNotice('');}
+      else setNotice('Khushi voice not available yet');
+    }).catch(()=>{if(!cancelled)setNotice('Khushi voice temporarily unavailable');});
+    const subscription=supabase.auth.onAuthStateChange((_event,data)=>{auth.current=data?.access_token||'';if(!data)stopRef.current();});
+    return()=>{cancelled=true;subscription.data.subscription.unsubscribe();stopRef.current();setAvailable(false);};
+  },[allowed]);
+  useEffect(()=>{
+    if(!available||!allowed)return;
+    const onMessage=(e:MessageEvent)=>{
+      if(e.origin!==FRAME_ORIGIN||e.source!==frame.current?.contentWindow||!e.data)return;
+      const type=e.data.type;
+      if(type==='khushi-ready'){sendSession();return;}
+      if(type==='khushi-unavailable'){setNotice('Voice temporarily unavailable');return;}
+      if(type==='khushi-start'){
+        if(!session.current||!auth.current||document.visibilityState!=='visible'){stopRef.current();return;}
+        active.current=true;setCalling(true);setNotice('');tickRef.current();return;
+      }
+      if(type==='khushi-stop'){if(active.current)stopRef.current();return;}
+      if(type==='khushi-drag'&&Number.isFinite(e.data.dx)&&Number.isFinite(e.data.dy)&&Math.abs(e.data.dx)<600&&Math.abs(e.data.dy)<600){
+        const rect=frame.current?.getBoundingClientRect();if(!rect)return;
+        const base=position.current||{left:rect.left,top:rect.top};
+        const p={left:Math.max(4,Math.min(window.innerWidth-64,base.left+e.data.dx)),top:Math.max(4,Math.min(window.innerHeight-64,base.top+e.data.dy))};
+        position.current=p;setPos(p);
+      }
+    };
+    const visibility=()=>{if(document.visibilityState!=='visible'&&active.current)stopRef.current();};
+    const pagehide=()=>{if(active.current)stopRef.current();};
+    window.addEventListener('message',onMessage);document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',pagehide);
+    return()=>{window.removeEventListener('message',onMessage);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pagehide);};
+  },[allowed,available]);
+  useEffect(()=>{
+    if(!allowed||!available)return;
+    let scheduled:ReturnType<typeof setTimeout>|undefined;
+    const root=visualRoot?.current;
+    const upload=async()=>{
+      if(!active.current||document.visibilityState!=='visible'||inFlight.current)return;
+      const current=latest.current;
+      if(lastStage.current===current.stage&&Date.now()-lastWriteAt.current<1800)return;
+      const node=current.visualRoot?.current;
+      if(!node||current.stage==='booking'||current.stage==='payment'){stopRef.current();return;}
+      const id=session.current;const controller=new AbortController();inFlight.current=controller;
+      try{
+        const snap=snapshotBuilder(node,focused.current);
+        const visual=JSON.stringify(snap.layout);
+        const context=JSON.stringify(snap.layout.length?snap.context:{section:0,fields:[],focus:0});
+        const view:{stage:GuideStage;visual:string;context:string;designFrame?:string}={stage:current.stage,visual,context};
+        const publish=async(candidate:typeof view)=>{
+          if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return false;
+          const serialized=JSON.stringify(candidate);
+          if(serialized!==last.current){last.current=serialized;revision.current++;}
+          const response=await fetch(ENDPOINT,{method:'POST',cache:'no-store',signal:controller.signal,headers:{'content-type':'application/json',Authorization:'Bearer '+auth.current},body:JSON.stringify({session:id,revision:revision.current,view:candidate})});
+          if(!response.ok)throw new Error('live view unavailable');
+          lastWriteAt.current=Date.now();lastStage.current=current.stage;return true;
+        };
+        // Replace the old stage immediately, before asynchronous image rendering.
+        if(lastStage.current!==current.stage && !(await publish(view)))return;
+        if(isDesignGuideStage(current.stage)){
+          const design=await captureBuilderDesign(node,snap,current.designMedia||[],controller.signal);
+          if(design)view.designFrame=design.jpeg;
+        }
+        if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return;
+        await publish(view);
+      }catch{if(!controller.signal.aborted&&id===session.current){setNotice('Live view unavailable. Tap Khushi to retry.');stopRef.current();}}
+      finally{if(inFlight.current===controller)inFlight.current=null;}
+    };
+    const schedule=()=>{if(!active.current)return;if(scheduled)clearTimeout(scheduled);scheduled=setTimeout(()=>void upload(),350);};
+    tickRef.current=()=>void upload();
+    const focus=(e:Event)=>{if(e.target instanceof HTMLElement)focused.current=e.target;schedule();};
+    const observer=new MutationObserver(schedule);if(root)observer.observe(root,{subtree:true,childList:true,attributes:true});
+    root?.addEventListener('focusin',focus);root?.addEventListener('input',schedule);root?.addEventListener('change',schedule);root?.addEventListener('click',schedule);
+    window.addEventListener('scroll',schedule,true);window.addEventListener('resize',schedule);
+    const heartbeat=setInterval(()=>void upload(),5000);
+    if(active.current)void upload();
+    return()=>{observer.disconnect();root?.removeEventListener('focusin',focus);root?.removeEventListener('input',schedule);root?.removeEventListener('change',schedule);root?.removeEventListener('click',schedule);window.removeEventListener('scroll',schedule,true);window.removeEventListener('resize',schedule);clearInterval(heartbeat);if(scheduled)clearTimeout(scheduled);inFlight.current?.abort();inFlight.current=null;};
+  },[stage,visualRoot,allowed,available]);
+  if(!allowed)return null;
+  const placement=pos?{left:pos.left,top:pos.top}:{right:12,bottom:16};
+  return <section data-testid="khushi-dograh-live" aria-label="Khushi" data-voice-state={calling?'active':'idle'} className="fixed z-50" style={placement}>
+    {available?<iframe ref={frame} title="Talk to Khushi — one click shares only approved NEXORA Builder view and starts voice" src={FRAME_ORIGIN+'/_nexora/builder-voice-frame'} sandbox="allow-scripts allow-same-origin" allow={'microphone '+FRAME_ORIGIN+' https://app.dograh.com; autoplay '+FRAME_ORIGIN+' https://app.dograh.com'} referrerPolicy="no-referrer" className="block h-16 w-16 border-0 bg-transparent" onLoad={sendSession}/>:<button type="button" disabled title={notice} aria-label={notice} className="h-14 w-14 rounded-full bg-slate-500 text-white">●</button>}
+    {notice&&<span className="sr-only" role="status">{notice}</span>}
+  </section>;
+}

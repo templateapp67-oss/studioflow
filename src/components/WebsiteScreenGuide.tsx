@@ -1,3 +1,4 @@
+import { LiveDograhBuilder } from './LiveDograhBuilder';
 import { useCallback, useEffect, useRef, useState, type RefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { KHUSHI_GUIDE_CLOSING, isGuideClosing, WEBSITE_GUIDE, guideAnswer, isGuideIntent, isGuideStage, localGuideIntent, safeGuideQuestion, safeConversationAnswer, type GuideTurn, type GuideStage, type GuideStatus, type GuideLanguage } from '../lib/websiteGuide';
@@ -23,7 +24,7 @@ function indianFemaleVoice(voices: SpeechSynthesisVoice[], language: GuideLangua
   return candidates.find(v=>v.lang.replace('_','-').toLowerCase()===preferred.toLowerCase())||candidates[0]||null;
 }
 /** First-party guidance; visual sharing is opt-in and limited to redacted builder control geometry. */
-export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLabel, nextStepLabel, designMedia=[]}: {stage: GuideStage; status?: GuideStatus; visualRoot?: RefObject<HTMLDivElement|null>; stepLabel?:string; nextStepLabel?:string; designMedia?:readonly string[]}) {
+function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLabel, nextStepLabel, designMedia=[]}: {stage: GuideStage; status?: GuideStatus; visualRoot?: RefObject<HTMLDivElement|null>; stepLabel?:string; nextStepLabel?:string; designMedia?:readonly string[]}) {
  const [open,setOpen]=useState(false);
  const active=useRef(false);
  const [position,setPosition]=useState<{left:number;top:number}|null>(null);
@@ -295,4 +296,10 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
    </div>
    <span className="sr-only" role="status" aria-live="polite">{state}{answer?' · '+answer:''}</span>
  </section>;
+}
+
+/** The offline legacy fixture stays isolated from the actual production provider. */
+export function WebsiteScreenGuide(props:Parameters<typeof LocalFixtureWebsiteScreenGuide>[0]) {
+ if(typeof window!=='undefined' && window.location.origin==='https://nexorasalon.online') return <LiveDograhBuilder {...props}/>;
+ return <LocalFixtureWebsiteScreenGuide {...props}/>;
 }

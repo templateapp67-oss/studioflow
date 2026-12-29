@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const HOME_VOICE_FRAME_PATH = '/_nexora/voice-frame';
+export const BUILDER_VOICE_FRAME_PATH = '/_nexora/builder-voice-frame';
 const PARENT = 'https://nexorasalon.online';
 const HOST = 'www.nexorasalon.online';
 function frameDocument(providerUrl) {
@@ -54,11 +55,35 @@ body:has(#dograh-widget-cta) #voice-retry{display:none!important}
 return {html,hash};
 }
 
+function builderFrameDocument(providerUrl) {
+  const script = "\n(() => {\n  const button=document.getElementById('khushi-character');\n  const host='https://nexorasalon.online';\n  if(window.parent===window)return;\n  let api=null, session='', active=false, online=false, drag=null, moved=false;\n  const send=(type,extra={})=>window.parent.postMessage({type,...extra},host);\n  const state=(value)=>{\n    button.dataset.state=value;\n    button.setAttribute('aria-pressed',String(value==='active'||value==='connecting'));\n    button.title=value==='failed'?'Voice unavailable. Tap to retry.':value==='active'?'End Khushi call':'Talk to Khushi · approved NEXORA Builder view only';\n  };\n  const end=()=>{if(active){active=false;try{api?.end();}catch{}send('khushi-stop');}state(online?'idle':'failed');};\n  window.addEventListener('message', e=>{\n    if(e.origin!==host||e.source!==window.parent||!e.data)return;\n    if(e.data.type==='khushi-session' && /^[a-f0-9]{64}$/.test(e.data.session) && !active){\n      session=e.data.session;button.disabled=!online;\n    }\n    if(e.data.type==='khushi-end')end();\n  });\n  button.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.screenX,y:e.screenY};moved=false;button.setPointerCapture(e.pointerId);});\n  button.addEventListener('pointermove',e=>{\n    if(!drag)return;\n    const dx=e.screenX-drag.x,dy=e.screenY-drag.y;\n    if(Math.hypot(dx,dy)>4)moved=true;\n    if(moved){send('khushi-drag',{dx,dy});drag={x:e.screenX,y:e.screenY};}\n  });\n  button.addEventListener('pointerup',()=>{drag=null;});\n  button.addEventListener('pointercancel',()=>{drag=null;moved=true;});\n  button.addEventListener('click',()=>{\n    if(moved){moved=false;return;}\n    if(active){end();return;}\n    if(!online||!session){state('failed');return;}\n    try{\n      // setContext is intentionally called before start, not mid-call.\n      api.setContext({booking_checkout_scope:'builder_live',booking_checkout_available:false,builder_session:session});\n      active=true;state('connecting');send('khushi-start');\n      api.start();\n    }catch{end();state('failed');}\n  });\n  const provider=document.createElement('script');\n  provider.id='dograh-widget';\n  provider.src=__PROVIDER_URL__;\n  provider.async=true;\n  provider.addEventListener('error',()=>{state('failed');send('khushi-unavailable');});\n  provider.addEventListener('load',()=>{\n    let tries=0;\n    const bind=()=>{\n      const w=window.DograhWidget;\n      if(!w||typeof w.start!=='function'||typeof w.end!=='function'||typeof w.setContext!=='function'||typeof w.onStatusChange!=='function'){\n        if(++tries<100)setTimeout(bind,100);else{state('failed');send('khushi-unavailable');}return;\n      }\n      api=w;online=true;state('idle');button.disabled=!session;\n      api.onStatusChange(status=>{\n        if(status==='connected'&&active)state('active');\n        else if(status==='connecting'&&active)state('connecting');\n        else if(status==='failed'||status==='idle'){end();if(status==='failed')state('failed');}\n      });\n      if(typeof api.onCallEnd==='function')api.onCallEnd(end);\n      if(typeof api.onError==='function')api.onError(()=>{end();state('failed');});\n      send('khushi-ready');\n    };bind();\n  });\n  document.head.appendChild(provider);\n  window.addEventListener('pagehide',end);\n})();\n".replace('__PROVIDER_URL__', JSON.stringify(providerUrl));
+  const hash = createHash('sha256').update(script).digest('base64');
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Khushi</title><style>
+  html,body{margin:0;background:transparent;overflow:hidden;width:100%;height:100%}
+  body>*:not(#khushi-character){display:none!important}
+  #khushi-character{position:absolute;inset:3px;display:grid;place-items:center;border:2px solid #ddd6fe;border-radius:50%;background:#4338ca;color:white;padding:0;cursor:pointer;touch-action:none;box-shadow:0 2px 7px #0005}
+  #khushi-character[data-state=active]{background:#057a55;border-color:#86efac}
+  #khushi-character[data-state=connecting]{background:#7c3aed}
+  #khushi-character[data-state=failed]{background:#6b7280}
+  #khushi-character:disabled{opacity:.65;cursor:wait}
+  #khushi-character:focus-visible{outline:2px solid #f59e0b;outline-offset:-3px}
+  .face{position:relative;display:block;width:36px;height:32px;background:white;border-radius:45%;box-shadow:inset 0 -2px 4px #ddd}
+  .face::before,.face::after{content:'';position:absolute;top:9px;width:5px;height:7px;background:#312e81;border-radius:50%}
+  .face::before{left:8px}.face::after{right:8px}
+  .mouth{position:absolute;bottom:6px;left:13px;width:10px;height:4px;border-radius:50%;background:#4338ca}
+  #khushi-character[data-state=active] .mouth,#khushi-character[data-state=connecting] .mouth{animation:talk 1s infinite alternate}
+  @keyframes talk{to{height:10px;transform:translateY(2px)}}
+  @media(prefers-reduced-motion:reduce){.mouth{animation:none!important}}
+  </style></head><body><button id="khushi-character" type="button" aria-label="Talk to Khushi, start or end voice and safe Builder sharing" aria-pressed="false" title="Loading Khushi" disabled><span class="face" aria-hidden="true"><span class="mouth"></span></span></button><script>${script}</script></body></html>`;
+  return {html,hash};
+}
+
 /** Only this exact HTTPS document bypasses the canonical redirect. No app shell,
  * account storage, API requests, user data or parent DOM enters this frame. */
 export function homepageVoiceFrame(request, readLoader) {
   const u = new URL(request.url);
-  if (u.hostname !== HOST || u.pathname !== HOME_VOICE_FRAME_PATH) return null;
+  const builder = u.pathname === BUILDER_VOICE_FRAME_PATH;
+  if (u.hostname !== HOST || (!builder && u.pathname !== HOME_VOICE_FRAME_PATH)) return null;
   if (u.protocol !== 'https:' || u.port || u.search || !['GET','HEAD'].includes(request.method)
       || request.headers.get('Sec-Fetch-Dest') !== 'iframe'
       // An iframe reloading itself (Retry) sends same-origin, not same-site.
@@ -75,7 +100,7 @@ export function homepageVoiceFrame(request, readLoader) {
         || provider.searchParams.get('environment') !== 'production'
         || provider.searchParams.get('apiEndpoint') !== 'https://api.dograh.com'
         || [...provider.searchParams.keys()].length !== 3) throw Error('Invalid public embed configuration');
-    const {html,hash} = frameDocument(provider.href);
+    const {html,hash} = builder ? builderFrameDocument(provider.href) : frameDocument(provider.href);
     return new Response(request.method === 'HEAD' ? null : html, {headers:{
     'Content-Type':'text/html; charset=utf-8',
     'Cache-Control':'no-store',

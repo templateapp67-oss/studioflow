@@ -36,5 +36,21 @@
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1
-  }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "KHUSHI_LIVE_SESSIONS",
+        "class_name": "KhushiLiveSession"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "khushi-live-v1",
+      "new_sqlite_classes": [
+        "KhushiLiveSession"
+      ]
+    }
+  ]
 }

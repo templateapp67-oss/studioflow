@@ -97,6 +97,17 @@ export function isKhushiBuilderVoiceRequest(rawUrl, hostname, method = 'GET') {
       && [...url.searchParams.keys()].length===1;
   } catch { return false; }
 }
+/** Only the canonical app shell can delegate microphone to the isolated
+ * Builder frame. No provider script or direct microphone privilege is granted. */
+export function isBuilderVoiceFrameRequest(rawUrl,hostname,method='GET') {
+  if(String(hostname).toLowerCase()!=='nexorasalon.online'||!['GET','HEAD'].includes(String(method).toUpperCase()))return false;
+  try {
+    const url=rawUrl instanceof URL?rawUrl:new URL(String(rawUrl||'/'),'https://nexorasalon.online');
+    if(!['/','/login','/sign-in','/sign-up'].includes(url.pathname))return false;
+    const deny=new Set(['site','s','subdomain','app','customer','customer_ref','admin','staff','invite','recovery','reset','auth_code','state','session','token','error_code','passwordupdated']);
+    return ![...url.searchParams.keys()].some(k=>deny.has(k.toLowerCase()));
+  }catch{return false;}
+}
 /** Permissions-Policy stays deny-by-default; delegation only to real embeds. */
 export const PERMISSIONS_POLICY = [
   'accelerometer=()',
@@ -124,6 +135,7 @@ export function contentSecurityPolicy(options = {}) {
   const allowSarvamRealtime = options.allowSarvamRealtime === true;
   const allowDograhWidget = options.allowDograhWidget === true;
   const allowHomepageVoiceFrame = allowDograhWidget && options.allowHomepageVoiceFrame === true;
+  const allowBuilderVoiceFrame = options.allowBuilderVoiceFrame === true;
   const allowOfflineSupabasePreview = options.allowOfflineSupabasePreview === true;
   const directives = [
     "default-src 'self'",
@@ -155,7 +167,7 @@ export function contentSecurityPolicy(options = {}) {
   if (allowOfflineSupabasePreview) connectSrc.push('https://studioflow-preview.invalid');
   const frameSrcIndex = directives.findIndex((directive) => directive.startsWith('frame-src '));
   if (frameSrcIndex >= 0 && allowDograhWidget) directives[frameSrcIndex] += ' https://app.dograh.com';
-  if (frameSrcIndex >= 0 && allowHomepageVoiceFrame) directives[frameSrcIndex] += ' https://www.nexorasalon.online';
+  if (frameSrcIndex >= 0 && (allowHomepageVoiceFrame || allowBuilderVoiceFrame)) directives[frameSrcIndex] += ' https://www.nexorasalon.online';
   if (frameSrcIndex >= 0) directives.splice(frameSrcIndex, 0, connectSrc.join(' '));
   else directives.push(connectSrc.join(' '));
   if (options.upgradeInsecureRequests) directives.push('upgrade-insecure-requests');
@@ -173,6 +185,7 @@ export function securityHeaders(options = {}) {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': options.allowDograhWidget === true
       ? PERMISSIONS_POLICY.replace('microphone=()', options.allowHomepageVoiceFrame === true ? 'microphone=(self "https://app.dograh.com" "https://www.nexorasalon.online")' : 'microphone=(self "https://app.dograh.com")').replace('autoplay=(self "https://www.youtube.com" "https://player.vimeo.com")', options.allowHomepageVoiceFrame === true ? 'autoplay=(self "https://www.youtube.com" "https://player.vimeo.com" "https://www.nexorasalon.online" "https://app.dograh.com")' : 'autoplay=(self "https://www.youtube.com" "https://player.vimeo.com")')
+      : options.allowBuilderVoiceFrame === true ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=("https://www.nexorasalon.online" "https://app.dograh.com")').replace('autoplay=(self "https://www.youtube.com" "https://player.vimeo.com")', 'autoplay=(self "https://www.youtube.com" "https://player.vimeo.com" "https://www.nexorasalon.online" "https://app.dograh.com")')
       : allowMicrophone ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self)') : PERMISSIONS_POLICY,
     'Content-Security-Policy': contentSecurityPolicy(options),
   };

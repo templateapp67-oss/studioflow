@@ -34,6 +34,7 @@ import {
   installProcessGuards,
   sendJson,
 } from "./server/httpSafety";
+import { registerKhushiLiveRoutes, type LiveStore } from "./server/khushiLiveView";
 import { rateLimit, rateLimitLocalProbe } from "./server/rateLimit";
 import { clientErrorHandler } from "./server/clientError";
 import {
@@ -53,7 +54,7 @@ import {
   BOOKING_DEPOSIT_SCHEMA,
 } from "./server/httpValidation";
 import { canonicalHostRedirect } from "./server/canonicalHost";
-import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest, isKhushiBuilderVoiceRequest } from "./server/httpSecurityHeaders";
+import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest, isKhushiBuilderVoiceRequest, isBuilderVoiceFrameRequest } from "./server/httpSecurityHeaders";
 import { isForbiddenStaticAsset } from "./server/staticGuard";
 import { safeLogger } from "./server/safeLogger";
 import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
@@ -125,6 +126,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 export interface ServerStartOptions {
   port?: number;
   assets?: WorkerAssetsBinding;
+  khushiLiveStore?: LiveStore;
   // The Node entry point injects Vite only for local development. The Worker
   // has no runtime import of Vite/Rollup or their native build dependencies.
   createDevServer?: (config: InlineConfig) => Promise<ViteDevServer>;
@@ -183,6 +185,7 @@ export async function startServer(options: ServerStartOptions = {}) {
       allowSameOriginFraming,
       allowMicrophone: allowlistedTestStorefront || allowDograhWidget || isKhushiBuilderVoiceRequest(requestUrl, hostname, req.method),
       allowDograhWidget,
+      allowBuilderVoiceFrame: process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare' && isBuilderVoiceFrameRequest(requestUrl,hostname,req.method),
       allowHomepageVoiceFrame: allowDograhWidget && requestUrl.pathname === '/' && !storefrontSlug
         && process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare',
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
@@ -223,6 +226,7 @@ export async function startServer(options: ServerStartOptions = {}) {
   // anonymously instead.
   const requireSignedIn = requireVerifiedUser();
   const identifyCustomer = optionalVerifiedUser();
+  registerKhushiLiveRoutes(app, requireSignedIn, options.khushiLiveStore);
 
   // Optional demo/preview entry: when PREVIEW_TEMPLATE is set (e.g. "prism-chroma"),
   // the site root opens that template directly. Off by default — no effect in production.

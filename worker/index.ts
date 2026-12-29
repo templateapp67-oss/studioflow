@@ -3,6 +3,8 @@ import { env } from 'cloudflare:workers';
 import storefrontRenderer from '../dist/storefront-renderer.cjs';
 import { configureStorefrontRenderer, configureWorkerPublicStorefrontLookup } from '../api/storefront';
 import { startServer } from '../server';
+import { KhushiLiveSession, durableLiveStore } from './khushiLiveSession';
+export { KhushiLiveSession };
 import { homepageVoiceFrame } from './homepageVoiceFrame.js';
 
 const port = 8787;
@@ -18,7 +20,8 @@ configureStorefrontRenderer(
 );
 configureWorkerPublicStorefrontLookup(fetch, localAudit);
 
-await startServer({ port, assets: env.ASSETS });
+const khushiNamespace = (env as typeof env & { KHUSHI_LIVE_SESSIONS?: Parameters<typeof durableLiveStore>[0] }).KHUSHI_LIVE_SESSIONS;
+await startServer({ port, assets: env.ASSETS, khushiLiveStore: khushiNamespace ? durableLiveStore(khushiNamespace) : undefined });
 const nodeHandler = httpServerHandler({ port });
 
 export default {
