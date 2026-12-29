@@ -235,3 +235,61 @@ for (const [index, businessType] of templateIds.entries()) {
   for(const key of ['salon_services_1','salon_services_2','salon_services_3','salon_branches'])assert.ok(data[key].length<2000,'Dograh per-variable length remains bounded');
 }
 console.log('PASS: Dograh loader is canonical-host-only, public-tenant-scoped, idempotent, preview-isolated and does not forward URL query or fragment data.');
+
+const uiSource = readFileSync('public/nexora-voice-ui.js', 'utf8');
+const uiCss = readFileSync('src/styles/nexora-voice-ui.css', 'utf8');
+function executeUi({tenant=false, eligible=true}={}) {
+ const elements=new Map(), observers=new Map();
+ const make=(id, text='')=>{const e={id,textContent:text,attributes:{},hidden:false,removed:false,setAttribute(n,v){this.attributes[n]=v},getAttribute(n){return this.attributes[n]},remove(){this.removed=true}};elements.set(id,e);return e};
+ const button=make('nexora-plan-assistant-button','प्लान जानें'), disclosure=make('nexora-dograh-disclosure');
+ disclosure.firstElementChild={textContent:'Existing booking help'};
+ const error=make('nexora-dograh-error');
+ const booking=make('nexora-ai-book-appointment','Find a salon & book');
+ booking.setAttribute('href',tenant?'/customer-app?site=salon&voice_booking=1':'/customer-app?tab=explore&voice_booking=1');
+ const root=make('root');
+ if(eligible)make('dograh-widget');
+ if(tenant)make('nexora-published-site-data',JSON.stringify({slug:'salon'}));
+ let scope=null;
+ const window={location:new URL('https://nexorasalon.online/'),DograhWidget:{setContext(x){scope=x}},setTimeout(){}};
+ const document={documentElement:root,querySelector(){return tenant?{}:null},getElementById:id=>elements.get(id)||null,createElement:()=>make('new'),body:{appendChild(e){elements.set(e.id,e)}}};
+ class MutationObserver{constructor(cb){this.cb=cb}observe(el){observers.set(el,this.cb)}}
+ vm.runInNewContext(uiSource,{window,document,MutationObserver,URLSearchParams,JSON,encodeURIComponent});
+ return {button,disclosure,error,booking,root,status:elements.get('nexora-voice-status'),scope,observers};
+}
+{
+ const a=executeUi();
+ assert.equal(a.button.removed,true,'duplicate launcher is removed');
+ assert.equal(a.disclosure.removed,true,'marketing booking panel is removed');
+ assert.equal(a.status.hidden,true,'no default error warning');
+ assert.equal(a.scope.booking_checkout_scope,'platform_information');
+ assert.equal(a.scope.booking_checkout_available,false);
+ a.error.textContent='Microphone access blocked/unavailable. Chrome Site Settings';
+ a.observers.get(a.error)();
+ assert.match(a.status.textContent,/allow microphone access.*Retry/);
+ assert.doesNotMatch(a.status.textContent,/Chrome Site Settings|25%/);
+ assert.equal(a.status.hidden,false);
+ a.button.textContent='कनेक्ट हो रहा है…';a.observers.get(a.button)();
+ assert.equal(a.status.hidden,true,'retry clears the message');
+}
+{
+ const a=executeUi({tenant:true});
+ assert.equal(a.button.removed,true);
+ assert.equal(a.disclosure.removed,false,'tenant secure booking link retained');
+ assert.equal(a.root.attributes['data-nexora-voice-tenant'],'true');
+ assert.equal(a.booking.textContent,'Book appointment');
+ assert.equal(a.scope,null,'tenant context unchanged');
+}
+assert.equal(executeUi({eligible:false}).status,undefined,'private/preview surfaces without bootstrap are untouched');
+assert.match(uiCss,/#nexora-plan-assistant-button,[\s\S]*display: none !important/);
+assert.doesNotMatch(uiSource,/getDisplayMedia|getUserMedia|api\.start\(|api\.end\(|emb_[A-Za-z0-9_-]+/,'adapter does not access media or credentials');
+const appShell=readFileSync('index.html','utf8'),renderer=readFileSync('server/storefrontRenderer.tsx','utf8');
+for(const file of [appShell,renderer])assert.ok(file.indexOf('dograh-widget-loader.js')<file.indexOf('nexora-voice-ui.js'),'UI adapter follows original bootstrap');
+console.log('PASS: single native launcher, no marketing booking popup, scoped tenant checkout and recoverable microphone notice.');
+
+const entry=readFileSync('src/main.tsx','utf8');
+assert.ok(entry.includes("import './styles/nexora-voice-ui.css'"),'voice CSS must be bundled by Vite into the hashed entry stylesheet');
+assert.doesNotMatch(appShell,/href="\/nexora-voice-ui\.css/,'no standalone stylesheet may replace the prerendered Vite entry stylesheet');
+const prerender=readFileSync('scripts/prerender-public.tsx','utf8');
+assert.ok(prerender.includes('const voiceScripts ='),'prerender must reuse the same-origin voice bootstraps from the built shell');
+assert.equal((prerender.match(/\$\{voiceScripts\}/g)||[]).length,4,'salon-os, pricing, privacy and ecosystem documents include the same two voice scripts');
+console.log('PASS: bundled voice CSS and prerendered public voice script wiring.');
