@@ -201,14 +201,15 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
        if(epoch.current!==id)return;
        if(!controller.signal.aborted&&data.session?.access_token){
          const frame=live&&canDesign&&sharing&&designConsent&&visualRoot?.current?await captureBuilderDesign(visualRoot.current,snap,designMedia,controller.signal):null;
-         if(epoch.current!==id||controller.signal.aborted||isHidden())return;
+         if(epoch.current!==id||isHidden())return;
+         if(controller.signal.aborted)throw new Error('Builder guide request timed out');
          setDesignSeen(false);setDesignStatus(designConsent?(frame?`${frame.images} visible image${frame.images===1?'':'s'} included${frame.omitted?'; some images were unavailable':''}.`:'Design frame unavailable; field guidance only.'):'');
          const response=await fetch('/api/website-guide',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},cache:'no-store',signal:controller.signal,body:shared?JSON.stringify({stage,question:text,visual:JSON.stringify(shared),context:JSON.stringify(semantic),...(live?{conversation:'1',language,history:JSON.stringify(history.current)}:{}),...(frame?{designFrame:frame.jpeg}:{})}):frame?JSON.stringify({stage,question:text,conversation:'1',language,history:JSON.stringify(history.current),designFrame:frame.jpeg}):JSON.stringify({stage,question:text})});
          if(response.ok){
            const value:unknown=await response.json();
            if(value&&typeof value==='object'&&'stage' in value&&'intent' in value&&isGuideStage(value.stage)&&isGuideIntent(value.intent)){
              result={stage:value.stage,intent:value.intent};mode='source' in value&&value.source==='ai'?'ai':'local';
-              if(live&&(shared||frame)&&'source' in value&&value.source==='conversation-ai'&&'answer' in value){conversationalAnswer=safeConversationAnswer(value.answer);if(conversationalAnswer){mode='conversation-ai';frameReceived=Boolean(frame&&'designSeen' in value&&value.designSeen===true);selected=selected??(shared&&'target' in value&&validVisualTarget(shared,value.target)?value.target:null);}}
+              if(live&&(shared||frame)&&'source' in value&&value.source==='conversation-ai'&&'answer' in value){conversationalAnswer=safeConversationAnswer(value.answer);if(conversationalAnswer){mode='conversation-ai';frameReceived=Boolean(frame&&'designSeen' in value&&value.designSeen===true);selected=shared&&'target' in value&&validVisualTarget(shared,value.target)?value.target:null;}}
              if(shared&&'source' in value&&value.source==='visual-ai'){mode='visual-ai';selected=selected??('target' in value&&validVisualTarget(shared,value.target)?value.target:null);}
            }
          }

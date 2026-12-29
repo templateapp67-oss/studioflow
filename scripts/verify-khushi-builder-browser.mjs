@@ -80,7 +80,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         if(url.pathname==='/api/website-guide'&&method==='POST'){
           const body=request.postDataJSON();guideRequests.push(body);
           if(body.designFrame)return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'check',designSeen:true,answer:'Logo ka laal rang saaf dikh raha hai. Brand section mein contrast check karein.'}});
-          if(body.conversation==='1')return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'next',answer:guideRequests.length===1?"Aapke 'Salon name' box mein entry bhari hui hai. Ab tagline check karein.":"Tagline box mein salon ki khaas baat likhein."}});
+          if(body.conversation==='1')return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'next',target:null,answer:guideRequests.length===1?"Aapke 'Salon name' box mein entry bhari hui hai. Ab tagline check karein.":"Tagline box mein salon ki khaas baat likhein."}});
           return route.fulfill({status:200,json:{source:'local'}});
         }
         if(url.pathname.startsWith('/api/')&&url.pathname!=='/api/health'){
@@ -144,6 +144,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
       assert.equal(guideRequests[0].conversation,'1');assert.ok(guideRequests[0].context);assert.ok(!JSON.stringify(guideRequests[0]).includes('Synthetic Khushi Salon'));assert.equal(await salon.inputValue(),'Synthetic Khushi Salon','assistant must not edit the field');
       assert.equal(await guide.getByText(/Synthetic Khushi Salon/).count(),0,'filled value must not enter guide');
+      assert.equal(await guide.getByRole('button',{name:/Show control .* on builder/}).count(),0,'a null AI target clears the old focused-field highlight');
       await page.waitForFunction(()=>!document.querySelector('[data-testid="website-screen-guide"]')?.textContent?.includes('Listening'));
       await guide.getByLabel('Ask a question about this website').fill('Aur ab kya likhu?');
       await guide.getByRole('button',{name:'Ask guide'}).click();

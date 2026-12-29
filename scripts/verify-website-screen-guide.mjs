@@ -165,3 +165,9 @@ const jpegFixture='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLD
 assert.equal(parseDesignFrame(jpegFixture),jpegFixture);const badDimensions=Buffer.from(jpegFixture,'base64');const marker=badDimensions.indexOf(Buffer.from([255,192]));assert.ok(marker>0);badDimensions.writeUInt16BE(769,marker+5);assert.equal(parseDesignFrame(badDimensions.toString('base64')),null);
 const extraMetadata=Buffer.concat([Buffer.from(jpegFixture,'base64').subarray(0,2),Buffer.from([255,225,0,4,0,0]),Buffer.from(jpegFixture,'base64').subarray(2)]);assert.equal(parseDesignFrame(extraMetadata.toString('base64')),null);
 assert.equal(validateBody({stage:'brand',question:'Logo?',designFrame:jpegFixture,conversation:'1'},WEBSITE_GUIDE_SCHEMA,112*1024).ok,true);
+
+// A reply and its highlight are atomic: accept the provider's validated control, including null.
+assert.match(component,/selected=shared&&'target' in value&&validVisualTarget\(shared,value.target\)\?value.target:null/);
+assert.doesNotMatch(component,/selected=selected\?\?\(shared&&'target' in value/);
+assert.match(vision,/await Promise\.all[\s\S]*?signal.aborted\|\|isDocumentHidden\(\)/,'visibility is rechecked after asynchronous image reads');
+console.log('PASS: post-await privacy guard and answer/highlight consistency.');

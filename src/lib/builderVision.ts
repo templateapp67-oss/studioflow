@@ -60,8 +60,10 @@ function loadReadableImage(url:string,signal:AbortSignal):Promise<HTMLImageEleme
 function readable(img:HTMLImageElement):boolean {
  try{const c=document.createElement('canvas');c.width=1;c.height=1;const ctx=c.getContext('2d');if(!ctx||!img.naturalWidth)return false;ctx.drawImage(img,0,0,1,1);ctx.getImageData(0,0,1,1);return true;}catch{return false;}
 }
+// Read through a function so TypeScript does not retain a stale visibility narrowing across await.
+function isDocumentHidden():boolean { return document.visibilityState==='hidden'; }
 export async function captureBuilderDesign(root:HTMLDivElement,snapshot:Snapshot|null,media:readonly string[],signal:AbortSignal):Promise<Frame|null>{
- if(signal.aborted||document.visibilityState==='hidden'||!root.isConnected||root.dataset.khushiBuilder!=='true'||root.closest('[hidden],[inert]'))return null;
+ if(signal.aborted||isDocumentHidden()||!root.isConnected||root.dataset.khushiBuilder!=='true'||root.closest('[hidden],[inert]'))return null;
  const view=clip(root.getBoundingClientRect(),{left:0,top:0,right:window.innerWidth,bottom:window.innerHeight});
  if(area(view)<100)return null;
  const initialScrollX=window.scrollX,initialScrollY=window.scrollY;
@@ -88,7 +90,7 @@ export async function captureBuilderDesign(root:HTMLDivElement,snapshot:Snapshot
  const urls=[...new Set(boxes.flatMap(b=>b.image?[b.image]:[]))].slice(0,12);
  const loaded=new Map<string,HTMLImageElement>();
  await Promise.all(urls.map(async url=>{const img=await loadReadableImage(url,signal);if(img&&readable(img))loaded.set(url,img);}));
- if(signal.aborted||document.visibilityState==='hidden'||!root.isConnected||window.scrollX!==initialScrollX||window.scrollY!==initialScrollY)return null;
+ if(signal.aborted||isDocumentHidden()||!root.isConnected||window.scrollX!==initialScrollX||window.scrollY!==initialScrollY)return null;
  let images=0;
  for(const {el,bounds:r,style,image} of boxes){
   const x=r.left,y=r.top,w=r.right-x,h=r.bottom-y;
