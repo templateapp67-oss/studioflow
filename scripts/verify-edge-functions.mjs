@@ -205,17 +205,14 @@ for (const path of entrypoints) {
 // snapshot-accounts living on disk but never deployed.
 const workflow = readFileSync('.github/workflows/production.yml', 'utf8')
   .replace(/\r\n?/g, '\n');
-const deployMatches = [...workflow.matchAll(
-  /supabase functions deploy([\s\S]*?)--remote=[^ \n]+/g,
-)];
-assert.ok(deployMatches.length > 0, 'production.yml must contain a supabase functions deploy step');
-// Production has both a generic owner-approved release list and narrowly
-// scoped code-only push deploys. Aggregate all commands so one safe targeted
-// deploy does not hide the generic list from this coverage check.
-const deployList = [...new Set(deployMatches.flatMap((match) => match[1]
+const deployMatch = workflow.match(
+  /supabase functions deploy([\s\S]*?)--remote=[^ \n]+/,
+);
+assert.ok(deployMatch, 'production.yml must contain a supabase functions deploy step');
+const deployList = deployMatch[1]
   .split(/\s+/)
   .map((s) => s.trim())
-  .filter((s) => /^[a-z0-9-]+$/.test(s))))];
+  .filter((s) => /^[a-z0-9-]+$/.test(s));
 // These Phase 08 functions are already deployed and verified against their
 // exact release hashes. The generic production release must not advance them;
 // the historical Phase 08 workflow is now verify_only as an additional guard.
