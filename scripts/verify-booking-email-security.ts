@@ -206,7 +206,7 @@ try {
   assert.equal(bookingEmailFeedback({ success: false, error: 'Nope' }, 'a@b.com', 'Reminder'), 'Nope');
 
   const server = readFileSync('server.ts', 'utf8');
-  assert.ok(server.includes('app.get("/api/email-service-status", emailStatusHandler)'));
+  assert.ok(server.includes('app.get("/api/email-service-status", publicStatusProbeLimit, emailStatusHandler)'), 'email-service-status GET must be registered behind the public probe limiter');
   assert.ok(server.includes('app.post("/api/send-booking-email", strictBody(BOOKING_EMAIL_SCHEMA'), 'send-booking-email must register the strict booking-email validator');
   const { rewrites } = JSON.parse(readFileSync('vercel.json', 'utf8'));
   assert.deepEqual(rewrites.find((route: { source: string }) => route.source === '/api/send-booking-email'),
