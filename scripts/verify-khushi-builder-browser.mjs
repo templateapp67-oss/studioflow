@@ -45,7 +45,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         const request=route.request(),url=new URL(request.url()),method=request.method();
         if(url.origin===supabaseOrigin){
           const headers={'access-control-allow-origin':origin,'access-control-allow-credentials':'true',
-            'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'*','content-type':'application/json'};
+            'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'apikey, authorization, content-type, x-client-info, x-supabase-api-version, accept, accept-profile, content-profile, range, prefer','content-type':'application/json'};
           const reply=body=>route.fulfill({status:200,headers,body:JSON.stringify(body)});
           if(method==='OPTIONS')return route.fulfill({status:204,headers});
           if(url.pathname==='/auth/v1/user')return reply(user);
