@@ -520,7 +520,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
-        run: node scripts/verify-studioflow-payments-live.mjs
+        run: node scripts/production-studioflow-payments-health.mjs
 
   deploy_subscription_function:
     name: Check studioflow-subscriptions Edge Function release
