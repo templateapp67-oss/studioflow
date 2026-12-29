@@ -22,7 +22,13 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
     if(url===parent+'voice-fixture.css')return route.fulfill({contentType:'text/css',body:css});
     if(url===frameURL){
      frameRequests++;
-     const res=await homepageVoiceFrame(new Request(url,{headers:await route.request().allHeaders()}),async()=>loader);
+     // Playwright fulfills intercepted requests before the network stack can
+     // reliably attach Fetch Metadata. Model the two real navigation cases
+     // explicitly; the route unit suite separately rejects all other values.
+     // The retry must still be a real browser reload, verified by request counts.
+     const fetchSite=frameRequests===1?'same-site':'same-origin';
+     const res=await homepageVoiceFrame(new Request(url,{headers:{'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':fetchSite}}),async()=>loader);
+     assert.equal(res.status,200,`voice frame request ${frameRequests} (${fetchSite}) must be accepted`);
      return route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()});
     }
     if(url===parent+'dograh-widget-loader.js'||url===parent+'nexora-voice-ui.js')return route.fulfill({contentType:'application/javascript',body:readFileSync('public/'+new URL(url).pathname.slice(1),'utf8')});
@@ -37,7 +43,10 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
    if(signedIn){
     const frame=page.frameLocator('#nexora-home-voice-fallback');
     const retry=frame.getByRole('button',{name:'Voice unavailable · Retry'});
-    await retry.waitFor({timeout:15000});
+    try{await retry.waitFor({timeout:15000})}catch(error){
+     console.error('Voice fixture retry state:',{frameRequests,providerRequests,framePresent:await page.locator('#nexora-home-voice-fallback').count()});
+     throw error;
+    }
     await retry.click();
     const b=frame.getByRole('button',{name:'Talk to Nexora'});
     await b.waitFor({timeout:10000});
