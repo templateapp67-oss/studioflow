@@ -5,6 +5,8 @@ import { KHUSHI_GUIDE_CLOSING, isGuideClosing, WEBSITE_GUIDE, guideAnswer, isGui
 
 import { FIELDS, SECTIONS, PLACEHOLDERS, fieldTarget, fieldAnswer, isNextGuideQuestion, type BuilderContext } from '../lib/builderFieldGuide';
 import { snapshotBuilder } from '../lib/captureBuilder';
+import { captureBuilderDesign } from '../lib/builderVision';
+import { isDesignGuideStage } from '../lib/designGuideProtocol.js';
 import { CONTROL_LABELS, VISUAL_WIDTH, VISUAL_HEIGHT, localVisualTarget, validVisualTarget, type VisualLayout } from '../lib/visualGuide';
 
 type Recognition = {
@@ -16,7 +18,7 @@ type Recognition = {
 type RecognitionWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
 /** First-party guidance; visual sharing is opt-in and limited to redacted builder control geometry. */
-export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLabel, nextStepLabel}: {stage: GuideStage; status?: GuideStatus; visualRoot?: RefObject<HTMLDivElement|null>; stepLabel?:string; nextStepLabel?:string}) {
+export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLabel, nextStepLabel, designMedia=[]}: {stage: GuideStage; status?: GuideStatus; visualRoot?: RefObject<HTMLDivElement|null>; stepLabel?:string; nextStepLabel?:string; designMedia?:readonly string[]}) {
  const [open,setOpen]=useState(false);
  const [expanded,setExpanded]=useState(false);
  const [large,setLarge]=useState(false);
@@ -49,6 +51,9 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
  const [source,setSource]=useState<'ai'|'local'|'visual-ai'|'conversation-ai'>('local');
  const [voice,setVoice]=useState(false);
  const [sharing,setSharing]=useState(false);
+ const [designConsent,setDesignConsent]=useState(false);
+ const [designSeen,setDesignSeen]=useState(false);
+ const [designStatus,setDesignStatus]=useState('');
  const [context,setContext]=useState<BuilderContext|null>(null);
  const focused=useRef<HTMLElement|null>(null);
  const highlighted=useRef<HTMLElement|null>(null);
@@ -62,9 +67,10 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
  const [target,setTarget]=useState<number|null>(null);
  const visualElements=useRef<HTMLElement[]>([]);
  const canShare=Boolean(visualRoot&&stage!=='payment'&&stage!=='booking');
+ const canDesign=canShare&&isDesignGuideStage(stage);
  const currentTitle=stepLabel||WEBSITE_GUIDE[stage].title;
  const onward=nextStepLabel?(language==='hi'?` Sab zaroori details check karke agle step '${nextStepLabel}' par jaayein.`:` After reviewing the required details, go to the next step: '${nextStepLabel}'.`):'';
- function clearVisual(){setVisual(null);setContext(null);setTarget(null);visualElements.current=[];highlighted.current=null;focused.current=null;}
+ function clearVisual(){setDesignSeen(false);setDesignStatus('');setVisual(null);setContext(null);setTarget(null);visualElements.current=[];highlighted.current=null;focused.current=null;}
  function refreshVisual(){
    if(!canShare||!visualRoot?.current||isHidden())return null;
    const snap=snapshotBuilder(visualRoot.current,focused.current);
@@ -137,7 +143,7 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
  },[language]);
  // Cancel stale responses or spoken instructions whenever the actual step changes.
  useEffect(()=>{
-   stop();clearVisual();pending.current=null;if(!canShare||!open)setSharing(false);setBusy(false);setListening(false);setAnswer('');setQuestion('');setNotice('');setSource('local');
+   stop();clearVisual();pending.current=null;if(!canShare||!open){setSharing(false);setDesignConsent(false);}else if(!canDesign)setDesignConsent(false);setBusy(false);setListening(false);setAnswer('');setQuestion('');setNotice('');setSource('local');
    if(!canShare){history.current=[];setVoice(false);}
    return stop;
  },[stage,language,open,stop,canShare]); // Voice/status updates do not interrupt a spoken answer.
@@ -149,20 +155,20 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
    setMicPolicyBlocked(supported&&policy?.allowsFeature('microphone')===false);
    const visibility=()=>{
      if(document.visibilityState==='hidden'){
-       greeted.current=false;history.current=[];stop();clearVisual();setSharing(false);pending.current=null;setOpen(false);setExpanded(false);setVoice(false);setBusy(false);setListening(false);setQuestion('');setAnswer('');
+       greeted.current=false;history.current=[];stop();clearVisual();setSharing(false);setDesignConsent(false);pending.current=null;setOpen(false);setExpanded(false);setVoice(false);setBusy(false);setListening(false);setQuestion('');setAnswer('');
      }
    };
    document.addEventListener('visibilitychange',visibility);
    return ()=>{document.removeEventListener('visibilitychange',visibility);stop();};
  },[stop]);
  function close(){
-   greeted.current=false;history.current=[];stop();clearVisual();setSharing(false);pending.current=null;setOpen(false);setExpanded(false);setVoice(false);setBusy(false);setListening(false);setQuestion('');setAnswer('');setNotice('');
+   greeted.current=false;history.current=[];stop();clearVisual();setSharing(false);setDesignConsent(false);pending.current=null;setOpen(false);setExpanded(false);setVoice(false);setBusy(false);setListening(false);setQuestion('');setAnswer('');setNotice('');
  }
  async function ask(requestedQuestion=question,fromVoice=false){
    if(!open||busy||(listening&&!fromVoice)||document.visibilityState==='hidden')return;
    const text=safeGuideQuestion(requestedQuestion);
    if(!text){setNotice('Ask a short website-building question. Do not include private details, OTPs, URLs or credentials.');return;}
-   if(isGuideClosing(text)){voiceSession.current=false;history.current=[];clearVisual();setSharing(false);pending.current=null;setQuestion('');setNotice('');setAnswer(KHUSHI_GUIDE_CLOSING[language]);setSource('local');if(voice||fromVoice)speak(KHUSHI_GUIDE_CLOSING[language]);return;}
+   if(isGuideClosing(text)){voiceSession.current=false;history.current=[];clearVisual();setSharing(false);setDesignConsent(false);pending.current=null;setQuestion('');setNotice('');setAnswer(KHUSHI_GUIDE_CLOSING[language]);setSource('local');if(voice||fromVoice)speak(KHUSHI_GUIDE_CLOSING[language]);return;}
    if(canShare&&!sharing&&localGuideIntent(text,stage).intent!=='outside'){
      pending.current=text;const message=language==='hi'?'Pehle Share safe builder view chalu karein, phir main isi screen ke exact field ka naam bataungi.':'Turn on Share safe builder view so I can identify the exact field on this screen.';
      setAnswer(message);setSource('local');if(voice)speak(message);return;
@@ -171,8 +177,9 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
    request.current?.abort();const controller=new AbortController();request.current=controller;
    const id=++epoch.current;
    let result=localGuideIntent(text,stage), mode:'ai'|'local'|'visual-ai'|'conversation-ai'='local';
-    const live=voice||fromVoice||!isNextGuideQuestion(text);
+    const live=voice||fromVoice||designConsent||!isNextGuideQuestion(text);
     let conversationalAnswer='';
+    let frameReceived=false;
    const snap=canShare&&sharing?refreshVisual():null;
    const shared=snap?.layout.length?snap.layout:null;
    const semantic=shared?snap!.context:null;
@@ -187,18 +194,21 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
       setAnswer(message);setSource('local');setBusy(false);request.current=null;if(voice)speak(message);return;
    }
    let selected=exactTarget??(shared&&result.stage===stage&&result.intent!=='outside'?localVisualTarget(shared,text,stage):null);
-   const timer=window.setTimeout(()=>controller.abort(),10000);
+   const timer=window.setTimeout(()=>controller.abort(),14000);
    try{
      if(result.intent!=='outside'){
        const {data}=await supabase.auth.getSession();
        if(epoch.current!==id)return;
        if(!controller.signal.aborted&&data.session?.access_token){
-         const response=await fetch('/api/website-guide',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},cache:'no-store',signal:controller.signal,body:shared?JSON.stringify({stage,question:text,visual:JSON.stringify(shared),context:JSON.stringify(semantic),...(live?{conversation:'1',language,history:JSON.stringify(history.current)}:{})}):JSON.stringify({stage,question:text})});
+         const frame=live&&canDesign&&sharing&&designConsent&&visualRoot?.current?await captureBuilderDesign(visualRoot.current,snap,designMedia,controller.signal):null;
+         if(epoch.current!==id||controller.signal.aborted||isHidden())return;
+         setDesignSeen(false);setDesignStatus(designConsent?(frame?`${frame.images} visible image${frame.images===1?'':'s'} included${frame.omitted?'; some images were unavailable':''}.`:'Design frame unavailable; field guidance only.'):'');
+         const response=await fetch('/api/website-guide',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},cache:'no-store',signal:controller.signal,body:shared?JSON.stringify({stage,question:text,visual:JSON.stringify(shared),context:JSON.stringify(semantic),...(live?{conversation:'1',language,history:JSON.stringify(history.current)}:{}),...(frame?{designFrame:frame.jpeg}:{})}):frame?JSON.stringify({stage,question:text,conversation:'1',language,history:JSON.stringify(history.current),designFrame:frame.jpeg}):JSON.stringify({stage,question:text})});
          if(response.ok){
            const value:unknown=await response.json();
            if(value&&typeof value==='object'&&'stage' in value&&'intent' in value&&isGuideStage(value.stage)&&isGuideIntent(value.intent)){
              result={stage:value.stage,intent:value.intent};mode='source' in value&&value.source==='ai'?'ai':'local';
-              if(live&&shared&&'source' in value&&value.source==='conversation-ai'&&'answer' in value){conversationalAnswer=safeConversationAnswer(value.answer);if(conversationalAnswer){mode='conversation-ai';selected=selected??('target' in value&&validVisualTarget(shared,value.target)?value.target:null);}}
+              if(live&&(shared||frame)&&'source' in value&&value.source==='conversation-ai'&&'answer' in value){conversationalAnswer=safeConversationAnswer(value.answer);if(conversationalAnswer){mode='conversation-ai';frameReceived=Boolean(frame&&'designSeen' in value&&value.designSeen===true);selected=selected??(shared&&'target' in value&&validVisualTarget(shared,value.target)?value.target:null);}}
              if(shared&&'source' in value&&value.source==='visual-ai'){mode='visual-ai';selected=selected??('target' in value&&validVisualTarget(shared,value.target)?value.target:null);}
            }
          }
@@ -216,7 +226,7 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
    const message=(safeTarget&&semantic?fieldAnswer(semantic,safeTarget,currentTitle,language):null)||(sharing&&result.intent!=='outside'&&result.stage===stage&&!safeTarget?(language==='hi'?'Jis field ke baare mein poochna hai, us par click karein aur phir Ask karein. Main uska exact naam bataungi. ':'Click the field you need help with, then ask again so I can name it. ')+guideAnswer(stage,result.intent,language,stage,status):guideAnswer(result.stage,result.intent,language,stage,status)+hint);
    if(live&&conversationalAnswer){
       history.current=[...history.current,{role:'user' as const,text},{role:'assistant' as const,text:conversationalAnswer}].slice(-4);
-      setAnswer(conversationalAnswer);setSource('conversation-ai');setBusy(false);if(voice||fromVoice)speak(conversationalAnswer,true);return;
+      setAnswer(conversationalAnswer);setDesignSeen(frameReceived);setSource('conversation-ai');setBusy(false);if(voice||fromVoice)speak(conversationalAnswer,true);return;
     }
     setAnswer(message);setSource(mode);setBusy(false);
     if(live&&result.intent!=='outside'){voiceSession.current=false;setExpanded(true);setNotice(language==='hi'?'Live AI abhi connect nahi hai. Neeche sirf built-in help hai. Dobara mic dabakar try karein.':'Live AI is unavailable. The text below is offline help only. Tap the microphone to retry.');return;}
@@ -266,12 +276,13 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
      <p className="text-sm font-semibold" data-testid="khushi-current-section">{currentTitle}{nextStepLabel?' · Next: '+nextStepLabel:''}</p>
      {canShare&&<div className="space-y-2 rounded-xl border border-indigo-200 bg-white p-3" data-testid="khushi-visual-guide">
        <p className="text-sm font-semibold">Safe builder view / सुरक्षित स्क्रीन गाइड</p>
-       <p className="text-xs text-slate-600">Only field labels and empty/filled status are shared, never entered values or other tabs.</p>
+       <p className="text-xs text-slate-600">Only field labels and empty/filled status by default. Optional design vision includes approved visible logo/photos and layout; never desktop, other tabs or entered form values.</p>
        <div className="flex flex-wrap gap-2">
          <button type="button" disabled={busy} className="min-h-11 rounded-lg bg-indigo-700 px-3 text-xs font-semibold text-white disabled:opacity-50" onClick={()=>{shareVisual();if(!sharing)welcome();}}>{sharing?'Refresh safe view':'Share safe builder view'}</button>
-         {sharing&&<button type="button" className="min-h-11 rounded-lg border px-3 text-xs font-semibold" onClick={()=>{history.current=[];stop();clearVisual();setSharing(false);pending.current=null;setBusy(false);setListening(false);setAnswer('');setNotice('Safe view sharing stopped.');}}>Stop sharing</button>}
+         {sharing&&<button type="button" className="min-h-11 rounded-lg border px-3 text-xs font-semibold" onClick={()=>{history.current=[];stop();clearVisual();setSharing(false);setDesignConsent(false);pending.current=null;setBusy(false);setListening(false);setAnswer('');setNotice('Safe view sharing stopped.');}}>Stop sharing</button>}
        </div>
-       {visual&&<><div className="relative overflow-hidden rounded-lg border bg-slate-100 max-w-[240px]" style={{aspectRatio:'3 / 2'}} aria-label="Redacted map of builder controls">
+       {sharing&&canDesign&&<div className="rounded-lg border bg-slate-50 p-2 text-xs"><label className="flex items-center gap-2"><input type="checkbox" checked={designConsent} onChange={e=>{if(!e.target.checked){stop();setListening(false);setBusy(false);setDesignSeen(false);setDesignStatus('');setAnswer('');setSource('local');history.current=[];}setDesignConsent(e.target.checked);}}/> Share visual design (logo, photos, layout)</label><p className="mt-1 text-slate-600">Only approved Builder artwork is sent to AI with your question. Do not share artwork containing payment QR codes or private customer data. Turn off any time.</p>{designStatus&&<p role="status" className="mt-1">{designStatus}</p>}</div>}
+        {visual&&<><div className="relative overflow-hidden rounded-lg border bg-slate-100 max-w-[240px]" style={{aspectRatio:'3 / 2'}} aria-label="Redacted map of builder controls">
          {visual.map(([kind,x,y,w,h,disabled],i)=><div key={i} title={context?.fields[i]?.[0]?FIELDS[context.fields[i][0]-1][0]:CONTROL_LABELS[kind]} className={'absolute rounded-sm border '+(target===i+1?'border-indigo-800 bg-indigo-200 ring-2 ring-indigo-600':disabled?'border-slate-400 bg-slate-200':'border-indigo-400 bg-indigo-100')} style={{left:x/VISUAL_WIDTH*100+'%',top:y/VISUAL_HEIGHT*100+'%',width:w/VISUAL_WIDTH*100+'%',height:h/VISUAL_HEIGHT*100+'%'}}><span className="absolute left-0 top-0 rounded bg-indigo-900 px-0.5 text-[9px] font-bold leading-3 text-white">{i+1}</span></div>)}
        </div><p className="text-xs text-slate-600" role="status">{visual.length} visible controls · Live safe view. Sent only when you ask a question.</p>
        {context&&<details className="text-xs text-slate-700"><summary>Visible fields</summary><div><strong>{SECTIONS[context.section-1]||WEBSITE_GUIDE[stage].title}</strong><ul className="mt-1 list-disc pl-4">{context.fields.map(([id,state,placeholder],i)=>id?<li key={i}>{FIELDS[id-1][0]}{placeholder?' · '+PLACEHOLDERS[placeholder-1]:''}{state===1?' · Empty':state===2?' · Filled':''}</li>:null)}</ul></div></details>}
@@ -295,7 +306,7 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
        </div>
      </form>
      {notice&&<p className="text-sm text-amber-900" role="status">{notice}</p>}
-     {answer&&<div className="rounded-xl bg-white p-3 text-sm leading-relaxed" aria-live="polite"><p className="mb-2 text-xs font-semibold text-indigo-800">{source==='conversation-ai'?'Khushi · Live AI':source==='visual-ai'?'AI visual-map guidance':source==='ai'?'AI-selected website guidance':'Built-in website guidance'}</p>{answer}<button type="button" className="mt-2 block text-xs font-semibold text-indigo-800 underline" onClick={()=>speak(answer)}>Listen to answer</button></div>}
+     {answer&&<div className="rounded-xl bg-white p-3 text-sm leading-relaxed" aria-live="polite"><p className="mb-2 text-xs font-semibold text-indigo-800">{source==='conversation-ai'?(designSeen?'Khushi · Live AI Vision':'Khushi · Live AI'):source==='visual-ai'?'AI visual-map guidance':source==='ai'?'AI-selected website guidance':'Built-in website guidance'}</p>{answer}<button type="button" className="mt-2 block text-xs font-semibold text-indigo-800 underline" onClick={()=>speak(answer)}>Listen to answer</button></div>}
    </div></div>}
   </section>;
 }

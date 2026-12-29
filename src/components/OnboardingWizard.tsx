@@ -156,7 +156,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   return (
     <main className="sf-owner-editor min-h-screen bg-white pb-12 pt-4 text-slate-900 sm:pt-8" data-testid="onboarding-wizard">
       <div className="mx-auto w-full max-w-4xl px-3 sm:px-6">
-        {guideEnabled && guideStage && <WebsiteScreenGuide visualRoot={visualRoot} stage={guideStage} stepLabel={creationSteps[stepIndex].title} nextStepLabel={creationSteps[stepIndex+1]?.title||"Website preview"} status={checkingName||brandUploading?'busy':currentStep===3&&nameError?'blocked':'ready'} />}
+        {guideEnabled && guideStage && <WebsiteScreenGuide designMedia={[profile.logoUrl||'',profile.coverImageUrl||'',...(profile.photoGallery||[]).map(photo=>photo.url),...services.map(service=>service.imageUrl||''),...(gallery||[])]} visualRoot={visualRoot} stage={guideStage} stepLabel={creationSteps[stepIndex].title} nextStepLabel={creationSteps[stepIndex+1]?.title||"Website preview"} status={checkingName||brandUploading?'busy':currentStep===3&&nameError?'blocked':'ready'} />}
         <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <h1 ref={heading} tabIndex={-1} className="mb-2 text-2xl font-bold outline-none">Create Your Website</h1>
           <p className="mb-2 text-sm font-medium text-slate-700">Step {stepIndex+1} of {totalSteps} · {creationSteps[stepIndex].title}</p>

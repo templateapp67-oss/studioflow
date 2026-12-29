@@ -689,6 +689,7 @@ export const WEBSITE_GUIDE_SCHEMA: BodySchema = {
   conversation: s(1, { enum: ['1'] }),
   language: s(2, { enum: ['hi','en'] }),
   history: s(1600),
+  designFrame: s(96000),
 };
 
 export const GENERATE_BIO_SCHEMA: BodySchema = {

@@ -65,7 +65,7 @@ assert.match(owner,/guideEnabled && actorRole==='owner' && activeAllowed && curr
 assert.match(app,/guideEnabled=\{!clientPreview&&!archCustomizer&&!vedaCustomizer\}/);
 assert.match(app,/<WebsiteScreenGuide stage="publish"/);
 assert.equal((app.match(/<WebsiteScreenGuide /g)||[]).length,1,'only one preview guide');
-assert.match(server,/app\.post\("\/api\/website-guide", strictBody\(WEBSITE_GUIDE_SCHEMA, \{ maxBytes: 8192 \}\), requireSignedIn, aiLimiters\.websiteGuide/);
+assert.match(server,/app\.post\("\/api\/website-guide", strictBody\(WEBSITE_GUIDE_SCHEMA, \{ maxBytes: 112 \* 1024 \}\), requireSignedIn, aiLimiters\.websiteGuide/);
 assert.match(server,/isGuideStage\(value\.stage\) && isGuideIntent\(value\.intent\)/);
 assert.match(validator,/export const WEBSITE_GUIDE_SCHEMA/);
 console.log('PASS: 11 onboarding screens, 18 editor screens, owner-only wiring, scoped context, safe local fallback, authenticated bounded AI classification and capture-free privacy boundary.');
@@ -152,3 +152,16 @@ for(const value of ['{"role":"user"}','[{"role":"system","text":"test"}]','[{"ro
 assert.equal(safeConversationAnswer('Salon name box.'),'Salon name box.');assert.equal(safeConversationAnswer('OTP: 1234'),'');
 assert.match(component,/onPointerMove=\{dragMove\}/);assert.match(component,/Minimize messages/);assert.match(component,/conversation-ai/);assert.match(server,/safeConversationAnswer\(value.answer\)/);
 console.log('PASS: bounded conversation protocol, movable launcher and provider answer path.');
+
+import {isDesignGuideStage,MAX_DESIGN_FRAME_CHARS} from '../src/lib/designGuideProtocol.js';
+import {parseDesignFrame} from '../server/designGuideFrame.ts';
+assert.equal(isDesignGuideStage('brand'),true);assert.equal(isDesignGuideStage('publish'),true);for(const stage of ['booking','payment','location','social','account'])assert.equal(isDesignGuideStage(stage),false);
+for(const bad of [null,{},'https://example.com/a.jpg','data:image/jpeg;base64,aaa','a'.repeat(MAX_DESIGN_FRAME_CHARS+4),Buffer.from('<svg></svg>').toString('base64')])assert.equal(parseDesignFrame(bad),null);
+assert.match(server,/parseDesignFrame\(input.designFrame\)/);assert.match(server,/inlineData:\{mimeType:'image\/jpeg',data:design\}/);assert.match(component,/designConsent&&visualRoot/);assert.match(component,/captureBuilderDesign\(visualRoot.current,snap,designMedia,controller.signal\)/);
+const vision=read('src/lib/builderVision.ts');assert.doesNotMatch(vision,/getDisplayMedia|getUserMedia|contentDocument|innerHTML|innerText|captureStream|\.value\b/);assert.match(vision,/root\.dataset\.khushiBuilder/);assert.match(vision,/data-khushi-private/);assert.match(vision,/ctx.drawImage\(img/);assert.match(vision,/img.crossOrigin='anonymous'/);assert.match(app,/ref=\{previewGuideRoot\} data-khushi-builder="true"/);
+console.log('PASS: consented visual raster protocol, restricted scopes, first-party rendered-media capture, no tab or raw input capture.');
+
+const jpegFixture='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAYACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDlqKKK+dP2QKKKKACiiigAooooA//Z';
+assert.equal(parseDesignFrame(jpegFixture),jpegFixture);const badDimensions=Buffer.from(jpegFixture,'base64');const marker=badDimensions.indexOf(Buffer.from([255,192]));assert.ok(marker>0);badDimensions.writeUInt16BE(769,marker+5);assert.equal(parseDesignFrame(badDimensions.toString('base64')),null);
+const extraMetadata=Buffer.concat([Buffer.from(jpegFixture,'base64').subarray(0,2),Buffer.from([255,225,0,4,0,0]),Buffer.from(jpegFixture,'base64').subarray(2)]);assert.equal(parseDesignFrame(extraMetadata.toString('base64')),null);
+assert.equal(validateBody({stage:'brand',question:'Logo?',designFrame:jpegFixture,conversation:'1'},WEBSITE_GUIDE_SCHEMA,112*1024).ok,true);

@@ -479,7 +479,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
             )}
           </section>
 
-          {guideEnabled && actorRole==='owner' && activeAllowed && currentStep && guideStage && <WebsiteScreenGuide visualRoot={visualRoot} stage={guideStage} stepLabel={currentStep.label} nextStepLabel={WEBSITE_EDIT_STEPS[stepIndex+1]?.label} status={headerPublishing?'busy':headerPublishError||syncError?'blocked':published&&active===13?'published':'ready'} />}
+          {guideEnabled && actorRole==='owner' && activeAllowed && currentStep && guideStage && <WebsiteScreenGuide designMedia={[profile.logoUrl||'',profile.coverImageUrl||'',...(profile.photoGallery||[]).map(photo=>photo.url),...services.map(service=>service.imageUrl||''),...(extras.gallery||[])]} visualRoot={visualRoot} stage={guideStage} stepLabel={currentStep.label} nextStepLabel={WEBSITE_EDIT_STEPS[stepIndex+1]?.label} status={headerPublishing?'busy':headerPublishError||syncError?'blocked':published&&active===13?'published':'ready'} />}
 
           {activeAllowed ? (
             <div key={active} ref={visualRoot} data-khushi-builder="true" className="min-w-0">{renderContent()}</div>

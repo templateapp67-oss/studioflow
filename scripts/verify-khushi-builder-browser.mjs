@@ -76,8 +76,10 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         if(url.origin!==origin)return route.abort();
         // The exact built app and its real security headers are served by Node.
         // No authenticated API request is sent to a real backend in this test.
+        if(url.pathname==='/templates/khushi-qa-red.png'||url.pathname==='/templates/khushi-qa-private.png')return route.fulfill({status:200,contentType:'image/png',body:Buffer.from(url.pathname.endsWith('red.png')?'iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAIklEQVR4nGP8KiLCQA3ARBVTRg0aNWjUoFGDRg0aNYgiAABIrwFN2KsbyQAAAABJRU5ErkJggg==':'iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAIklEQVR4nGN8zfCagRqAiSqmjBo0atCoQaMGjRo0ahBFAAA4vwIGVVg7GAAAAABJRU5ErkJggg==','base64')});
         if(url.pathname==='/api/website-guide'&&method==='POST'){
           const body=request.postDataJSON();guideRequests.push(body);
+          if(body.designFrame)return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'check',designSeen:true,answer:'Logo ka laal rang saaf dikh raha hai. Brand section mein contrast check karein.'}});
           if(body.conversation==='1')return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'next',answer:guideRequests.length===1?"Aapke 'Salon name' box mein entry bhari hui hai. Ab tagline check karein.":"Tagline box mein salon ki khaas baat likhein."}});
           return route.fulfill({status:200,json:{source:'local'}});
         }
@@ -148,10 +150,39 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('salon ki khaas baat')));
       assert.equal(guideRequests.length,2);assert.equal(JSON.parse(guideRequests[1].history).length,2);
       assert.ok(!JSON.stringify(guideRequests[1]).includes('Synthetic Khushi Salon'),'no filled form value in history');
+      phase='consented visual design with actual image pixels';
+      assert.ok(guideRequests.every(body=>!body.designFrame),'no design frame before separate consent');
+      await page.waitForTimeout(500);
+      await guide.getByLabel('Share visual design (logo, photos, layout)').check();
+      await guide.getByRole('button',{name:'Minimize messages'}).click();
+      await salon.evaluate(el=>{
+        const root=el.closest('[data-khushi-builder="true"]');
+        const area=document.createElement('div');area.dataset.testid='vision-swatch';area.style.cssText='display:flex;gap:12px;padding:8px;background:white';
+        const approved=document.createElement('img');approved.src='/templates/khushi-qa-red.png';approved.style.cssText='width:100px;height:80px;object-fit:fill';area.append(approved);
+        const hidden=document.createElement('img');hidden.src='/templates/khushi-qa-private.png';hidden.style.cssText=approved.style.cssText;hidden.setAttribute('data-khushi-private','true');area.append(hidden);
+        root.prepend(area);area.scrollIntoView({block:'center'});
+      });
+      await page.getByTestId('vision-swatch').locator('img').first().evaluate(img=>img.decode());
+      await page.evaluate(()=>{window.__khushiTranscript='Logo ka color kaisa hai?';});
+      await guide.getByRole('button',{name:'Speak & ask Khushi'}).click();
+      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('laal rang')));
+      assert.equal(guideRequests.length,3);const frame=guideRequests[2].designFrame;
+      assert.ok(typeof frame==='string'&&frame.length<=96000,'bounded JPEG');
+      const pixels=await page.evaluate(async frame=>{
+        const img=new Image();img.src='data:image/jpeg;base64,'+frame;await img.decode();
+        const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+        const rgba=ctx.getImageData(0,0,img.width,img.height).data;let red=0,privateMagenta=0;
+        for(let i=0;i<rgba.length;i+=4){if(rgba[i]>205&&rgba[i+1]<55&&rgba[i+2]<55)red++;if(rgba[i]>200&&rgba[i+1]<45&&rgba[i+2]>200)privateMagenta++;}
+        return {red,privateMagenta,width:img.width,height:img.height};
+      },frame);
+      assert.ok(pixels.red>100,'real approved image must be rasterized into the transmitted frame');assert.equal(pixels.privateMagenta,0,'private image must not appear');assert.ok(pixels.width<=768&&pixels.height<=768);
+      await guide.getByRole('button',{name:'Open messages'}).click();
+      await guide.getByText('Khushi · Live AI Vision',{exact:true}).waitFor();
+      await guide.getByLabel('Share visual design (logo, photos, layout)').uncheck();
       await guide.getByRole('button',{name:'Stop sharing'}).click();
       assert.equal(await guide.getByRole('button',{name:/Show control .* on builder/}).count(),0);
       assert.deepEqual(unexpectedWrites,[],'no publish, payment or booking actions');
-      evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,actualMicrophoneHardware:false});
+      evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,visionActualImagePixels:true,visionPrivatePixelsExcluded:true,actualMicrophoneHardware:false});
     } catch(error) {
       const state=page?await page.evaluate(()=>({path:location.pathname,root:Boolean(document.getElementById('root')),view:document.querySelector('[data-testid="owner-workspace-shell"]')?.getAttribute('data-workspace-view')||null,wizard:Boolean(document.querySelector('[data-testid="onboarding-wizard"]')),heading:[...document.querySelectorAll('h1,h2')].slice(0,4).map(e=>e.textContent?.slice(0,100)),alerts:[...document.querySelectorAll('[role="alert"],[role="status"]')].slice(0,4).map(e=>e.textContent?.slice(0,100))})).catch(()=>null):null;
       console.error('[KHUSHI_BROWSER_FAILURE]',JSON.stringify({viewport,phase,state,fixtureRequests:[...new Set(fixtureRequests)].slice(0,30)}));
@@ -160,5 +191,5 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
   }
   mkdirSync('test-results/qa',{recursive:true});
   writeFileSync('test-results/qa/khushi-builder-browser.json',JSON.stringify({status:'PASS',evidence},null,2));
-  console.log('PASS: Khushi real owner wizard on desktop and mobile; exact live field, empty/filled status, Next, speech transcript and spoken answer integration, no external backend write. Hardware microphone and acoustic speech are not tested.');
+  console.log('PASS: Khushi real owner wizard on desktop and mobile; exact live field, empty/filled status, Next, speech transcript and spoken answer integration, no external backend write. Actual redacted artwork pixels were tested with a simulated provider. Hardware microphone and acoustic speech are not tested.');
 }
