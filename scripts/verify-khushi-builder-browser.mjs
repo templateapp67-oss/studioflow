@@ -34,15 +34,17 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
           token_type:'bearer',expires_in:3600,expires_at:now+3600,user}));
         localStorage.setItem('studioflow_draft_'+user.id+'_ui',JSON.stringify({currentView:'wizard'}));
         localStorage.setItem('studioflow_draft_'+user.id+'_wizard_step','3');
-        window.__khushiSpeech=[];
+        window.__khushiSpeech=[];window.__khushiSpeechVoices=[];window.__khushiVoiceEvents=[];
         window.__khushiTranscript='Mujhe yahan kya naam add karna hai?';
         class FixtureRecognition {
-          start(){setTimeout(()=>{const transcript=window.__khushiTranscript;window.__khushiTranscript='';if(transcript)this.onresult?.({results:[[{transcript}]]});this.onend?.();},75);}
-          abort(){}
+          start(){window.__khushiVoiceEvents.push('start');this.aborted=false;setTimeout(()=>{if(this.aborted)return;this.onstart?.();if(this.aborted)return;const transcript=window.__khushiTranscript;window.__khushiTranscript='';if(transcript)this.onresult?.({results:[[{transcript}]]});this.onend?.();},75);}
+          abort(){this.aborted=true;window.__khushiVoiceEvents.push('abort');}
         }
         Object.defineProperty(window,'SpeechRecognition',{value:FixtureRecognition,configurable:true});
         Object.defineProperty(window,'webkitSpeechRecognition',{value:FixtureRecognition,configurable:true});
-        Object.defineProperty(window.speechSynthesis,'speak',{value:utterance=>{window.__khushiSpeech.push(utterance.text);setTimeout(()=>utterance.onend?.(),0);},configurable:true});
+        Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text;}},configurable:true});
+        Object.defineProperty(window.speechSynthesis,'getVoices',{value:()=>[{name:'Microsoft Ravi',lang:'en-IN'},{name:'Microsoft Heera',lang:'en-IN'},{name:'Microsoft Kalpana',lang:'hi-IN'}],configurable:true});
+        Object.defineProperty(window.speechSynthesis,'speak',{value:utterance=>{window.__khushiSpeech.push(utterance.text);window.__khushiSpeechVoices.push(utterance.voice?.name);window.__khushiVoiceEvents.push('speak');setTimeout(()=>utterance.onend?.(),0);},configurable:true});
         Object.defineProperty(window.speechSynthesis,'cancel',{value:()=>{},configurable:true});
       },{user,issuer:supabaseOrigin+'/auth/v1'});
       await context.route('**/*',async route=>{
@@ -115,6 +117,9 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await guide.getByRole('button',{name:'Talk to Khushi (Live Website Builder Guide)'}).click();
       assert.equal(await page.evaluate(()=>window.__khushiSpeech.length),0,'opening alone must not autoplay');
       await guide.getByRole('button',{name:'Share safe builder view'}).click();
+      assert.equal(await page.evaluate(()=>window.__khushiSpeech.length),0,'sharing alone must not autoplay');
+      assert.equal(await guide.getByRole('button',{name:'Speak & ask Khushi'}).count(),1,'one visible microphone control in expanded panel');
+      assert.match(await guide.getByTestId('khushi-voice-selection').textContent(),/Indian female voice: Microsoft Kalpana/);
       // Scroll the actual builder field into the unobscured upper portion.
       await salon.evaluate(el=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-140);});
       await salon.click();
@@ -137,14 +142,18 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       phase='simulated speech integration';
       await guide.getByRole('button',{name:'Minimize messages'}).click();
       assert.equal(await guide.getByTestId('khushi-message-panel').count(),0);
+      assert.equal(await guide.getByRole('button',{name:'Speak & ask Khushi'}).count(),1,'one compact microphone control');
       await guide.getByRole('button',{name:'Speak & ask Khushi'}).click();
       await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
+      assert.deepEqual(await page.evaluate(()=>window.__khushiVoiceEvents.slice(0,4)),['start','abort','speak','start'],'permission first, no self-listening, welcome then microphone resumes');
+      assert.ok(await page.evaluate(()=>window.__khushiSpeechVoices.every(v=>v==='Microsoft Kalpana')),'Hindi female voice selected');
       await guide.getByRole('button',{name:'Open messages'}).click();
       await guide.getByText(/'Salon name'.*bhari hui/i).waitFor({timeout:10000});
       await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
       assert.equal(guideRequests[0].conversation,'1');assert.ok(guideRequests[0].context);assert.ok(!JSON.stringify(guideRequests[0]).includes('Synthetic Khushi Salon'));assert.equal(await salon.inputValue(),'Synthetic Khushi Salon','assistant must not edit the field');
       assert.equal(await guide.getByText(/Synthetic Khushi Salon/).count(),0,'filled value must not enter guide');
       assert.equal(await guide.getByRole('button',{name:/Show control .* on builder/}).count(),0,'a null AI target clears the old focused-field highlight');
+      await page.waitForFunction(()=>window.__khushiVoiceEvents.filter(v=>v==='start').length>=3,'microphone automatically resumes after answer');
       await page.waitForFunction(()=>!document.querySelector('[data-testid="website-screen-guide"]')?.textContent?.includes('Listening'));
       await guide.getByLabel('Ask a question about this website').fill('Aur ab kya likhu?');
       await guide.getByRole('button',{name:'Ask guide'}).click();

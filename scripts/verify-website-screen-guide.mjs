@@ -171,3 +171,11 @@ assert.match(component,/selected=shared&&'target' in value&&validVisualTarget\(s
 assert.doesNotMatch(component,/selected=selected\?\?\(shared&&'target' in value/);
 assert.match(vision,/await Promise\.all[\s\S]*?signal.aborted\|\|isDocumentHidden\(\)/,'visibility is rechecked after asynchronous image reads');
 console.log('PASS: post-await privacy guard and answer/highlight consistency.');
+
+assert.match(component,/function indianFemaleVoice/);
+assert.match(component,/utterance\.voice=selected/);
+assert.match(component,/mic\.onstart=\(\)=>/);
+assert.match(component,/startMic\(true,!greeted\.current\)/);
+assert.match(component,/onClick=\{shareVisual\}/,'sharing must not auto-start speech');
+assert.match(component,/Voice guide/);
+console.log('PASS: explicit voice call, mic permission before welcome, selected Indian female voice and compact voice controls.');
