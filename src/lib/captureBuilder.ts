@@ -26,8 +26,15 @@ export function snapshotBuilder(root:HTMLDivElement, focused?:HTMLElement|null):
   const style=window.getComputedStyle(el);
   if(style.display==='none'||style.visibility!=='visible'||style.opacity==='0')continue;
   const b=el.getBoundingClientRect();
-  const l=Math.max(left,b.left),t=Math.max(top,b.top),rr=Math.min(right,b.right),bb=Math.min(bottom,b.bottom);
+  let l=Math.max(left,b.left),t=Math.max(top,b.top),rr=Math.min(right,b.right),bb=Math.min(bottom,b.bottom);
+  for(let parent=el.parentElement;parent&&parent!==root;parent=parent.parentElement){
+   const css=window.getComputedStyle(parent), bounds=parent.getBoundingClientRect();
+   if(/auto|scroll|hidden|clip/.test(css.overflowX)){l=Math.max(l,bounds.left);rr=Math.min(rr,bounds.right);}
+   if(/auto|scroll|hidden|clip/.test(css.overflowY)){t=Math.max(t,bounds.top);bb=Math.min(bb,bounds.bottom);}
+  }
   if(rr-l<5||bb-t<5)continue;
+  const hit=document.elementFromPoint((l+rr)/2,(t+bb)/2);
+  if(hit&&!el.contains(hit))continue;
   // Match static first-party UI strings locally against a closed catalog. No raw label or placeholder is retained.
   const formControl=el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLSelectElement;
   const labels=formControl?Array.from(el.labels||[]).map(label=>label.querySelector('.field-label')?.textContent||label.textContent):[];

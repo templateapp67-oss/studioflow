@@ -156,7 +156,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   return (
     <main className="sf-owner-editor min-h-screen bg-white pb-12 pt-4 text-slate-900 sm:pt-8" data-testid="onboarding-wizard">
       <div className="mx-auto w-full max-w-4xl px-3 sm:px-6">
-        {guideEnabled && guideStage && <WebsiteScreenGuide visualRoot={visualRoot} stage={guideStage} status={checkingName||brandUploading?'busy':currentStep===3&&nameError?'blocked':'ready'} />}
+        {guideEnabled && guideStage && <WebsiteScreenGuide visualRoot={visualRoot} stage={guideStage} stepLabel={creationSteps[stepIndex].title} nextStepLabel={creationSteps[stepIndex+1]?.title||"Website preview"} status={checkingName||brandUploading?'busy':currentStep===3&&nameError?'blocked':'ready'} />}
         <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <h1 ref={heading} tabIndex={-1} className="mb-2 text-2xl font-bold outline-none">Create Your Website</h1>
           <p className="mb-2 text-sm font-medium text-slate-700">Step {stepIndex+1} of {totalSteps} · {creationSteps[stepIndex].title}</p>
@@ -554,7 +554,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               {currentStep === 7 && (
                 <div className="space-y-4">
                   <TeamManagement setServices={setServices} businessType={profile.businessType} stylists={stylists} setStylists={setStylists} services={services} primaryAccentColor="#047857" />
-                  <BranchStaffScheduleEditor branches={profile.branches || []} stylists={stylists} setStylists={setStylists}/>
+                  <BranchStaffScheduleEditor profile={profile} setProfile={setProfile} branches={profile.branches || []} stylists={stylists} setStylists={setStylists}/>
                   <p className="text-xs text-gray-500">Team changes and branch schedules sync to your published website. Remove sample specialists, add your team, then assign each person to the locations where they work.</p>
                 </div>
               )}

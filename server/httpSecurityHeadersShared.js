@@ -18,6 +18,7 @@ const PRIVATE_ROOT_QUERY_KEYS = [
   'recovery',
   'auth',
   'token',
+  'khushivoice',
 ];
 
 const DOGRAH_PUBLIC_QUERY_KEYS = new Set([
@@ -85,6 +86,17 @@ export function isDograhLandingRequest(rawUrl, hostname, method = 'GET', allowPu
   }
 }
 
+/** Explicit first-party builder voice entry. No third-party delegation, tenant,
+ * auth callback, customer route or ordinary private page is eligible. */
+export function isKhushiBuilderVoiceRequest(rawUrl, hostname, method = 'GET') {
+  if (!['GET','HEAD'].includes(String(method).toUpperCase())) return false;
+  if (!['nexorasalon.online','localhost','127.0.0.1'].includes(String(hostname).toLowerCase())) return false;
+  try {
+    const url = rawUrl instanceof URL ? rawUrl : new URL(String(rawUrl||'/'), 'https://nexorasalon.online');
+    return url.pathname==='/' && !url.hash && url.searchParams.get('khushiVoice')==='1'
+      && [...url.searchParams.keys()].length===1;
+  } catch { return false; }
+}
 /** Permissions-Policy stays deny-by-default; delegation only to real embeds. */
 export const PERMISSIONS_POLICY = [
   'accelerometer=()',

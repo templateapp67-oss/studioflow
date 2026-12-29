@@ -109,7 +109,7 @@ assert.match(component,/fieldAnswer\(semantic/);
 assert.match(server,/parseBuilderContext\(input\.context/);
 console.log('PASS: opt-in visual control map, bounded numeric protocol, generated PNG image, private-stage exclusion and validated control selection.');
 
-import { FIELDS, fieldId, parseBuilderContext, fieldTarget, fieldAnswer } from '../src/lib/builderFieldGuide.ts';
+import { FIELDS, fieldId, parseBuilderContext, fieldTarget, fieldAnswer, nextFieldTarget, isNextGuideQuestion } from '../src/lib/builderFieldGuide.ts';
 const ctx={section:1,fields:[[fieldId('Salon name'),1,0],[fieldId('Business Tagline'),2,0]],focus:1};
 assert.deepEqual(parseBuilderContext(JSON.stringify(ctx),2),ctx);
 assert.equal(fieldTarget(ctx,'Mujhe yahan kya naam add karna hai?',()=>true),1);
@@ -119,3 +119,29 @@ for(const bad of [{...ctx,secret:'test'},{...ctx,focus:3},{...ctx,fields:[[1,1,0
 assert.equal(fieldId('private customer name'),0);
 assert.ok(FIELDS.length>20);
 console.log('PASS: bounded live metadata, exact Hindi/English field guidance and no arbitrary field content.');
+
+// Live guidance selects the real next empty control, then a visible navigation action.
+const live={section:1,fields:[[fieldId('Salon name'),2,0],[fieldId('Business Tagline'),1,0],[fieldId('Continue / Preview'),0,0]],focus:1};
+assert.equal(nextFieldTarget(live,()=>true),2);
+assert.equal(fieldTarget(live,'next',()=>true),2);
+assert.equal(fieldTarget(live,'What is this box?',()=>true),1);
+assert.equal(fieldTarget(live,'unrelated query',()=>true),null);
+assert.equal(nextFieldTarget({...live,fields:[[fieldId('Salon name'),2,0],[fieldId('Business Tagline'),2,0],[fieldId('Continue / Preview'),0,0]]},()=>true),3);
+assert.equal(nextFieldTarget(live,i=>i===3),3);
+assert.equal(nextFieldTarget({...live,fields:[[fieldId('Publish'),0,0]],focus:0},()=>true),null);
+for(const q of ['next','Next step','ab kya karna hai?','आगे क्या'])assert.ok(isNextGuideQuestion(q));
+for(const secret of ['OTP is 1234','password abc','api key abc'])assert.equal(safeGuideQuestion(secret),'');
+assert.match(component,/ask\('next'\)/);
+assert.match(component,/ask\(transcript,true\)/);
+assert.match(component,/pulseTarget\(highlighted.current\)/);
+assert.match(wizard,/nextStepLabel=/);
+assert.match(owner,/nextStepLabel=/);
+import {isKhushiBuilderVoiceRequest,securityHeaders} from '../server/httpSecurityHeadersShared.js';
+assert.equal(isKhushiBuilderVoiceRequest('/?khushiVoice=1','nexorasalon.online','GET'),true);
+for(const path of ['/','/?khushiVoice=0','/?khushiVoice=1&app=1','/?site=demo&khushiVoice=1','/login?khushiVoice=1','/?khushiVoice=1&khushiVoice=1'])assert.equal(isKhushiBuilderVoiceRequest(path,'nexorasalon.online'),false);
+assert.equal(isKhushiBuilderVoiceRequest('/?khushiVoice=1','other.example'),false);
+assert.equal(isKhushiBuilderVoiceRequest('/?khushiVoice=1','nexorasalon.online','POST'),false);
+const voicePolicy=Object.values(securityHeaders({allowMicrophone:true})).join(' ');
+assert.match(voicePolicy,/microphone=\(self\)/);
+assert.doesNotMatch(voicePolicy,/microphone=\(self "https:\/\/app\.dograh\.com"\)/);
+console.log('PASS: ordered live Next guidance, privacy filter, voice opt-in scope, exact field targeting and no auto-publish.');

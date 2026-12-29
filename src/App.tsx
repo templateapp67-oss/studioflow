@@ -215,7 +215,7 @@ function Application() {
  const createTemplate=new URLSearchParams(location.search).get('create')==='1';
  const ownerSlug=new URLSearchParams(location.search).get('owner');
  // Legacy root auth/create/owner/panel links keep working; new public links use /login explicitly.
- const reservedRootEntry=customer||recovery||!!ownerSlug||!!entryTemplate||createTemplate||new URLSearchParams(location.search).has('panel');
+ const reservedRootEntry=customer||recovery||!!ownerSlug||!!entryTemplate||createTemplate||new URLSearchParams(location.search).has('panel')||new URLSearchParams(location.search).get('khushiVoice')==='1';
  const [authCallbackEntry]=useState(()=>hasAuthCallbackQuery(location.search)||hasAuthCallbackFragment(location.hash));
  const [oauthCallbackReturn]=useState(()=>hasOAuthExchangeParams(location.search,location.hash)||consumeOAuthCallbackForwarded());
  const authEntry=isLoginRoute||reservedRootEntry||authCallbackEntry||hasAuthCallbackQuery(location.search)||hasAuthCallbackFragment(location.hash);

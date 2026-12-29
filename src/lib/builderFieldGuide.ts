@@ -251,11 +251,27 @@ export function parseBuilderContext(raw:unknown,length:number):BuilderContext|nu
   return v as BuilderContext;
  }catch{return null;}
 }
+export function isNextGuideQuestion(question:string):boolean {
+ return /^(?:next|next step|continue|what next|what should i do next|what do i do now|guide me|ab kya karna hai|ab kya|aage kya|aage kya karein|agla step|अगला|आगे क्या|अब क्या करना है|अब क्या)[?!.।\s]*$/iu.test(question.trim());
+}
+/** A 'next' command selects a visible empty field, not the last focused box.
+ * Navigation is never performed by the assistant; the user reviews and clicks. */
+export function nextFieldTarget(context:BuilderContext,enabled:(index:number)=>boolean):number|null {
+ const choices=context.fields.flatMap(([id,status],i)=>id&&status===1&&enabled(i+1)?[i+1]:[]);
+ if(choices.length)return choices.find(i=>i>context.focus)??choices[0];
+ // If no empty fields are visible, suggest a relevant action only if visible.
+ for(const label of ['Continue / Preview','Save','Preview','Choose template','Upload logo','Add service','Add staff']){
+  const index=context.fields.findIndex(([id],i)=>id===fieldId(label)&&enabled(i+1));
+  if(index>=0)return index+1;
+ }
+ return null;
+}
 export function fieldTarget(context:BuilderContext,question:string,enabled:(index:number)=>boolean):number|null{
+ if(isNextGuideQuestion(question))return nextFieldTarget(context,enabled);
  const q=question.toLowerCase();
  const matches=context.fields.flatMap(([id],i)=>id&&enabled(i+1)&&FIELDS[id-1][1].split('|').some(alias=>q.includes(alias))?[i+1]:[]);
  if(matches.length===1)return matches[0];
- if(context.focus&&context.fields[context.focus-1]?.[0]&&enabled(context.focus)&&(!matches.length||matches.includes(context.focus)))return context.focus;
+ if(context.focus&&context.fields[context.focus-1]?.[0]&&enabled(context.focus)&&(matches.includes(context.focus)||(!matches.length&&/\b(?:this|here|box|field|yahan|yahaan|isme|yeh|ye)\b|यहाँ|यह|इसमें|इस बॉक्स/iu.test(q))))return context.focus;
  return null;
 }
 export function fieldAnswer(context:BuilderContext,target:number,stageTitle:string,language:'hi'|'en'):string|null {

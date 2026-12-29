@@ -51,7 +51,7 @@ import {
   BOOKING_DEPOSIT_SCHEMA,
 } from "./server/httpValidation";
 import { canonicalHostRedirect } from "./server/canonicalHost";
-import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest } from "./server/httpSecurityHeaders";
+import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest, isKhushiBuilderVoiceRequest } from "./server/httpSecurityHeaders";
 import { isForbiddenStaticAsset } from "./server/staticGuard";
 import { safeLogger } from "./server/safeLogger";
 import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
@@ -179,7 +179,7 @@ export async function startServer(options: ServerStartOptions = {}) {
     const allowDograhWidget = isDograhLandingRequest(requestUrl, hostname, req.method, Boolean(storefrontSlug));
     const headerOptions = {
       allowSameOriginFraming,
-      allowMicrophone: allowlistedTestStorefront || allowDograhWidget,
+      allowMicrophone: allowlistedTestStorefront || allowDograhWidget || isKhushiBuilderVoiceRequest(requestUrl, hostname, req.method),
       allowDograhWidget,
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
       allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam') && isSarvamBrowserSdkReady(),

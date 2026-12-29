@@ -67,6 +67,6 @@ export function localGuideIntent(question: string, current: GuideStage): {stage:
 export function safeGuideQuestion(value: unknown): string {
  if(typeof value !== 'string') return '';
  const q=value.trim();
- if(!q || q.length>240 || /[\u0000-\u001f\u007f]|https?:\/\/|www\.|\b\d{6,}\b|(?:\d[\s-]*){8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:api.?key|password|passcode|otp|upi.?pin|card.?number|secret|token|पासवर्ड|ओटीपी|पिन)\s*[:=]/i.test(q))return '';
+ if(!q || q.length>240 || /[\u0000-\u001f\u007f]|https?:\/\/|www\.|\b\d{6,}\b|(?:\d[\s-]*){8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:api.?key|password|passcode|otp|upi.?pin|card.?number|secret|token|पासवर्ड|ओटीपी|पिन)(?:\s*[:=]|\s+\S+)/i.test(q))return '';
  return q;
 }

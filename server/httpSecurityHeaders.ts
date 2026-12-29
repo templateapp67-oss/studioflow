@@ -10,4 +10,5 @@ export {
   PERMISSIONS_POLICY,
   securityHeaders,
   isDograhLandingRequest,
+  isKhushiBuilderVoiceRequest,
 } from './httpSecurityHeadersShared.js';
