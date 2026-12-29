@@ -78,6 +78,7 @@ const validLead = {
   city: 'Jaipur',
   consent: true,
   website: '',
+  idempotencyKey: 'lead-valid-1',
 };
 
 async function call(body: unknown, method = 'POST') {
@@ -115,7 +116,9 @@ try {
   assert.equal(result.status, 201, 'A stored lead answers 201');
   assert.equal(result.body.ok, true, 'A stored lead answers ok:true');
   assert.ok(result.body.requestId, 'The response carries a request id');
-  assert.equal(upstreamCalls.length, 1, 'Exactly one upstream call is made');
+  // Two upstream calls: the lead POST, then the CRM delivery-state PATCH that
+  // runs because the submission carries an idempotency key.
+  assert.equal(upstreamCalls.length, 2, 'The lead POST and the delivery-state PATCH are made');
   assert.equal(budgetCalls.length, 1);
   assert.match(budgetCalls[0].p_bucket_key, /^[a-f0-9]{64}$/);
   assert.equal(budgetCalls[0].p_bucket_key, createHash('sha256').update('demo-lead-test-salt:192.0.2.7').digest('hex'));
@@ -158,9 +161,15 @@ try {
     NEXORA_PRIVACY_NOTICE_VERSION,
     'The stored lead is stamped with the version of the notice the visitor actually read',
   );
-  assert.equal(sent.payload.idempotency_key, null, 'No idempotency key is invented when the caller sends none');
+  assert.equal(sent.payload.idempotency_key, 'lead-valid-1', 'The caller idempotency key is forwarded to the lead store');
   assert.equal(sent.headers.Authorization, 'Bearer service-role-test-key', 'The fallback uses the trusted server credential, never sent to the browser');
   assert.ok(!JSON.stringify(result.body).includes('service-role-test-key'), 'The server credential is not returned to the browser');
+
+  /* --- 1a. A submission without an idempotency key is rejected ------------ */
+  const noKey = await call({ ...validLead, idempotencyKey: undefined });
+  assert.equal(noKey.status, 400, 'A submission without an idempotency key answers 400');
+  assert.equal(budgetCalls.length, 0, 'No rate-limit budget is spent on a keyless submission');
+  assert.equal(upstreamCalls.length, 0, 'A keyless submission never reaches the lead store');
 
   /* --- 1b. A retry carries its idempotency key ----------------------------- */
   upstream = { status: 200, body: { ok: true } };

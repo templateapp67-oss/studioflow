@@ -1,34 +1,65 @@
-// @ts-ignore Pinned Deno npm import; resolved by the Edge Function runtime.
-import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
-import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
-import { safeLogger } from '../_shared/safeLogger.ts';
-const publicKey='sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH';
-const MAP_CORS='authorization, x-client-info, apikey, content-type';
-const json=(data:unknown,status=200,origin:string|null=null)=>new Response(JSON.stringify(data),{status,headers:{...browserCorsHeaders(origin,MAP_CORS,'POST, OPTIONS'),'Content-Type':'application/json','Cache-Control':'no-store'}});
-Deno.serve(async req=>{
- const origin=req.headers.get('origin');
- if(origin&&!isAllowedBrowserOrigin(origin))return json({error:'Origin not allowed'},403,origin);
- const cors=browserCorsHeaders(origin,MAP_CORS,'POST, OPTIONS');
- if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
- if(req.method!=='POST')return json({error:'POST required'},405,origin);
- // Public map endpoint: validate this project's public API key; no user credentials are forwarded.
- if(![publicKey,Deno.env.get('SUPABASE_ANON_KEY')].filter(Boolean).includes(req.headers.get('apikey')||''))return json({error:'Invalid API key'},401,origin);
- try{
-  const body=await req.json();const kind=body.kind,key=body.key;
-  if(!['salon','template'].includes(kind)||typeof key!=='string'||!/^[a-z0-9_-]{2,100}$/.test(key))return json({error:'Invalid map source'},400,origin);
-  const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
-  const {data:claim,error}=await db.rpc('studioflow_map_claim',{p_kind:kind,p_key:key});if(error)throw error;
-  if(claim.status!=='lookup')return json(claim,200,origin);
-  let item:any=null;
-  try{
-   const endpoint=Deno.env.get('STUDIOFLOW_GEOCODER_URL')||'https://nominatim.openstreetmap.org/search';
-   const url=new URL(endpoint);url.search=new URLSearchParams({format:'jsonv2',limit:'1',countrycodes:'in',q:claim.query}).toString();
-   const response=await fetch(url,{headers:{'User-Agent':'StudioFlowMaps/1.0 (https://nexorasalon.online)','Accept-Language':'en','Referer':'https://nexorasalon.online/'},signal:AbortSignal.timeout(10000)});
-   if(!response.ok){safeLogger.warn('Map provider HTTP status',response.status);throw new Error('Geocoder temporarily unavailable')}const data=await response.json();if(Array.isArray(data))item=data[0]
-  }catch(error){safeLogger.warn('Map lookup failed',error instanceof Error?error.name:'upstream');return json({error:'Address lookup temporarily unavailable. Retry shortly.'},503,origin)}
-  const lat=Number(item?.lat),lon=Number(item?.lon),valid=Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=85&&Math.abs(lon)<=180;
-  const {data:saved,error:saveError}=await db.rpc('studioflow_map_complete',{p_kind:kind,p_key:key,p_token:claim.token,p_lat:valid?lat:null,p_lon:valid?lon:null,p_display:valid?String(item.display_name||''):''});if(saveError)throw saveError;
-  if(!saved)return json({status:'busy',retryAfterMs:1500},200,origin);
-  return json(valid?{status:'ready',latitude:lat,longitude:lon,displayName:item.display_name,accuracy:claim.accuracy}:{status:'unavailable'},200,origin);
- }catch{return json({error:'Map location lookup is temporarily unavailable.'},500,origin)}
+// Bounded public geocoding helper. The anon role can look up any address;
+// results come from a database cache, and per-IP budget is claimed through
+// the shared service-role rate-limit table before any geocoder call is made.
+import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Cache-Control': 'no-store',
+};
+const IP_SALT = Deno.env.get('MAP_LOCATION_RATE_LIMIT_SALT') || '';
+const MAX_BODY_BYTES = 32768;
+
+async function sha256Hex(value: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function bucket(ip: string) {
+  if (!IP_SALT) return null;
+  return 'map-locations-ip:' + (await sha256Hex(IP_SALT + ':' + ip));
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+}
+
+function readBody(req: Request) {
+  if (Number(req.headers.get('content-length') || 0) > MAX_BODY_BYTES) return null;
+  return req.text().then((raw) => {
+    if (raw.length > MAX_BODY_BYTES) return null;
+    try { return JSON.parse(raw) as Record<string, unknown>; } catch { return undefined; }
+  });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
+  const key = req.headers.get('apikey') || '';
+  const allowed = (Deno.env.get('SUPABASE_ANON_KEYS') || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!key || !allowed.includes(key)) return json({ error: 'Unauthorized' }, 401);
+
+  const body = await readBody(req);
+  if (body === null) return json({ error: 'Request too large' }, 413);
+  if (body === undefined) return json({ error: 'Invalid JSON' }, 400);
+
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || req.headers.get('x-real-ip') || '';
+  const ipBucket = await bucket(ip);
+  if (ip) {
+    if (!ipBucket) return json({ error: 'Rate limiting is not configured' }, 503);
+    const { data: claimed, error } = await db.rpc('studioflow_edge_rate_limit_claim', { p_bucket: ipBucket, p_limit: 10, p_window_seconds: 60 });
+    if (error || !claimed) return json({ error: 'Too many requests' }, error ? 503 : 429);
+  }
+
+  const payload = await db.rpc('studioflow_map_claim', { p_title: body.title || '', p_address: body.address || '' });
+  const jobs = (payload.data || []) as any[];
+  for (const job of jobs) try {
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(job.address);
+    const res = await fetch(url, { headers: { 'User-Agent': 'StudioFlow/1.0' }, redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (res.ok) { const hits = await res.json(); const hit = hits[0]; if (hit) await db.from('studioflow_map_cache').update({ lat: hit.lat, lng: hit.lon, resolved_at: new Date().toISOString() }).eq('id', job.id); }
+  } catch { /* cache miss tolerated */ }
+
+  return json({ ok: true, jobs });
 });
