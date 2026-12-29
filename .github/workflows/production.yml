@@ -432,24 +432,6 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
         run: supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
-      # Code-only main pushes may deploy this Edge Function only after the
-      # production migration history, schema parity and migration dry-run passed.
-      # A push that changes executable SQL remains blocked for the protected
-      # manual apply_and_deploy workflow; no migration is applied by this step.
-      - name: Deploy changed map-location Edge Function (code-only main push)
-        if: >-
-          github.ref == 'refs/heads/main' &&
-          github.event_name == 'push' &&
-          needs.ci.result == 'success' &&
-          needs.changes.outputs.migrations_changed == 'false' &&
-          needs.changes.outputs.map_locations_function_changed == 'true' &&
-          steps.supabase_credentials.outputs.configured == 'true' &&
-          steps.migration_history.outputs.pending_migrations == '0'
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
-        run: supabase functions deploy studioflow-map-locations --remote="$SUPABASE_PROJECT_REF" --use-api --yes
-
       # A manual apply must never sweep in migrations that remain on the
       # explicit owner-review hold. The history verifier counts both supplemental
       # pending entries and unapproved restored-history release entries; only a
@@ -535,6 +517,25 @@ jobs:
           studioflow-welcome-whatsapp studioflow-tawk-connect
           studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
+      # Code-only main pushes may deploy this Edge Function only after the
+      # production migration history, schema parity and migration dry-run passed.
+      # A push that changes executable SQL remains blocked for the protected
+      # manual apply_and_deploy workflow; no migration is applied by this step.
+      - name: Deploy changed map-location Edge Function (code-only main push)
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          github.event_name == 'push' &&
+          needs.ci.result == 'success' &&
+          needs.changes.outputs.migrations_changed == 'false' &&
+          needs.changes.outputs.map_locations_function_changed == 'true' &&
+          steps.supabase_credentials.outputs.configured == 'true' &&
+          steps.migration_history.outputs.pending_migrations == '0'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
+        run: supabase functions deploy studioflow-map-locations --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
 
       - name: Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)
         if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
