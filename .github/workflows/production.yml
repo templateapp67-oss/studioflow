@@ -625,7 +625,6 @@ jobs:
       (
         (github.event_name == 'push' &&
           needs.deploy_subscription_function.result == 'success' &&
-          needs.deploy_map_locations_function.result == 'success' &&
           needs.changes.outputs.migrations_changed == 'false' &&
           needs.migrate.result == 'success' &&
           needs.migrate.outputs.pending_migrations == '0') ||
