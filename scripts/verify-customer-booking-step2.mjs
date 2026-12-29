@@ -29,6 +29,12 @@ assert.match(layout, /\.cr-time-slot-dialog \.cr-fast-date-more>input\{[^}]*posi
 assert.match(layout, /\.cr-zip-ui \.cr-booking-dialog\.cr-booking-flow-dialog\{[^}]*display:flex!important/s, 'high-specificity booking layout must override legacy :has(progress) rules');
 assert.match(layout, /\.cr-zip-ui \.cr-booking-dialog\.cr-booking-flow-dialog>\.cr-dialog-content\{[^}]*flex:1 1 0px!important/s, 'modal body must shrink into the bounded scroll area');
 assert.match(layout, /\.cr-zip-ui \.cr-booking-dialog\.cr-booking-flow-dialog>\.cr-dialog-footer\{/s, 'footer must remain a sibling of the scroll body');
+assert.match(layout, /\.cr-booking-dialog\.cr-booking-flow-dialog\{[^}]*display:flex!important/s, 'shared modal layout must apply independently of salon-template wrapper classes');
+assert.match(layout, /\.cr-booking-dialog\.cr-booking-flow-dialog>\.cr-dialog-content\{[^}]*visibility:visible!important/s, 'shared scroll body must not remain hidden by inherited template animation/visibility state');
+assert.match(layout, /\.cr-booking-dialog\.cr-booking-flow-dialog>\.cr-dialog-content>\.cr-selection-panel\{[^}]*opacity:1!important/s, 'active services/time-slot panel must be visibly rendered');
+assert.match(layout, /\.cr-booking-dialog\.cr-booking-flow-dialog \.cr-service\{[^}]*opacity:1!important/s, 'service cards must not inherit a stuck invisible animation state');
+assert.match(layout, /\.cr-booking-dialog\.cr-booking-flow-dialog \.cr-service>button\{[^}]*min-height:40px/s, 'service Add actions must remain visible and tappable');
+
 assert.match(branchSlots, /sum\(greatest\(1,coalesce\(nullif\(s->>'durationMinutes'/, 'server RPC must derive combined duration from selected published service IDs');
 assert.match(branchSlots, /slot\+total_minutes\*interval '1 minute'/, 'the computed duration must constrain available slot end time');
 
