@@ -93,9 +93,46 @@ try {
   // The third migration must restore its guards after the first is replayed.
   await setup.query(bookingRepair); await setup.query(inkRepair); await setup.query(crossLedgerRepair);
   await setup.query(advanceDepositRepair); await setup.query(advanceDepositRepair);
-  await setup.query(sqlFile('supabase/migrations/20261228090000_studioflow_universal_staff_availability_blocks.sql'));
-  await setup.query(sqlFile('supabase/migrations/20261228090000_studioflow_universal_staff_availability_blocks.sql'));
   console.log('PASS: installation refuses unreviewed active rows, snapshot collisions and function drift; failures roll back atomically.');
+  // Reproduce the permissive legacy policy drift before applying the targeted
+  // privacy/MFA migrations, then exercise the published availability RPC path.
+  await setup.query(`
+    alter table public.staff_schedules enable row level security;
+    alter table public.staff_services enable row level security;
+    create policy staff_schedules_public_read on public.staff_schedules
+      for select to anon,authenticated using(true);
+    create policy staff_services_public_read on public.staff_services
+      for select to anon,authenticated using(true);
+    create policy staff_schedules_owner_test on public.staff_schedules
+      for all to authenticated
+      using(exists(select 1 from public.staff st join public.salons sa on sa.id=st.salon_id
+        where st.id=staff_schedules.staff_id and sa.owner_id=auth.uid()))
+      with check(exists(select 1 from public.staff st join public.salons sa on sa.id=st.salon_id
+        where st.id=staff_schedules.staff_id and sa.owner_id=auth.uid()));
+    create policy staff_services_owner_test on public.staff_services
+      for all to authenticated
+      using(exists(select 1 from public.staff st join public.salons sa on sa.id=st.salon_id
+        where st.id=staff_services.staff_id and sa.owner_id=auth.uid()))
+      with check(exists(select 1 from public.staff st join public.salons sa on sa.id=st.salon_id
+        where st.id=staff_services.staff_id and sa.owner_id=auth.uid()));
+    create policy staff_schedules_service_test on public.staff_schedules
+      for all to service_role using(true) with check(true);
+    create policy staff_services_service_test on public.staff_services
+      for all to service_role using(true) with check(true);
+    grant select on public.staff_schedules,public.staff_services to public,anon,authenticated,service_role;
+    grant select on public.staff,public.salons to authenticated;
+
+    create or replace function studioflow_private.mfa_session_allowed()
+      returns boolean language sql stable security definer set search_path=''
+      as \$\$ select coalesce(current_setting('request.jwt.claim.aal',true)='aal2',false) \$\$;
+    create policy studioflow_verified_mfa on public.studioflow_payment_orders
+      as permissive for all to authenticated
+      using((select studioflow_private.mfa_session_allowed()))
+      with check((select studioflow_private.mfa_session_allowed()));
+    create policy studioflow_payment_orders_service_test on public.studioflow_payment_orders
+      for all to service_role using(true) with check(true);
+  `);
+
   // Run the four prerequisite migrations in the exact release dependency order.
   for (const migration of [
     '20261227170000_studioflow_website_booking_idempotency.sql',
@@ -105,6 +142,9 @@ try {
   ]) {
     await setup.query(sqlFile(`supabase/migrations/${migration}`));
   }
+  // Verify the availability repair can be replayed only after its prerequisites,
+  // before the later booking lifecycle migration extends the write guards.
+  await setup.query(sqlFile('supabase/migrations/20261228090000_studioflow_universal_staff_availability_blocks.sql'));
   assert.equal((await setup.query("select to_regprocedure('studioflow_private.book(text,jsonb)') is not null present")).rows[0].present, true, 'website booking idempotency migration applied');
   assert.equal((await setup.query("select has_table_privilege('anon','public.staff_schedules','select') present")).rows[0].present, false, 'raw staff schedules remain private from anon');
   assert.equal((await setup.query("select permissive='RESTRICTIVE' present from pg_policies where schemaname='public' and tablename='studioflow_payment_orders' and policyname='studioflow_verified_mfa'")).rows[0].present, true, 'payment-order MFA policy is restrictive');
@@ -183,49 +223,6 @@ try {
   await setup.query(matchDefinition(android,/create or replace function studioflow_android_private\.reschedule\([\s\S]*?\$function\$\s*;/i,'Android reschedule'));
   const addons=sqlFile('supabase/migrations/20261117130000_reconcile_template15_multiservice_booking.sql');
   await setup.query(matchDefinition(addons,/create or replace function studioflow_private\.book_with_addons\(p_slug text,p_request jsonb\)[\s\S]*?end \$\$;/i,'website add-ons'));
-
-  // Reproduce the permissive legacy policy drift before applying the targeted
-  // privacy/MFA migrations, then exercise the published availability RPC path.
-  await setup.query(`
-    alter table public.staff_schedules enable row level security;
-    alter table public.staff_services enable row level security;
-    create policy staff_schedules_public_read on public.staff_schedules
-      for select to anon,authenticated using(true);
-    create policy staff_services_public_read on public.staff_services
-      for select to anon,authenticated using(true);
-    create policy staff_schedules_owner_test on public.staff_schedules
-      for all to authenticated
-      using(exists(select 1 from public.staff st join public.salons sa on sa.id=st.salon_id
-        where st.id=staff_schedules.staff_id and sa.owner_id=auth.uid()))
-      with check(exists(select 1 from public.staff st join public.salons sa on sa.id=st.salon_id
-        where st.id=staff_schedules.staff_id and sa.owner_id=auth.uid()));
-    create policy staff_services_owner_test on public.staff_services
-      for all to authenticated
-      using(exists(select 1 from public.staff st join public.salons sa on sa.id=st.salon_id
-        where st.id=staff_services.staff_id and sa.owner_id=auth.uid()))
-      with check(exists(select 1 from public.staff st join public.salons sa on sa.id=st.salon_id
-        where st.id=staff_services.staff_id and sa.owner_id=auth.uid()));
-    create policy staff_schedules_service_test on public.staff_schedules
-      for all to service_role using(true) with check(true);
-    create policy staff_services_service_test on public.staff_services
-      for all to service_role using(true) with check(true);
-    grant select on public.staff_schedules,public.staff_services to public,anon,authenticated,service_role;
-    grant select on public.staff,public.salons to authenticated;
-
-    create or replace function studioflow_private.mfa_session_allowed()
-      returns boolean language sql stable security definer set search_path=''
-      as \$\$ select coalesce(current_setting('request.jwt.claim.aal',true)='aal2',false) \$\$;
-    create policy studioflow_verified_mfa on public.studioflow_payment_orders
-      as permissive for all to authenticated
-      using((select studioflow_private.mfa_session_allowed()))
-      with check((select studioflow_private.mfa_session_allowed()));
-    create policy studioflow_payment_orders_service_test on public.studioflow_payment_orders
-      for all to service_role using(true) with check(true);
-  `);
-
-  await setup.query(sqlFile('supabase/migrations/20261227170000_studioflow_website_booking_idempotency.sql'));
-  await setup.query(sqlFile('supabase/migrations/20261227171000_nexora_staff_schedule_privacy.sql'));
-  await setup.query(sqlFile('supabase/migrations/20261227172000_studioflow_payment_orders_mfa_policy_reconcile.sql'));
 
   await setup.query(`grant execute on function studioflow_private.book_with_addons(text,jsonb),
     studioflow_android_private.book(text,jsonb,date,text,text,text,text,text,uuid),
@@ -364,8 +361,8 @@ try {
     clientName:'Test Customer',clientPhone:'9876543210',...overrides,
   });
   const websiteRpc=(c,request)=>c.query('select public.studioflow_branch_book($1,$2) value',['race-salon',JSON.stringify(request)]);
-  const web=(c,time,stylist='one')=>websiteRpc(c,websiteRequest(crypto.randomUUID(),time,stylist));
-  const web=(c,time,stylist='one',request=crypto.randomUUID())=>c.query('select public.studioflow_branch_book($1,$2) value',['race-salon',JSON.stringify({serviceId:'cut',stylistId:stylist,date,time,branchId,requestId:request,clientName:'Test Customer',clientPhone:'9876543210'})]);
+  // One helper supports both fresh requests and explicit retry IDs.
+  const web=(c,time,stylist='one',request=crypto.randomUUID())=>websiteRpc(c,websiteRequest(request,time,stylist));
   const androidBook=(c,time,stylist='one',request=crypto.randomUUID())=>c.query('select public.studioflow_branch_android_book($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) value',['race-salon','["cut"]',date,time,stylist,'Test Customer','9876543210','',request,branchId]);
   const clean=async()=>{await setup.query('delete from public.studioflow_android_requests');await setup.query('delete from public.studioflow_payment_orders');await setup.query('delete from public.studioflow_bookings');};
   const count=async()=>Number((await setup.query("select count(*) n from public.studioflow_bookings where status in ('pending','confirmed') and (status='confirmed' or hold_expires_at is null or hold_expires_at>now())")).rows[0].n);
@@ -456,6 +453,7 @@ try {
   assert.ok(Number((await setup.query('select count(*) n from public.studioflow_payment_orders')).rows[0].n)>0,
     'service-role payment worker can still read its private payment-order ledger');
   await setup.query('reset role');
+  await setup.query("select set_config('request.jwt.claim.sub','',false)");
   console.log('PASS: anon/authenticated cannot read payment orders, MFA policy is RESTRICTIVE, and service_role ACLs remain intact.');
 
   // The Section 02 idempotency checks intentionally leave a website booking.

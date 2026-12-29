@@ -66,10 +66,6 @@ create table public.studioflow_websites(owner_id uuid primary key,slug text uniq
 create table public.studioflow_templates(id text primary key,title text,config jsonb,active boolean,updated_at timestamptz);
 create table public.branches(id uuid primary key default gen_random_uuid(),site_id uuid,name text,city text default '',address text default '',phone text default '',is_active boolean,operating_hours jsonb,created_at timestamptz default now(),updated_at timestamptz default now(),unique(site_id,name),unique(site_id,id));
 create table public.studioflow_staff_branch_schedules(site_id uuid,branch_id uuid,staff_id text,day_of_week text,starts_at time,ends_at time,is_active boolean,updated_at timestamptz default now(),unique(site_id,branch_id,staff_id,day_of_week));
-create table public.salon_staff_attendance_profiles(owner_id uuid,staff_key text,active boolean default true);
-create table public.salon_staff_attendance_shifts(owner_id uuid,staff_key text,weekday smallint,is_weekly_off boolean default false);
-create table public.salon_staff_attendance_records(owner_id uuid,staff_key text,attendance_date date,status text,active_break_started_at timestamptz,check_out timestamptz);
-create table public.salon_staff_leave_requests(owner_id uuid,staff_key text,start_date date,end_date date,status text);
 create table public.organization_members(organization_id uuid,user_id uuid,role text,status text);
 create table public.studioflow_services(owner_id uuid,service_id text,branch_ids uuid[]);
 create table public.studioflow_bookings(id uuid primary key default gen_random_uuid(),owner_id uuid,customer_id uuid,stylist_id text,starts_at timestamptz,ends_at timestamptz,status text,payload jsonb,created_at timestamptz default now(),hold_expires_at timestamptz,branch_id uuid);
