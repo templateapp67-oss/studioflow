@@ -55,12 +55,11 @@ const built = await build({
   }],
 });
 const originalFetch = globalThis.fetch;
+// Keep the fetch stub installed while invoking the registered handler. The
+// module import only registers Deno.serve; the provider request happens later,
+// when each test calls the handler.
 globalThis.fetch = (...args) => globalThis.__mapTestFetch(...args);
-try {
-  await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
-} finally {
-  globalThis.fetch = originalFetch;
-}
+await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
 assert.equal(typeof handler, 'function', 'Deno.serve registers the map handler');
 
 const call = (body, { method = 'POST', headers = {}, rawBody } = {}) => handler(new Request(
@@ -207,4 +206,5 @@ const lastRpc = (name) => state.rpcCalls.filter((entry) => entry.name === name).
 }
 
 assert.equal(state.fromCalls, 0, 'no direct public-table cache access occurs');
+globalThis.fetch = originalFetch;
 console.log('PASS: map runtime validates origin, key, method and body; hashes IP buckets; enforces rate limits; and uses the deployed private-schema map claim/complete RPCs.');
