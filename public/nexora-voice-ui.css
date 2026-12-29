@@ -1,0 +1,14 @@
+/* Dograh's existing native floating launcher owns the call lifecycle. */
+#nexora-plan-assistant-button,
+#nexora-dograh-disclosure,
+#nexora-dograh-error { display: none !important; }
+html[data-nexora-voice-tenant="true"] #nexora-dograh-disclosure { display: block !important; }
+#nexora-voice-status {
+ position:fixed;right:16px;bottom:82px;z-index:2147483000;
+ width:min(290px,calc(100vw - 32px));box-sizing:border-box;
+ padding:10px 12px;border:1px solid #e5e7eb;border-radius:12px;
+ background:#fff;color:#374151;box-shadow:0 4px 18px rgba(15,23,42,.10);
+ font:12px/1.45 system-ui,sans-serif;
+}
+#nexora-voice-status[hidden] { display:none !important; }
+html[data-nexora-voice-tenant="true"] #nexora-voice-status { bottom:180px; }
