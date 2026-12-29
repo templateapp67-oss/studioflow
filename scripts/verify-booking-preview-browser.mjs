@@ -93,6 +93,7 @@ const jaipurSalon = {
 let failNextJaipurSpecialistFetch = false;
 let failNextJaipurSlotFetch = false;
 let emptyJaipurStylistSlots = false;
+const jaipurSlotFixtureRequests = [];
 const jaipurSlots = [
   ['17:30', '05:30 PM'], ['18:00', '06:00 PM'], ['18:30', '06:30 PM'],
   ['19:00', '07:00 PM'], ['19:30', '07:30 PM'],
@@ -193,18 +194,21 @@ try {
         if (url.pathname === '/rest/v1/rpc/studioflow_public_branches' && Object.keys(body).length === 1) {
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
         }
-        if (url.pathname === '/rest/v1/rpc/studioflow_booking_specialists'
-          && Object.keys(body).sort().join(',') === 'p_service_id,p_slug' && body.p_service_id === serviceId) {
+        if ((url.pathname === '/rest/v1/rpc/studioflow_booking_specialists' || url.pathname === '/rest/v1/rpc/studioflow_branch_specialists')
+          && body.p_service_id === serviceId && body.p_slug === jaipurSalon.slug
+          && (url.pathname.endsWith('_branch_specialists') ? typeof body.p_branch === 'string' : Object.keys(body).sort().join(',') === 'p_service_id,p_slug')) {
           if (jaipur && failNextJaipurSpecialistFetch) {
             failNextJaipurSpecialistFetch = false;
             return route.fulfill({ status: 503, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: '57014', message: 'Temporary specialist service failure', details: null, hint: null }) });
           }
           return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ published: true, specialistIds: [stylistId] }) });
         }
-        if (url.pathname === '/rest/v1/rpc/studioflow_android_slots'
-          && Object.keys(body).sort().join(',') === 'p_date,p_services,p_slug,p_stylist'
-          && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date) && ['any', stylistId].includes(body.p_stylist)
-          && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === serviceId) {
+        if ((url.pathname === '/rest/v1/rpc/studioflow_android_slots' || url.pathname === '/rest/v1/rpc/studioflow_branch_android_slots')
+          && body.p_slug === jaipurSalon.slug && /^\d{4}-\d{2}-\d{2}$/.test(body.p_date)
+          && ['any', stylistId].includes(body.p_stylist)
+          && Array.isArray(body.p_services) && body.p_services.length === 1 && body.p_services[0] === serviceId
+          && (url.pathname.endsWith('_branch_android_slots') ? typeof body.p_branch === 'string' : !Object.hasOwn(body, 'p_branch'))) {
+          jaipurSlotFixtureRequests.push({ path: url.pathname, stylist: body.p_stylist, date: body.p_date, branch: body.p_branch || null });
           if (jaipur && failNextJaipurSlotFetch) {
             failNextJaipurSlotFetch = false;
             return route.fulfill({ status: 503, headers: cors, contentType: 'application/json', body: JSON.stringify({ code: '57014', message: 'Temporary availability service failure', details: null, hint: null }) });
@@ -560,7 +564,18 @@ try {
       await modal.getByText(/Temporary availability service failure/).waitFor({ state: 'hidden' });
     }
     // Ensure the previous retry completed before choosing the unavailable specialist.
-    await modal.getByRole('button', { name: 'Select 06:30 PM' }).waitFor({ state: 'visible' });
+    // Report the exact fixture RPCs if the slot response did not reach the UI;
+    // this catches endpoint/argument drift instead of timing out without context.
+    try {
+      await modal.getByRole('button', { name: 'Select 06:30 PM' }).waitFor({ state: 'visible', timeout: 10000 });
+    } catch (error) {
+      console.error('JAIPUR_SLOT_FIXTURE_DIAGNOSTICS', JSON.stringify({
+        requests: jaipurSlotFixtureRequests,
+        rpcCalls: supabaseCalls.filter(call => /studioflow_(?:branch_)?(?:android_slots|booking_specialists|branch_specialists)/.test(call)),
+        modalText: (await modal.innerText()).slice(0, 2400),
+      }));
+      throw error;
+    }
     emptyJaipurStylistSlots = true;
     await modal.getByRole('button', { name: /Jaipur Stylist/ }).click();
     await modal.getByText('No slots available for this date/stylist. Try another date or choose Any available professional.', { exact: true }).waitFor({ state: 'visible' });
