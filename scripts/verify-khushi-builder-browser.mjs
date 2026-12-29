@@ -18,6 +18,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
     let revision=0;
     let draft={profile:{businessName:'',tagline:'',city:'',address:'',subdomain:''},onboardingComplete:false};
     const unexpectedWrites=[];
+    const guideRequests=[];
     const fixtureRequests=[];
     let page;
     let phase='initialization';
@@ -36,7 +37,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         window.__khushiSpeech=[];
         window.__khushiTranscript='Mujhe yahan kya naam add karna hai?';
         class FixtureRecognition {
-          start(){setTimeout(()=>{this.onresult?.({results:[[{transcript:window.__khushiTranscript}]]});this.onend?.();},75);}
+          start(){setTimeout(()=>{const transcript=window.__khushiTranscript;window.__khushiTranscript='';if(transcript)this.onresult?.({results:[[{transcript}]]});this.onend?.();},75);}
           abort(){}
         }
         Object.defineProperty(window,'SpeechRecognition',{value:FixtureRecognition,configurable:true});
@@ -75,6 +76,11 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         if(url.origin!==origin)return route.abort();
         // The exact built app and its real security headers are served by Node.
         // No authenticated API request is sent to a real backend in this test.
+        if(url.pathname==='/api/website-guide'&&method==='POST'){
+          const body=request.postDataJSON();guideRequests.push(body);
+          if(body.conversation==='1')return route.fulfill({status:200,json:{source:'conversation-ai',stage:body.stage,intent:'next',answer:guideRequests.length===1?"Aapke 'Salon name' box mein entry bhari hui hai. Ab tagline check karein.":"Tagline box mein salon ki khaas baat likhein."}});
+          return route.fulfill({status:200,json:{source:'local'}});
+        }
         if(url.pathname.startsWith('/api/')&&url.pathname!=='/api/health'){
           if(/publish|payment|checkout|deposit/i.test(url.pathname)&&method!=='GET')unexpectedWrites.push(url.pathname);
           return route.fulfill({status:200,json:{source:'local'}});
@@ -98,7 +104,14 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await salon.waitFor({timeout:15000});
       assert.equal(await guide.count(),1,'one assistant inside the real wizard');
       phase='single launcher and safe view';
+      assert.equal(await guide.getByTestId('khushi-message-panel').count(),0);
+      assert.equal(await page.evaluate(()=>window.__khushiSpeech.length),0,'no autoplay');
+      const launcher=guide.getByTestId('khushi-launcher');
+      const bounds=await launcher.boundingBox();assert.ok(bounds);
+      await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();await page.mouse.move(bounds.x-90,bounds.y-90,{steps:5});await page.mouse.up();
+      assert.ok((await launcher.boundingBox()).y<bounds.y-40,'launcher moves');
       await guide.getByRole('button',{name:'Talk to Khushi (Live Website Builder Guide)'}).click();
+      assert.equal(await page.evaluate(()=>window.__khushiSpeech.length),0,'opening alone must not autoplay');
       await guide.getByRole('button',{name:'Share safe builder view'}).click();
       // Scroll the actual builder field into the unobscured upper portion.
       await salon.evaluate(el=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-140);});
@@ -120,11 +133,21 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await salon.evaluate(el=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-140);});
       await salon.click();
       phase='simulated speech integration';
+      await guide.getByRole('button',{name:'Minimize messages'}).click();
+      assert.equal(await guide.getByTestId('khushi-message-panel').count(),0);
       await guide.getByRole('button',{name:'Speak & ask Khushi'}).click();
+      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
+      await guide.getByRole('button',{name:'Open messages'}).click();
       await guide.getByText(/'Salon name'.*bhari hui/i).waitFor({timeout:10000});
       await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
-      assert.equal(await salon.inputValue(),'Synthetic Khushi Salon','assistant must not edit the field');
+      assert.equal(guideRequests[0].conversation,'1');assert.ok(guideRequests[0].context);assert.ok(!JSON.stringify(guideRequests[0]).includes('Synthetic Khushi Salon'));assert.equal(await salon.inputValue(),'Synthetic Khushi Salon','assistant must not edit the field');
       assert.equal(await guide.getByText(/Synthetic Khushi Salon/).count(),0,'filled value must not enter guide');
+      await page.waitForFunction(()=>!document.querySelector('[data-testid="website-screen-guide"]')?.textContent?.includes('Listening'));
+      await guide.getByLabel('Ask a question about this website').fill('Aur ab kya likhu?');
+      await guide.getByRole('button',{name:'Ask guide'}).click();
+      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('salon ki khaas baat')));
+      assert.equal(guideRequests.length,2);assert.equal(JSON.parse(guideRequests[1].history).length,2);
+      assert.ok(!JSON.stringify(guideRequests[1]).includes('Synthetic Khushi Salon'),'no filled form value in history');
       await guide.getByRole('button',{name:'Stop sharing'}).click();
       assert.equal(await guide.getByRole('button',{name:/Show control .* on builder/}).count(),0);
       assert.deepEqual(unexpectedWrites,[],'no publish, payment or booking actions');

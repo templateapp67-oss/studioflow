@@ -70,3 +70,24 @@ export function safeGuideQuestion(value: unknown): string {
  if(!q || q.length>240 || /[\u0000-\u001f\u007f]|https?:\/\/|www\.|\b\d{6,}\b|(?:\d[\s-]*){8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:api.?key|password|passcode|otp|upi.?pin|card.?number|secret|token|पासवर्ड|ओटीपी|पिन)(?:\s*[:=]|\s+\S+)/i.test(q))return '';
  return q;
 }
+
+/** Session-only bounded conversation history. */
+export type GuideTurn = {role:'user'|'assistant'; text:string};
+export function parseGuideHistory(raw:unknown):GuideTurn[]|null {
+ if(raw===undefined)return [];
+ if(typeof raw!=='string'||raw.length>1600)return null;
+ try{
+   const turns:unknown=JSON.parse(raw);
+   if(!Array.isArray(turns)||turns.length>4)return null;
+   const result:GuideTurn[]=[];
+   for(const turn of turns){
+     if(!turn||typeof turn!=='object'||Object.keys(turn).length!==2||!['user','assistant'].includes(turn.role)||!safeGuideQuestion(turn.text))return null;
+     result.push({role:turn.role,text:safeGuideQuestion(turn.text)});
+   }
+   return result;
+ }catch{return null;}
+}
+export function safeConversationAnswer(value:unknown):string {
+ if(typeof value!=='string')return '';
+ return safeGuideQuestion(value.replace(/\s+/g,' ').trim());
+}

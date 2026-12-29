@@ -65,7 +65,7 @@ assert.match(owner,/guideEnabled && actorRole==='owner' && activeAllowed && curr
 assert.match(app,/guideEnabled=\{!clientPreview&&!archCustomizer&&!vedaCustomizer\}/);
 assert.match(app,/<WebsiteScreenGuide stage="publish"/);
 assert.equal((app.match(/<WebsiteScreenGuide /g)||[]).length,1,'only one preview guide');
-assert.match(server,/app\.post\("\/api\/website-guide", strictBody\(WEBSITE_GUIDE_SCHEMA, \{ maxBytes: 4096 \}\), requireSignedIn, aiLimiters\.websiteGuide/);
+assert.match(server,/app\.post\("\/api\/website-guide", strictBody\(WEBSITE_GUIDE_SCHEMA, \{ maxBytes: 8192 \}\), requireSignedIn, aiLimiters\.websiteGuide/);
 assert.match(server,/isGuideStage\(value\.stage\) && isGuideIntent\(value\.intent\)/);
 assert.match(validator,/export const WEBSITE_GUIDE_SCHEMA/);
 console.log('PASS: 11 onboarding screens, 18 editor screens, owner-only wiring, scoped context, safe local fallback, authenticated bounded AI classification and capture-free privacy boundary.');
@@ -145,3 +145,10 @@ const voicePolicy=Object.values(securityHeaders({allowMicrophone:true})).join(' 
 assert.match(voicePolicy,/microphone=\(self\)/);
 assert.doesNotMatch(voicePolicy,/microphone=\(self "https:\/\/app\.dograh\.com"\)/);
 console.log('PASS: ordered live Next guidance, privacy filter, voice opt-in scope, exact field targeting and no auto-publish.');
+
+import {parseGuideHistory,safeConversationAnswer} from '../src/lib/websiteGuide.ts';
+assert.deepEqual(parseGuideHistory(JSON.stringify([{role:'user',text:'Kaunsa field?'},{role:'assistant',text:'Salon name box.'}])),[{role:'user',text:'Kaunsa field?'},{role:'assistant',text:'Salon name box.'}]);
+for(const value of ['{"role":"user"}','[{"role":"system","text":"test"}]','[{"role":"user","text":"OTP: 1234"}]','[{"role":"user","text":"help","extra":"data"}]'])assert.equal(parseGuideHistory(value),null);
+assert.equal(safeConversationAnswer('Salon name box.'),'Salon name box.');assert.equal(safeConversationAnswer('OTP: 1234'),'');
+assert.match(component,/onPointerMove=\{dragMove\}/);assert.match(component,/Minimize messages/);assert.match(component,/conversation-ai/);assert.match(server,/safeConversationAnswer\(value.answer\)/);
+console.log('PASS: bounded conversation protocol, movable launcher and provider answer path.');
