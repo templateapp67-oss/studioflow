@@ -90,7 +90,7 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
    return snap;
  }
  function shareVisual(){
-   if(!canShare||!visualRoot?.current||isHidden())return;
+   if(!canShare||!visualRoot?.current||isHidden())return false;
    setSharing(true);setNotice('');
    const snap=refreshVisual();
    if(!snap?.layout.length){visualRoot.current.scrollIntoView({block:'start',behavior:'smooth'});setNotice(language==='hi'?'Builder ke fields tak scroll karein, safe view apne aap update hoga.':'Scroll to the builder fields; the safe view updates automatically.');}
@@ -101,6 +101,7 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
       if(chosen&&message){highlighted.current=snap.elements[chosen-1];pulseTarget(highlighted.current);setTarget(chosen);setAnswer(message);setSource('local');}
       else {setQuestion(queued);setAnswer(language==='hi'?'Safe view chalu hai. Jis field ke baare mein poochna hai us par click karein, phir Ask dabayein.':'Safe view is on. Click the field you need help with, then press Ask.');}
    }
+   return true;
  }
  useEffect(()=>{
    if(!open||!sharing||!canShare||!visualRoot?.current)return;
@@ -262,14 +263,20 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
  
   function beginVoice(){
     if(listening||recognition.current){stop();setListening(false);setBusy(false);setNotice('');return;}
-    if(!sharing||!micAvailable){setExpanded(true);setNotice(!sharing?'Pehle Share safe builder view dabayein.':'Microphone access unavailable. Enable builder voice or use a supported browser.');return;}
-    if(busy)return;
-    // Request recognition from the actual button click, before the welcome.
-    // Once permission is granted, pause recognition during Khushi's speech.
-    startMic(true,!greeted.current);
+    if(!micAvailable){setExpanded(true);setNotice('Microphone access unavailable. Enable builder voice or use a supported browser.');return;}
+    if(busy||!canShare||isHidden())return;
+    // The expanded button expressly grants safe field sharing and starts the call.
+    // The minimized control must first expose these consent terms.
+    if(!sharing&&!expanded){setExpanded(true);return;}
+    const newlyShared=!sharing;
+    if(newlyShared&&!shareVisual()){setNotice('Builder view unavailable. Reopen the builder and try again.');return;}
+    // Start recognition within the consent click. React may not yet have
+    // committed sharing=true; a fresh grant always greets, then resumes
+    // from the next render's current sharing state.
+    startMic(true,newlyShared||!greeted.current,newlyShared);
   }
- function startMic(minimize=true,greetOnStart=false){
-   if(!micAvailable||!open||!sharing||!canShare||listening||recognition.current||busy||document.visibilityState==='hidden')return;
+ function startMic(minimize=true,greetOnStart=false,newlyShared=false){
+   if(!micAvailable||!open||(!sharing&&!newlyShared)||!canShare||listening||recognition.current||busy||document.visibilityState==='hidden')return;
    if(resumeTimer.current!==null){window.clearTimeout(resumeTimer.current);resumeTimer.current=null;}
    const browser=window as RecognitionWindow;
    const Constructor=browser.SpeechRecognition||browser.webkitSpeechRecognition;
@@ -306,7 +313,7 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
         <span className="flex items-center gap-1" aria-hidden="true"><span className={'h-3 w-1 rounded-full bg-violet-200 '+(listening||talking?'animate-pulse':'')}/><Mic size={25}/><span className={'h-4 w-1 rounded-full bg-violet-200 '+(listening||talking?'animate-pulse':'')}/></span><span className="text-[11px] font-bold leading-tight">Khushi AI</span><span className="text-[9px] leading-tight">Voice guide</span>
       </button>
       {open&&!expanded&&<div className="flex items-center gap-1 rounded-full border bg-white p-1 shadow-md">
-        <button type="button" disabled={busy} aria-label={listening?'Stop microphone':'Speak & ask Khushi'} title={listening?'Stop microphone':'Speak & ask Khushi'} className={'flex items-center gap-1 rounded-full px-2 py-2 text-xs font-semibold '+(listening?'bg-emerald-100 text-emerald-900':'bg-indigo-100 text-indigo-900')} onClick={beginVoice}><Mic size={17}/>{listening?'Stop':talking?'Speak now':'Talk'}</button>
+        <button type="button" disabled={busy} aria-label={listening?'Stop microphone':sharing?'Speak & ask Khushi':'Open voice call consent'} title={listening?'Stop microphone':sharing?'Speak & ask Khushi':'Open voice call consent'} className={'flex items-center gap-1 rounded-full px-2 py-2 text-xs font-semibold '+(listening?'bg-emerald-100 text-emerald-900':'bg-indigo-100 text-indigo-900')} onClick={beginVoice}><Mic size={17}/>{listening?'Stop':talking?'Speak now':sharing?'Talk':'Start'}</button>
         <button type="button" aria-label="Open messages" title="Open messages" className="rounded-full p-2 text-indigo-800" onClick={()=>setExpanded(true)}><MessageCircle size={17}/></button>
         <button type="button" aria-label="End guide" title="End guide" className="rounded-full p-2 text-slate-600" onClick={close}><X size={16}/></button>
       </div>}
@@ -316,8 +323,9 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
     {open&&expanded&&<div data-testid="khushi-message-panel" className={'fixed z-40 bottom-28 right-3 left-3 sm:left-auto overflow-y-auto rounded-2xl border border-indigo-200 bg-white shadow-xl text-slate-900 '+(large?'sm:w-[430px] max-h-[62dvh]':'sm:w-[320px] max-h-[44dvh]')}>
     <header className="sticky top-0 z-10 border-b bg-white"><div className="flex items-center justify-between gap-2 px-3 py-2"><strong className="text-sm">Khushi · NEXORA</strong><div className="flex gap-1"><button type="button" className="p-2" aria-label={large?'Smaller messages':'Larger messages'} onClick={()=>setLarge(!large)}><Maximize2 size={16}/></button><button type="button" className="p-2" aria-label="Minimize messages" onClick={()=>setExpanded(false)}><Minus size={18}/></button><button type="button" className="p-2" aria-label="Close guide" onClick={close}><X size={18}/></button></div></div>
     <div className="px-3 pb-2">
-      {micPolicyBlocked&&canShare?<button type="button" className="min-h-10 w-full rounded-lg bg-indigo-700 px-2 text-xs font-semibold text-white" onClick={enableBuilderVoice}>Enable builder voice (save first, reload)</button>:<button type="button" aria-label={listening?'Stop microphone':'Speak & ask Khushi'} disabled={busy||!canShare||!micAvailable} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-indigo-700 px-2 text-sm font-semibold text-white disabled:opacity-50" onClick={beginVoice}><Mic size={18}/>{listening?'Stop microphone':talking?'Interrupt & speak':'Start voice call'}</button>}
-      {!sharing&&canShare&&<p className="mt-1 text-xs text-slate-600">Pehle neeche safe builder view share karein.</p>}
+      {micPolicyBlocked&&canShare?<button type="button" className="min-h-10 w-full rounded-lg bg-indigo-700 px-2 text-xs font-semibold text-white" onClick={enableBuilderVoice}>Enable builder voice (save first, reload)</button>:<button type="button" aria-label={listening?'Stop microphone':sharing?'Speak & ask Khushi':'Share safe view & start voice call'} disabled={busy||!canShare||!micAvailable} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-indigo-700 px-2 text-sm font-semibold text-white disabled:opacity-50" onClick={beginVoice}><Mic size={18}/>{listening?'Stop microphone':talking?'Interrupt & speak':sharing?'Start voice call':'Share safe view & start voice call'}</button>}
+      {!sharing&&canShare&&<p className="mt-1 text-xs text-slate-600">Builder ke field labels aur empty/filled status hi share honge. Passwords, entered values, desktop aur dusre tabs nahi.</p>}
+      {notice&&<p className="mt-1 text-xs text-slate-700" role="status">{notice}</p>}
       {!micAvailable&&!micPolicyBlocked&&<p className="mt-1 text-xs text-slate-600">Voice input unavailable. Use Chrome or type.</p>}
     </div></header>
     <div className="space-y-3 p-3">
@@ -353,8 +361,8 @@ export function WebsiteScreenGuide({stage, status = 'ready', visualRoot, stepLab
          <button type="submit" disabled={busy||listening||!question.trim()} className="min-h-11 rounded-lg bg-indigo-700 px-4 text-sm font-semibold text-white disabled:opacity-50">{busy?'Thinking…':'Ask guide'}</button>
        </div>
      </form>
-     {notice&&<p className="text-sm text-amber-900" role="status">{notice}</p>}
      {answer&&<div className="rounded-xl bg-white p-3 text-sm leading-relaxed" aria-live="polite"><p className="mb-2 text-xs font-semibold text-indigo-800">{source==='conversation-ai'?(designSeen?'Khushi · Live AI Vision':'Khushi · Live AI'):source==='visual-ai'?'AI visual-map guidance':source==='ai'?'AI-selected website guidance':'Built-in website guidance'}</p>{answer}<button type="button" className="mt-2 block text-xs font-semibold text-indigo-800 underline" onClick={()=>speak(answer)}>Listen to answer</button></div>}
    </div></div>}
   </section>;
 }
+

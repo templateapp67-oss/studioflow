@@ -175,7 +175,11 @@ console.log('PASS: post-await privacy guard and answer/highlight consistency.');
 assert.match(component,/function indianFemaleVoice/);
 assert.match(component,/utterance\.voice=selected/);
 assert.match(component,/mic\.onstart=\(\)=>/);
-assert.match(component,/startMic\(true,!greeted\.current\)/);
+assert.match(component,/startMic\(true,newlyShared\|\|!greeted\.current,newlyShared\)/);
+assert.match(component,/if\(newlyShared&&!shareVisual\(\)\)/,'one-click call must explicitly grant scoped field sharing before recognition');
+assert.match(component,/Share safe view & start voice call/);
+assert.match(component,/if\(!sharing&&!expanded\)\{setExpanded\(true\);return;\}/,'minimized control must show consent terms first');
 assert.match(component,/onClick=\{shareVisual\}/,'sharing must not auto-start speech');
 assert.match(component,/Voice guide/);
 console.log('PASS: explicit voice call, mic permission before welcome, selected Indian female voice and compact voice controls.');
+

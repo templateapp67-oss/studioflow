@@ -116,6 +116,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       assert.ok((await launcher.boundingBox()).y<bounds.y-40,'launcher moves');
       await guide.getByRole('button',{name:'Talk to Khushi (Live Website Builder Guide)'}).click();
       assert.equal(await page.evaluate(()=>window.__khushiSpeech.length),0,'opening alone must not autoplay');
+      assert.equal(await guide.getByRole('button',{name:'Share safe view & start voice call',exact:true}).count(),1,'initial call button includes consent');
       await guide.getByRole('button',{name:'Share safe builder view'}).click();
       assert.equal(await page.evaluate(()=>window.__khushiSpeech.length),0,'sharing alone must not autoplay');
       assert.equal(await guide.getByRole('button',{name:'Speak & ask Khushi'}).count(),1,'one visible microphone control in expanded panel');
@@ -191,6 +192,13 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await guide.getByLabel('Share visual design (logo, photos, layout)').uncheck();
       await guide.getByRole('button',{name:'Stop sharing'}).click();
       assert.equal(await guide.getByRole('button',{name:/Show control .* on builder/}).count(),0);
+      phase='one-click call after stopping safe view';
+      const priorStarts=await page.evaluate(()=>window.__khushiVoiceEvents.filter(v=>v==='start').length);
+      await guide.getByRole('button',{name:'Share safe view & start voice call',exact:true}).click();
+      await page.waitForFunction(n=>window.__khushiVoiceEvents.filter(v=>v==='start').length>=n+2,priorStarts);
+      await guide.getByRole('button',{name:'Open messages'}).click();
+      assert.equal(await guide.getByRole('button',{name:'Stop sharing',exact:true}).count(),1,'one-click activation granted safe view');
+      await guide.getByRole('button',{name:'Stop sharing',exact:true}).click();
       assert.deepEqual(unexpectedWrites,[],'no publish, payment or booking actions');
       evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,visionActualImagePixels:true,visionPrivatePixelsExcluded:true,actualMicrophoneHardware:false});
     } catch(error) {
@@ -203,3 +211,4 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
   writeFileSync('test-results/qa/khushi-builder-browser.json',JSON.stringify({status:'PASS',evidence},null,2));
   console.log('PASS: Khushi real owner wizard on desktop and mobile; exact live field, empty/filled status, Next, speech transcript and spoken answer integration, no external backend write. Actual redacted artwork pixels were tested with a simulated provider. Hardware microphone and acoustic speech are not tested.');
 }
+
