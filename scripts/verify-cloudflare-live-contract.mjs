@@ -117,6 +117,7 @@ assert.match(workerEntry, /import \{ httpServerHandler \} from 'cloudflare:node'
   'Worker entry uses the supported Cloudflare Node HTTP server adapter');
 assert.ok(!Object.hasOwn(workerConfig, 'limits'), 'Free plan must not request a paid CPU override');
 assert.equal(workerConfig.vars.STUDIOFLOW_RUNTIME_TARGET, 'cloudflare');
+assert.equal(workerConfig.vars.KHUSHI_DOGRAH_LIVE_ENABLED, '1', 'reviewed production release must explicitly enable the live Builder bridge');
 assert.equal(workerConfig.vars.SUPABASE_URL, 'https://zilwgiuiygqqardzutxi.supabase.co');
 
 assert.match(workerEntry, /httpServerHandler/);
