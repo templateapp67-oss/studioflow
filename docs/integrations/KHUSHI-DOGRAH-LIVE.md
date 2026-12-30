@@ -28,3 +28,8 @@ Builder visual inference defaults to `gemini-3.1-flash-lite` (the separate image
 ## Release wiring prepared (not deployed)
 
 The reviewed PR now explicitly carries `KHUSHI_DOGRAH_LIVE_ENABLED=1` in `wrangler.jsonc`, so the existing protected Cloudflare deployment will not accidentally ship a permanently disabled character. This changes only the pending branch, not production. Publish the dedicated Builder workflow 17203 with the reviewed current-screen tool and verify its endpoint plus the existing server-side Gemini configuration before merging. Do not merge this revision until these prerequisites and physical-microphone acceptance have been satisfied. Public workflow 16972 is unaffected.
+
+
+## Field completion and next-step guidance
+
+The safe read response provides named visible empty/filled fields, optional-photo and optional-email flags, a specifically requested field, and the next visible eligible field or exact editor footer action. The public owner profile/photo upload and explicitly marked public salon contact fields are recognized from closed catalog IDs and presence bits, not from the entered contact values. Brand image upload controls report saved-image presence rather than the hidden file chooser's temporary value. Blank/status and next-field questions do not wait for Gemini image inference; design/color questions still use the approved image frame. A missing field in the response may be below the fold; it is not evidence that the field does not exist or that the whole step is complete. User action remains required for every edit and for publishing.

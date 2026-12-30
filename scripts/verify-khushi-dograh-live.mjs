@@ -68,6 +68,35 @@ assert.equal(description.controls[0].label,'Salon name');
 assert.equal(description.controls[0].state,'empty');
 assert.equal(description.nextField,'Salon name');
 
+// Regression: an empty upload is a field, not an unknown action. Public
+// contact labels and presence bits are recognizable, not their actual values.
+const businessLabels=['Salon name','Upload public profile photo','Public owner or artist name','Public business phone','Business WhatsApp for customers','Business email (optional)','Continue / Preview'];
+const businessView={stage:'business',visual:JSON.stringify(businessLabels.map((_,i)=>[1,i*10,0,10,20,0])),
+ context:JSON.stringify({section:1,fields:businessLabels.map((name,i)=>[fields.fieldId(name),i===0?2:i===6?0:1,0]),focus:1})};
+assert.ok(live.parseLiveView(businessView));
+const blanks=live.describeView(businessView,'Kaunse fields blank hain?');
+assert.deepEqual(Array.from(blanks.emptyFields,x=>x.label),businessLabels.slice(1,6));
+assert.equal(blanks.emptyFields[0].optional,true);
+assert.equal(blanks.emptyFields[4].optional,true);
+assert.deepEqual(Array.from(blanks.filledFields),['Salon name']);
+assert.equal(blanks.nextField,'Public owner or artist name');
+assert.match(blanks.nextAction,/Public owner or artist name/);
+assert.equal(live.describeView(businessView,'Image box khaali hai?').targetField,'Upload public profile photo');
+assert.match(live.describeView(businessView,'Image box khaali hai?').fieldAdvice,/khaali/);
+assert.equal(live.describeView(businessView,'Naam daal diya. Ab kya karna hai?').nextField,'Public owner or artist name');
+assert.equal(live.describeView(businessView,'WhatsApp number ka box?').targetField,'Business WhatsApp for customers');
+assert.equal(fields.needsDesignVision('Image box khaali hai?'),false);
+assert.equal(fields.needsDesignVision("What is next?"),false);
+assert.equal(fields.needsDesignVision('Logo ka color kaisa hai?'),true);
+assert.match(blanks.scope,/off screen/);
+const allFilled={...businessView,context:JSON.stringify({section:1,fields:businessLabels.map((name,i)=>[fields.fieldId(name),i===6?0:2,0]),focus:1})};
+assert.equal(live.describeView(allFilled,'Next').nextField,'Continue / Preview');
+
+for(const label of ['Choose template','Logo, colours & hero','About our studio','Services & packages','Team & specialists','Photo gallery','Socials, videos & reels','Location & hours','Booking rules','Sections, menu & reviews','SEO & Social Metadata','Promotions & offers','Loyalty & rewards','Salon policies','Content review','Preview website','Publish & live website']){
+ const field=fields.fieldId('Next: '+label);assert.ok(field,label);
+ const editorView={...view,context:JSON.stringify({section:0,fields:[[field,0,0]],focus:0})};
+ assert.equal(live.describeView(editorView,'Ab kya karna hai?').nextField,'Next: '+label);
+}
 // Vision-only provider failure must not change the live voice model or leak data.
 const models=['gemini-3.1-flash-lite','gemini-3.8-flash'];
 const color='Large red rectangle, white background. Logo ko clear rakhein.';
@@ -103,6 +132,13 @@ const response={locals:{authUser:{id:'owner-A'}},setHeader(){},status(code){this
 await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What color is my logo and what field is next?'}},response);
 assert.equal(output.status,'current');assert.equal(output.controls[0].label,'Salon name');assert.equal(output.designSeen,true);assert.equal(output.designAdvice,color);
 assert.ok(!JSON.stringify(output).includes('owner-A')&&!JSON.stringify(output).includes('designFrame')&&!JSON.stringify(output).includes('a'.repeat(64)));
+// A blank field query must not wait for an unnecessary image-model call.
+current=step(null,{kind:'write',owner:'owner-A',revision:1,view:{...businessView,designFrame:jpegFixture}},1000).next;
+live.registerKhushiLiveRoutes(app,()=>{},store,async()=>{throw new Error('field status must not invoke vision');});
+await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'Image box khaali hai?'}},response);
+assert.equal(output.status,'current');assert.equal(output.designStatus,'not_needed');
+assert.equal(output.targetField,'Upload public profile photo');assert.match(output.fieldAdvice,/khaali/);
+assert.match(output.instruction,/authoritative screen facts/);
 live.registerKhushiLiveRoutes(app,()=>{},store,async()=>{current=next;return {status:'seen',advice:color};});
 await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What color?'}},response);
 assert.equal(output.status,'unavailable');assert.equal(output.designAdvice,undefined);
@@ -221,4 +257,3 @@ assert.ok(policy['Permissions-Policy'].includes('microphone=(self "https://www.n
 assert.match(policy['Content-Security-Policy'],/frame-src[^;]+https:\/\/www\.nexorasalon\.online/);
 assert.doesNotMatch(policy['Content-Security-Policy'].split(';').find(s=>s.includes('script-src ')),/app\.dograh\.com/);
 console.log('PASS: live Dograh scoped session, exact safe fields, fresh revisions, expiry, cross-owner rejection, stop/replay guard and isolated character/call wiring (provider not contacted).');
-

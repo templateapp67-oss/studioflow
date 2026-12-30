@@ -276,7 +276,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <div className="font-display text-sm font-bold">{profile.ownerName || 'Salon Owner'}</div>
                     <div className="text-xs text-gray-500">{profile.ownerRole || 'Founder'}</div>
                   </div>
-                  <label className="text-xs font-bold text-emerald-800 cursor-pointer">
+                  <label data-khushi-field="Upload public profile photo" data-khushi-status={profile.ownerPhotoUrl?.trim()?'filled':'empty'} className="text-xs font-bold text-emerald-800 cursor-pointer">
                     Upload public profile photo
                     <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={async(e)=>{const file=e.target.files?.[0];if(!file)return;try{const url=await uploadSalonImage(file);setProfile(p=>({...p,ownerPhotoUrl:url}));setPhotoError('');}catch(error){setPhotoError(error instanceof Error?error.message:'Photo upload failed');}}} />
                   </label>
@@ -311,7 +311,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div>
                     <label htmlFor="wizard-public-owner" className="font-bold text-gray-700">Public owner or artist name</label>
                     <input
-                      id="wizard-public-owner"
+                      id="wizard-public-owner" data-khushi-field="Public owner or artist name"
                       type="text"
                       maxLength={80}
                       value={profile.ownerName}
@@ -327,7 +327,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div>
                     <label htmlFor="wizard-public-phone" className="font-bold text-gray-700">Public business phone</label>
                     <input
-                      id="wizard-public-phone"
+                      id="wizard-public-phone" data-khushi-field="Public business phone"
                       type="tel"
                       value={profile.phone}
                       onChange={(e) => {
@@ -341,7 +341,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div>
                     <label htmlFor="wizard-public-whatsapp" className="font-bold text-gray-700">Business WhatsApp for customers</label>
                     <input
-                      id="wizard-public-whatsapp"
+                      id="wizard-public-whatsapp" data-khushi-field="Business WhatsApp for customers"
                       type="tel"
                       value={profile.whatsapp}
                       onChange={(e) => {
@@ -356,7 +356,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div className="sm:col-span-2">
                     <label htmlFor="wizard-business-email" className="font-bold text-gray-700">Business email (optional)</label>
                     <input
-                      id="wizard-business-email"
+                      id="wizard-business-email" data-khushi-field="Business email (optional)"
                       type="email"
                       maxLength={254}
                       aria-describedby="wizard-business-email-hint"

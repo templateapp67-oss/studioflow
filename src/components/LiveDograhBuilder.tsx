@@ -100,9 +100,16 @@ export function LiveDograhBuilder(props:Options){
     let scheduled:ReturnType<typeof setTimeout>|undefined;
     const root=visualRoot?.current;
     const upload=async()=>{
-      if(!active.current||document.visibilityState!=='visible'||inFlight.current)return;
+      if(!active.current||document.visibilityState!=='visible')return;
       const current=latest.current;
-      if(lastStage.current===current.stage&&Date.now()-lastWriteAt.current<1800)return;
+      const delay=lastStage.current===current.stage?1800-(Date.now()-lastWriteAt.current):0;
+      // Do not drop a field edit or scroll simply because the last update
+      // is still in flight or inside the write throttle.
+      if(inFlight.current||delay>0){
+        if(scheduled)clearTimeout(scheduled);
+        scheduled=setTimeout(()=>void upload(),Math.max(350,delay));
+        return;
+      }
       const node=current.visualRoot?.current;
       if(!node){stopRef.current();return;}
       const id=session.current;const controller=new AbortController();inFlight.current=controller;
@@ -150,4 +157,3 @@ export function LiveDograhBuilder(props:Options){
     {notice&&<span className="sr-only" role="status">{notice}</span>}
   </section>;
 }
-

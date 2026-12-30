@@ -1,3 +1,4 @@
+import {fieldId} from '../src/lib/builderFieldGuide.ts';
 // Exact-commit browser exercise of the real owner wizard. No real auth, database,
 // recording or external AI provider traffic: only the browser speech boundary
 // is simulated so CI can verify transcript -> contextual answer -> speech output.
@@ -53,7 +54,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
   for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
     const context = await browser.newContext({viewport, serviceWorkers:'block'});
     let revision=0;
-    let draft={profile:{businessName:'',tagline:'',city:'',address:'',subdomain:''},onboardingComplete:false};
+    let draft={profile:{businessName:'',tagline:'',city:'',address:'',subdomain:'',ownerPhotoUrl:'',ownerName:'',phone:'',whatsapp:'',email:''},onboardingComplete:false};
     const unexpectedWrites=[];
     const guideRequests=[];
     const fixtureRequests=[];
@@ -205,6 +206,35 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       const afterStop=guideRequests.length;
       await page.waitForTimeout(350);
       assert.equal(guideRequests.length,afterStop,'no request after stop');
+      phase='public photo and contact status in real wizard';
+      // Each control is scrolled into view, including on a narrow mobile viewport.
+      for(const [label,selector,state] of [
+        ['Upload public profile photo','label[data-khushi-field="Upload public profile photo"]',1],
+        ['Public business phone','#wizard-public-phone',2],
+        ['Business WhatsApp for customers','#wizard-public-whatsapp',1],
+        ['Business email (optional)','#wizard-business-email',2],
+        ['Public owner or artist name','#wizard-public-owner',1],
+      ]){
+        const control=page.locator(selector);await control.scrollIntoViewIfNeeded();
+        if(label==='Public business phone')await control.fill('9876543210');
+        else if(label==='Business email (optional)')await control.fill('private-value@example.invalid');
+        else if(label!=='Upload public profile photo')await control.fill('');
+        await control.evaluate(el=>el.scrollIntoView({block:'center'}));
+        const before=guideRequests.length;
+        await launcher.click();
+        await page.waitForFunction(()=>typeof window.__khushiFeed==='function'&&document.querySelector('[data-testid="website-screen-guide"]')?.getAttribute('data-voice-state')==='listening');
+        await page.evaluate(()=>window.__khushiFeed('Which fields are blank?'));
+        for(let tries=0;guideRequests.length===before&&tries<100;tries++)await page.waitForTimeout(100);
+        // The conversation may start with a welcome request; inspect the latest
+        // request for the real visible control's closed catalog ID and status.
+        const fieldRequest=guideRequests.slice(before).at(-1);
+        assert.ok(fieldRequest?.context,label+' must be captured');
+        assert.ok(JSON.parse(fieldRequest.context).fields.some(f=>f[0]===fieldId(label)&&f[1]===state),label+' exact live status');
+        assert.doesNotMatch(JSON.stringify(fieldRequest),/9876543210|private-value@example\.invalid/);
+        await page.waitForFunction(()=>typeof window.__khushiFeed==='function');
+        await launcher.click();
+        await page.waitForFunction(()=>document.querySelector('[data-testid="khushi-launcher"]')?.getAttribute('aria-pressed')==='false');
+      }
       assert.deepEqual(unexpectedWrites,[],'no publish, payment or booking actions');
       evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,visionActualImagePixels:true,visionPrivatePixelsExcluded:true,actualMicrophoneHardware:false});
     } catch(error) {
@@ -217,4 +247,3 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
   writeFileSync('test-results/qa/khushi-builder-browser.json',JSON.stringify({status:'PASS',evidence},null,2));
   console.log('PASS: Khushi real owner wizard on desktop and mobile; exact live field, empty/filled status, Next, speech transcript and spoken answer integration, no external backend write. Actual redacted artwork pixels were tested with a simulated provider. Hardware microphone and acoustic speech are not tested.');
 }
-
