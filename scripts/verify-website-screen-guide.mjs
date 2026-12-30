@@ -186,7 +186,10 @@ assert.match(component,/h-14 w-14/);
 console.log('PASS: explicit voice call, mic permission before welcome, selected Indian female voice and compact voice controls.');
 
 // Whole-page checks are model based, not a scan of just the viewport.
-const {builderStepMissing,stepCompletion}=await import('../src/lib/builderStepCompletion.ts');
+// The CLI suite is launched by plain Node; use the installed TS loader for
+// the application module's extensionless TypeScript imports, not runner flags.
+const {tsImport}=await import('tsx/esm/api');
+const {builderStepMissing,stepCompletion}=await tsImport('../src/lib/builderStepCompletion.ts',import.meta.url);
 const profile={businessName:'Salon',ownerPhotoUrl:'/templates/photo.png',ownerName:'Owner',phone:'9876543210',whatsapp:'9876543210',email:'',city:'Jaipur',address:'Test street',tagline:'Tagline',about:'Story',logoUrl:'/templates/logo.png',photoGallery:[{url:'/templates/gallery.png'}],subdomain:'salon-test',serviceCatalogueInitialized:true};
 const data={profile,services:[],stylists:[]};
 assert.deepEqual(builderStepMissing('wizard',3,data),[]);
