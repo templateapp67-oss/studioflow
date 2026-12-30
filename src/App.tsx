@@ -70,6 +70,8 @@ import { readGoogleOAuthIntent, clearGoogleOAuthIntent, isNewGoogleAccount, type
 import { cleanGoogleSignupValues, googleSignupWhatsApp, missingGoogleSignupFields, type GoogleSignupValues } from './lib/googleProfileCompletion';
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, OwnerSignupNameConflict } from './lib/ownerSignupNames';
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
+import {CustomerRegistrationGuard} from './components/CustomerRegistrationGuard';
+import {completeRegistration,registrationPending,registrationUiEnabled} from './lib/customerRegistrationOtp';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
 import { CUSTOMER_APP_PUBLIC_PATH, isCustomerAppPath } from './lib/customerApp';
 
@@ -241,7 +243,7 @@ function Application() {
  const [googleOAuthMessage,setGoogleOAuthMessage]=useState('');
  const [googleOAuthRetry,setGoogleOAuthRetry]=useState(0);
  // Details a Google sign-up still owes before the profile can be written.
- const [googleProfileGate,setGoogleProfileGate]=useState<{intent:GoogleOAuthIntent;values:GoogleSignupValues}|null>(null);
+ const [googleProfileGate,setGoogleProfileGate]=useState<{intent:GoogleOAuthIntent;values:GoogleSignupValues;registration?:boolean}|null>(null);
  const [googleGateBusy,setGoogleGateBusy]=useState(false);
  const [googleGateError,setGoogleGateError]=useState('');
  useEffect(()=>{
@@ -305,6 +307,12 @@ function Application() {
   let active=true;
   setGoogleOAuthStatus('processing');setGoogleOAuthMessage('');
   void (async()=>{
+   if(registrationUiEnabled&&intent.role==='customer'&&await registrationPending()){
+    const values=cleanGoogleSignupValues({fullName:intent.fullName||String(session.user.user_metadata?.full_name||session.user.user_metadata?.name||''),dateOfBirth:intent.dateOfBirth,whatsappNumber:intent.whatsappNumber});
+    clearOAuthIntent();
+    if(active){setGoogleProfileGate({intent,values,registration:true});setGoogleOAuthStatus('incomplete');setGoogleOAuthMessage('');}
+    return;
+   }
    if(intent.mode==='signup'){
     // OAuth may return an existing Google identity even from the Sign up tab.
     // Only populate profile fields when Supabase created the auth user after
@@ -460,9 +468,11 @@ function Application() {
    initial={gate.values}
    busy={googleGateBusy}
    error={googleGateError}
-   onSubmit={async values=>{
+   registrationKind={gate.registration?'google':undefined}
+   onSubmit={async (values,proof)=>{
     setGoogleGateBusy(true);setGoogleGateError('');
     try{
+     if(gate.registration&&await registrationPending())await completeRegistration({kind:'google',phone:googleSignupWhatsApp(values)},proof,values.fullName,values.dateOfBirth);
      await applyGoogleSignupProfile(gate.intent,values,session?.user?.id||'');
      trackNexoraFunnel('form_completion', { form_type: 'account_signup', auth_method: 'google', outcome: 'profile_completed' });
      clearGoogleOAuthIntent();
@@ -485,8 +495,8 @@ function Application() {
  if(googleOAuthStatus==='error')return <main className="min-h-screen flex items-center justify-center bg-[#f9f9ff] px-4"><section className="workspace-card w-full max-w-lg"><h1 className="text-2xl font-bold mb-2">Finish Google sign-in</h1><p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-amber-900">{googleOAuthMessage}</p><div className="flex flex-wrap gap-3"><button className="primary-action" onClick={()=>setGoogleOAuthRetry(n=>n+1)}>Retry</button><button className="secondary-action" onClick={()=>void supabase.auth.signOut({scope:'local'})}>Sign out</button></div></section></main>;
  if(recovery&&session)return <AuthPage recovery onRecovered={()=>{setRecovery(false);setRetry(r=>r+1);}} />;
  if(customerApp&&!authReady)return <Loading text="Opening Nexora…" />;
- if(inviteEntry&&!recovery)return <CustomerInvitePage session={session}/>;
- if(customerApp)return <CustomerApp session={session}/>;
+ if(inviteEntry&&!recovery)return <CustomerRegistrationGuard session={session}><CustomerInvitePage session={session}/></CustomerRegistrationGuard>;
+ if(customerApp)return <CustomerRegistrationGuard session={session}><CustomerApp session={session}/></CustomerRegistrationGuard>;
  // The device-pairing deep link (/notifications/#connect=<64 hex>) is an app
  // route, not a salon page: it must win over storefront resolution on salon
  // subdomains and over the public homepage for signed-out visitors, otherwise
@@ -500,7 +510,7 @@ function Application() {
   : <Loading text="Restoring your workspace…" />;
  const urlAuthError=readAuthUrlError(location.search,location.hash);
  if(!session)return authEntry?<>{authError&&authError!==urlAuthError&&<p role="alert" className="p-4">{authError}</p>}<AuthPage initialMode={authModeForPath(location.pathname)||undefined} /></>:<PublicHomepage />;
- if(customer)return <CustomerBookings session={session} />;
+ if(customer)return <CustomerRegistrationGuard session={session}><CustomerBookings session={session} /></CustomerRegistrationGuard>;
  if(error)return <main className="p-8"><h1 className="text-2xl font-bold">Account could not load</h1><p role="alert" className="my-4">{error.includes('database') || error.includes('connection') ? 'There was a database connection issue. Please check your internet or try again later.' : error}</p><button className="primary-action" onClick={()=>setRetry(r=>r+1)}>Retry</button><button className="secondary-action ml-3" onClick={()=>void supabase.auth.signOut({scope:'local'})}>Sign out</button><button className="secondary-action ml-3" onClick={()=>{localStorage.removeItem('studioflow_pending_ref');const url=new URL(location.href);url.searchParams.delete('ref');history.replaceState(null,'',url);setSkipReferral(true);setRetry(r=>r+1);}}>Continue without pending referral</button></main>;
  if(!account||account.user_id!==session.user.id)return <AccountLoading profileState={account?'user-mismatch':'loading'} userId={session.user.id} onRetry={()=>setRetry(r=>r+1)} onSignOut={()=>void supabase.auth.signOut({scope:'local'})} />;
  return <AppErrorBoundary resetKey={session.user.id}><Workspace key={session.user.id} session={session} account={account} templates={templates} /></AppErrorBoundary>;

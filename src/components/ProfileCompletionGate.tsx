@@ -8,7 +8,9 @@ import {
   type GoogleSignupValues,
 } from '../lib/googleProfileCompletion';
 import { customerToday } from '../lib/customerBirthDate';
-import { whatsappNational } from '../lib/customerWhatsApp';
+import { whatsappNational, customerWhatsApp } from '../lib/customerWhatsApp';
+import {RegistrationOtpField} from './RegistrationOtpField';
+import {matchingRegistrationProof,type RegistrationProof,type RegistrationKind} from '../lib/customerRegistrationOtp';
 
 /**
  * Blocks the workspace until a new Google account has the details NEXORA
@@ -27,12 +29,14 @@ export function ProfileCompletionGate({
   error = '',
   onSubmit,
   onSignOut,
+  registrationKind,
 }: {
   role: GoogleSignupRole;
   initial?: Partial<GoogleSignupValues>;
   busy?: boolean;
   error?: string;
-  onSubmit: (values: GoogleSignupValues) => void | Promise<void>;
+  onSubmit: (values: GoogleSignupValues,proof?:RegistrationProof) => void | Promise<void>;
+  registrationKind?:Extract<RegistrationKind,'google'|'account'>;
   onSignOut?: () => void | Promise<void>;
 }) {
   const nameId = useId();
@@ -41,6 +45,8 @@ export function ProfileCompletionGate({
   const whatsappId = useId();
   const [values, setValues] = useState<GoogleSignupValues>(() => cleanGoogleSignupValues(initial));
   const [message, setMessage] = useState('');
+  const [proof,setProof]=useState<RegistrationProof|null>(null);
+  const registrationIntent={kind:registrationKind||'account' as const,phone:customerWhatsApp(values.whatsappNumber)||''};
 
   const fields = googleSignupFields(role);
   const needs = (field: keyof GoogleSignupValues) => fields.includes(field);
@@ -61,9 +67,11 @@ export function ProfileCompletionGate({
       setMessage(`Enter your ${GOOGLE_SIGNUP_FIELD_LABELS[missing[0]].toLowerCase()} to continue.`);
       return;
     }
+    const verified=registrationKind?matchingRegistrationProof(registrationIntent,proof):null;
+    if(registrationKind&&!verified){setMessage('Verify your WhatsApp number to continue.');return;}
     setMessage('');
     try {
-      await onSubmit(clean);
+      await onSubmit(clean,verified||undefined);
     } catch (caught) {
       const text = caught instanceof Error
         ? caught.message
@@ -146,6 +154,7 @@ export function ProfileCompletionGate({
               <small>Your number stays private and is not shared with your inviter.</small>
             </label>
           )}
+          {registrationKind&&<RegistrationOtpField intent={registrationIntent} proof={proof} onProof={setProof}/>}
           {shownError && <p role="alert" className="text-sm p-3 rounded-lg bg-amber-50 text-amber-900">{shownError}</p>}
           <button className="primary-action w-full justify-center disabled:opacity-60" disabled={busy}>
             {busy ? 'Saving your details…' : 'Continue'}

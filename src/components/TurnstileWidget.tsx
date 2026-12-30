@@ -14,7 +14,7 @@ declare global {
 const SITE_KEY = (import.meta.env?.VITE_TURNSTILE_SITE_KEY as string | undefined) || '';
 export const turnstileConfigured = SITE_KEY.length > 0;
 
-export function TurnstileWidget({ onToken }: { onToken: (token: string) => void }) {
+export function TurnstileWidget({ onToken, action }: { onToken: (token: string) => void; action?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | undefined>(undefined);
   const callback = useRef(onToken);
@@ -27,6 +27,7 @@ export function TurnstileWidget({ onToken }: { onToken: (token: string) => void 
       if (cancelled || !window.turnstile || !ref.current) return;
       widgetId.current = window.turnstile.render(ref.current, {
         sitekey: SITE_KEY,
+        ...(action ? { action } : {}),
         callback: (token: string) => callback.current(token),
         'expired-callback': () => callback.current(''),
         'error-callback': () => callback.current(''),
@@ -45,7 +46,7 @@ export function TurnstileWidget({ onToken }: { onToken: (token: string) => void 
     script.addEventListener('load', render);
     document.head.appendChild(script);
     return () => { cancelled = true; script.removeEventListener('load', render); window.removeEventListener('nexora-turnstile-reset', onReset); };
-  }, []);
+  }, [action]);
 
   if (!turnstileConfigured) return null;
   return <div ref={ref} className="np-turnstile" aria-label="Human verification" />;

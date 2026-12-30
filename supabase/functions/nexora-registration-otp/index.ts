@@ -8,7 +8,7 @@ import {createRegistrationRequestHandler} from '../_shared/openwaRegistrationReq
 // addition, both this switch and the private database rollout must be enabled
 // by an approved release; no default origin or key can make it send messages.
 const env=(key:string)=>Deno.env.get(key)??'';
-const publicKey=env('SUPABASE_ANON_KEY');
+const publicKey=env('NEXORA_REGISTRATION_PUBLIC_KEY')||env('SUPABASE_ANON_KEY');
 const allowedOrigins=new Set(env('NEXORA_REGISTRATION_ALLOWED_ORIGINS').split(',').map(s=>s.trim()).filter(s=>{
   try{const url=new URL(s);return url.protocol==='https:'&&url.origin===s;}catch{return false;}
 }));
@@ -20,8 +20,12 @@ const handler=createRegistrationRequestHandler({
     const {data,error}=await db().auth.getUser(token);
     return error?null:data.user?.id??null;
   },
-  async eligible(subject){
-    const {data,error}=await db().rpc('nexora_registration_intent_eligible',{p_kind:subject.kind,p_value:subject.value});
+  async eligible(subject,phone){
+    const {data,error}=await db().rpc('nexora_registration_intent_eligible',{p_kind:subject.kind,p_value:subject.value,p_phone:phone});
+    return !error&&data===true;
+  },
+  async complete(subject,phone,id,proof,name,birthDate){
+    const {data,error}=await db().rpc('nexora_registration_complete_account',{p_uid:subject.value,p_kind:subject.kind,p_phone:phone,p_id:id,p_proof:proof,p_name:name,p_birth_date:birthDate});
     return !error&&data===true;
   },
   async human(token,hostname){

@@ -187,24 +187,35 @@ insert into nexora_registration_private.rollout(singleton) values(true) on confl
 -- The endpoint never trusts a caller-supplied Google user id. It passes the uid
 -- from Auth getUser(access_token). No contact data, user record or reason
 -- leaves this service-role-only boolean lookup.
-create or replace function public.nexora_registration_intent_eligible(p_kind text,p_value text)
+create or replace function public.nexora_registration_intent_eligible(p_kind text,p_value text,p_phone text)
 returns boolean language plpgsql security definer set search_path='' as $$
-declare cutoff timestamptz;
+declare cutoff timestamptz; actor uuid;
 begin
   select new_customer_since into cutoff from nexora_registration_private.rollout
     where singleton and enabled;
-  if cutoff is null or p_value is null then return false; end if;
+  if cutoff is null or p_value is null or p_phone is null or p_phone !~ '^91[6-9][0-9]{9}$' then return false; end if;
+  if p_kind in ('google','account') then
+    if p_value !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return false; end if;
+    actor:=p_value::uuid;
+  else actor:=gen_random_uuid(); end if;
+  -- Reuse the same canonical collision inventory as existing customer Auth.
+  -- Never send a first-registration OTP to another account's claimed contact.
+  if studioflow_android_private.customer_contact_overlap(actor,'+'||p_phone,'+'||p_phone)>0 then return false; end if;
   if p_kind='email' then
     if length(p_value)>254 or p_value !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
         or p_value<>lower(btrim(p_value)) then return false; end if;
     return not exists(select 1 from auth.users u where lower(btrim(u.email))=p_value);
-  elsif p_kind='google' then
+  elsif p_kind='phone' then
+    if p_value !~ '^91[6-9][0-9]{9}$' then return false; end if;
+    return not exists(select 1 from auth.users u where ltrim(u.phone,'+')=p_value);
+  elsif p_kind in ('google','account') then
     if p_value !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return false; end if;
     return exists(select 1 from auth.users u where u.id=p_value::uuid and u.created_at>=cutoff
-      and exists(select 1 from auth.identities i where i.user_id=u.id and i.provider='google')
+      and not coalesce(u.is_anonymous,false)
+      and (p_kind='account' or exists(select 1 from auth.identities i where i.user_id=u.id and i.provider='google'))
       and not exists(select 1 from public.studioflow_android_profiles p where p.customer_id=u.id));
   end if;
   return false;
 end $$;
-revoke all on function public.nexora_registration_intent_eligible(text,text) from public,anon,authenticated;
-grant execute on function public.nexora_registration_intent_eligible(text,text) to service_role;
+revoke all on function public.nexora_registration_intent_eligible(text,text,text) from public,anon,authenticated;
+grant execute on function public.nexora_registration_intent_eligible(text,text,text) to service_role;

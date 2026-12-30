@@ -2,7 +2,7 @@
 // login, booking, payment, or other WhatsApp endpoint calls this handler.
 import {registrationPhone, RegistrationGatewayError} from './openwaRegistration.ts';
 
-type Subject = {kind:'email'|'google';value:string};
+type Subject = {kind:'email'|'google'|'phone'|'account';value:string};
 type Service = {
   send(phone:string, subject:Subject):Promise<{challengeId:string;expiresIn:number}>;
   verify(phone:string,subject:Subject,id:string,otp:string):Promise<{proof:string}>;
@@ -12,7 +12,8 @@ type Dependencies = {
   allowedOrigins:ReadonlySet<string>;
   publicKey:string;
   authenticatedGoogleUid:(token:string)=>Promise<string|null>;
-  eligible:(subject:Subject)=>Promise<boolean>;
+  eligible:(subject:Subject,phone:string)=>Promise<boolean>;
+  complete:(subject:Subject,phone:string,id:string,proof:string,name:string,birthDate:string)=>Promise<boolean>;
   human:(token:string,hostname:string)=>Promise<boolean>;
   service:()=>Promise<Service>;
 };
@@ -50,10 +51,10 @@ export function createRegistrationRequestHandler(deps:Dependencies) {
     try {
       const body=await readBody(request);
       const action=body.action;
-      if(action!=='send'&&action!=='verify')return json(400,invalid);
+      if(action!=='send'&&action!=='verify'&&action!=='complete')return json(400,invalid);
       const kind=body.kind;
-      if(kind!=='email'&&kind!=='google')return json(400,invalid);
-      const allowedKeys=new Set(['action','kind','phone',...(kind==='email'?['email']:[]),...(action==='send'?['consent','turnstileToken']:['challengeId','otp'])]);
+      if(kind!=='email'&&kind!=='google'&&kind!=='phone'&&kind!=='account')return json(400,invalid);
+      const allowedKeys=new Set(['action','kind','phone',...(kind==='email'?['email']:[]),...(action==='send'?['consent','turnstileToken']:action==='verify'?['challengeId','otp']:['challengeId','proof','name','birthDate'])]);
       if(Object.keys(body).some(key=>!allowedKeys.has(key)))return json(400,invalid);
       if(typeof body.phone!=='string')return json(400,invalid);
       const phone=registrationPhone(body.phone);
@@ -65,6 +66,8 @@ export function createRegistrationRequestHandler(deps:Dependencies) {
         const email=body.email.trim().toLowerCase();
         if(email.length>254||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).test(email))return json(400,invalid);
         subject={kind,value:email};
+      } else if(kind==='phone'){
+        subject={kind,value:phone};
       } else {
         const auth=request.headers.get('authorization')??'';
         if(!auth.startsWith('Bearer ')||auth.length>8192)return json(401,invalid);
@@ -77,10 +80,14 @@ export function createRegistrationRequestHandler(deps:Dependencies) {
         // Turnstile verifies a one-time token on the server for this action and
         // originating hostname; public app key/CORS alone do not stop abuse.
         if(await deps.human(body.turnstileToken,new URL(origin).hostname)!==true)return json(403,invalid);
+      } else if(action==='complete'){
+        if((kind!=='google'&&kind!=='account')||typeof body.challengeId!=='string'||!uuid.test(body.challengeId)||typeof body.proof!=='string'||!/^[0-9a-f]{64}$/.test(body.proof)||typeof body.name!=='string'||body.name.trim().length<2||body.name.trim().length>150||typeof body.birthDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(body.birthDate))return json(400,invalid);
+        if(await deps.eligible(subject,phone)!==true)return json(503,refused);
+        return await deps.complete(subject,phone,body.challengeId,body.proof,body.name.trim(),body.birthDate)===true?json(200,{ok:true}):json(400,invalid);
       } else if(typeof body.challengeId!=='string'||!uuid.test(body.challengeId)||typeof body.otp!=='string'||!/^\d{6}$/.test(body.otp)){
         return json(400,invalid);
       }
-      if(await deps.eligible(subject)!==true)return json(503,refused);
+      if(await deps.eligible(subject,phone)!==true)return json(503,refused);
       const service=await deps.service();
       if(action==='send'){
         const sent=await service.send(phone,subject);

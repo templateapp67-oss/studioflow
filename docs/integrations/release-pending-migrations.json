@@ -20,10 +20,21 @@
       "name": "nexora_registration_challenge_store",
       "purpose": "Add private HMAC-bound WhatsApp registration challenge and reservation state, limits, and one-time proof consumption for the first-time Nexora customer registration flow only. No account activation or public endpoint is enabled.",
       "reason": "Unapplied candidate in draft PR #410. Requires independent review, integrated registration enforcement, exact-chain preview and consented real-provider acceptance. No owner approval or production apply is recorded.",
-      "sha256": "8aad8ef12bd07bf8e989da96e2969c7c7106c91f9e8b1df343af4e7297068b0f",
-      "git_blob_sha": "a1c9df586e87c6a09644d34ac2f31a5cc11f9d26",
+      "sha256": "4aa048386c3daf7fb1d48beb39b69a562bd9d1076646a35585b1b590fa289286",
+      "git_blob_sha": "9cad9c019226783b325bb4ab18c03505612fba98",
       "status": "pending_owner_review",
       "owner_review": "pending"
+    },
+    {
+      "version": "20261230163855",
+      "file": "20261230163855_nexora_registration_atomic_activation.sql",
+      "name": "nexora_registration_atomic_activation",
+      "purpose": "Require one-time verified WhatsApp proof in the first-time Nexora customer Auth or customer-profile activation transaction; preserve legacy and unrelated Auth accounts while rollout is disabled.",
+      "reason": "Unapplied draft #410 migration. No production approval; requires independent review, direct API and browser tests, exact-chain preview, approved dedicated sender and live delivery before activation.",
+      "status": "pending_owner_review",
+      "owner_review": "pending",
+      "sha256": "57f2d27b834933deea4a209b657e56d56ed51f589b2d0ed188caf0b3078b7af5",
+      "git_blob_sha": "98d2fd8f715619e0cd6d326418a6b4d5c54e7d70"
     }
   ],
   "deferred_owner_review": [

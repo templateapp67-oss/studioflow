@@ -1,27 +1,37 @@
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 import {build} from 'esbuild';
 
-const db=await PGlite.create();
+const db=await PGlite.create({extensions:{pgcrypto}});
 const newUid='00000000-0000-4000-8000-000000000001';
 const oldUid='00000000-0000-4000-8000-000000000002';
 const activeUid='00000000-0000-4000-8000-000000000003';
 const emailUid='00000000-0000-4000-8000-000000000004';
 await db.exec(`create role anon;create role authenticated;create role service_role;
-create schema auth;create table auth.users(id uuid primary key,email text,created_at timestamptz);
+create schema extensions;create extension pgcrypto with schema extensions;
+create schema vault;create table vault.decrypted_secrets(name text primary key,decrypted_secret text);
+insert into vault.decrypted_secrets values('nexora_registration_hmac_key','${'1'.repeat(64)}');
+create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;
+create table auth.users(id uuid primary key,email text,created_at timestamptz,phone text,is_anonymous boolean default false,raw_user_meta_data jsonb default '{}');
 create table auth.identities(user_id uuid,provider text);
-create table public.studioflow_android_profiles(customer_id uuid primary key);
-insert into auth.users values ('${newUid}','new-google@example.test',now()),('${oldUid}','old-google@example.test',now()-interval '10 days'),('${activeUid}','active@example.test',now()),('${emailUid}','existing@example.test',now());
+create table public.studioflow_android_profiles(customer_id uuid primary key,full_name text,phone text,whatsapp_number text,date_of_birth date);
+insert into auth.users(id,email,created_at) values ('${newUid}','new-google@example.test',now()),('${oldUid}','old-google@example.test',now()-interval '10 days'),('${activeUid}','active@example.test',now()),('${emailUid}','existing@example.test',now());
 insert into auth.identities values ('${newUid}','google'),('${oldUid}','google'),('${activeUid}','google'),('${emailUid}','email');
-insert into public.studioflow_android_profiles values ('${activeUid}');`);
+insert into public.studioflow_android_profiles(customer_id,whatsapp_number) values ('${activeUid}','+919876543299');
+create schema studioflow_android_private;
+create function studioflow_android_private.customer_contact_overlap(actor uuid,phone text,whatsapp text)
+returns integer language sql as $$select count(*)::integer from public.studioflow_android_profiles p where p.customer_id<>actor and p.whatsapp_number in (phone,whatsapp)$$;`);
 await db.exec(readFileSync('supabase/migrations/20261230154800_nexora_registration_challenge_store.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261230163855_nexora_registration_atomic_activation.sql','utf8'));
 async function call(name,args){
   const keys=Object.keys(args);
   const text='select public.'+name+'('+keys.map((key,i)=>key+' => $'+(i+1)).join(',')+') as result';
   return {data:(await db.query(text,Object.values(args))).rows[0].result,error:null};
 }
-const eligible=(kind,value)=>call('nexora_registration_intent_eligible',{p_kind:kind,p_value:value});
+const eligible=(kind,value,phone='919876543210')=>call('nexora_registration_intent_eligible',{p_kind:kind,p_value:value,p_phone:phone});
 await db.exec('set role service_role');
 assert.equal((await eligible('email','fresh@example.test')).data,false);
 await assert.rejects(db.exec('update nexora_registration_private.rollout set enabled=true,new_customer_since=now()'),/permission denied/);
@@ -34,6 +44,7 @@ for(const r of ['anon','authenticated']){
 await db.exec("update nexora_registration_private.rollout set enabled=true,new_customer_since=now()-interval '1 day'");
 await db.exec('set role service_role');
 assert.equal((await eligible('email','fresh@example.test')).data,true);
+assert.equal((await eligible('email','fresh@example.test','919876543299')).data,false);
 assert.equal((await eligible('email','existing@example.test')).data,false);
 assert.equal((await eligible('email','EXISTING@example.test')).data,false);
 for(const [uid,expected] of [[newUid,true],[oldUid,false],[activeUid,false],[emailUid,false],['invalid',false]])assert.equal((await eligible('google',uid)).data,expected);
@@ -47,7 +58,7 @@ let handler,authMode='new',turnMode='ok',sends=0,verifies=0,botChecks=0;
 const environment={
   SUPABASE_ANON_KEY:'public-test-key',SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'service-test-key',
   NEXORA_REGISTRATION_ALLOWED_ORIGINS:'https://nexora.example.test',NEXORA_REGISTRATION_TURNSTILE_SECRET:'test-secret',
-  NEXORA_REGISTRATION_HMAC_KEY:'1'.repeat(64),NEXORA_REGISTRATION_OPENWA_ORIGIN:'https://gateway.example.test',NEXORA_REGISTRATION_OPENWA_KEY:'wa_live_synthetic_test_key_12345',
+  NEXORA_REGISTRATION_HMAC_KEY:'1'.repeat(64),NEXORA_REGISTRATION_OPENWA_ORIGIN:'https://gateway.example.test',NEXORA_REGISTRATION_OPENWA_KEY:['wa','live',randomBytes(24).toString('hex')].join('_'),
 };
 globalThis.Deno={env:{get:name=>environment[name]},serve:fn=>{handler=fn;}};
 globalThis.__testRegistrationClient={rpc:call,auth:{async getUser(token){
@@ -101,7 +112,17 @@ try{
   const gid=(await googleSent.json()).challengeId;
   const gv={action:'verify',kind:'google',phone:google.phone,challengeId:gid,otp:'123456'};
   assert.equal((await req(gv,{authorization:'Bearer bad-session'})).status,401);
-  assert.equal((await req(gv,{authorization:'Bearer valid-session'})).status,200);
+  const verifiedGoogle=await req(gv,{authorization:'Bearer valid-session'});
+  assert.equal(verifiedGoogle.status,200);
+  const {proof:googleProof}=await verifiedGoogle.json();
+  const complete={action:'complete',kind:'google',phone:google.phone,challengeId:gid,proof:googleProof,name:'Test Google',birthDate:'1995-01-01'};
+  assert.equal((await req(complete,{authorization:'Bearer bad-session'})).status,401);
+  assert.equal((await req({...complete,phone:'9876543212'},{authorization:'Bearer valid-session'})).status,503);
+  assert.equal((await req(complete,{authorization:'Bearer valid-session'})).status,200);
+  assert.equal((await req(complete,{authorization:'Bearer valid-session'})).status,503);
+  await db.exec('reset role');
+  assert.equal((await db.query('select whatsapp_number from public.studioflow_android_profiles where customer_id=$1',[newUid])).rows[0].whatsapp_number,'+919876543211');
+  console.log('PASS actual Edge handler completes the authenticated Google profile transaction; replay denied');
   console.log('PASS real HTTP entrypoint binds email and authenticated Google uid, wrong OTP and replay denied');
 }finally{
   globalThis.fetch=oldFetch;delete globalThis.Deno;delete globalThis.__testRegistrationClient;await db.close();

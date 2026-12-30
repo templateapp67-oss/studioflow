@@ -17,7 +17,7 @@ assert.match(auth, /const customerAppReturn=loginParams\.has\('app'\)/, 'Custome
 assert.match(auth, /const redirectTo = location\.origin \+ \(invitationMode \? `\$\{CUSTOMER_APP_PATH\}\?tab=rewards` : authReturnPath\)/, 'Customer invitation OAuth must return to the dedicated app Rewards tab');
 assert.match(customer, /<CustomerEmailSignIn initialAccountForm=\{accountForm\}/, 'The Customer App modal delegates to its email sign-in component');
 assert.match(emailSignIn, /<AuthPage\b[^>]*\bcompact\b[^>]*\bcustomerMode\b/, 'The delegated account form must use customer-mode authentication');
-assert.match(app, /if\(customerApp\)return <CustomerApp session=\{session\}\/?>/, 'The app=1 OAuth callback must render the Customer App, not the owner website');
+assert.match(app, /if\(customerApp\)return <CustomerRegistrationGuard session=\{session\}><CustomerApp session=\{session\}\/><\/CustomerRegistrationGuard>/, 'The app=1 OAuth callback must render the Customer App, not the owner website');
 assert.match(auth, /const authReturnPath = pricingReturnPath \|\| \(selectedTemplate \? redirectPath : preserveOwnerAuthEntry/, 'Google signup must resume selected pricing/template journeys before preserving a generic auth entry');
 
 assert.match(auth, /studioflow_customer_validate_ref/, 'Customer and owner signup referral codes must be validated');

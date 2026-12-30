@@ -2,7 +2,7 @@
 // activate an account. Callers must validate the registration intent first.
 import {createRegistrationGateway, registrationPhone, RegistrationGatewayError} from './openwaRegistration.ts';
 
-type Subject = {kind: 'email'; value: string} | {kind: 'google'; value: string};
+type Subject = {kind: 'email'; value: string} | {kind: 'google'|'account'|'phone'; value: string};
 type Binding = {phoneKey: string; subjectKey: string; id: string};
 type Outcome = 'verified' | 'wrong_code' | 'uncertain';
 export interface RegistrationChallengeStore {
@@ -21,7 +21,8 @@ function subjectValue(subject: Subject): string {
     return 'email:' + value;
   }
   // Only a UID obtained from a verified Supabase Auth session may be passed here.
-  if (subject.kind === 'google' && uuidPattern.test(subject.value)) return 'google:' + subject.value.toLowerCase();
+  if(subject.kind==='phone') return 'phone:' + registrationPhone(subject.value);
+  if ((subject.kind === 'google'||subject.kind==='account') && uuidPattern.test(subject.value)) return subject.kind+':' + subject.value.toLowerCase();
   throw new RegistrationGatewayError('invalid_input');
 }
 function toHex(value: ArrayBuffer | Uint8Array): string {
