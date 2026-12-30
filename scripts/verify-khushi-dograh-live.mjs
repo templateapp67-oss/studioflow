@@ -92,7 +92,7 @@ assert.equal(security.isBuilderVoiceFrameRequest('/?token=secret','nexorasalon.o
 assert.equal(security.isBuilderVoiceFrameRequest('/?site=salon','nexorasalon.online'),false);
 assert.equal(security.isBuilderVoiceFrameRequest('/?panel=website','nexorasalon.online'),true);
 const policy=security.securityHeaders({allowBuilderVoiceFrame:true});
-assert.ok(policy['Permissions-Policy'].includes('microphone=("https://www.nexorasalon.online" "https://app.dograh.com")'));
+assert.ok(policy['Permissions-Policy'].includes('microphone=(self "https://www.nexorasalon.online" "https://app.dograh.com")'));
 assert.match(policy['Content-Security-Policy'],/frame-src[^;]+https:\/\/www\.nexorasalon\.online/);
 assert.doesNotMatch(policy['Content-Security-Policy'].split(';').find(s=>s.includes('script-src ')),/app\.dograh\.com/);
 console.log('PASS: live Dograh scoped session, exact safe fields, fresh revisions, expiry, cross-owner rejection, stop/replay guard and isolated character/call wiring (provider not contacted).');

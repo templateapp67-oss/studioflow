@@ -177,6 +177,8 @@ export function contentSecurityPolicy(options = {}) {
 /** Header values enforced by Express and the Vercel root middleware. */
 export function securityHeaders(options = {}) {
   const allowSameOriginFraming = options.allowSameOriginFraming === true;
+  // A cross-origin frame inherits permission only when the parent itself is also allowed.
+  // Retain default deny everywhere except the already-scoped Builder shell.
   const allowMicrophone = options.allowMicrophone === true || options.allowDograhWidget === true;
   return {
     'Strict-Transport-Security': HSTS_VALUE,
@@ -185,7 +187,7 @@ export function securityHeaders(options = {}) {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': options.allowDograhWidget === true
       ? PERMISSIONS_POLICY.replace('microphone=()', options.allowHomepageVoiceFrame === true ? 'microphone=(self "https://app.dograh.com" "https://www.nexorasalon.online")' : 'microphone=(self "https://app.dograh.com")').replace('autoplay=(self "https://www.youtube.com" "https://player.vimeo.com")', options.allowHomepageVoiceFrame === true ? 'autoplay=(self "https://www.youtube.com" "https://player.vimeo.com" "https://www.nexorasalon.online" "https://app.dograh.com")' : 'autoplay=(self "https://www.youtube.com" "https://player.vimeo.com")')
-      : options.allowBuilderVoiceFrame === true ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=("https://www.nexorasalon.online" "https://app.dograh.com")').replace('autoplay=(self "https://www.youtube.com" "https://player.vimeo.com")', 'autoplay=(self "https://www.youtube.com" "https://player.vimeo.com" "https://www.nexorasalon.online" "https://app.dograh.com")')
+      : options.allowBuilderVoiceFrame === true ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self "https://www.nexorasalon.online" "https://app.dograh.com")').replace('autoplay=(self "https://www.youtube.com" "https://player.vimeo.com")', 'autoplay=(self "https://www.youtube.com" "https://player.vimeo.com" "https://www.nexorasalon.online" "https://app.dograh.com")')
       : allowMicrophone ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self)') : PERMISSIONS_POLICY,
     'Content-Security-Policy': contentSecurityPolicy(options),
   };

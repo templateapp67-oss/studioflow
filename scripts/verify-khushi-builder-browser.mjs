@@ -3,6 +3,41 @@
 // is simulated so CI can verify transcript -> contextual answer -> speech output.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
+import { homepageVoiceFrame } from '../worker/homepageVoiceFrame.js';
+
+// Browser-level delegated microphone policy, with no real provider, audio, or external traffic.
+// A parent policy that omits self blocks its child even if the child's origin is explicitly allowed.
+export async function verifyKhushiMicrophoneDelegation(browser) {
+  const parent='https://nexorasalon.online/';
+  const child='https://www.nexorasalon.online/_nexora/builder-voice-frame';
+  const context=await browser.newContext({serviceWorkers:'block'});
+  try {
+    let allowed=false;
+    await context.route('**/*',async route=>{
+      const url=route.request().url();
+      if(url===parent) return route.fulfill({status:200,contentType:'text/html',headers:securityHeaders({allowBuilderVoiceFrame:allowed}),body:'<!doctype html><iframe title="Khushi" src="https://www.nexorasalon.online/_nexora/builder-voice-frame" sandbox="allow-scripts allow-same-origin" allow="microphone https://www.nexorasalon.online https://app.dograh.com"></iframe>'});
+      if(url===child){
+        const response=await homepageVoiceFrame(new Request(child,{headers:{'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':'same-site'}}),()=>{throw new Error('public loader must not be used');});
+        assert.equal(response.status,200);
+        return route.fulfill({status:200,headers:Object.fromEntries(response.headers),body:'<!doctype html><title>Builder microphone policy fixture</title><p>Microphone policy fixture</p>'});
+      }
+      return route.abort();
+    });
+    const page=await context.newPage();
+    // Normal app-shell routes keep the permission and frame blocked.
+    await page.goto(parent);
+    assert.equal(await page.evaluate(()=>document.featurePolicy.allowsFeature('microphone')),false);
+    // Only the approved Builder shell can delegate to the exact isolated frame.
+    allowed=true;
+    await page.reload();
+    const iframe=page.frameLocator('iframe[title="Khushi"]');
+    await iframe.getByText('Microphone policy fixture').waitFor();
+    assert.equal(await iframe.getByText('Microphone policy fixture').evaluate(el=>el.ownerDocument.featurePolicy.allowsFeature('microphone')),true,'the isolated Builder frame must actually inherit microphone permission');
+    assert.equal(await page.evaluate(()=>document.featurePolicy.allowsFeature('microphone','https://other.example')),false);
+    console.log('PASS: actual Chromium microphone permission inheritance for the scoped isolated Builder frame; unrelated origin remains denied.');
+  } finally { await context.close(); }
+}
 
 export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin) {
   const host = new URL(origin).hostname;
@@ -12,6 +47,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
   const user = { id:userId, aud:'authenticated', role:'authenticated', email:'khushi-qa@example.invalid',
     app_metadata:{provider:'email',providers:['email']}, user_metadata:{role:'owner'}, factors:[],
     created_at:'2026-12-01T00:00:00Z' };
+  await verifyKhushiMicrophoneDelegation(browser);
   const evidence = [];
   for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
     const context = await browser.newContext({viewport, serviceWorkers:'block'});
