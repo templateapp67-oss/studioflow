@@ -269,11 +269,31 @@ export const FIELDS: readonly (readonly [string,string,string,string])[] = [
   ["Next: Salon policies", "next|continue|आगे|अगला", "Current details review karein aur ‘Next: Salon policies’ dabayein. Automatic publish nahi hoga.", "Review the current details and click ‘Next: Salon policies’."],
   ["Next: Content review", "next|continue|आगे|अगला", "Current details review karein aur ‘Next: Content review’ dabayein. Automatic publish nahi hoga.", "Review the current details and click ‘Next: Content review’."],
   ["Next: Preview website", "next|continue|आगे|अगला", "Current details review karein aur ‘Next: Preview website’ dabayein. Automatic publish nahi hoga.", "Review the current details and click ‘Next: Preview website’."],
-  ["Next: Publish & live website", "next|continue|आगे|अगला", "Current details review karein aur ‘Next: Publish & live website’ dabayein. Automatic publish nahi hoga.", "Review the current details and click ‘Next: Publish & live website’."]
+  ["Next: Publish & live website", "next|continue|आगे|अगला", "Current details review karein aur ‘Next: Publish & live website’ dabayein. Automatic publish nahi hoga.", "Review the current details and click ‘Next: Publish & live website’."],
+  ["Booking locations", "location|branch|लोकेशन", "Har active branch ka naam, shehar aur address poora karein.", "Complete the name, city and address for each active branch."],
+  ["Location opening hours", "opening hours|branch hours|समय", "Har active branch ke valid opening hours set karein.", "Set valid opening hours for every active branch."],
+  ["Monday – Friday (except Tuesday)", "weekday hours|monday|समय", "Monday se Friday ke hours likhein, ya Closed likhein.", "Enter weekday hours or Closed."],
+  ["Tuesday", "tuesday|मंगलवार", "Tuesday ke hours likhein ya Closed likhein.", "Enter Tuesday hours or Closed."],
+  ["Sunday", "sunday|रविवार", "Sunday ke hours likhein ya Closed likhein.", "Enter Sunday hours or Closed."]
 ];
 export const SECTIONS: readonly string[] = ["Tell us about your business","Choose a website template","Choose your website aesthetic","Your salon setup is ready to review","Business Services & Custom Service Offerings","Edit staff profile","Edit Stylist Profile","Photo Gallery Manager","Photo Gallery","Gallery categories","Edit gallery photo","Branch locations and hours","Locations & operating hours","Staff branch schedules","Staff availability by location","Edit About our studio","Hero Banner Cover Image","Customize appearance","Operating hours","Business details","Website template","Branding and photos","Services and prices","Booking locations","Team and availability","Social links","Website address","Review","Basic Details","Choose a template","Contact & booking rules","About our studio","Services & packages","Team & specialists","Socials, videos & reels","Location & hours","Booking rules","Sections, menu & reviews","SEO & Social Metadata","Promotions & offers","Loyalty & rewards","Salon policies","Content review","Preview website","Publish & live website"];
 export const PLACEHOLDERS=['Service name','Experience in years','Tell customers about your salon, experience and approach to care.','Search your service menu','Bengaluru','560038'] as const;
 export function placeholderId(raw:string|null):number {return PLACEHOLDERS.findIndex(p=>p===raw)+1;}
+/** Closed numeric IDs only, independent of the visible viewport. */
+export type StepCompletion={missing:number[];busy:boolean};
+export function parseStepCompletion(raw:unknown):StepCompletion|null {
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const v=raw as Record<string,unknown>;
+ if(Object.keys(v).sort().join(',')!=='busy,missing'||typeof v.busy!=='boolean'||!Array.isArray(v.missing)||v.missing.length>40||!v.missing.every(id=>Number.isInteger(id)&&id>0&&id<=FIELDS.length)||new Set(v.missing).size!==v.missing.length)return null;
+ return {missing:v.missing as number[],busy:v.busy};
+}
+export function stepReady(completion:StepCompletion|null|undefined):boolean{
+ return Boolean(completion&&!completion.busy&&completion.missing.length===0);
+}
+export function isAdvanceField(id:number):boolean{
+ const label=FIELDS[id-1]?.[0]||'';
+ return label.startsWith('Next: ')||['Continue / Preview','Next step','Preview','Publish'].includes(label);
+}
 export type BuilderContext = {section:number; fields:[number,number,number][]; focus:number};
 export function fieldId(label:string|null|undefined):number {
  return label ? FIELDS.findIndex(f=>f[0].toLowerCase()===label.trim().toLowerCase())+1 : 0;
@@ -299,31 +319,31 @@ export function needsDesignVision(question:string):boolean {
  return explicitAppearance||(appearance&&!status)||(!status&&!isNextGuideQuestion(question)&&/what.*(?:see|visible)|screen|स्क्रीन|दिख|nazar|dikh/iu.test(question));
 }
 export function isOptionalField(id:number):boolean {
- return /optional|upload public profile photo|upload favicon/i.test(FIELDS[id-1]?.[0]||'');
+ return /optional|upload favicon/i.test(FIELDS[id-1]?.[0]||'');
 }
 /** A 'next' command selects a visible empty field, not the last focused box.
  * Navigation is never performed by the assistant; the user reviews and clicks. */
-export function nextFieldTarget(context:BuilderContext,enabled:(index:number)=>boolean):number|null {
+export function nextFieldTarget(context:BuilderContext,enabled:(index:number)=>boolean, canAdvance=false):number|null {
  const choices=context.fields.flatMap(([id,status],i)=>id&&status===1&&enabled(i+1)?[i+1]:[]);
  const main=choices.filter(i=>!isOptionalField(context.fields[i-1][0]));
- const candidates=main.length?main:choices;
+ const candidates=main.length?main:canAdvance?[]:choices;
  if(candidates.length)return candidates.find(i=>i>=context.focus)??candidates[0];
  // The footer exposes the exact allowlisted next-step label, not a generic
  // navigation instruction. Clicking still belongs to the user.
- const nextButton=context.fields.findIndex(([id],i)=>FIELDS[id-1]?.[0].startsWith('Next: ')&&enabled(i+1));
+ const nextButton=canAdvance?context.fields.findIndex(([id],i)=>FIELDS[id-1]?.[0].startsWith('Next: ')&&enabled(i+1)):-1;
  if(nextButton>=0)return nextButton+1;
  // If no empty fields are visible, suggest a relevant action only if visible.
  for(const label of ['Continue / Preview','Next step','Save','Preview','Choose template','Upload logo','Add service','Add staff']){
-  const index=context.fields.findIndex(([id],i)=>id===fieldId(label)&&enabled(i+1));
+  const index=context.fields.findIndex(([id],i)=>id===fieldId(label)&&enabled(i+1)&&(!isAdvanceField(id)||canAdvance));
   if(index>=0)return index+1;
  }
  return null;
 }
-export function fieldTarget(context:BuilderContext,question:string,enabled:(index:number)=>boolean):number|null{
- if(isNextGuideQuestion(question))return nextFieldTarget(context,enabled);
+export function fieldTarget(context:BuilderContext,question:string,enabled:(index:number)=>boolean,canAdvance=false):number|null{
+ if(isNextGuideQuestion(question))return nextFieldTarget(context,enabled,canAdvance);
  const q=question.toLowerCase();
  const scored=context.fields.flatMap(([id],i)=>{
-  if(!id||!enabled(i+1))return [];
+  if(!id||!enabled(i+1)||(!canAdvance&&isAdvanceField(id)))return [];
   const field=FIELDS[id-1];
   const score=q.includes(field[0].toLowerCase())?1000:Math.max(0,...field[1].split('|').filter(alias=>q.includes(alias)).map(alias=>alias.length));
   return score?[{index:i+1,score}]:[];
@@ -331,7 +351,7 @@ export function fieldTarget(context:BuilderContext,question:string,enabled:(inde
  const best=Math.max(0,...scored.map(m=>m.score));
  const matches=scored.filter(m=>m.score===best).map(m=>m.index);
  if(matches.length===1)return matches[0];
- if(context.focus&&context.fields[context.focus-1]?.[0]&&enabled(context.focus)&&(matches.includes(context.focus)||(!matches.length&&/\b(?:this|here|box|field|yahan|yahaan|isme|yeh|ye)\b|यहाँ|यह|इसमें|इस बॉक्स/iu.test(q))))return context.focus;
+ if(context.focus&&context.fields[context.focus-1]?.[0]&&enabled(context.focus)&&(canAdvance||!isAdvanceField(context.fields[context.focus-1][0]))&&(matches.includes(context.focus)||(!matches.length&&/\b(?:this|here|box|field|yahan|yahaan|isme|yeh|ye)\b|यहाँ|यह|इसमें|इस बॉक्स/iu.test(q))))return context.focus;
  return null;
 }
 export function fieldAnswer(context:BuilderContext,target:number,stageTitle:string,language:'hi'|'en'):string|null {

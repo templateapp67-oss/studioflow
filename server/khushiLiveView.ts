@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { asyncHandler } from './httpSafety.js';
 import { rateLimit } from './rateLimit.js';
 import { parseVisualLayout, CONTROL_LABELS, validVisualTarget } from '../src/lib/visualGuide.js';
-import { parseBuilderContext, FIELDS, SECTIONS, PLACEHOLDERS, fieldTarget, fieldAnswer, nextFieldTarget, needsDesignVision, isOptionalField } from '../src/lib/builderFieldGuide.js';
+import { parseBuilderContext, FIELDS, SECTIONS, PLACEHOLDERS, fieldTarget, fieldAnswer, nextFieldTarget, needsDesignVision, isOptionalField, parseStepCompletion, stepReady, type StepCompletion } from '../src/lib/builderFieldGuide.js';
 import { isGuideStage, WEBSITE_GUIDE, safeGuideQuestion, safeConversationAnswer } from '../src/lib/websiteGuide.js';
 import { parseDesignFrame } from './designGuideFrame.js';
 import { isDesignGuideStage } from '../src/lib/designGuideProtocol.js';
@@ -22,6 +22,7 @@ export type LiveView = {
   visual: string;
   context: string;
   designFrame?: string;
+  completion?: StepCompletion;
 };
 export type LiveRecord = {
   owner: string;
@@ -43,15 +44,16 @@ export type LiveStore = (key: string, operation: LiveOperation) => Promise<LiveR
 export function parseLiveView(raw: unknown): LiveView | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const v = raw as Record<string, unknown>;
-  if (Object.keys(v).some(k=>!['stage','visual','context','designFrame'].includes(k))) return null;
+  if (Object.keys(v).some(k=>!['stage','visual','context','designFrame','completion'].includes(k))) return null;
   if (!isGuideStage(v.stage)) return null;
   // Private steps expose only the stage identifier: no DOM, fields or image.
-  if ((v.stage==='payment'||v.stage==='booking') && (v.visual!=='[]'||v.context!==JSON.stringify({section:0,fields:[],focus:0})||v.designFrame!==undefined)) return null;
+  if ((v.stage==='payment'||v.stage==='booking') && (v.visual!=='[]'||v.context!==JSON.stringify({section:0,fields:[],focus:0})||v.designFrame!==undefined||v.completion!==undefined)) return null;
   const visual = parseVisualLayout(v.visual);
   if (typeof v.visual!=='string' || typeof v.context!=='string') return null;
   if (!visual && v.visual!=='[]') return null;
   if(visual ? !parseBuilderContext(v.context,visual.length) : v.context!==JSON.stringify({section:0,fields:[],focus:0})) return null;
   const result: LiveView = {stage:v.stage,visual:v.visual,context:v.context};
+  if(v.completion!==undefined){const completion=parseStepCompletion(v.completion);if(!completion)return null;result.completion=completion;}
   if (v.designFrame!==undefined) {
     if (!isDesignGuideStage(v.stage)) return null;
     const design=parseDesignFrame(v.designFrame);
@@ -98,16 +100,30 @@ export function describeView(view: LiveView, question: string) {
     state:ctx.fields[i][1]===1?'empty':ctx.fields[i][1]===2?'filled':'unknown',
     disabled:Boolean(disabled),
   }));
-  const target=fieldTarget(ctx,question,i=>validVisualTarget(visual,i));
-  const next=nextFieldTarget(ctx,i=>validVisualTarget(visual,i));
+  const ready=stepReady(view.completion);
+  const missing=view.completion?.missing.map(id=>FIELDS[id-1][0])??[];
+  const notReady=!ready;
+  const target=fieldTarget(ctx,question,i=>validVisualTarget(visual,i),ready);
+  const next=nextFieldTarget(ctx,i=>validVisualTarget(visual,i),ready);
   const emptyFields=controls.flatMap((control,i)=>ctx.fields[i][0]&&control.state==='empty'?[{label:control.label,optional:isOptionalField(ctx.fields[i][0]),disabled:control.disabled}]:[]);
   const filledFields=controls.filter(control=>control.state==='filled').map(control=>control.label);
   const section=SECTIONS[ctx.section-1]||WEBSITE_GUIDE[stage].title;
-  const nextAction=next?fieldAnswer(ctx,next,WEBSITE_GUIDE[stage].title,'hi'):null;
+  // Whole-step validation overrides visible navigation, including when the
+  // required field is below the fold or has an invalid non-empty value.
+  const missingId=view.completion?.missing[0];
+  const missingLabel=missingId?FIELDS[missingId-1][0]:null;
+  const visibleMissing=missingId?ctx.fields.findIndex(([id],i)=>id===missingId&&validVisualTarget(visual,i)):-1;
+  const nextField=missingLabel??(next?controls[next-1]?.label:null);
+  const nextAction=missingLabel
+    ? `Abhi Continue mat karein. '${missingLabel}' poora ya sahi karein. ${FIELDS[missingId!-1][2]} ${visibleMissing<0?'Is field ko dhoondhne ke liye current page par scroll karein. ':''}`
+    : view.completion?.busy?'Abhi kaam/upload poora hone ka wait karein; Continue mat karein.'
+    : next?fieldAnswer(ctx,next,WEBSITE_GUIDE[stage].title,'hi')
+    : notReady?'Poore step ki completion confirm nahi hai. Current section ke fields check karein; abhi Continue recommend nahi kar sakti.':null;
   return {stage,stageAdvice:WEBSITE_GUIDE[stage].hi,section,focusedControl:ctx.focus||null,controls,
-    emptyFields,filledFields,targetField:target?controls[target-1]?.label:null,nextField:next?controls[next-1]?.label:null,
+    emptyFields,filledFields,targetField:target?controls[target-1]?.label:null,nextField,
     fieldAdvice:target?fieldAnswer(ctx,target,WEBSITE_GUIDE[stage].title,'hi'):null,nextAction,
-    scope:'Only currently visible approved controls. Unlisted fields may be off screen; ask the user to scroll. Never assume the whole step is complete.'};
+    stepReady:ready,completionKnown:Boolean(view.completion),missingRequiredFields:missing,completionBusy:Boolean(view.completion?.busy),
+    scope:'Only currently visible approved controls. Whole-step validation reports static missing/invalid labels, including off screen, without sharing values or off-screen pixels.'};
 }
 
 type VisionResult = { status: 'seen'; advice: string } | { status: 'no_image'|'not_configured'|'provider_denied'|'provider_unavailable'|'empty_response'|'timeout'; advice: null };
@@ -202,6 +218,6 @@ export function registerKhushiLiveRoutes(app:Express, requireSignedIn:RequestHan
     const design=needsDesignVision(question)?await readVision(record.view,question,description):{status:'not_needed',advice:null};
     // A step change, stop or expiry during vision processing invalidates the response.
     if(!(await store(key,{kind:'check',revision:record.revision})).ok)return res.json(unavailable);
-    return res.json({status:'current',...description,designSeen:design.status==='seen',designAdvice:design.advice,designStatus:design.status,instruction:'Use current structured controls, emptyFields and filledFields as authoritative screen facts even when designSeen is false (DOM context is available). For blank-field questions name the exact visible empty fields including empty photo uploads; distinguish optional fields. For next-step questions speak nextAction and name the exact nextField or visible action; if absent ask user to scroll, never claim the step is complete. If targetField is asked about, use fieldAdvice. Design advice describes appearance only, never overrides field status. Speak naturally in short Hinglish, let the user respond. Never claim to see private values, hidden content, desktop or other websites. User must perform all edits and publishing.'});
+    return res.json({status:'current',...description,designSeen:design.status==='seen',designAdvice:design.advice,designStatus:design.status,instruction:'Use current structured controls, emptyFields and filledFields as authoritative screen facts even when designSeen is false (DOM context is available). For blank-field questions name the exact visible empty fields including empty photo uploads; distinguish optional fields. NEVER recommend Next, Continue, Preview or Publish unless stepReady is true. If false, name missingRequiredFields and speak nextAction, even if missing fields are off screen; never claim the step is complete. If completion is busy wait; if unknown ask user to review the current page. When stepReady is true, speak nextAction and let the user click. Optional fields can remain blank when explicitly optional; do not invent data. If targetField is asked about, use fieldAdvice. Design advice describes appearance only, never overrides field status. Speak naturally in short Hinglish, let the user respond. Never claim to see private values, hidden content, desktop or other websites. User must perform all edits and publishing.'});
   }));
 }

@@ -94,6 +94,8 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
           const reply=body=>route.fulfill({status:200,headers,body:JSON.stringify(body)});
           if(method==='OPTIONS')return route.fulfill({status:204,headers});
           if(url.pathname==='/auth/v1/user')return reply(user);
+          if(url.pathname.startsWith('/storage/v1/object/studioflow-media/')&&method==='POST')return reply({Key:url.pathname.slice('/storage/v1/object/'.length)});
+          if(url.pathname==='/rest/v1/rpc/studioflow_owner_signup_name_availability')return reply({full_name_taken:false,salon_name_taken:false});
           if(url.pathname==='/auth/v1/factors/assurance/aal')return reply({currentLevel:'aal1',nextLevel:'aal1'});
           if(url.pathname==='/rest/v1/rpc/studioflow_ensure_account')return reply({user_id:userId,revision,draft});
           if(url.pathname==='/rest/v1/rpc/studioflow_save_workspace'){
@@ -181,7 +183,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await salon.fill('');
       await salon.click();
       await page.evaluate(()=>window.__khushiFeed('Aur ab kya likhu?'));
-      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('salon ki khaas baat')));
+      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('Continue mat karein')&&s.includes('Salon name')));
       assert.equal(guideRequests.length,2);assert.equal(JSON.parse(guideRequests[1].history).length,2);
       assert.ok(JSON.parse(guideRequests[1].context).fields.some(f=>f[0]===1&&f[1]===1),'live empty field status');
       phase='automatic approved design vision from same single call';
@@ -235,6 +237,30 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         await launcher.click();
         await page.waitForFunction(()=>document.querySelector('[data-testid="khushi-launcher"]')?.getAttribute('aria-pressed')==='false');
       }
+      phase='actual whole-step Continue gate';
+      const next=page.getByTestId('wizard-continue');
+      await next.scrollIntoViewIfNeeded();
+      assert.equal(await next.isDisabled(),true,'Continue is disabled while required fields are missing above the fold');
+      await salon.fill('Synthetic Khushi Salon');
+      await page.locator('#wizard-public-owner').fill('Synthetic owner');
+      await page.locator('#wizard-public-phone').fill('9876543210');
+      await page.locator('#wizard-public-whatsapp').fill('9876543210');
+      await page.locator('#wizard-business-email').fill('');
+      await page.locator('[data-khushi-field="City"]').fill('Jaipur');
+      await page.locator('[data-khushi-field="Studio Address"]').fill('Synthetic street');
+      await page.locator('#wizard-tagline').fill('Synthetic tagline');
+      await page.locator('#wizard-about').fill('Synthetic studio description');
+      assert.equal(await next.isDisabled(),true,'empty photo alone blocks Continue');
+      const file=page.locator('label[data-khushi-field="Upload public profile photo"] input[type="file"]');
+      await file.setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAIklEQVR4nGP8KiLCQA3ARBVTRg0aNWjUoFGDRg0aNYgiAABIrwFN2KsbyQAAAABJRU5ErkJggg==','base64')});
+      await page.waitForFunction(()=>document.querySelector('label[data-khushi-field="Upload public profile photo"]')?.getAttribute('data-khushi-status')==='filled');
+      await page.waitForFunction(()=>!document.querySelector('[data-testid="wizard-continue"]')?.disabled);
+      await page.locator('#wizard-tagline').fill('   ');
+      assert.equal(await next.isDisabled(),true,'whitespace does not satisfy the completion gate');
+      await page.locator('#wizard-tagline').fill('Synthetic tagline');
+      await page.waitForFunction(()=>!document.querySelector('[data-testid="wizard-continue"]')?.disabled);
+      await next.click();
+      await page.getByRole('heading',{name:'Choose a website template'}).waitFor();
       assert.deepEqual(unexpectedWrites,[],'no publish, payment or booking actions');
       evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,visionActualImagePixels:true,visionPrivatePixelsExcluded:true,actualMicrophoneHardware:false});
     } catch(error) {

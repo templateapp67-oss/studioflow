@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type RefObject} from 'react';
 import {supabase} from '../lib/supabase';
 import {snapshotBuilder} from '../lib/captureBuilder';
+import {parseStepCompletion,type StepCompletion} from '../lib/builderFieldGuide';
 import {captureBuilderDesign} from '../lib/builderVision';
 import {isDesignGuideStage} from '../lib/designGuideProtocol.js';
 import type {GuideStage} from '../lib/websiteGuide';
@@ -118,7 +119,12 @@ export function LiveDograhBuilder(props:Options){
         const snap=restricted?null:snapshotBuilder(node,focused.current);
         const visual=JSON.stringify(snap?.layout??[]);
         const context=JSON.stringify(snap?.layout.length?snap.context:{section:0,fields:[],focus:0});
-        const view:{stage:GuideStage;visual:string;context:string;designFrame?:string}={stage:current.stage,visual,context};
+        const view:{stage:GuideStage;visual:string;context:string;designFrame?:string;completion?:StepCompletion}={stage:current.stage,visual,context};
+        // Off-screen completion is a model-derived allowlisted status only; no off-screen UI capture.
+        if(!restricted&&node.dataset.khushiCompletion){
+          const completion=parseStepCompletion(JSON.parse(node.dataset.khushiCompletion));
+          if(completion)view.completion=completion;
+        }
         const publish=async(candidate:typeof view)=>{
           if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return false;
           const serialized=JSON.stringify(candidate);

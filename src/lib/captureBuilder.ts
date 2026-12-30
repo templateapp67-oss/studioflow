@@ -47,7 +47,7 @@ export function snapshotBuilder(root:HTMLDivElement, focused?:HTMLElement|null):
   if(candidates.some(label=>label&&(HARD_PRIVATE.test(label)||(!publicContact&&PRIVATE.test(label)))))continue;
   const id=candidates.map(fieldId).find(Boolean)||0;
   // One bit of status only for known non-sensitive controls. Never copy, log or serialize their value.
-  const state=id&&el instanceof HTMLLabelElement&&el.dataset.khushiStatus?(el.dataset.khushiStatus==='empty'?1:el.dataset.khushiStatus==='filled'?2:0):id&&formControl?(el instanceof HTMLInputElement&&['checkbox','radio'].includes(el.type)?(el.checked?2:1):el.value.length?2:1):0;
+  const state=id&&el instanceof HTMLLabelElement&&el.dataset.khushiStatus?(el.dataset.khushiStatus==='empty'?1:el.dataset.khushiStatus==='filled'?2:0):id&&formControl?(el instanceof HTMLInputElement&&['checkbox','radio'].includes(el.type)?(el.checked?2:1):el.value.trim().length?2:1):0;
   const marked=CONTROL_LABELS.findIndex(label=>label===el.dataset.khushiControl);
   const kind=marked>=0?marked:input?(el.type==='file'?4:el.type==='color'?12:el.type==='checkbox'||el.type==='radio'?3:1):el.tagName==='TEXTAREA'?1:el.tagName==='SELECT'?2:el.getAttribute('role')==='switch'?3:0;
   const x=Math.floor((l-left)/(right-left)*VISUAL_WIDTH),y=Math.floor((t-top)/(bottom-top)*VISUAL_HEIGHT);

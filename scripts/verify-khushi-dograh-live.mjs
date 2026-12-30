@@ -76,27 +76,40 @@ const businessView={stage:'business',visual:JSON.stringify(businessLabels.map((_
 assert.ok(live.parseLiveView(businessView));
 const blanks=live.describeView(businessView,'Kaunse fields blank hain?');
 assert.deepEqual(Array.from(blanks.emptyFields,x=>x.label),businessLabels.slice(1,6));
-assert.equal(blanks.emptyFields[0].optional,true);
+assert.equal(blanks.emptyFields[0].optional,false);
 assert.equal(blanks.emptyFields[4].optional,true);
 assert.deepEqual(Array.from(blanks.filledFields),['Salon name']);
-assert.equal(blanks.nextField,'Public owner or artist name');
-assert.match(blanks.nextAction,/Public owner or artist name/);
+assert.equal(blanks.nextField,'Upload public profile photo');
+assert.match(blanks.nextAction,/Upload public profile photo/);
 assert.equal(live.describeView(businessView,'Image box khaali hai?').targetField,'Upload public profile photo');
 assert.match(live.describeView(businessView,'Image box khaali hai?').fieldAdvice,/khaali/);
-assert.equal(live.describeView(businessView,'Naam daal diya. Ab kya karna hai?').nextField,'Public owner or artist name');
+assert.equal(live.describeView(businessView,'Naam daal diya. Ab kya karna hai?').nextField,'Upload public profile photo');
 assert.equal(live.describeView(businessView,'WhatsApp number ka box?').targetField,'Business WhatsApp for customers');
 assert.equal(fields.needsDesignVision('Image box khaali hai?'),false);
 assert.equal(fields.needsDesignVision("What is next?"),false);
 assert.equal(fields.needsDesignVision('Logo ka color kaisa hai?'),true);
 assert.match(blanks.scope,/off screen/);
-const allFilled={...businessView,context:JSON.stringify({section:1,fields:businessLabels.map((name,i)=>[fields.fieldId(name),i===6?0:2,0]),focus:1})};
+const allFilled={...businessView,completion:{missing:[],busy:false},context:JSON.stringify({section:1,fields:businessLabels.map((name,i)=>[fields.fieldId(name),i===6?0:2,0]),focus:1})};
 assert.equal(live.describeView(allFilled,'Next').nextField,'Continue / Preview');
 
 for(const label of ['Choose template','Logo, colours & hero','About our studio','Services & packages','Team & specialists','Photo gallery','Socials, videos & reels','Location & hours','Booking rules','Sections, menu & reviews','SEO & Social Metadata','Promotions & offers','Loyalty & rewards','Salon policies','Content review','Preview website','Publish & live website']){
  const field=fields.fieldId('Next: '+label);assert.ok(field,label);
- const editorView={...view,context:JSON.stringify({section:0,fields:[[field,0,0]],focus:0})};
+ const editorView={...view,completion:{missing:[],busy:false},context:JSON.stringify({section:0,fields:[[field,0,0]],focus:0})};
  assert.equal(live.describeView(editorView,'Ab kya karna hai?').nextField,'Next: '+label);
 }
+// A visible enabled Next button is not proof that the whole page is complete.
+const footerOnly={...view,context:JSON.stringify({section:1,fields:[[fields.fieldId('Continue / Preview'),0,0]],focus:0})};
+assert.equal(live.describeView(footerOnly,'Next').nextField,null);
+const belowFold={...footerOnly,completion:{missing:[fields.fieldId('Upload public profile photo'),fields.fieldId('City')],busy:false}};
+assert.equal(live.describeView(belowFold,'Next').stepReady,false);
+assert.equal(live.describeView(belowFold,'Next').nextField,'Upload public profile photo');
+assert.match(live.describeView(belowFold,'Next').nextAction,/Continue mat karein/);
+assert.match(live.describeView(belowFold,'Next').nextAction,/scroll/);
+assert.deepEqual(Array.from(live.describeView(belowFold,'Next').missingRequiredFields),['Upload public profile photo','City']);
+assert.equal(live.describeView({...footerOnly,completion:{missing:[],busy:false}},'Next').nextField,'Continue / Preview');
+assert.equal(live.describeView({...footerOnly,completion:{missing:[],busy:true}},'Next').stepReady,false);
+assert.equal(live.parseLiveView({...footerOnly,completion:{missing:[],busy:false,secret:'invalid'}}),null);
+assert.equal(live.parseLiveView({...footerOnly,stage:'payment',visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0}),completion:{missing:[],busy:false}}),null);
 // Vision-only provider failure must not change the live voice model or leak data.
 const models=['gemini-3.1-flash-lite','gemini-3.8-flash'];
 const color='Large red rectangle, white background. Logo ko clear rakhein.';

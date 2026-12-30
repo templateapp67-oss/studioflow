@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject, type PointerE
 import { supabase } from '../lib/supabase';
 import { KHUSHI_GUIDE_CLOSING, isGuideClosing, WEBSITE_GUIDE, guideAnswer, isGuideIntent, isGuideStage, localGuideIntent, safeGuideQuestion, safeConversationAnswer, type GuideTurn, type GuideStage, type GuideStatus, type GuideLanguage } from '../lib/websiteGuide';
 
-import { fieldTarget, fieldAnswer, isNextGuideQuestion } from '../lib/builderFieldGuide';
+import { fieldTarget, fieldAnswer, isNextGuideQuestion, parseStepCompletion, stepReady, FIELDS, isAdvanceField } from '../lib/builderFieldGuide';
 import { snapshotBuilder } from '../lib/captureBuilder';
 import { captureBuilderDesign } from '../lib/builderVision';
 import { isDesignGuideStage } from '../lib/designGuideProtocol.js';
@@ -73,7 +73,17 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
  const canShare=Boolean(visualRoot&&stage!=='payment'&&stage!=='booking');
  const canDesign=canShare&&isDesignGuideStage(stage);
  const currentTitle=stepLabel||WEBSITE_GUIDE[stage].title;
- const onward=nextStepLabel?(language==='hi'?` Sab zaroori details check karke agle step '${nextStepLabel}' par jaayein.`:` After reviewing the required details, go to the next step: '${nextStepLabel}'.`):'';
+ function readCompletion(){
+   try{return parseStepCompletion(JSON.parse(visualRoot?.current?.dataset.khushiCompletion||'null'))}catch{return null}
+ }
+ function completionAdvice(){
+   const c=readCompletion();
+   if(stepReady(c))return '';
+   const label=c?.missing[0]?FIELDS[c.missing[0]-1][0]:null;
+   if(language==='hi')return label?`Abhi Continue mat karein. '${label}' poora ya sahi karein.`:c?.busy?'Abhi upload ya save poora hone ka wait karein.':'Poore step ki completion confirm nahi hai. Pehle fields check karein.';
+   return label?`Do not Continue yet. Complete or correct '${label}'.`:c?.busy?'Wait for the upload or save to finish.':'Review the entire step before continuing.';
+ }
+ const onward=nextStepLabel&&stepReady(readCompletion())?(language==='hi'?` Sab zaroori details check karke agle step '${nextStepLabel}' par jaayein.`:` After reviewing the required details, go to the next step: '${nextStepLabel}'.`):'';
  function clearVisual(){setDesignSeen(false);visualElements.current=[];highlighted.current=null;focused.current=null;}
  function refreshVisual(){
    if(!canShare||!visualRoot?.current||isHidden())return null;
@@ -88,7 +98,7 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
    if(!snap?.layout.length){setNotice(language==='hi'?'Builder ke fields tak scroll karein, safe view apne aap update hoga.':'Scroll to the builder fields; the safe view updates automatically.');}
    const queued=pending.current;pending.current=null;
    if(queued&&snap){
-      const chosen=fieldTarget(snap.context,queued,i=>validVisualTarget(snap.layout,i));
+      const chosen=fieldTarget(snap.context,queued,i=>validVisualTarget(snap.layout,i),stepReady(readCompletion()));
       const message=chosen?fieldAnswer(snap.context,chosen,currentTitle,language):null;
       if(chosen&&message){highlighted.current=snap.elements[chosen-1];pulseTarget(highlighted.current);setAnswer(message);setSource('local');}
       else {setQuestion(queued);setAnswer(language==='hi'?'Safe view chalu hai. Jis field ke baare mein poochna hai us par click karein, phir bolkar poochhein.':'Safe view is on. Click the field you need help with, then ask aloud.');}
@@ -117,7 +127,7 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
  const greeted=useRef(false);
  const isHidden=()=>document.visibilityState==='hidden';
  const epoch=useRef(0);
- const next=guideAnswer(stage,'next',language,stage,status)+onward;
+ const next=completionAdvice()||guideAnswer(stage,'next',language,stage,status)+onward;
  const stop=useCallback(()=>{
    epoch.current += 1;
     voiceSession.current=false;if(resumeTimer.current!==null){window.clearTimeout(resumeTimer.current);resumeTimer.current=null;}
@@ -187,14 +197,14 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
    const snap=canShare&&sharing?refreshVisual():null;
    const shared=snap?.layout.length?snap.layout:null;
    const semantic=shared?snap!.context:null;
-   const exactTarget=shared&&semantic&&result.intent!=='outside'?fieldTarget(semantic,text,i=>validVisualTarget(shared,i)):null;
+   const exactTarget=shared&&semantic&&result.intent!=='outside'?fieldTarget(semantic,text,i=>validVisualTarget(shared,i),stepReady(readCompletion())):null;
    // Known fields are answered immediately from the current live snapshot, not guessed by a remote model.
    if(!live&&exactTarget&&semantic&&snap&&status==='ready'){
       const directAnswer=fieldAnswer(semantic,exactTarget,currentTitle,language);
       if(directAnswer){highlighted.current=snap.elements[exactTarget-1];pulseTarget(highlighted.current);setAnswer(directAnswer);setSource('local');setBusy(false);request.current=null;if(voice)speak(directAnswer);return;}
    }
    if(!live&&isNextGuideQuestion(text)&&sharing&&result.intent!=='outside'){
-      const message=(!shared?(language==='hi'?'Builder ke fields tak scroll karein. ':'Scroll to the builder fields. '):(language==='hi'?'Jo fields abhi dikh rahe hain unhe check karein. Baaki fields tak scroll karein; sab zaroori details poori hone par Continue dabayein. ':'Review the visible fields and scroll to check the remaining fields. Press Continue only after required details are complete. '))+next;
+      const message=completionAdvice()||(!shared?(language==='hi'?'Builder ke fields tak scroll karein. ':'Scroll to the builder fields. '):(language==='hi'?'Jo fields abhi dikh rahe hain unhe check karein. Baaki fields tak scroll karein; sab zaroori details poori hone par Continue dabayein. ':'Review the visible fields and scroll to check the remaining fields. Press Continue only after required details are complete. '))+next;
       setAnswer(message);setSource('local');setBusy(false);request.current=null;if(voice)speak(message);return;
    }
    let selected=exactTarget??(shared&&result.stage===stage&&result.intent!=='outside'?localVisualTarget(shared,text,stage):null);
@@ -222,13 +232,14 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
    }catch{/* Same safe local screen guidance works if AI is unavailable. */}
    finally{window.clearTimeout(timer);if(request.current===controller)request.current=null;}
    if(epoch.current!==id||isHidden())return;
-   const safeTarget=(result.stage===stage||exactTarget!==null)&&result.intent!=='outside'&&status==='ready'?selected:null;
+   const safeTarget=(result.stage===stage||exactTarget!==null)&&result.intent!=='outside'&&status==='ready'&&(!selected||!semantic||stepReady(readCompletion())||!isAdvanceField(semantic.fields[selected-1]?.[0]||0))?selected:null;
    highlighted.current=safeTarget&&snap?snap.elements[safeTarget-1]:null;
    const currentIndex=highlighted.current?visualElements.current.indexOf(highlighted.current):-1;
    if(currentIndex>=0)pulseTarget(highlighted.current);
    const hint=safeTarget&&shared?(language==='hi'?' सुरक्षित व्यू में कंट्रोल '+safeTarget+' देखें: ':' In the safe view, look for control '+safeTarget+': ')+CONTROL_LABELS[shared[safeTarget-1][0]]+'.':'';
    const message=(safeTarget&&semantic?fieldAnswer(semantic,safeTarget,currentTitle,language):null)||(sharing&&result.intent!=='outside'&&result.stage===stage&&!safeTarget?(language==='hi'?'Jis field ke baare mein poochna hai, us par click karein aur phir bolkar poochhein. Main uska exact naam bataungi. ':'Click the field you need help with, then ask again so I can name it. ')+guideAnswer(stage,result.intent,language,stage,status):guideAnswer(result.stage,result.intent,language,stage,status)+hint);
    if(live&&conversationalAnswer){
+      if(isNextGuideQuestion(text)&&completionAdvice())conversationalAnswer=completionAdvice();
       history.current=[...history.current,{role:'user' as const,text},{role:'assistant' as const,text:conversationalAnswer}].slice(-4);
       setAnswer(conversationalAnswer);setDesignSeen(frameReceived);setSource('conversation-ai');setBusy(false);if(voice||fromVoice)speak(conversationalAnswer,true);return;
     }
