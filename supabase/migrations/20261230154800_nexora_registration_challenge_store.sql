@@ -170,3 +170,41 @@ begin
 end $$;
 revoke all on function public.nexora_registration_challenge_rpc(text,text,text,uuid,boolean,uuid,text,text) from public,anon,authenticated;
 grant execute on function public.nexora_registration_challenge_rpc(text,text,text,uuid,boolean,uuid,text,text) to service_role;
+
+-- Registration is deliberately disabled until the reviewed signup enforcement
+-- and the live dedicated sender are accepted. Only a database administrator
+-- may change the switch/cutover. No migration enables or modifies users.
+create table if not exists nexora_registration_private.rollout (
+  singleton boolean primary key default true check (singleton),
+  enabled boolean not null default false,
+  new_customer_since timestamptz,
+  check (not enabled or new_customer_since is not null)
+);
+alter table nexora_registration_private.rollout enable row level security;
+revoke all on nexora_registration_private.rollout from public,anon,authenticated,service_role;
+insert into nexora_registration_private.rollout(singleton) values(true) on conflict do nothing;
+
+-- The endpoint never trusts a caller-supplied Google user id. It passes the uid
+-- from Auth getUser(access_token). No contact data, user record or reason
+-- leaves this service-role-only boolean lookup.
+create or replace function public.nexora_registration_intent_eligible(p_kind text,p_value text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare cutoff timestamptz;
+begin
+  select new_customer_since into cutoff from nexora_registration_private.rollout
+    where singleton and enabled;
+  if cutoff is null or p_value is null then return false; end if;
+  if p_kind='email' then
+    if length(p_value)>254 or p_value !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
+        or p_value<>lower(btrim(p_value)) then return false; end if;
+    return not exists(select 1 from auth.users u where lower(btrim(u.email))=p_value);
+  elsif p_kind='google' then
+    if p_value !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return false; end if;
+    return exists(select 1 from auth.users u where u.id=p_value::uuid and u.created_at>=cutoff
+      and exists(select 1 from auth.identities i where i.user_id=u.id and i.provider='google')
+      and not exists(select 1 from public.studioflow_android_profiles p where p.customer_id=u.id));
+  end if;
+  return false;
+end $$;
+revoke all on function public.nexora_registration_intent_eligible(text,text) from public,anon,authenticated;
+grant execute on function public.nexora_registration_intent_eligible(text,text) to service_role;

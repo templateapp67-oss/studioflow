@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+import {build} from 'esbuild';
+
+const db=await PGlite.create();
+const newUid='00000000-0000-4000-8000-000000000001';
+const oldUid='00000000-0000-4000-8000-000000000002';
+const activeUid='00000000-0000-4000-8000-000000000003';
+const emailUid='00000000-0000-4000-8000-000000000004';
+await db.exec(`create role anon;create role authenticated;create role service_role;
+create schema auth;create table auth.users(id uuid primary key,email text,created_at timestamptz);
+create table auth.identities(user_id uuid,provider text);
+create table public.studioflow_android_profiles(customer_id uuid primary key);
+insert into auth.users values ('${newUid}','new-google@example.test',now()),('${oldUid}','old-google@example.test',now()-interval '10 days'),('${activeUid}','active@example.test',now()),('${emailUid}','existing@example.test',now());
+insert into auth.identities values ('${newUid}','google'),('${oldUid}','google'),('${activeUid}','google'),('${emailUid}','email');
+insert into public.studioflow_android_profiles values ('${activeUid}');`);
+await db.exec(readFileSync('supabase/migrations/20261230154800_nexora_registration_challenge_store.sql','utf8'));
+async function call(name,args){
+  const keys=Object.keys(args);
+  const text='select public.'+name+'('+keys.map((key,i)=>key+' => $'+(i+1)).join(',')+') as result';
+  return {data:(await db.query(text,Object.values(args))).rows[0].result,error:null};
+}
+const eligible=(kind,value)=>call('nexora_registration_intent_eligible',{p_kind:kind,p_value:value});
+await db.exec('set role service_role');
+assert.equal((await eligible('email','fresh@example.test')).data,false);
+await assert.rejects(db.exec('update nexora_registration_private.rollout set enabled=true,new_customer_since=now()'),/permission denied/);
+await db.exec('reset role');
+for(const r of ['anon','authenticated']){
+  await db.exec('set role '+r);
+  await assert.rejects(eligible('email','fresh@example.test'),/permission denied/);
+  await db.exec('reset role');
+}
+await db.exec("update nexora_registration_private.rollout set enabled=true,new_customer_since=now()-interval '1 day'");
+await db.exec('set role service_role');
+assert.equal((await eligible('email','fresh@example.test')).data,true);
+assert.equal((await eligible('email','existing@example.test')).data,false);
+assert.equal((await eligible('email','EXISTING@example.test')).data,false);
+for(const [uid,expected] of [[newUid,true],[oldUid,false],[activeUid,false],[emailUid,false],['invalid',false]])assert.equal((await eligible('google',uid)).data,expected);
+console.log('PASS disabled rollout, restricted eligibility and first-time Google/email identity');
+
+const bundled=await build({entryPoints:['supabase/functions/nexora-registration-otp/index.ts'],bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'stub-supabase',setup(b){
+  b.onResolve({filter:/^npm:@supabase\/supabase-js/},()=>({path:'supabase',namespace:'test'}));
+  b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const createClient=()=>globalThis.__testRegistrationClient;',loader:'js'}));
+}}]});
+let handler,authMode='new',turnMode='ok',sends=0,verifies=0,botChecks=0;
+const environment={
+  SUPABASE_ANON_KEY:'public-test-key',SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'service-test-key',
+  NEXORA_REGISTRATION_ALLOWED_ORIGINS:'https://nexora.example.test',NEXORA_REGISTRATION_TURNSTILE_SECRET:'test-secret',
+  NEXORA_REGISTRATION_HMAC_KEY:'1'.repeat(64),NEXORA_REGISTRATION_OPENWA_ORIGIN:'https://gateway.example.test',NEXORA_REGISTRATION_OPENWA_KEY:'wa_live_synthetic_test_key_12345',
+};
+globalThis.Deno={env:{get:name=>environment[name]},serve:fn=>{handler=fn;}};
+globalThis.__testRegistrationClient={rpc:call,auth:{async getUser(token){
+  if(token!=='valid-session'||authMode==='invalid')return {data:{user:null},error:{message:'secret auth diagnostic'}};
+  return {data:{user:{id:authMode==='old'?oldUid:newUid}},error:null};
+}}};
+const oldFetch=globalThis.fetch;
+globalThis.fetch=async (url,init)=>{
+  const destination=String(url);
+  if(destination==='https://challenges.cloudflare.com/turnstile/v0/siteverify'){
+    botChecks++;assert.equal(init.body.get('secret'),'test-secret');
+    return Response.json({success:turnMode!=='fail',hostname:turnMode==='wrong-host'?'wrong.example.test':'nexora.example.test',action:turnMode==='wrong-action'?'another-action':'nexora-registration'});
+  }
+  if(destination==='https://gateway.example.test/health')return Response.json({ok:true,service:'openwa-otp',provider:'baileys',whatsappReady:true,activeSenders:1});
+  assert.equal(init.headers['x-api-key'],environment.NEXORA_REGISTRATION_OPENWA_KEY);
+  const body=JSON.parse(init.body);
+  if(destination.endsWith('/nexora-registration/send-otp')){sends++;return Response.json({ok:true,app:'nexora-registration',messageId:'fixture-message',expiresIn:300});}
+  if(destination.endsWith('/nexora-registration/verify-otp')){verifies++;return body.otp==='123456'?Response.json({ok:true,app:'nexora-registration',verified:true}):Response.json({verified:false},{status:422});}
+  throw new Error('Unexpected destination '+destination);
+};
+const importHandler=async suffix=>import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text+'\n//'+suffix).toString('base64'));
+const req=(payload,headers={})=>handler(new Request('https://edge.example.test/registration',{
+  method:'POST',headers:{origin:'https://nexora.example.test',apikey:'public-test-key','content-type':'application/json',...headers},body:JSON.stringify(payload)
+}));
+const email={action:'send',kind:'email',email:'FRESH@example.test',phone:'9876543210',consent:true,turnstileToken:'synthetic-token'};
+const google={action:'send',kind:'google',phone:'9876543211',consent:true,turnstileToken:'synthetic-token'};
+try{
+  await importHandler('disabled');
+  assert.equal((await req(email)).status,503);assert.equal(sends,0);assert.equal(botChecks,0);
+  environment.NEXORA_REGISTRATION_OTP_ENABLED='true';await importHandler('enabled');
+  for(const payload of [{...email,consent:false},{...email,turnstileToken:''},{...email,phone:'invalid'},{...email,ignored:'bad'},{...email,email:'not-an-email'}])assert.equal((await req(payload)).status,400);
+  assert.equal((await req(email,{origin:'https://evil.example.test'})).status,403);
+  assert.equal((await req(email,{apikey:'wrong'})).status,403);
+  assert.equal((await req({...email,email:'a'.repeat(5000)})).status,400);
+  for(const mode of ['fail','wrong-host','wrong-action']){turnMode=mode;assert.equal((await req(email)).status,403);}
+  turnMode='ok';assert.equal((await req({...email,email:'existing@example.test'})).status,503);
+  assert.equal((await req(google)).status,401);
+  assert.equal((await req({...google,uid:newUid},{authorization:'Bearer valid-session'})).status,400);
+  authMode='old';assert.equal((await req(google,{authorization:'Bearer valid-session'})).status,503);
+  authMode='invalid';assert.equal((await req(google,{authorization:'Bearer valid-session'})).status,401);
+  assert.equal(sends,0);
+  console.log('PASS real HTTP entrypoint rejects missing consent, bad bot token, unauthorized and existing accounts');
+  authMode='new';
+  const sent=await req(email);assert.equal(sent.status,200);const id=(await sent.json()).challengeId;assert.equal(sends,1);
+  const verify={action:'verify',kind:'email',email:email.email,phone:email.phone,challengeId:id,otp:'123456'};
+  assert.equal((await req({...verify,email:'different@example.test'})).status,400);assert.equal(verifies,0);
+  assert.equal((await req({...verify,otp:'000000'})).status,400);
+  const result=await req(verify);assert.equal(result.status,200);const proof=await result.json();assert.match(proof.proof,/^[0-9a-f]{64}$/);assert.equal(verifies,2);
+  assert.equal((await req(verify)).status,400);assert.equal(verifies,2);
+  const googleSent=await req(google,{authorization:'Bearer valid-session'});assert.equal(googleSent.status,200);assert.equal(sends,2);
+  const gid=(await googleSent.json()).challengeId;
+  const gv={action:'verify',kind:'google',phone:google.phone,challengeId:gid,otp:'123456'};
+  assert.equal((await req(gv,{authorization:'Bearer bad-session'})).status,401);
+  assert.equal((await req(gv,{authorization:'Bearer valid-session'})).status,200);
+  console.log('PASS real HTTP entrypoint binds email and authenticated Google uid, wrong OTP and replay denied');
+}finally{
+  globalThis.fetch=oldFetch;delete globalThis.Deno;delete globalThis.__testRegistrationClient;await db.close();
+}
