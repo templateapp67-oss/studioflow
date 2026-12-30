@@ -81,6 +81,52 @@ assert.match(builderHtml,/id="khushi-character"/);
 assert.match(builderHtml,/emb_i-qEKudjrA_mUMGrpc0rp4y6gv9WgrjoHs43cqChK3c/);
 assert.doesNotMatch(builderHtml,/emb_fixture_public|app\.dograh\.com\/share\//);
 assert.match(builderResponse.headers.get('Content-Security-Policy'),/frame-ancestors https:\/\/nexorasalon\.online/);
+
+ // Execute the exact iframe script with the documented Dograh headless interface.
+ // This catches asynchronous start rejection, stop/retry and failed script load,
+ // without sending provider traffic or weakening origin/session verification.
+function frameHarness({failLoad=false, rejectStart=false}={}){
+ const events=[],listeners={},parent={},timers=new Map();let timerId=0,reloads=0,provider;
+ const element=()=>({dataset:{},disabled:true,handlers:{},addEventListener(n,fn){this.handlers[n]=fn;},setAttribute(n,v){this[n]=v;},setPointerCapture(){}});
+ const button=element();
+ let statusCb,endCb,calls=0,ends=0;
+ const api={setContext(ctx){events.push({type:'context',session:ctx.builder_session});},start(){calls++;return rejectStart?Promise.reject(new Error('fixture failed')):undefined;},end(){ends++;},onStatusChange(fn){statusCb=fn;},onCallEnd(fn){endCb=fn;},onError(){}};
+ const win={parent:{...parent,postMessage(msg){events.push(msg);}},DograhWidget:api,location:{reload(){reloads++;}},addEventListener(n,fn){listeners[n]=fn;}};
+ const doc={getElementById(){return button;},createElement(){provider=element();return provider;},head:{appendChild(el){el.handlers[failLoad?'error':'load']();}}};
+ const context={window:win,document:doc,Promise,Math,JSON,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);}};
+ const code=builderHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+ vm.runInNewContext(code,context);
+ const assign=(session='a'.repeat(64))=>listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-session',session}});
+ assign();
+ return {button,events,assign,click(){button.handlers.click();},status(s){statusCb(s);},callEnd(){endCb();},timeout(){for(const fn of [...timers.values()])fn();},counts(){return {calls,ends,reloads};}};
+}
+const normal=frameHarness();
+normal.click();
+assert.equal(normal.button.dataset.state,'connecting');
+assert.equal(normal.events.find(e=>e.type==='context').session,'a'.repeat(64));
+normal.status('connected');
+assert.equal(normal.button.dataset.state,'active');
+normal.click();
+assert.equal(normal.button.disabled,true,'do not reuse a stopped session before the parent rotates it');
+assert.equal(normal.counts().ends,1);
+normal.assign('b'.repeat(64));normal.click();normal.status('connected');normal.callEnd();
+assert.equal(normal.counts().ends,1,'provider teardown must not recursively call end');
+const failure=frameHarness({rejectStart:true});
+failure.click();await Promise.resolve();await Promise.resolve();
+assert.equal(failure.button.dataset.state,'failed');
+assert.equal(failure.events.filter(e=>e.type==='khushi-stop').length,1);
+failure.assign('b'.repeat(64));assert.equal(failure.button.disabled,false);
+const hung=frameHarness();hung.click();hung.timeout();
+assert.equal(hung.button.dataset.state,'failed');
+assert.equal(hung.counts().ends,1);
+const offline=frameHarness({failLoad:true});
+assert.equal(offline.button.disabled,false);
+offline.click();assert.equal(offline.counts().reloads,1);
+assert.match(source,/maxOutputTokens:512/);
+assert.match(source,/thinkingLevel:ThinkingLevel\.LOW/);
+assert.match(source,/designStatus:design\.status/);
+assert.match(source,/visionConfigured:Boolean\(process\.env\.GEMINI_API_KEY\)/);
+
 const homepageResponse=await homepageVoiceFrame(request('/_nexora/voice-frame'),loader);
 assert.equal(homepageResponse.status,200);
 assert.equal(publicReads,1);
