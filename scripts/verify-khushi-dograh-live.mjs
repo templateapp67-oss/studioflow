@@ -11,7 +11,7 @@ function moduleInVM(code, bindings={}){
  const names=[...code.matchAll(/^export (?:async )?(?:const|function|class)\s+(\w+)/gm)].map(m=>m[1]);
  const cleaned=code.replace(/^import .*;$/gm,'').replace(/^export /gm,'');
  const js=stripTypeScriptTypes(cleaned,{mode:'strip'});
- const context={...bindings,Buffer,JSON,URL,URLSearchParams,createHash,process:{env:{}}};
+ const context={...bindings,Buffer,JSON,URL,URLSearchParams,createHash,AbortController,setTimeout,clearTimeout,process:{env:{KHUSHI_DOGRAH_LIVE_ENABLED:'1'}}};
  vm.createContext(context);vm.runInContext(js+'\nObject.assign(exports,{'+names.join(',')+'});',Object.assign(context,{exports:{}}));
  return context.exports;
 }
@@ -58,6 +58,46 @@ const description=live.describeView(view,'Mujhe yahan kya naam add karna hai?');
 assert.equal(description.controls[0].label,'Salon name');
 assert.equal(description.controls[0].state,'empty');
 assert.equal(description.nextField,'Salon name');
+
+// Vision-only provider failure must not change the live voice model or leak data.
+const models=['gemini-3.1-flash-lite','gemini-3.8-flash'];
+const color='Large red rectangle, white background. Logo ko clear rakhein.';
+let calls=[];
+const recovered=await live.resolveVisionAdvice(async(model)=>{
+ calls.push(model);if(model===models[0])throw Object.assign(new Error('private provider detail'),{status:503});
+ return {text:color};
+},models,50);
+assert.equal(recovered.status,'seen');assert.equal(recovered.advice,color);assert.deepEqual(calls,models);
+calls=[];
+const denied=await live.resolveVisionAdvice(async(model)=>{calls.push(model);throw Object.assign(new Error('denied'),{status:403});},models,50);
+assert.equal(denied.status,'provider_denied');assert.equal(calls.length,1);
+let cancelled=false;
+const afterTimeout=await live.resolveVisionAdvice((model,signal)=>model===models[0]?new Promise((_r,_j)=>signal.addEventListener('abort',()=>{cancelled=true;})):Promise.resolve({text:color}),models,10);
+assert.equal(cancelled,true);assert.equal(afterTimeout.status,'seen');
+const afterEmpty=await live.resolveVisionAdvice(async(model)=>({text:model===models[0]?'':color}),models,50);
+assert.equal(afterEmpty.status,'seen');
+const unsafe=await live.resolveVisionAdvice(async()=>({text:'Password: private123'}),models,50);
+assert.equal(unsafe.status,'empty_response');assert.equal(unsafe.advice,null);
+// Drive the real HTTP read handler with a deterministic provider adapter only.
+// Assert the single response carries current field, actual approved image advice,
+// and no capability/owner/pixels. Changing steps during inference suppresses it.
+const handlers=new Map();const app={get(){},post(path,...fns){handlers.set(path,fns.at(-1));}};
+const jpegFixture='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAYACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDlqKKK+dP2QKKKKACiiigAooooA//Z';
+const imageView={...view,designFrame:jpegFixture};
+assert.ok(live.parseLiveView(imageView));
+let current=step(null,{kind:'write',owner:'owner-A',revision:1,view:imageView},1000).next;
+const adapter=async(_view,_question,_description)=>{assert.equal(_view.designFrame,jpegFixture);return live.resolveVisionAdvice(async(model)=>({text:model===models[0]?'':color}),models,50);};
+const store=async(_key,op)=>{const result=step(current,op,1400);current=result.next;return result.result;};
+live.registerKhushiLiveRoutes(app,()=>{},store,adapter);
+let output;
+const response={setHeader(){},json(value){output=value;return this;}};
+await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What color is my logo and what field is next?'}},response);
+assert.equal(output.status,'current');assert.equal(output.controls[0].label,'Salon name');assert.equal(output.designSeen,true);assert.equal(output.designAdvice,color);
+assert.ok(!JSON.stringify(output).includes('owner-A')&&!JSON.stringify(output).includes('designFrame')&&!JSON.stringify(output).includes('a'.repeat(64)));
+live.registerKhushiLiveRoutes(app,()=>{},store,async()=>{current=next;return {status:'seen',advice:color};});
+await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What color?'}},response);
+assert.equal(output.status,'unavailable');assert.equal(output.designAdvice,undefined);
+
 const publicResult=JSON.stringify(description);
 assert.ok(!publicResult.includes('owner-A')&&!publicResult.includes('designFrame'));
 assert.match(frameSource,/\/\_nexora\/builder-voice-frame/);
