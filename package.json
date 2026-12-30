@@ -17,7 +17,7 @@
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:whatsapp-booking-reminder": "node scripts/verify-studioflow-whatsapp-booking-reminder.mjs",
     "test:customer-identity": "node scripts/verify-unified-customer-identity.mjs && node scripts/verify-customer-unified-identity.mjs && node scripts/verify-customer-profile-conflict-recovery.mjs && node scripts/verify-customer-contact-recovery-db.mjs && node scripts/verify-live-customer-contact-recovery.mjs",
-    "test:openwa-registration": "node --import tsx --test scripts/verify-openwa-registration-transport.mjs",
+    "test:openwa-registration": "node --import tsx --test scripts/verify-openwa-registration-transport.mjs && node scripts/verify-openwa-registration-challenges.mjs",
     "test:address": "node scripts/verify-address-stability.mjs",
     "test:wiring": "node scripts/verify-website-wiring.mjs",
     "test:draft-preview": "node scripts/verify-draft-preview-whatsapp.mjs",
