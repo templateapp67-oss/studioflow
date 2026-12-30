@@ -15,6 +15,15 @@ on:
       - main
       - 'arena/**'
   workflow_dispatch:
+    inputs:
+      preview_mode:
+        description: 'Dry-run only, or initialize dedicated StudioFlow Preview for PR #410'
+        required: true
+        type: choice
+        default: dry_run
+        options:
+          - dry_run
+          - initialize_studioflow_preview
 
 concurrency:
   group: supabase-preview-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}-${{ github.sha }}
@@ -160,3 +169,27 @@ jobs:
           set -euo pipefail
           supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
           echo "Hosted preview migration dry-run passed." >> "$GITHUB_STEP_SUMMARY"
+
+      # This optional operation is deliberately unavailable during PR/push CI.
+      # Only an explicit manual selection on the OTP branch can initialize the
+      # dedicated empty StudioFlow Preview project. Never deploy or seed data.
+      - name: Initialize dedicated registration Preview database
+        if: github.event_name == 'workflow_dispatch' && inputs.preview_mode == 'initialize_studioflow_preview'
+        env:
+          PREVIEW_MODE: ${{ inputs.preview_mode }}
+          PREVIEW_AVAILABLE: ${{ steps.availability.outputs.enabled }}
+          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]
+          [[ "$GITHUB_REPOSITORY" == 'templateapp67-oss/studioflow' ]]
+          [[ "$GITHUB_REF" == 'refs/heads/feat/openwa-registration-otp' ]]
+          [[ "$PREVIEW_MODE" == 'initialize_studioflow_preview' ]]
+          [[ "$PREVIEW_AVAILABLE" == 'true' ]]
+          [[ "$SUPABASE_PREVIEW_PROJECT_REF" == 'jocmdjrqdhesvbmrlnko' ]]
+          [[ -n "$SUPABASE_ACCESS_TOKEN" && -n "$SUPABASE_DB_PASSWORD" ]]
+          supabase db push --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --skip-vault --yes
+          supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          echo "Dedicated StudioFlow Preview migration apply and follow-up dry-run completed. Registration rollout remains disabled." >> "$GITHUB_STEP_SUMMARY"

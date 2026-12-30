@@ -112,7 +112,37 @@ try {
   const configured = evaluateConfiguration(ready);
   assert.equal(configured.status, 0);
   assert.match(configured.output, /^enabled=true$/m);
-  console.log('PASS: missing credentials and protected project refs select required offline-only validation; valid hosted credentials enable only an additional dry-run.');
+  console.log('PASS: missing credentials and protected project refs select required offline-only validation; valid hosted credentials enable an additional automated dry-run.');
 } finally {
   rmSync(directory, { force: true, recursive: true });
 }
+
+// Explicit manual Preview initialization: prove the shell guard rejects every
+// wrong event, repo, branch, mode or project before invoking any CLI.
+const init = workflow.split('      - name: Initialize dedicated registration Preview database\n')[1];
+assert.ok(init, 'manual Preview initialization step exists');
+assert.match(init, /if: github\.event_name == 'workflow_dispatch' && inputs\.preview_mode == 'initialize_studioflow_preview'/);
+assert.match(workflow, /default: dry_run/);
+const initShell = init.match(/run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1]?.replace(/^ {10}/gm, '');
+assert.ok(initShell);
+const validInit = {
+  GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REPOSITORY: 'templateapp67-oss/studioflow',
+  GITHUB_REF: 'refs/heads/feat/openwa-registration-otp', PREVIEW_MODE: 'initialize_studioflow_preview',
+  PREVIEW_AVAILABLE: 'true', SUPABASE_PREVIEW_PROJECT_REF: 'jocmdjrqdhesvbmrlnko',
+  SUPABASE_ACCESS_TOKEN: 'fixture-token', SUPABASE_DB_PASSWORD: 'fixture-password', GITHUB_STEP_SUMMARY: '/dev/null',
+};
+function runInit(overrides = {}) {
+  const stub = 'supabase() { printf "CLI %s\\n" "$*"; }\n';
+  return spawnSync('bash', ['-c', stub + initShell], { env: { PATH: process.env.PATH, ...validInit, ...overrides }, encoding: 'utf8' });
+}
+for (const [key,value] of Object.entries({ GITHUB_EVENT_NAME:'pull_request', GITHUB_REPOSITORY:'other/studioflow', GITHUB_REF:'refs/heads/main', PREVIEW_MODE:'dry_run', PREVIEW_AVAILABLE:'false', SUPABASE_PREVIEW_PROJECT_REF:'zilwgiuiygqqardzutxi', SUPABASE_ACCESS_TOKEN:'', SUPABASE_DB_PASSWORD:'' })) {
+  const result = runInit({ [key]: value });
+  assert.notEqual(result.status,0,key+' guard must fail');
+  assert.doesNotMatch(result.stdout,/CLI /,key+' must fail before mutation');
+}
+const initialized = runInit();
+assert.equal(initialized.status,0);
+assert.equal(initialized.stdout.split('CLI ').length-1,2);
+assert.match(initialized.stdout,/db push --remote=jocmdjrqdhesvbmrlnko --password fixture-password --skip-vault --yes/);
+assert.match(initialized.stdout,/db push --dry-run --remote=jocmdjrqdhesvbmrlnko/);
+console.log('PASS: registration Preview initialization is explicit, exact-target and manual-only.');
