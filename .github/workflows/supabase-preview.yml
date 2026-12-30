@@ -190,6 +190,5 @@ jobs:
           [[ "$PREVIEW_AVAILABLE" == 'true' ]]
           [[ "$SUPABASE_PREVIEW_PROJECT_REF" == 'jocmdjrqdhesvbmrlnko' ]]
           [[ -n "$SUPABASE_ACCESS_TOKEN" && -n "$SUPABASE_DB_PASSWORD" ]]
-          supabase db push --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --skip-vault --yes
-          supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-          echo "Dedicated StudioFlow Preview migration apply and follow-up dry-run completed. Registration rollout remains disabled." >> "$GITHUB_STEP_SUMMARY"
+          node scripts/initialize-registration-preview.mjs
+          echo "Dedicated StudioFlow Preview migrations and egress isolation verified. Registration rollout remains disabled." >> "$GITHUB_STEP_SUMMARY"

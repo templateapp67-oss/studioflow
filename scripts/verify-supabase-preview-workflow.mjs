@@ -132,7 +132,7 @@ const validInit = {
   SUPABASE_ACCESS_TOKEN: 'fixture-token', SUPABASE_DB_PASSWORD: 'fixture-password', GITHUB_STEP_SUMMARY: '/dev/null',
 };
 function runInit(overrides = {}) {
-  const stub = 'supabase() { printf "CLI %s\\n" "$*"; }\n';
+  const stub = 'node() { printf "CLI %s\\n" "$*"; }\n';
   return spawnSync('bash', ['-c', stub + initShell], { env: { PATH: process.env.PATH, ...validInit, ...overrides }, encoding: 'utf8' });
 }
 for (const [key,value] of Object.entries({ GITHUB_EVENT_NAME:'pull_request', GITHUB_REPOSITORY:'other/studioflow', GITHUB_REF:'refs/heads/main', PREVIEW_MODE:'dry_run', PREVIEW_AVAILABLE:'false', SUPABASE_PREVIEW_PROJECT_REF:'zilwgiuiygqqardzutxi', SUPABASE_ACCESS_TOKEN:'', SUPABASE_DB_PASSWORD:'' })) {
@@ -142,7 +142,13 @@ for (const [key,value] of Object.entries({ GITHUB_EVENT_NAME:'pull_request', GIT
 }
 const initialized = runInit();
 assert.equal(initialized.status,0);
-assert.equal(initialized.stdout.split('CLI ').length-1,2);
-assert.match(initialized.stdout,/db push --remote=jocmdjrqdhesvbmrlnko --password fixture-password --skip-vault --yes/);
-assert.match(initialized.stdout,/db push --dry-run --remote=jocmdjrqdhesvbmrlnko/);
+assert.equal(initialized.stdout.split('CLI ').length-1,1);
+assert.match(initialized.stdout,/CLI scripts\/initialize-registration-preview\.mjs/);
+const plan = spawnSync(process.execPath, ['scripts/initialize-registration-preview.mjs','--plan'], { encoding: 'utf8' });
+assert.equal(plan.status,0,plan.stderr);
+assert.match(plan.stdout,/no stub/);
 console.log('PASS: registration Preview initialization is explicit, exact-target and manual-only.');
+
+const isolation = spawnSync(process.execPath, ['scripts/verify-preview-registration-isolation.mjs'], { encoding: 'utf8' });
+assert.equal(isolation.status,0,isolation.stderr);
+console.log(isolation.stdout.trim());
