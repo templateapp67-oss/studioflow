@@ -20,8 +20,8 @@
       "name": "nexora_registration_challenge_store",
       "purpose": "Add private HMAC-bound WhatsApp registration challenge and reservation state, limits, and one-time proof consumption for the first-time Nexora customer registration flow only. No account activation or public endpoint is enabled.",
       "reason": "Unapplied candidate in draft PR #410. Requires independent review, integrated registration enforcement, exact-chain preview and consented real-provider acceptance. No owner approval or production apply is recorded.",
-      "sha256": "753ac3d112a96c2403e0abf94a6f3dcbf6b1b05cb9a9c25fd9d5073f3c6e2be0",
-      "git_blob_sha": "395a8c26d72281124b0457b5da355ee7a9b0176a",
+      "sha256": "bb6793a3feda12a716361f6e2b2d82c2049843b611464634c39b7354dc9c99e1",
+      "git_blob_sha": "bcc063b24804a7f14b30b03300b6375ca82e9ca5",
       "status": "pending_owner_review",
       "owner_review": "pending"
     }

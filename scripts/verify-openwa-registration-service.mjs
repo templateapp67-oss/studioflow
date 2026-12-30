@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
 import {createRegistrationChallengeService} from '../supabase/functions/_shared/openwaRegistrationChallenge.ts';
+import {createRegistrationChallengeStore} from '../supabase/functions/_shared/openwaRegistrationStore.ts';
 import {RegistrationGatewayError} from '../supabase/functions/_shared/openwaRegistration.ts';
 const db=await PGlite.create();
 await db.exec('create role anon; create role authenticated; create role service_role;');
@@ -12,12 +13,14 @@ async function call(name,args) {
   const q=args.map((_,i)=>'$'+(i+1)).join(',');
   return (await db.query('select nexora_registration_private.'+name+'('+q+') as result',args)).rows[0].result;
 }
-const store={
-  reserve:b=>call('reserve',base(b)),
-  sent:(b,ok)=>call('sent',[...base(b),ok]),
-  beginVerify:(b,op)=>call('begin_verify',[...base(b),op]),
-  finishVerify:(b,op,outcome,hash)=>call('finish_verify',[...base(b),op,outcome,hash])
+// Exercise the actual service-only public RPC bridge used by PostgREST.
+const rpc=async(name,params)=>{
+  assert.equal(name,'nexora_registration_challenge_rpc');
+  const keys=Object.keys(params);
+  const result=await db.query('select public.nexora_registration_challenge_rpc('+keys.map((key,i)=>key+' => $'+(i+1)).join(',')+') as result',Object.values(params));
+  return {data:result.rows[0].result,error:null};
 };
+const store=createRegistrationChallengeStore(rpc);
 let sends=0, verifies=0, unavailable=false;
 const gateway={
   async send(){sends++;if(unavailable)throw new RegistrationGatewayError('unavailable');return{expiresIn:300};},
@@ -54,4 +57,20 @@ console.log('PASS ambiguous provider send fails closed');
 await assert.rejects(createRegistrationChallengeService('bad',store,gateway),{code:'configuration'});
 await assert.rejects(service.send('9876543212',{kind:'google',value:'fake'}),{code:'invalid_input'});
 console.log('PASS invalid server key and invalid intent are rejected');
+await db.exec('reset role');
+for (const role of ['anon','authenticated']) {
+  await db.exec('set role '+role);
+  await assert.rejects(rpc('nexora_registration_challenge_rpc',{p_action:'reserve',p_phone:b.phoneKey,p_subject:b.subjectKey,p_id:b.id}),/permission denied/);
+  await db.exec('reset role');
+}
+await db.exec('set role service_role');
+assert.equal((await rpc('nexora_registration_challenge_rpc',{p_action:'consume',p_phone:b.phoneKey,p_subject:b.subjectKey,p_id:b.id,p_proof:b.proofHash})).data,false);
+assert.equal((await rpc('nexora_registration_challenge_rpc',{p_action:'reserve',p_phone:b.phoneKey,p_subject:b.subjectKey,p_id:b.id,p_success:true})).data,false);
+console.log('PASS public bridge denies browser roles and cannot consume proofs');
+for (const faulty of [
+  ()=>Promise.resolve({data:true,error:{message:'private details'}}),
+  ()=>Promise.resolve({data:'true',error:null}),
+  ()=>Promise.reject(new Error('private details'))
+]) await assert.rejects(createRegistrationChallengeStore(faulty).reserve(b),{code:'unavailable'});
+console.log('PASS malformed RPC and database errors fail closed');
 await db.close();

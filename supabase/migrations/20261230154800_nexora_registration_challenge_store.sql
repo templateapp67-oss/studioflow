@@ -143,3 +143,30 @@ begin
 end $$;
 revoke all on all functions in schema nexora_registration_private from public,anon,authenticated;
 grant execute on all functions in schema nexora_registration_private to service_role;
+
+-- Narrow PostgREST bridge for the trusted Edge service. The private schema
+-- is not exposed and the activation proof consumer is deliberately absent.
+create or replace function public.nexora_registration_challenge_rpc(
+  p_action text, p_phone text, p_subject text, p_id uuid,
+  p_success boolean default null, p_operation uuid default null,
+  p_outcome text default null, p_proof text default null
+) returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+  case p_action
+    when 'reserve' then
+      if p_success is not null or p_operation is not null or p_outcome is not null or p_proof is not null then return false; end if;
+      return nexora_registration_private.reserve(p_phone,p_subject,p_id);
+    when 'sent' then
+      if p_success is null or p_operation is not null or p_outcome is not null or p_proof is not null then return false; end if;
+      return nexora_registration_private.sent(p_phone,p_subject,p_id,p_success);
+    when 'begin_verify' then
+      if p_success is not null or p_operation is null or p_outcome is not null or p_proof is not null then return false; end if;
+      return nexora_registration_private.begin_verify(p_phone,p_subject,p_id,p_operation);
+    when 'finish_verify' then
+      if p_success is not null or p_operation is null or p_outcome is null then return false; end if;
+      return nexora_registration_private.finish_verify(p_phone,p_subject,p_id,p_operation,p_outcome,p_proof);
+    else return false;
+  end case;
+end $$;
+revoke all on function public.nexora_registration_challenge_rpc(text,text,text,uuid,boolean,uuid,text,text) from public,anon,authenticated;
+grant execute on function public.nexora_registration_challenge_rpc(text,text,text,uuid,boolean,uuid,text,text) to service_role;
