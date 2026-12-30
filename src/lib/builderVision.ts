@@ -4,7 +4,7 @@ import { CONTROL_LABELS, VISUAL_WIDTH, VISUAL_HEIGHT, type VisualLayout } from '
 /** A redacted visual rendering of the visible first-party builder, not a tab/desktop screenshot.
  * Only explicitly approved public design assets may contribute actual image pixels.
  * All free-text values, editable content, external frames and private areas remain excluded. */
-import { MAX_DESIGN_FRAME_CHARS, MAX_DESIGN_FRAME_EDGE } from './designGuideProtocol.js';
+import { MAX_DESIGN_FRAME_CHARS, MAX_DESIGN_FRAME_EDGE, stripDesignJpegMetadata } from './designGuideProtocol.js';
 const PRIVATE = /password|passcode|otp|secret|token|credential|api.?key|payment|checkout|booking|bank|upi|qr.?code|contact|phone|whatsapp|email|invoice|receipt|customer.?data/i;
 const EXCLUDED='[data-khushi-private],[hidden],[aria-hidden="true"],[inert],iframe,video,canvas,svg,object,embed,script,style,[contenteditable="true"],[role="dialog"],[role="alertdialog"],input,textarea,select';
 const SAFE_IMAGE=/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i;
@@ -130,7 +130,7 @@ export async function captureBuilderDesign(root:HTMLDivElement,snapshot:Snapshot
  if(!images&&!boxes.length&&!snapshot?.layout.length)return null;
  try{
    for(const quality of [.76,.58,.38,.24]){
-    const jpeg=canvas.toDataURL('image/jpeg',quality).split(',')[1]||'';
+    const jpeg=stripDesignJpegMetadata(canvas.toDataURL('image/jpeg',quality).split(',')[1]||'');
     if(jpeg&&jpeg.length<=MAX_DESIGN_FRAME_CHARS)return {jpeg,images,omitted};
    }
  }catch{/* tainted or unsupported rendering: never send */}

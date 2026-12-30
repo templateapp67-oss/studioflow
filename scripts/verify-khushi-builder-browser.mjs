@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
 import { homepageVoiceFrame } from '../worker/homepageVoiceFrame.js';
+import { parseDesignFrame } from '../server/designGuideFrame.ts';
 
 // Browser-level delegated microphone policy, with no real provider, audio, or external traffic.
 // A parent policy that omits self blocks its child even if the child's origin is explicitly allowed.
@@ -187,7 +188,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await page.waitForFunction(()=>window.__khushiVoiceEvents.filter(v=>v==='start').length>=4&&typeof window.__khushiFeed==='function');
       await page.evaluate(()=>window.__khushiFeed('Logo ka color kaisa hai?'));
       await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('laal rang')));
-      assert.equal(guideRequests.length,3);const frame=guideRequests[2].designFrame;
+      assert.equal(guideRequests.length,3);const frame=guideRequests[2].designFrame;assert.equal(parseDesignFrame(frame),frame,'actual Chromium JPEG must pass the strict server validator without metadata');
       assert.ok(typeof frame==='string'&&frame.length<=96000,'bounded JPEG');
       const pixels=await page.evaluate(async frame=>{
         const img=new Image();img.src='data:image/jpeg;base64,'+frame;await img.decode();
