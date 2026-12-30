@@ -1707,6 +1707,15 @@ try {
 
   assert.deepEqual(hydrationErrors, [], 'public routes hydrate without React hydration mismatch warnings or errors');
   assert.deepEqual(pageErrors, [], 'public route interaction produces no uncaught browser errors');
+  // Exercise the actual signed-in owner wizard only in the isolated exact-commit preview.
+  if(process.env.STUDIOFLOW_LOCAL_AUDIT==='1' && new URL(supabaseOrigin).hostname==='studioflow-preview.invalid' && ['127.0.0.1','localhost'].includes(new URL(origin).hostname)) {
+    activeRoute='Khushi signed-in builder browser acceptance';
+    const {verifyKhushiBuilderBrowser}=await import('./verify-khushi-builder-browser.mjs');
+    await verifyKhushiBuilderBrowser(browser,origin,supabaseOrigin);
+    activeRoute='Homepage in-page voice isolation';
+    const {verifyHomepageVoiceFrameBrowser}=await import('./verify-homepage-voice-frame-browser.mjs');
+    await verifyHomepageVoiceFrameBrowser(browser);
+  }
   writeResponsiveReport(process.env.RESPONSIVE_REPORT_PATH, { status: 'PASS' });
   console.log(`PASS: headless preview — ${marketingRoutes.length} public marketing routes, responsive header/breadcrumb bounds and contrast, keyboard skip links, hover-card delay/bridge/Escape/scroll/focus behavior, touch suppression, phone/tablet/desktop viewport fit and dark appearance, direct-hash current-state hydration, signed-in hydration and update polling, owner/storefront isolation, mobile-menu accessibility/behavior, WhatsApp safety/tracking, native disclosure, script-free fallback and real-browser SPA SEO meta/canonical/JSON-LD hygiene.`);
 } catch (error) {
@@ -1764,3 +1773,4 @@ try {
 } finally {
   await browser.close();
 }
+

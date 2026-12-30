@@ -38,7 +38,7 @@ test('new route limits and the signed upload endpoint', async (t) => {
     ['/api/health', 120],
     ['/sitemap.xml', 60],
     ['/api/storefront?site=demo-salon', 600],
-    ['/api/nexora-demo-leads', 30, { method: 'POST', body: '{}' }],
+    ['/api/nexora-demo-leads', 30, { method: 'POST', body: JSON.stringify({ action: 'list' }) }],
   ]) {
     await t.test(`${path} allows ${max} a minute per visitor`, async () => {
       const from = visitor();

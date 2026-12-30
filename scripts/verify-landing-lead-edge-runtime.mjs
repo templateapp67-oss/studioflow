@@ -56,7 +56,7 @@ globalThis.fetch = async (url) => {
 };
 try {
   await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
-  const payload = { lead_type: 'demo_request', full_name: 'Test Person', email: 'test@example.test', consent_given: true };
+  const payload = { lead_type: 'demo_request', full_name: 'Test Person', email: 'test@example.test', consent_given: true, idempotency_key: 'edge-runtime-lead-1' };
   async function request(extra = {}, authorization = 'Bearer public-test-key', headers = {}) {
     return handler(new Request('https://edge.example.test/submit', {
       method: 'POST', headers: { 'content-type': 'application/json', authorization, ...headers }, body: JSON.stringify({ ...payload, ...extra }),
@@ -128,6 +128,11 @@ try {
   assert.equal(inserts, preTurnstileInserts, 'a failed verification never stores a lead');
   const withToken = await request({ turnstile_token: 'synthetic-token' }); assert.equal(withToken.status, 200);
   assert.equal(verificationCalls, beforeFailureCalls + 4);
+  // Replay protection: a submission without an idempotency key stores nothing.
+  const insertsBeforeKeyless = inserts;
+  const keyless = await request({ turnstile_token: 'synthetic-token', idempotency_key: undefined });
+  assert.equal(keyless.status, 400, 'a keyless submission is rejected');
+  assert.equal(inserts, insertsBeforeKeyless, 'a keyless submission stores nothing');
   assert.ok(rpcCalls >= 1);
   // A missing TURNSTILE_SECRET_KEY must fail closed too (403), never fail open.
   const insertsBeforeUnconfigured = inserts;

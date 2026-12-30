@@ -12,3 +12,16 @@ html[data-nexora-voice-tenant="true"] #nexora-dograh-disclosure { display: block
 }
 #nexora-voice-status[hidden] { display:none !important; }
 html[data-nexora-voice-tenant="true"] #nexora-voice-status { bottom:180px; }
+
+
+/* A separate-origin native voice launcher; no link, dialog or extra tab. */
+#nexora-home-voice-fallback {
+ position:fixed;right:0;bottom:0;z-index:2147483000;
+ width:min(300px,100vw);height:84px;border:0;background:transparent;
+}
+ #nexora-home-voice-fallback[data-call-expanded="true"] {
+ width:min(360px,100vw);height:min(520px,80dvh);
+}
+/* If the parent provider loads late, keep the frame as the sole call owner. */
+body:has(#nexora-home-voice-fallback) #dograh-widget-root,
+body:has(#nexora-home-voice-fallback) #nexora-voice-status { display:none !important; }

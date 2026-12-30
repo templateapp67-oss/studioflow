@@ -322,7 +322,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       }
       if (ownerSignup && ownerPasswordError) throw new Error(ownerPasswordError);
       if (!ownerSignup && (signup || recovery) && [...password].length < passwordMinimum) throw new Error('Use at least 8 characters for your password.');
-      if (!ownerSignup && (signup || recovery) && new TextEncoder().encode(password).length > 72) throw new Error('Use a password of at most 72 bytes.');
+      if (!ownerSignup && new TextEncoder().encode(password).length > 72) throw new Error('Use a password of at most 72 bytes.');
       if (recovery) {
         if (password !== confirm) throw new Error('Passwords do not match.');
         const { error } = await supabase.auth.updateUser({ password }); if (error) throw error;

@@ -77,6 +77,15 @@ for (const [pathname, search] of [
   );
 }
 
+// The exact first-party builder voice entry must bootstrap the authenticated app
+// immediately rather than wait for marketing hydration or a storage event.
+for (const hostname of ['127.0.0.1', 'localhost', 'nexorasalon.online']) {
+  assert.equal(requiresFullApplication(location(hostname, '/', '?khushiVoice=1')), true);
+  assert.equal(requiresFullApplication(location(hostname, '/', '?khushiVoice=0')), false);
+  assert.equal(requiresFullApplication(location(hostname, '/pricing', '?khushiVoice=1')), false);
+}
+assert.equal(requiresFullApplication(location('127.0.0.1', '/', '?khushiVoice=1&khushiVoice=1')), false);
+
 // A custom salon domain/subdomain keeps ownership of its path: a registered
 // salon slug may legitimately share a name with a marketing route.
 assert.equal(

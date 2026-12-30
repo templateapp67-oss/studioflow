@@ -7,16 +7,16 @@ No production fallback exists in the browser client, `server/nexoraEnv.ts` or th
 - Preview workflow: GitHub variables `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_ANON_KEY`. Unset means an offline placeholder.
 
 ## Release order
-The production workflow decides this:
-- A push to `main` does not deploy the website while migrations changed or are pending.
-- `apply_and_deploy` is blocked while any ledger entry is `pending_owner_review`.
-- Once approved, it applies all migrations **before** deploying the website. With `090200` included, guest reference uploads fail between the two steps (booking still works).
-
-To avoid that window, move `090200` and its ledger entry to a follow-up release made after the website is live.
+This release has one migration, `20261229090000` (duplicate enquiry guard).
+- The production workflow blocks `apply_and_deploy` while it is `pending_owner_review`.
+- Tattoo booking limits come from `20261228120000_iron_ink_booking_rate_limit` on `main`.
+- Anonymous direct upload to `ink-references` stays open. Removing it is a follow-up release after the signed upload endpoint is live.
 
 Edge Functions and their live JWT verification on 2026-12-29:
 - on: `nexora-whatsapp-connect`, `nexora-mobile-qr`, `studioflow-campaign-whatsapp`
 - off: `nexora-whatsapp-webhook`, `resend-webhook`, `studioflow-payments`
+
+`nexora-whatsapp-webhook` and `studioflow-campaign-whatsapp` keep `main`'s error messages.
 
 Compare live code with the repository before deploying; `nexora-whatsapp-webhook` was updated recently.
 

@@ -1037,12 +1037,12 @@ Deno.serve(async (req: Request) => {
     }
   } catch (error) {
     // 500 so Meta retries the delivery; the ledger row stays 'failed' and the
-    // redelivery reclaims it. Messages thrown anywhere on this path are crafted
-    // to carry only status and numeric codes — raw provider text never reaches
-    // the wire. The webhook replay branch does not rely on this fallback.
-    safeLogger.error('[whatsapp-webhook] request failed', { error: error instanceof Error ? error.message : String(error) });
-    return json({ error: error instanceof Error && error.message.startsWith('Meta Graph API rejected ')
-      ? error.message : 'Request could not be completed.' }, 500);
+    // redelivery reclaims it. Messages thrown on this path are crafted to carry
+    // only status and numeric codes — raw provider text never reaches the wire —
+    // so the sanitized detail is safe to return; it is also safe-logged here.
+    // The webhook replay branch does not rely on this fallback.
+    safeLogger.error('whatsapp webhook processing failed', { message: error instanceof Error ? error.message : 'unknown error' });
+    return json({ error: error instanceof Error ? error.message : 'WhatsApp webhook processing failed.' }, 500);
   }
 });
 

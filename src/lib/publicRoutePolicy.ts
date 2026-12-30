@@ -35,6 +35,10 @@ export function requiresFullApplication(
   // Explicit site/app/auth query flags always retain the application/storefront
   // bootstrap, even when the pathname itself is a marketing route.
   const query = new URLSearchParams(location.search);
+  // The first-party voice opt-in is a full owner app entry, not the prerendered home.
+  // Match the dedicated document permission scope; other routes stay unchanged.
+  if (location.pathname === '/' && isPlatformRootHost(location) &&
+      query.get('khushiVoice') === '1' && [...query.keys()].length === 1 && !location.hash) return true;
   if (APP_QUERY_KEYS.some((key) => query.has(key))) return true;
   if (hasAuthCallbackFragment(location.hash)) return true;
 

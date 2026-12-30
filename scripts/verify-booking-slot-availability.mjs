@@ -22,6 +22,10 @@ await db.exec(`
  create table public.organization_members(organization_id uuid,user_id uuid,role text,status text);
  create table public.salon_hours(salon_id uuid,day_of_week smallint,opens_at time,closes_at time,is_closed boolean);
  create table public.studioflow_services(owner_id uuid,service_id text,branch_ids uuid[]);
+ create table public.salon_staff_attendance_profiles(owner_id uuid,staff_key text,active boolean default true);
+ create table public.salon_staff_attendance_shifts(owner_id uuid,staff_key text,weekday smallint,is_weekly_off boolean default false);
+ create table public.salon_staff_attendance_records(owner_id uuid,staff_key text,attendance_date date,status text,active_break_started_at timestamptz,check_out timestamptz);
+ create table public.salon_staff_leave_requests(owner_id uuid,staff_key text,start_date date,end_date date,status text);
  create table public.studioflow_bookings(id uuid primary key default gen_random_uuid(),owner_id uuid,customer_id uuid,stylist_id text,starts_at timestamptz,ends_at timestamptz,status text,payload jsonb,created_at timestamptz default now(),hold_expires_at timestamptz,branch_id uuid);
  create table public.studioflow_android_requests(customer_id uuid,request_id uuid,fingerprint text,booking_id uuid,primary key(customer_id,request_id));
  create table public.studioflow_demo_bookings(id uuid primary key default gen_random_uuid(),customer_id uuid,owner_id uuid,request_id uuid,status text default 'confirmed',payload jsonb,created_at timestamptz default now(),unique(customer_id,request_id));
@@ -62,6 +66,9 @@ await db.query("insert into public.studioflow_staff_branch_schedules(site_id,bra
 const migration=readFileSync('supabase/migrations/20261127143001_booking_slot_availability_repair.sql','utf8');
 await db.exec(migration);
 await db.exec(migration); // re-applicable, no data changes
+const availabilityBlocksMigration=readFileSync('supabase/migrations/20261228090000_studioflow_universal_staff_availability_blocks.sql','utf8');
+await db.exec(availabilityBlocksMigration);
+await db.exec(availabilityBlocksMigration); // the Section 02 extension is re-applicable
 // Check ACLs immediately after the migration, before fixture-only grants.
 for (const role of ['anon','authenticated']) {
  for (const signature of ['studioflow_private.booking_slots(text,jsonb,date,text,uuid)','studioflow_private.booking_bundle_window_allowed(text,jsonb,date,text,time)','studioflow_private.sync_branches_from_workspace()','studioflow_private.validate_studioflow_booking_branch()','studioflow_private.guard_booking_conflict()']) {
@@ -165,6 +172,77 @@ assert.deepEqual((await get('select public.studioflow_branch_specialists($1,$2,$
 assert.equal((await get('select count(*)::int data from public.studioflow_bookings',[])),0,'anon cannot read any appointment rows through RLS');
 await assert.rejects(db.query('select studioflow_private.booking_slots($1,$2,$3,$4,$5)',['salon-one','["thread"]',date,'any',branch]),/permission denied/i,'private engine not directly executable by anon');
 await db.exec('reset role');
+
+// General staff breaks apply to every business type and to branch-specific
+// schedules. A 25-minute service must not overlap a 09:30–10:00 break.
+const qualifiedWithBreak = staff.map(person => person.id === 'qualified'
+  ? { ...person, branchSchedules: [{ branchId: branch, schedule: days.map(day => day.day === 'Sat'
+      ? { ...day, breaks: [{ fromTime: '09:30', toTime: '10:00' }] } : day) }] }
+  : person);
+await db.query('update public.studioflow_accounts set draft=$2 where user_id=$1', [owner, JSON.stringify({ stylists: qualifiedWithBreak, extras: { bookingLeadHours: 0 } })]);
+app = await branchApp('qualified');
+assert.ok(app.some(slot => slot.time === '09:00'), 'service ending before a scheduled break remains bookable');
+assert.ok(!app.some(slot => slot.time === '09:30'), 'a service may not overlap a branch-specific staff break');
+assert.ok(app.some(slot => slot.time === '10:00'), 'availability resumes after the scheduled break');
+
+// Date-specific staff blocks apply to the same central calculation.
+await db.query('update public.studioflow_accounts set draft=$2 where user_id=$1', [owner, JSON.stringify({
+  stylists: staff, extras: { bookingLeadHours: 0 },
+  profile: { bookingBlocks: [{ id: 'staff-window', scope: 'staff', kind: 'blocked_slot',
+    staffId: 'qualified', startDate: date, endDate: date, fromTime: '10:00', toTime: '11:00' }] },
+})]);
+app = await branchApp('qualified');
+assert.ok(!app.some(slot => slot.time === '10:00' || slot.time === '10:30'), 'staff blocked slots exclude every intersecting service interval');
+assert.ok(app.some(slot => slot.time === '09:00'), 'a staff block does not close the entire salon');
+
+// Branch and salon holidays/closures are full-day blocks.
+await db.query('update public.studioflow_accounts set draft=$2 where user_id=$1', [owner, JSON.stringify({
+  stylists: staff, extras: { bookingLeadHours: 0 },
+  profile: { bookingBlocks: [{ id: 'branch-holiday', scope: 'branch', kind: 'closure',
+    branchId: branch, startDate: date, endDate: date }] },
+})]);
+assert.deepEqual(await branchApp('qualified'), [], 'a branch closure blocks every specialist');
+await db.query('update public.studioflow_accounts set draft=$2 where user_id=$1', [owner, JSON.stringify({
+  stylists: staff, extras: { bookingLeadHours: 0 },
+  profile: { bookingBlocks: [{ id: 'salon-holiday', scope: 'salon', kind: 'holiday',
+    startDate: date, endDate: date }] },
+})]);
+assert.deepEqual(await branchApp('qualified'), [], 'a salon holiday blocks every branch');
+
+// Approved leave requests block; pending requests do not.
+await db.query('update public.studioflow_accounts set draft=$2 where user_id=$1', [owner, JSON.stringify({ stylists: staff, extras: { bookingLeadHours: 0 } })]);
+await db.query("insert into public.salon_staff_leave_requests values($1,'qualified',$2,$2,'pending')", [owner, date]);
+assert.ok((await branchApp('qualified')).length > 0, 'a pending leave request is not treated as approved');
+await db.query("update public.salon_staff_leave_requests set status='approved' where owner_id=$1 and staff_key='qualified'", [owner]);
+assert.deepEqual(await branchApp('qualified'), [], 'approved leave blocks the staff member for its date');
+await db.query('delete from public.salon_staff_leave_requests where owner_id=$1', [owner]);
+
+// Attendance weekly offs, holiday/absence markers and an open manual break are
+// also enforced by the shared availability engine.
+await db.query("insert into public.salon_staff_attendance_shifts values($1,'qualified',6,true)", [owner]);
+assert.deepEqual(await branchApp('qualified'), [], 'attendance weekly off blocks availability');
+await db.query('delete from public.salon_staff_attendance_shifts where owner_id=$1', [owner]);
+await db.query("insert into public.salon_staff_attendance_records values($1,'qualified',$2,'holiday',null,null)", [owner, date]);
+assert.deepEqual(await branchApp('qualified'), [], 'attendance holiday blocks availability');
+await db.query('delete from public.salon_staff_attendance_records where owner_id=$1', [owner]);
+await db.query("insert into public.salon_staff_attendance_records values($1,'qualified',$2,'present',($2::date+'09:30'::time) at time zone 'Asia/Kolkata',null)", [owner, date]);
+app = await branchApp('qualified');
+assert.ok(!app.some(slot => slot.time >= '09:30'), 'an active manual break blocks the remaining staff availability that day');
+await db.query('delete from public.salon_staff_attendance_records where owner_id=$1', [owner]);
+
+// The write trigger rejects an otherwise-open direct appointment inside the
+// same staff-specific date block, covering owner/receptionist write paths.
+await db.query('update public.studioflow_accounts set draft=$2 where user_id=$1', [owner, JSON.stringify({
+  stylists: staff, extras: { bookingLeadHours: 0 },
+  profile: { bookingBlocks: [{ id: 'direct-write-block', scope: 'staff', kind: 'blocked_slot',
+    staffId: 'qualified', startDate: date, endDate: date, fromTime: '10:00', toTime: '11:00' }] },
+})]);
+await assert.rejects(db.query(
+  "insert into public.studioflow_bookings(owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,branch_id) values($1,$2,'qualified',($3::date+'10:00'::time) at time zone 'Asia/Kolkata',($3::date+'10:25'::time) at time zone 'Asia/Kolkata','confirmed','{}',$4)",
+  [owner, customer, date, branch],
+), /Specialist is not available at this location and time/i, 'direct booking writes obey the shared staff block guard');
+await db.query('delete from public.studioflow_bookings where owner_id=$1', [owner]);
+await db.query('update public.studioflow_accounts set draft=$2 where user_id=$1', [owner, JSON.stringify({ stylists: staff, extras: { bookingLeadHours: 0 } })]);
 
 // A new, valid owner assignment may exist only in the draft until publication.
 // Do not mistake it for a deleted ID and broaden access to the published menu.

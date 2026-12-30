@@ -47,7 +47,11 @@ Deno.serve(async (req: Request) => {
       && /^v\d+\.0$/.test(provider.version)
       && Deno.env.get('STUDIOFLOW_MARKETING_OWNER_ID') === owner;
 
-    const body = await req.json();
+    if (Number(req.headers.get('content-length') || 0) > 12000) return json({ error: 'Request is too large.' }, 413);
+    const raw = await req.text();
+    if (raw.length > 12000) return json({ error: 'Request is too large.' }, 413);
+    let body: Record<string, unknown>;
+    try { body = JSON.parse(raw); } catch { return json({ error: 'Invalid JSON body' }, 400); }
     if (body.action === 'status') {
       return json({
         ready,
@@ -62,10 +66,7 @@ Deno.serve(async (req: Request) => {
     if (!ready) return json({ error: 'WhatsApp Business API is not configured for this salon.' }, 409);
 
     const claimed = await db.rpc('studioflow_campaign_claim', { p_owner: owner, p_campaign: body.campaign });
-    if (claimed.error) {
-      safeLogger.error('[campaign-whatsapp] claim failed', { error: claimed.error.message });
-      return json({ error: 'Request could not be completed.' }, 400);
-    }
+    if (claimed.error) { safeLogger.error('campaign whatsapp claim failed', { code: claimed.error.code }); return json({ error: 'The campaign could not be loaded.' }, 400); }
     const jobs = (claimed.data || []) as CampaignJob[];
     let accepted = 0;
     let failed = 0;

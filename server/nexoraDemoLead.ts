@@ -256,6 +256,11 @@ export async function nexoraDemoLeadHandler(req: DemoLeadRequest, res: JsonRespo
   const idempotencyKey = /^[A-Za-z0-9_-]{8,64}$/.test(cleanText(body.idempotencyKey ?? body.idempotency_key, 64))
     ? cleanText(body.idempotencyKey ?? body.idempotency_key, 64)
     : null;
+  // Replay protection: a submission without a valid idempotency key is never
+  // stored, so a retry always collapses onto the same lead row instead of
+  // creating a duplicate. The browser form always sends one; keyless direct
+  // calls are rejected before any rate-limit budget is spent.
+  if (!idempotencyKey) return fail(res, 400, 'Please submit the form again.', id);
   // A Turnstile token from the browser, when the widget is deployed. It is
   // forwarded verbatim to the Edge Function, which is the only place that
   // verifies it — the server never trusts it on its own.

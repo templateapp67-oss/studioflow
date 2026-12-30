@@ -1,6 +1,50 @@
 /** Presentation-only adapter: uses existing public launcher; never accesses embed credentials. */
 (() => {
   if (window.location.hostname.toLowerCase() !== 'nexorasalon.online' || window.location.protocol !== 'https:') return;
+  // Only the public homepage can mount a separate-origin voice micro-document.
+  // Never load the provider into a signed-in parent document. A native widget
+  // that mounts first keeps owning the call; otherwise the iframe owns it.
+  const homeQueryKeys = new Set(['utm_source','utm_medium','utm_campaign','utm_term','utm_content','gclid','fbclid','ref','source','campaign']);
+  const publicHome = () => window.location.pathname === '/'
+    && [...new URLSearchParams(window.location.search).keys()].every(key => homeQueryKeys.has(key.toLowerCase()))
+    && (!window.location.hash || /^#[a-z][a-z0-9_-]*$/i.test(window.location.hash))
+    && Boolean(document.getElementById('public-home-title') && document.getElementById('public-main-content'))
+    && !document.querySelector('meta[name="nexora-public-tenant-storefront"][content="true"]');
+  const fallbackId = 'nexora-home-voice-fallback';
+  let waitForNative = false;
+  let waited = false;
+  const syncHomeFallback = () => {
+    const existing = document.getElementById(fallbackId);
+    if (!publicHome()) { existing?.remove(); return; }
+    if (existing || document.getElementById('dograh-widget-cta')) return;
+    if (document.getElementById('dograh-widget') && !waited) {
+      if (!waitForNative) {
+        waitForNative = true;
+        window.setTimeout(() => { waited = true; syncHomeFallback(); }, 2500);
+      }
+      return;
+    }
+    const frame = document.createElement('iframe');
+    frame.id = fallbackId;
+    frame.setAttribute('src', 'https://www.nexorasalon.online/_nexora/voice-frame');
+    frame.setAttribute('title', 'Talk to Khushi — NEXORA AI voice assistant');
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.setAttribute('allow', 'microphone https://www.nexorasalon.online https://app.dograh.com; autoplay https://www.nexorasalon.online https://app.dograh.com');
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    document.body.appendChild(frame);
+  };
+  if (typeof window.addEventListener === 'function') window.addEventListener('message', event => {
+    const frame = document.getElementById(fallbackId);
+    if (!frame || !publicHome() || event.origin !== 'https://www.nexorasalon.online' || event.source !== frame.contentWindow) return;
+    if (event.data === 'nexora-voice-expanded') frame.setAttribute('data-call-expanded', 'true');
+    else if (event.data === 'nexora-voice-collapsed') frame.removeAttribute('data-call-expanded');
+  });
+  if (window.location.pathname === '/' && !document.getElementById(fallbackId)) {
+    syncHomeFallback();
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(syncHomeFallback).observe(document.body, { childList:true, subtree:true });
+    }
+  }
   // The original bootstrap is the sole authority for public route/auth eligibility.
   if (!document.getElementById('dograh-widget') || document.getElementById('nexora-voice-status')) return;
   const legacyButton = document.getElementById('nexora-plan-assistant-button');
@@ -59,3 +103,5 @@
     useInformationScope();
   }
 })();
+
+

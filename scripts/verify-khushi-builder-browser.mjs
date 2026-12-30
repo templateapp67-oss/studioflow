@@ -1,0 +1,141 @@
+// Exact-commit browser exercise of the real owner wizard. No real auth, database,
+// recording or external AI provider traffic: only the browser speech boundary
+// is simulated so CI can verify transcript -> contextual answer -> speech output.
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin) {
+  const host = new URL(origin).hostname;
+  assert.ok(['127.0.0.1','localhost'].includes(host), 'Khushi fixture must use the isolated local preview');
+  assert.equal(new URL(supabaseOrigin).hostname, 'studioflow-preview.invalid', 'never use a real Supabase project');
+  const userId = '00000000-0000-4000-8000-000000000404';
+  const user = { id:userId, aud:'authenticated', role:'authenticated', email:'khushi-qa@example.invalid',
+    app_metadata:{provider:'email',providers:['email']}, user_metadata:{role:'owner'}, factors:[],
+    created_at:'2026-12-01T00:00:00Z' };
+  const evidence = [];
+  for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
+    const context = await browser.newContext({viewport, serviceWorkers:'block'});
+    let revision=0;
+    let draft={profile:{businessName:'',tagline:'',city:'',address:'',subdomain:''},onboardingComplete:false};
+    const unexpectedWrites=[];
+    const fixtureRequests=[];
+    let page;
+    let phase='initialization';
+    try {
+      await context.addInitScript(({user,issuer})=>{
+        if(location.protocol!=='http:' && location.protocol!=='https:')return;
+        const now=Math.floor(Date.now()/1000);
+        const enc=v=>btoa(JSON.stringify(v)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
+        const access_token=enc({alg:'HS256',typ:'JWT'})+'.'+enc({iss:issuer,sub:user.id,aud:'authenticated',
+          role:'authenticated',email:user.email,iat:now,exp:now+3600,aal:'aal1',
+          session_id:'00000000-0000-4000-8000-000000000405',amr:[{method:'password',timestamp:now}],app_metadata:user.app_metadata,user_metadata:user.user_metadata})+'.'+enc('fixture-signature');
+        localStorage.setItem('studioflow_supabase_session',JSON.stringify({access_token,refresh_token:'fixture-refresh-token',
+          token_type:'bearer',expires_in:3600,expires_at:now+3600,user}));
+        localStorage.setItem('studioflow_draft_'+user.id+'_ui',JSON.stringify({currentView:'wizard'}));
+        localStorage.setItem('studioflow_draft_'+user.id+'_wizard_step','3');
+        window.__khushiSpeech=[];
+        window.__khushiTranscript='Mujhe yahan kya naam add karna hai?';
+        class FixtureRecognition {
+          start(){setTimeout(()=>{this.onresult?.({results:[[{transcript:window.__khushiTranscript}]]});this.onend?.();},75);}
+          abort(){}
+        }
+        Object.defineProperty(window,'SpeechRecognition',{value:FixtureRecognition,configurable:true});
+        Object.defineProperty(window,'webkitSpeechRecognition',{value:FixtureRecognition,configurable:true});
+        Object.defineProperty(window.speechSynthesis,'speak',{value:utterance=>{window.__khushiSpeech.push(utterance.text);setTimeout(()=>utterance.onend?.(),0);},configurable:true});
+        Object.defineProperty(window.speechSynthesis,'cancel',{value:()=>{},configurable:true});
+      },{user,issuer:supabaseOrigin+'/auth/v1'});
+      await context.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url()),method=request.method();
+        if(url.origin===supabaseOrigin){
+          fixtureRequests.push(method+' '+url.pathname);
+          const headers={'access-control-allow-origin':origin,'access-control-allow-credentials':'true',
+            'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'apikey, authorization, content-type, x-client-info, x-supabase-api-version, accept, accept-profile, content-profile, range, prefer','content-type':'application/json'};
+          const reply=body=>route.fulfill({status:200,headers,body:JSON.stringify(body)});
+          if(method==='OPTIONS')return route.fulfill({status:204,headers});
+          if(url.pathname==='/auth/v1/user')return reply(user);
+          if(url.pathname==='/auth/v1/factors/assurance/aal')return reply({currentLevel:'aal1',nextLevel:'aal1'});
+          if(url.pathname==='/rest/v1/rpc/studioflow_ensure_account')return reply({user_id:userId,revision,draft});
+          if(url.pathname==='/rest/v1/rpc/studioflow_save_workspace'){
+            draft=request.postDataJSON().p_draft;revision++;return reply({revision,draft});
+          }
+          if(url.pathname==='/rest/v1/studioflow_accounts'&&method==='GET')return reply({user_id:userId,revision,draft});
+          if(url.pathname==='/rest/v1/profiles'&&method==='GET'){
+            const row={id:userId,full_name:'',salon_name:'',onboarding_completed:false};
+            return reply((request.headers().accept||'').includes('application/vnd.pgrst.object+json')?row:[row]);
+          }
+          if(url.pathname==='/rest/v1/studioflow_websites'&&method==='GET')return reply((request.headers().accept||'').includes('application/vnd.pgrst.object+json')?null:[]);
+          if(method==='GET')return reply((request.headers().accept||'').includes('application/vnd.pgrst.object+json')?null:[]);
+          // Other RPCs may be requested by workspace boot; nothing is forwarded.
+          if(url.pathname.startsWith('/rest/v1/rpc/')&&method==='POST'){
+            if(/studioflow_(?:publish$|track_publish$|reserve|create_booking|update_booking|complete_visit|create_payment|create_deposit)/i.test(url.pathname))unexpectedWrites.push(url.pathname);
+            return reply(null);
+          }
+          return route.abort();
+        }
+        if(url.origin!==origin)return route.abort();
+        // The exact built app and its real security headers are served by Node.
+        // No authenticated API request is sent to a real backend in this test.
+        if(url.pathname.startsWith('/api/')&&url.pathname!=='/api/health'){
+          if(/publish|payment|checkout|deposit/i.test(url.pathname)&&method!=='GET')unexpectedWrites.push(url.pathname);
+          return route.fulfill({status:200,json:{source:'local'}});
+        }
+        return route.continue();
+      });
+      page=await context.newPage();
+      phase='authenticated voice opt-in document';
+      const response=await page.goto(origin+'/?khushiVoice=1',{waitUntil:'domcontentloaded'});
+      assert.equal(response?.status(),200);
+      const policy=response.headers()['permissions-policy']||'';
+      assert.match(policy,/microphone=\(self\)/,'voice opt-in must permit only first-party microphone');
+      assert.doesNotMatch(policy,/microphone=\([^)]*dograh/);
+      const guide=page.getByTestId('website-screen-guide');
+      const salon=page.getByTestId('wizard-salon-name');
+      phase='synthetic owner session and workspace bootstrap';
+      const shell=page.getByTestId('owner-workspace-shell');
+      await shell.waitFor({timeout:30000});
+      assert.equal(await shell.getAttribute('data-workspace-view'),'wizard','voice opt-in must resume the saved builder wizard');
+      phase='real business details field';
+      await salon.waitFor({timeout:15000});
+      assert.equal(await guide.count(),1,'one assistant inside the real wizard');
+      phase='single launcher and safe view';
+      await guide.getByRole('button',{name:'Talk to Khushi (Live Website Builder Guide)'}).click();
+      await guide.getByRole('button',{name:'Share safe builder view'}).click();
+      // Scroll the actual builder field into the unobscured upper portion.
+      await salon.evaluate(el=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-140);});
+      await salon.click();
+      await salon.fill('');
+      const fields=guide.getByText('Visible fields',{exact:true});
+      await fields.waitFor();
+      await fields.click();
+      await guide.getByRole('listitem').filter({hasText:'Salon name · Empty'}).waitFor({timeout:10000});
+      phase='Next and selected control';
+      await guide.getByTestId('khushi-next-guide').click();
+      await guide.getByText(/Yeh field abhi khaali hai/i).waitFor({timeout:10000});
+      await guide.getByRole('button',{name:/Show control .* on builder/}).waitFor();
+      phase='live filled field state';
+      await salon.fill('Synthetic Khushi Salon');
+      await guide.getByRole('listitem').filter({hasText:'Salon name · Filled'}).waitFor({timeout:10000});
+      // Voice answer uses the same focused field from the real DOM, not a
+      // fabricated answer; only audio input/output devices are simulated.
+      await salon.evaluate(el=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-140);});
+      await salon.click();
+      phase='simulated speech integration';
+      await guide.getByRole('button',{name:'Speak & ask Khushi'}).click();
+      await guide.getByText(/'Salon name'.*bhari hui/i).waitFor({timeout:10000});
+      await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes("'Salon name'")&&s.includes('bhari hui')));
+      assert.equal(await salon.inputValue(),'Synthetic Khushi Salon','assistant must not edit the field');
+      assert.equal(await guide.getByText(/Synthetic Khushi Salon/).count(),0,'filled value must not enter guide');
+      await guide.getByRole('button',{name:'Stop sharing'}).click();
+      assert.equal(await guide.getByRole('button',{name:/Show control .* on builder/}).count(),0);
+      assert.deepEqual(unexpectedWrites,[],'no publish, payment or booking actions');
+      evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,actualMicrophoneHardware:false});
+    } catch(error) {
+      const state=page?await page.evaluate(()=>({path:location.pathname,root:Boolean(document.getElementById('root')),view:document.querySelector('[data-testid="owner-workspace-shell"]')?.getAttribute('data-workspace-view')||null,wizard:Boolean(document.querySelector('[data-testid="onboarding-wizard"]')),heading:[...document.querySelectorAll('h1,h2')].slice(0,4).map(e=>e.textContent?.slice(0,100)),alerts:[...document.querySelectorAll('[role="alert"],[role="status"]')].slice(0,4).map(e=>e.textContent?.slice(0,100))})).catch(()=>null):null;
+      console.error('[KHUSHI_BROWSER_FAILURE]',JSON.stringify({viewport,phase,state,fixtureRequests:[...new Set(fixtureRequests)].slice(0,30)}));
+      throw error;
+    } finally { await context.close(); }
+  }
+  mkdirSync('test-results/qa',{recursive:true});
+  writeFileSync('test-results/qa/khushi-builder-browser.json',JSON.stringify({status:'PASS',evidence},null,2));
+  console.log('PASS: Khushi real owner wizard on desktop and mobile; exact live field, empty/filled status, Next, speech transcript and spoken answer integration, no external backend write. Hardware microphone and acoustic speech are not tested.');
+}
