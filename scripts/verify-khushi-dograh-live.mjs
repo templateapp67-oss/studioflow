@@ -7,16 +7,21 @@ import { homepageVoiceFrame } from '../worker/homepageVoiceFrame.js';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
 const [source,visualSource,fieldsSource,guideSource,designSource,designProtocol,frameSource,ui,wrapper,headers]=await Promise.all([
 'server/khushiLiveView.ts','src/lib/visualGuide.ts','src/lib/builderFieldGuide.ts','src/lib/websiteGuide.ts','server/designGuideFrame.ts','src/lib/designGuideProtocol.js','worker/homepageVoiceFrame.js','src/components/LiveDograhBuilder.tsx','src/components/WebsiteScreenGuide.tsx','server/httpSecurityHeadersShared.js'].map(read));
-function moduleInVM(code, bindings={}){
+function moduleInVM(code, bindings={}, env={KHUSHI_DOGRAH_LIVE_ENABLED:'1'}){
  const names=[...code.matchAll(/^export (?:async )?(?:const|function|class)\s+(\w+)/gm)].map(m=>m[1]);
  const cleaned=code.replace(/^import .*;$/gm,'').replace(/^export /gm,'');
  const js=stripTypeScriptTypes(cleaned,{mode:'strip'});
- const context={...bindings,Buffer,JSON,URL,URLSearchParams,createHash,AbortController,setTimeout,clearTimeout,process:{env:{KHUSHI_DOGRAH_LIVE_ENABLED:'1'}}};
+ const context={...bindings,Buffer,JSON,URL,URLSearchParams,createHash,AbortController,setTimeout,clearTimeout,process:{env}};
  vm.createContext(context);vm.runInContext(js+'\nObject.assign(exports,{'+names.join(',')+'});',Object.assign(context,{exports:{}}));
  return context.exports;
 }
 const visual=moduleInVM(visualSource),fields=moduleInVM(fieldsSource),guide=moduleInVM(guideSource),protocol=moduleInVM(designProtocol),design=moduleInVM(designSource,protocol);
-const live=moduleInVM(source,{...visual,...fields,...guide,...protocol,...design,asyncHandler:x=>x,rateLimit:()=>()=>{}});
+const limiterHits=[];
+const live=moduleInVM(source,{...visual,...fields,...guide,...protocol,...design,asyncHandler:x=>x,rateLimit:({name})=>(_req,res,next)=>{
+ limiterHits.push(name);
+ if(name==='khushi-live-view-write')return res.status(429).json({error:'fixture write budget exhausted'});
+ next();
+}});
 const fieldId=fields.fieldId('Salon Name');
 const view={stage:'business',visual:JSON.stringify([[1,0,0,30,30,0]]),context:JSON.stringify({section:0,fields:[[fieldId,1,0]],focus:1})};
 assert.ok(fieldId);
@@ -50,6 +55,10 @@ const next=step(state,{kind:'write',owner:'owner-A',revision:2,view:{...view,sta
 assert.equal(step(next,{kind:'check',revision:1},1400).result.ok,false);
 assert.equal(step(next,{kind:'check',revision:2},1400).result.ok,true);
 assert.equal(step(next,{kind:'read'},50000).result.ok,false);
+// A delayed durable-object alarm must not let a late heartbeat revive stale consent.
+assert.equal(step(next,{kind:'write',owner:'owner-A',revision:3,view},next.expires).result.ok,false);
+assert.equal(step(next,{kind:'write',owner:'owner-A',revision:3,view},next.expires+1).result.ok,false);
+assert.equal(step(next,{kind:'write',owner:'owner-A',revision:3,view},next.expires-1).result.ok,true);
 const closed=step(next,{kind:'close',owner:'owner-A'},1500).next;
 assert.equal(closed.view,null);
 assert.equal(step(closed,{kind:'read'},1600).result.ok,false);
@@ -81,7 +90,7 @@ assert.equal(unsafe.status,'empty_response');assert.equal(unsafe.advice,null);
 // Drive the real HTTP read handler with a deterministic provider adapter only.
 // Assert the single response carries current field, actual approved image advice,
 // and no capability/owner/pixels. Changing steps during inference suppresses it.
-const handlers=new Map();const app={get(){},post(path,...fns){handlers.set(path,fns.at(-1));}};
+const handlers=new Map(),middlewares=new Map();const app={get(){},post(path,...fns){handlers.set(path,fns.at(-1));middlewares.set(path,fns.at(-2));}};
 const jpegFixture='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAYACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDlqKKK+dP2QKKKKACiiigAooooA//Z';
 const imageView={...view,designFrame:jpegFixture};
 assert.ok(live.parseLiveView(imageView));
@@ -90,13 +99,40 @@ const adapter=async(_view,_question,_description)=>{assert.equal(_view.designFra
 const store=async(_key,op)=>{const result=step(current,op,1400);current=result.next;return result.result;};
 live.registerKhushiLiveRoutes(app,()=>{},store,adapter);
 let output;
-const response={setHeader(){},json(value){output=value;return this;}};
+const response={locals:{authUser:{id:'owner-A'}},setHeader(){},status(code){this.statusCode=code;return this;},json(value){output=value;return this;}};
 await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What color is my logo and what field is next?'}},response);
 assert.equal(output.status,'current');assert.equal(output.controls[0].label,'Salon name');assert.equal(output.designSeen,true);assert.equal(output.designAdvice,color);
 assert.ok(!JSON.stringify(output).includes('owner-A')&&!JSON.stringify(output).includes('designFrame')&&!JSON.stringify(output).includes('a'.repeat(64)));
 live.registerKhushiLiveRoutes(app,()=>{},store,async()=>{current=next;return {status:'seen',advice:color};});
 await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What color?'}},response);
 assert.equal(output.status,'unavailable');assert.equal(output.designAdvice,undefined);
+
+// The separate close budget remains available after ordinary writes are throttled.
+const endpoint='/api/khushi-live-view';
+const closeReq={body:{session:'a'.repeat(64),close:true}};
+const writeReq={body:{session:'a'.repeat(64),revision:3,view}};
+let passed=false;
+await middlewares.get(endpoint)(writeReq,response,()=>{passed=true;});
+assert.equal(passed,false);assert.equal(response.statusCode,429);
+await middlewares.get(endpoint)(closeReq,response,()=>{passed=true;});
+assert.equal(passed,true);
+assert.deepEqual(limiterHits.slice(-2),['khushi-live-view-write','khushi-live-view-close']);
+await handlers.get(endpoint)(closeReq,response);
+assert.equal(output.ok,true);assert.equal(current.closed,true);assert.equal(current.view,null);
+assert.equal(step(current,{kind:'read'},1500).result.ok,false);
+passed=false;await middlewares.get(endpoint)({body:{...closeReq.body,view}},response,()=>{passed=true;});
+assert.equal(passed,false,'malformed close cannot use the separate close budget');
+assert.equal(limiterHits.at(-1),'khushi-live-view-write');
+// A runtime kill switch must reject new views, but still permit authenticated revocation.
+const disabledLive=moduleInVM(source,{...visual,...fields,...guide,...protocol,...design,asyncHandler:x=>x,rateLimit:()=>()=>{}},{});
+current=step(null,{kind:'write',owner:'owner-A',revision:1,view},1000).next;
+disabledLive.registerKhushiLiveRoutes(app,()=>{},store,adapter);
+await handlers.get(endpoint)(writeReq,response);
+assert.equal(response.statusCode,503);
+assert.equal(current.closed,false);
+await handlers.get(endpoint)(closeReq,response);
+assert.equal(response.statusCode,200);assert.equal(current.closed,true);assert.equal(current.view,null);
+
 
 const publicResult=JSON.stringify(description);
 assert.ok(!publicResult.includes('owner-A')&&!publicResult.includes('designFrame'));
@@ -106,6 +142,9 @@ assert.match(frameSource,/api\.start\(\)/);
 assert.match(frameSource,/api\?\.end\(\)/);
 assert.match(ui,/captureBuilderDesign/);
 assert.match(ui,/snapshotBuilder/);
+assert.match(ui,/if\(!data\|\|\(authOwner\.current&&authOwner\.current!==nextOwner\)\)stopRef\.current\(\);\s*auth\.current=data\?\.access_token/);
+assert.match(ui,/window\.addEventListener\('resize',clampPosition\)/);
+assert.match(ui,/else if\(stageChanged\)return;/);
 assert.match(ui,/e\.origin!==FRAME_ORIGIN\|\|e\.source!==frame\.current/);
 assert.doesNotMatch(ui,/getDisplayMedia|SpeechRecognition|speechSynthesis|window\.open\(/);
 assert.match(wrapper,/https:\/\/nexorasalon\.online'\) return <LiveDograhBuilder/);
@@ -182,3 +221,4 @@ assert.ok(policy['Permissions-Policy'].includes('microphone=(self "https://www.n
 assert.match(policy['Content-Security-Policy'],/frame-src[^;]+https:\/\/www\.nexorasalon\.online/);
 assert.doesNotMatch(policy['Content-Security-Policy'].split(';').find(s=>s.includes('script-src ')),/app\.dograh\.com/);
 console.log('PASS: live Dograh scoped session, exact safe fields, fresh revisions, expiry, cross-owner rejection, stop/replay guard and isolated character/call wiring (provider not contacted).');
+

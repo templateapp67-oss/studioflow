@@ -66,7 +66,7 @@ export function transitionLiveView(previous: LiveRecord | null, op: LiveOperatio
   const fail={result:{ok:false},next:previous};
   if (op.kind==='write') {
     if (!op.owner || !Number.isSafeInteger(op.revision) || op.revision<1 || !parseLiveView(op.view)) return fail;
-    if (previous && (previous.owner!==op.owner || previous.closed || previous.created+LIVE_VIEW_MAX_MS<=now || previous.revision>op.revision || (previous.revision===op.revision && JSON.stringify(previous.view)!==JSON.stringify(op.view)))) return fail;
+    if (previous && (previous.owner!==op.owner || previous.closed || previous.expires<=now || previous.created+LIVE_VIEW_MAX_MS<=now || previous.revision>op.revision || (previous.revision===op.revision && JSON.stringify(previous.view)!==JSON.stringify(op.view)))) return fail;
     const created=previous?.created??now;
     const next:LiveRecord={owner:op.owner,created,expires:Math.min(now+LIVE_VIEW_TTL_MS,created+LIVE_VIEW_MAX_MS),revision:op.revision,view:op.view,reads:previous?.reads??0,closed:false};
     return {result:{ok:true},next};
@@ -153,21 +153,27 @@ async function visionAdvice(view: LiveView, question:string, description:NonNull
 export function registerKhushiLiveRoutes(app:Express, requireSignedIn:RequestHandler, store:LiveStore|undefined, readVision=visionAdvice) {
   const updateLimit=rateLimit({name:'khushi-live-view-write',windowMs:60_000,max:40});
   const readLimit=rateLimit({name:'khushi-live-view-read',windowMs:60_000,max:60});
+  // Closing a consented session must not spend the already-exhausted write budget.
+  // Keep a separate bounded authenticated budget (including close-before-first-write).
+  const closeLimit=rateLimit({name:'khushi-live-view-close',windowMs:60_000,max:20});
+  const isClose=(body:unknown):boolean=>Boolean(body && typeof body==='object' && !Array.isArray(body) && (body as Record<string,unknown>).close===true && Object.keys(body).every(k=>['session','close'].includes(k)));
+  const writeOrCloseLimit:RequestHandler=(req,res,next)=> (isClose(req.body)?closeLimit:updateLimit)(req,res,next);
   app.get('/api/khushi-live-view/status',requireSignedIn,(_req,res)=>{
     res.setHeader('Cache-Control','no-store');
     res.json({available:Boolean(store)&&process.env.KHUSHI_DOGRAH_LIVE_ENABLED==='1',visionConfigured:Boolean(process.env.GEMINI_API_KEY)});
   });
-  app.post('/api/khushi-live-view',requireSignedIn,updateLimit,asyncHandler(async(req,res)=>{
+  app.post('/api/khushi-live-view',requireSignedIn,writeOrCloseLimit,asyncHandler(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
     const owner=String(res.locals.authUser?.id||'');
     const body=req.body;
     const key=liveSessionKey(body?.session);
     if(!key||!owner||!body||typeof body!=='object'||Array.isArray(body))return res.status(400).json({error:'Invalid live session'});
-    if(!store||process.env.KHUSHI_DOGRAH_LIVE_ENABLED!=='1')return res.status(503).json({error:'Live Dograh bridge not enabled'});
-    if(body.close===true && Object.keys(body).every(k=>['session','close'].includes(k))) {
+    if(!store)return res.status(503).json({error:'Live Dograh bridge not enabled'});
+    if(isClose(body)) {
       const result=await store(key,{kind:'close',owner});
       return res.status(result.ok?200:404).json({ok:result.ok});
     }
+    if(process.env.KHUSHI_DOGRAH_LIVE_ENABLED!=='1')return res.status(503).json({error:'Live Dograh bridge not enabled'});
     const view=parseLiveView(body.view);
     if(Object.keys(body).some(k=>!['session','revision','view'].includes(k))||!view||!Number.isSafeInteger(body.revision)||body.revision<1)return res.status(400).json({error:'Invalid safe view'});
     const result=await store(key,{kind:'write',owner,revision:body.revision,view});
@@ -191,3 +197,4 @@ export function registerKhushiLiveRoutes(app:Express, requireSignedIn:RequestHan
     return res.json({status:'current',...description,designSeen:design.status==='seen',designAdvice:design.advice,designStatus:design.status,instruction:'Use this current context only. Never claim to see private values, hidden content, desktop or other websites. User must perform all edits and publishing.'});
   }));
 }
+

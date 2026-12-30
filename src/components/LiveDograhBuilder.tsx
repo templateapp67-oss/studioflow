@@ -19,6 +19,7 @@ export function LiveDograhBuilder(props:Options){
   const latest=useRef(props);latest.current=props;
   const frame=useRef<HTMLIFrameElement>(null);
   const auth=useRef('');
+  const authOwner=useRef('');
   const session=useRef('');
   const active=useRef(false);
   const revision=useRef(0);
@@ -49,14 +50,20 @@ export function LiveDograhBuilder(props:Options){
     void supabase.auth.getSession().then(async({data})=>{
       const token=data.session?.access_token;
       if(!token||cancelled)return;
-      auth.current=token;
+      auth.current=token;authOwner.current=data.session?.user.id||'';
       const r=await fetch(ENDPOINT+'/status',{cache:'no-store',headers:{Authorization:'Bearer '+token}});
       const data2=await r.json();
       if(cancelled)return;
       if(r.ok&&data2.available===true){session.current=randomSession();setAvailable(true);setNotice('');}
       else setNotice('Khushi voice not available yet');
     }).catch(()=>{if(!cancelled)setNotice('Khushi voice temporarily unavailable');});
-    const subscription=supabase.auth.onAuthStateChange((_event,data)=>{auth.current=data?.access_token||'';if(!data)stopRef.current();});
+    const subscription=supabase.auth.onAuthStateChange((_event,data)=>{
+      const nextOwner=data?.user.id||'';
+      // Revoke the previous owner's sharing before discarding their access token.
+      if(!data||(authOwner.current&&authOwner.current!==nextOwner))stopRef.current();
+      auth.current=data?.access_token||'';authOwner.current=nextOwner;
+      if(!data)setAvailable(false);
+    });
     return()=>{cancelled=true;subscription.data.subscription.unsubscribe();stopRef.current();setAvailable(false);};
   },[allowed]);
   useEffect(()=>{
@@ -80,8 +87,13 @@ export function LiveDograhBuilder(props:Options){
     };
     const visibility=()=>{if(document.visibilityState!=='visible'&&active.current)stopRef.current();};
     const pagehide=()=>{if(active.current)stopRef.current();};
-    window.addEventListener('message',onMessage);document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',pagehide);
-    return()=>{window.removeEventListener('message',onMessage);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pagehide);};
+    const clampPosition=()=>{
+      const p=position.current;if(!p)return;
+      const next={left:Math.max(4,Math.min(window.innerWidth-64,p.left)),top:Math.max(4,Math.min(window.innerHeight-64,p.top))};
+      position.current=next;setPos(next);
+    };
+    window.addEventListener('message',onMessage);document.addEventListener('visibilitychange',visibility);window.addEventListener('pagehide',pagehide);window.addEventListener('resize',clampPosition);
+    return()=>{window.removeEventListener('message',onMessage);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pagehide);window.removeEventListener('resize',clampPosition);};
   },[allowed,available]);
   useEffect(()=>{
     if(!allowed||!available)return;
@@ -109,11 +121,13 @@ export function LiveDograhBuilder(props:Options){
           lastWriteAt.current=Date.now();lastStage.current=current.stage;return true;
         };
         // Replace the old stage immediately, before asynchronous image rendering.
-        if(lastStage.current!==current.stage && !(await publish(view)))return;
+        const stageChanged=lastStage.current!==current.stage;
+        if(stageChanged && !(await publish(view)))return;
         if(snap&&isDesignGuideStage(current.stage)){
           const design=await captureBuilderDesign(node,snap,current.designMedia||[],controller.signal);
           if(design)view.designFrame=design.jpeg;
-        }
+          else if(stageChanged)return;
+        }else if(stageChanged)return;
         if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return;
         await publish(view);
       }catch{if(!controller.signal.aborted&&id===session.current){setNotice('Live view unavailable. Tap Khushi to retry.');stopRef.current();}}
@@ -136,3 +150,4 @@ export function LiveDograhBuilder(props:Options){
     {notice&&<span className="sr-only" role="status">{notice}</span>}
   </section>;
 }
+
