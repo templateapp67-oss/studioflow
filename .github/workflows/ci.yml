@@ -51,6 +51,9 @@ jobs:
 
       # Resolve the exact local Worker CLI while setup still has registry access.
       # QA deliberately blocks external TCP, so it must never fetch tools at runtime.
+      - name: Verify server-only OpenWA registration transport
+        run: npm run test:openwa-registration
+
       - name: Precache pinned Wrangler for isolated Worker smoke
         run: npx --yes wrangler@4.153.0 --version
 
