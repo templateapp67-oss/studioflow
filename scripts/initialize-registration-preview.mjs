@@ -12,6 +12,7 @@ import {join, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {openRegistrationPreviewWriter} from './lib/registrationPreviewWriter.mjs';
 
 const ROOT=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const TARGET='jocmdjrqdhesvbmrlnko';
@@ -102,12 +103,14 @@ function emptyAuth(){
   assert.equal(rows[0]?.n,0,'Preview Auth is not empty');
 }
 const temp=mkdtempSync(join(tmpdir(),'studioflow-preview-replay-'));
+let writer;
 try{
   emptyAuth();
   let got=applied();
   assert.ok(got.includes(BASELINE),'Run only after the known historical baseline prefix is installed');
   // Explicitly test isolation before any schema replay; failure stops the run.
-  cli(['db','query','--file',join(ROOT,'scripts/preview-registration-isolation.sql'),remote,'--yes']);
+  writer=await openRegistrationPreviewWriter(env,versions);
+  await writer.writeBatch(readFileSync(join(ROOT,'scripts/preview-registration-isolation.sql'),'utf8'));
   function verifyIsolation(){
     const rows=query(`select
       (select count(*)::integer from cron.job where active) active_jobs,
@@ -142,7 +145,7 @@ try{
     // Each batch has its own transaction and the archived definitions are
     // never registered in the application migration ledger as fake versions.
     writeFileSync(sqlFile,'begin;\n'+phase.sql.join('\n')+'\ncommit;\n',{mode:0o600});
-    cli(['db','query','--file',sqlFile,remote,'--yes']);
+    await writer.writeBatch(readFileSync(sqlFile,'utf8'));
     console.log('Preview prerequisites installed before '+phase.before);
   }
   pushPrefix();
@@ -157,4 +160,7 @@ try{
   verifyIsolation();
   cli(['db','push','--dry-run',remote,'--password',env.SUPABASE_DB_PASSWORD],{cwd:temp});
   console.log('PASS: exact Preview migration ledger, real owner function, disabled registration rollout, no active cron or outgoing HTTP.');
-}finally{rmSync(temp,{recursive:true,force:true});}
+}finally{
+  try{if(writer) await writer.close();}
+  finally{rmSync(temp,{recursive:true,force:true});}
+}

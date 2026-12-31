@@ -152,3 +152,7 @@ console.log('PASS: registration Preview initialization is explicit, exact-target
 const isolation = spawnSync(process.execPath, ['scripts/verify-preview-registration-isolation.mjs'], { encoding: 'utf8' });
 assert.equal(isolation.status,0,isolation.stderr);
 console.log(isolation.stdout.trim());
+
+const writer = spawnSync(process.execPath, ['scripts/verify-registration-preview-writer.mjs'], { encoding: 'utf8' });
+assert.equal(writer.status,0,writer.stderr);
+console.log(writer.stdout.trim());
