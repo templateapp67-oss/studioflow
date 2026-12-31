@@ -45,8 +45,9 @@ export function NexoraPrivacyControls() {
             <p className="nexora-privacy-controls__eyebrow">YOUR PRIVACY</p>
             <h2 id="nexora-privacy-controls-title">Choose your analytics setting</h2>
             <p>
-              Necessary site functions continue to work. Optional Microsoft Clarity analytics is off until
-              you accept. Your choice is saved in this browser and can be changed later in Cookie settings.
+              Necessary site functions continue to work. Clarity is not loaded before you accept. If you withdraw
+              after Clarity has loaded, its Consent V2 denied mode may still use limited cookieless measurement,
+              without persistent Clarity cookies. Your choice is saved in this browser.
             </p>
             <a href="/privacy">Read the Privacy Notice</a>
             {choice && (
@@ -60,7 +61,7 @@ export function NexoraPrivacyControls() {
               Accept optional analytics
             </button>
             <button type="button" className="nexora-privacy-controls__reject" onClick={() => choose('rejected')}>
-              Reject optional analytics
+              Reject analytics cookies
             </button>
             {choice && (
               <button type="button" className="nexora-privacy-controls__close" onClick={() => setOpen(false)}>
