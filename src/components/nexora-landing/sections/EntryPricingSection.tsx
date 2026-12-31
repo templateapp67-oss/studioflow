@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ENTRY_PLANS, FREE_FOREVER_FEATURES, FREE_FOREVER_LIMITATIONS, MARKETPLACE_COMMISSION_MODEL, TRIAL_POLICY, entryPlanAuthPath, type EntryPlanId } from '../../../lib/nexoraPricing';
 import { trackNexoraFunnel, trackNexoraMarketingEvent } from '../../../lib/nexoraFunnelTracking';
+import { NEXORA_STAFF_SEAT_LIMITS } from '../../../lib/nexoraComparisonMatrix';
 import { supabase } from '../../../lib/supabase';
 import { MarketplacePartnerAgreement } from './MarketplacePartnerAgreement';
 
@@ -108,7 +109,9 @@ export function EntryPricingSection() {
             <ul>
               <li>No credit card required</li>
               <li>No automatic charge</li>
-              <li>{TRIAL_POLICY.days} days of Standard access, subject to usage limits</li>
+              <li>{TRIAL_POLICY.days} days of Standard-plan access for eligible workspaces</li>
+              <li>Up to {NEXORA_STAFF_SEAT_LIMITS.standard} active team seats, including the salon owner</li>
+              <li>Other feature access follows the Standard plan comparison; provider and third-party usage charges may still apply</li>
               <li>Continue on Free Forever or choose a paid plan when the trial ends</li>
             </ul>
             {action('trial', 'Start 14-day Standard trial')}
