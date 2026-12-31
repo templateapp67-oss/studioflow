@@ -6,6 +6,7 @@ import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../../lib/customerApp';
 import { CUSTOMER_APP_AVAILABILITY } from '../../lib/customerApp';
 import { trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
+import { NEXORA_ANDROID_APP_OFFERS, NEXORA_ANDROID_APP_OFFER_DISCLOSURE } from '../../lib/nexoraAppOffers';
 
 const pageWidth = 'mx-auto max-w-7xl px-5 sm:px-8';
 const primaryButton = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#312347] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#53336d] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6d4590]';
@@ -42,22 +43,7 @@ const capabilities = [
 
 const audiences = ['Hair and unisex salons', 'Beauty parlours and studios', 'Barber shops', 'Spas and wellness centres', 'Makeup and bridal studios', 'Independent beauty professionals', 'Multi-location salon chains'];
 
-const appOffers = [
-  {
-    title: 'Ready-made Android app',
-    price: '₹25,000',
-    description: 'For salon owners who want a branded app with service categories, service information, and an appointment booking interface.',
-    action: 'Enquire about the Android app',
-    message: 'Hi Rogentara Technologies, I would like a demo and purchase details for the ₹25,000 Android Salon Booking App.',
-  },
-  {
-    title: 'Android Studio source code',
-    price: '₹20,000',
-    description: 'For developers, freelancers, and agencies who want an Android Studio project to adapt for a client or their own beauty business.',
-    action: 'Enquire about source code',
-    message: 'Hi Rogentara Technologies, I would like the scope and licensing details for the ₹20,000 Android Studio salon app source code.',
-  },
-];
+
 
 function appWhatsApp(prefilledMessage: string) {
   return buildWhatsAppClickToChatUrl({ phoneNumber: NEXORA_OFFICIAL_WHATSAPP_NUMBER, prefilledMessage });
@@ -211,10 +197,10 @@ export function NexoraAboutContent() {
             <figcaption className="px-4 py-3 text-sm text-[#e7dbed]">Illustrated app and website examples. Use the links below for demos, source code and customization.</figcaption>
           </figure>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
-            {appOffers.map(({ title, price, description, action, message }) => (
-              <article key={title} className="flex flex-col rounded-2xl border border-[#674f77] bg-[#30213e] p-6 sm:p-8">
+            {NEXORA_ANDROID_APP_OFFERS.map(({ id, title, pricePaise, description, action, message }) => (
+              <article key={id} className="flex flex-col rounded-2xl border border-[#674f77] bg-[#30213e] p-6 sm:p-8">
                 <h3 className="text-xl font-extrabold">{title}</h3>
-                <p className="mt-2 text-4xl font-extrabold tracking-tight text-[#f4d99d]">{price}</p>
+                <p className="mt-2 text-4xl font-extrabold tracking-tight text-[#f4d99d]">{new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(pricePaise / 100)}</p>
                 <p className="mb-6 mt-3 flex-1 leading-6 text-[#e7dbed]">{description}</p>
                 <a href={appWhatsApp(message)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#f4d99d] px-4 py-3 text-center text-sm font-extrabold text-[#23192b] hover:bg-[#ffe7b4] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
                   <MessageCircle size={16} aria-hidden="true" />{action}
@@ -226,7 +212,7 @@ export function NexoraAboutContent() {
             <div><h3 className="font-extrabold">Make it your own</h3><p className="mt-2 leading-6 text-[#e7dbed]">Discuss the app name, logo, colours, service categories, business contact details, customer screens, and any additional booking workflows.</p></div>
             <div><h3 className="font-extrabold">Rogentara Technologies development services</h3><p className="mt-2 leading-6 text-[#e7dbed]">Android apps, Android Studio projects, existing app customisation, websites, admin panels, and ready-made business apps for client projects.</p></div>
           </div>
-          <p className="mt-6 max-w-3xl text-sm leading-6 text-[#e7dbed]">The ready-made Android app and Android Studio source code are separate offers from the NEXORA Customer Web App and SalonOS subscription plans. The published enquiry prices are separate product-offer prices, not SalonOS monthly or yearly subscription prices. Confirm branding scope, source-code licence, app-store deployment responsibility, maintenance, updates, support and any additional development charges in the written offer before purchase.</p>
+          <p className="mt-6 max-w-3xl text-sm leading-6 text-[#e7dbed]">The ready-made Android app and Android Studio source code are separate offers from the NEXORA Customer Web App and SalonOS subscription plans. {NEXORA_ANDROID_APP_OFFER_DISCLOSURE}</p>
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-bold">
             <a className="text-[#f4d99d] underline underline-offset-4" href={appWhatsApp('Hi Rogentara Technologies, I would like to see a demo of the Android Salon Booking App.')}>Request a demo on WhatsApp · +91 78528 77721</a>
             <a className="text-white underline underline-offset-4" href={'mailto:' + appSalesEmail}>{appSalesEmail}</a>
