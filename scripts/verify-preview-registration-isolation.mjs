@@ -257,4 +257,46 @@ has_function_privilege('authenticated','public.staff_payroll_owner_staff(uuid)',
 console.log('PASS: #3026 commission_percent error reproduced, actual catalog-derived prerequisites idempotent, canonical payroll and staff privacy SQL apply; salary and payroll remain private.');
 
 
+// #3031: the legacy staff schedule relation is absent, while the
+// tracked staff_services table exists. Restore real schema and tenant
+// rules in this Preview only, then run the original privacy migration.
+await db.exec(`
+create table public.staff_services(staff_id uuid not null references public.staff(id),service_id uuid not null,is_active boolean not null default true,primary key(staff_id,service_id));
+grant select on public.staff_services to anon;
+create policy staff_services_public on public.staff_services for select to anon using(true);
+create function public.nexora_owner_salon_ids() returns setof uuid language sql stable as $$select nullif(current_setting('test.salon',true),'')::uuid$$;
+create function public.set_updated_at() returns trigger language plpgsql as $$begin new.updated_at=now();return new;end$$;
+`);
+const schedule='20261227171000_nexora_staff_schedule_privacy.sql';
+const scheduleSource=readFileSync('supabase/migrations/'+schedule,'utf8');
+const scheduleBefore=[...pushBefore,'20261204150300','20261210120100','20261217110000'];
+await assert.rejects(replay.apply(schedule,scheduleSource,scheduleBefore),e=>e.code==='42P01'&&/staff_schedules/.test(e.message));
+const schedulePrereq=readFileSync('scripts/preview-staff-schedule-prerequisites.sql','utf8');
+await replay.prerequisite(schedulePrereq,'prerequisite 20261227171000');
+await replay.prerequisite(schedulePrereq,'prerequisite 20261227171000');
+assert.deepEqual((await db.query('select version from supabase_migrations.schema_migrations order by version')).rows.map(r=>r.version),scheduleBefore);
+await replay.apply(schedule,scheduleSource,scheduleBefore);
+assert.deepEqual((await db.query(`select (select relrowsecurity from pg_class where oid='public.staff_schedules'::regclass) rls,
+has_table_privilege('anon','public.staff_schedules','select') anon_schedules,
+has_table_privilege('anon','public.staff_services','select') anon_services,
+has_table_privilege('authenticated','public.staff_schedules','select') auth_schedules,
+(select count(*)::int from pg_policies where schemaname='public' and tablename='staff_schedules' and 'authenticated'=any(roles)) owner_policies,
+(select count(*)::int from pg_policies where schemaname='public' and tablename='staff_services' and 'anon'=any(roles)) public_services`)).rows[0],
+{rls:true,anon_schedules:false,anon_services:false,auth_schedules:true,owner_policies:3,public_services:0});
+await db.exec('begin');
+try{
+  await db.exec(`insert into public.staff(id,salon_id,name,editor_key) values
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','Fixture A','a'),
+    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222','Fixture B','b');
+    insert into public.staff_schedules(staff_id,day_of_week) values
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',1),('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',2);
+    create policy fixture_staff_visibility on public.staff for select to authenticated using(true);
+    grant select(id,salon_id) on public.staff to authenticated;
+    set local role authenticated; set local test.salon='11111111-1111-1111-1111-111111111111';`);
+  assert.deepEqual((await db.query('select day_of_week from public.staff_schedules order by day_of_week')).rows,[{day_of_week:1}]);
+  assert.equal((await db.query("update public.staff_schedules set is_off=true where day_of_week=2 returning id")).rows.length,0);
+}finally{await db.exec('rollback');}
+await replay.verify();
+console.log('PASS: #3031 missing staff schedule relation reproduced; real verified schema and owner policies, original privacy migration, anonymous and cross-tenant access denied.');
+
 await db.close();
