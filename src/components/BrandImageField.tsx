@@ -57,7 +57,7 @@ export function BrandImageField({label, value, onChange, logo = false, uploadNam
       <input id={`${id}-url`} className="workspace-input" value={url} disabled={busy} onChange={e => {setUrl(e.target.value); setError(''); setMessage('');}} placeholder="https://…"/>
       <button type="button" className="secondary-action" disabled={busy} onClick={applyUrl}>Apply URL</button>
     </div>
-    <label className="primary-action sf-brand-upload" htmlFor={`${id}-file`} aria-disabled={busy}>
+    <label data-khushi-field={`Upload ${uploadName || (logo ? 'Logo' : 'Hero Banner')} (Max 5 MB)`} data-khushi-status={value?.trim()?'filled':'empty'} className="primary-action sf-brand-upload" htmlFor={`${id}-file`} aria-disabled={busy}>
       {busy ? 'Uploading…' : `Upload ${uploadName || (logo ? 'Logo' : 'Hero Banner')} (Max 5 MB)`}
     </label>
     <input id={`${id}-file`} className="sf-brand-file-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} aria-describedby={`${id}-help`} onChange={e => {const file = e.target.files?.[0]; e.target.value = ''; return upload(file);}}/>

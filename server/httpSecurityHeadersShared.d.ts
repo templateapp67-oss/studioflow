@@ -3,6 +3,7 @@ export interface SecurityHeaderOptions {
   allowSameOriginFraming?: boolean;
   allowDograhWidget?: boolean;
   allowHomepageVoiceFrame?: boolean;
+  allowBuilderVoiceFrame?: boolean;
   allowMicrophone?: boolean;
   allowOpenAIRealtime?: boolean;
   allowSarvamRealtime?: boolean;
@@ -19,3 +20,5 @@ export function securityHeaders(options?: SecurityHeaderOptions): Record<string,
 
 export function isKhushiBuilderVoiceRequest(rawUrl: string | URL, hostname: string, method?: string): boolean;
 
+
+export function isBuilderVoiceFrameRequest(rawUrl:string|URL,hostname:string,method?:string):boolean;
