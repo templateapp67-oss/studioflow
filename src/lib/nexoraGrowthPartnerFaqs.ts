@@ -26,6 +26,9 @@ export const GROWTH_PARTNER_QUALIFICATION_RULES = {
 const growthShareSchedule = GROWTH_PARTNER_SHARE_RATES
   .map(([period, rate]) => `${period}: ${rate}`)
   .join(', ');
+const illustrativeCommissionPercent = GROWTH_PARTNER_QUALIFICATION_RULES.illustrativeExampleNexoraCommissionBps / 100;
+const illustrativeNexoraCommission = 15000 * illustrativeCommissionPercent / 100;
+const illustrativeActivationBonus = illustrativeNexoraCommission * GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent / 100;
 
 export const GROWTH_PARTNER_FAQS = [
   {
@@ -42,7 +45,7 @@ export const GROWTH_PARTNER_FAQS = [
   },
   {
     question: 'Is the Growth Partner share 10% of the salon’s total sales?',
-    answer: `No. The advertised Growth Partner percentage applies to eligible commission Nexora receives, not the salon's gross sales. For example, ₹15,000 of qualifying settled QR collections at a 10% Nexora rate yields ₹1,500 Nexora commission. A ${GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent}% activation bonus on that amount is ₹150 under the advertised model, before applicable adjustments and subject to approval.`,
+    answer: `No. The advertised Growth Partner percentage applies to eligible commission Nexora receives, not the salon's gross sales. For example, ₹15,000 of qualifying settled QR collections at a ${illustrativeCommissionPercent}% Nexora rate yields ₹${illustrativeNexoraCommission.toLocaleString('en-IN')} Nexora commission. A ${GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent}% activation bonus on that amount is ₹${illustrativeActivationBonus.toLocaleString('en-IN')} under the advertised model, before applicable adjustments and subject to approval.`,
   },
   {
     question: 'How do milestone rewards differ from commission?',
