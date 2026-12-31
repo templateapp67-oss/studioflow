@@ -18,7 +18,7 @@ export const NEXORA_BREADCRUMB_TRAILS = {
   '/salon-os': [HOME_LINK, { label: 'Salon OS' }],
   '/pricing': [HOME_LINK, SALON_OS_LINK, { label: 'Pricing' }],
   '/privacy': [HOME_LINK, { label: 'Privacy notice' }],
-  '/salon-onboarding': [HOME_LINK, SALON_OS_LINK, { label: 'Salon Onboarding' }],
+  '/salon-onboarding': [HOME_LINK, { label: 'Salon Website Templates' }],
   '/salon-growth': [HOME_LINK, SALON_OS_LINK, { label: 'Salon Growth' }],
   '/growth-partner-rewards': [HOME_LINK, SALON_OS_LINK, { label: 'Growth Partner Rewards' }],
   '/partner-rewards': [HOME_LINK, { label: 'Partner Rewards & Recognition' }],
@@ -34,14 +34,14 @@ export function nexoraBreadcrumbsForPath(pathname: string): readonly NexoraBread
 }
 
 /**
- * Public template previews sit below the template library and its catalogue
- * category. Both ancestors link to the corresponding section of the homepage.
+ * Public template previews sit below the dedicated salon template catalogue.
+ * Breadcrumb links return visitors to the dedicated templates page.
  */
 export function nexoraTemplateBreadcrumbs(categoryName: string, pageName: string): NexoraBreadcrumbItem[] {
   return [
     HOME_LINK,
-    { label: 'Salon templates', href: '/#nexora-template-library' },
-    { label: categoryName, href: '/#salon-categories' },
+    { label: 'Salon templates', href: '/salon-onboarding#templates' },
+    { label: categoryName, href: '/salon-onboarding#templates' },
     { label: pageName },
   ];
 }

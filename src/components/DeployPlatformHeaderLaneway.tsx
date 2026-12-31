@@ -447,7 +447,7 @@ const MARKUP = String.raw`
       <nav class="rail" id="rail" aria-label="Primary navigation">
         <span class="rail-chip" id="railChip"></span>
         <a href="/salon-os#platform">Platform</a>
-        <a href="/#nexora-template-library">Templates</a>
+        <a href="/salon-onboarding#templates">Templates</a>
         <a href="/salon-os#platform">Booking &amp; POS</a>
         <a href="/pricing">Pricing</a>
         <a href="/customer-app">Customer App</a>
@@ -460,7 +460,7 @@ const MARKUP = String.raw`
       </div>
       <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" hidden>
         <a href="/salon-os#platform">Platform</a>
-        <a href="/#nexora-template-library">Templates</a>
+        <a href="/salon-onboarding#templates">Templates</a>
         <a href="/salon-os#platform">Booking &amp; POS</a>
         <a href="/pricing">Pricing</a>
         <a href="/customer-app">Customer App</a>
@@ -472,7 +472,7 @@ const MARKUP = String.raw`
       <noscript>
         <nav class="mobile-menu mobile-menu--noscript" aria-label="Mobile navigation">
           <a href="/salon-os#platform">Platform</a>
-          <a href="/#nexora-template-library">Templates</a>
+          <a href="/salon-onboarding#templates">Templates</a>
           <a href="/salon-os#platform">Booking &amp; POS</a>
           <a href="/pricing">Pricing</a>
           <a href="/customer-app">Customer App</a>
@@ -510,7 +510,7 @@ const MARKUP = String.raw`
   </div>
   <section class="tour" id="tour" data-in>
     <div class="tabs" id="tabs" role="tablist" aria-label="SalonOS platform features" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
-      <button type="button" class="tab is-on" id="laneway-tab-0" data-tab="0" role="tab" aria-selected="true" aria-controls="laneway-panel-0" tabindex="0"><b class="tab-bar"></b>Storefronts &amp; Templates</button>
+      <button type="button" class="tab is-on" id="laneway-tab-0" data-tab="0" role="tab" aria-selected="true" aria-controls="laneway-panel-0" tabindex="0"><b class="tab-bar"></b>Salon Website Builder</button>
       <button type="button" class="tab" id="laneway-tab-1" data-tab="1" role="tab" aria-selected="false" aria-controls="laneway-panel-1" tabindex="-1"><b class="tab-bar"></b>Appointments &amp; Queue</button>
       <button type="button" class="tab" id="laneway-tab-2" data-tab="2" role="tab" aria-selected="false" aria-controls="laneway-panel-2" tabindex="-1"><b class="tab-bar"></b>Billing &amp; Deposits</button>
       <button type="button" class="tab" id="laneway-tab-3" data-tab="3" role="tab" aria-selected="false" aria-controls="laneway-panel-3" tabindex="-1"><b class="tab-bar"></b>Automations</button>
@@ -518,61 +518,30 @@ const MARKUP = String.raw`
     <div class="panels">
       <article class="panel is-on" id="laneway-panel-0" data-panel="0" role="tabpanel" aria-labelledby="laneway-tab-0" aria-hidden="false" tabindex="0">
         <div class="p-copy">
-          <span class="p-kicker">01 / Storefronts &amp; Templates</span>
-          <h2>16 white-label salon themes</h2>
+          <span class="p-kicker">01 / Salon Website Builder</span>
+          <h2>Build your salon’s online storefront</h2>
           <ul>
-            <li>Choose a salon theme and customise your storefront</li>
-            <li>Share your salon booking link with customers</li>
-            <li>Show services, staff, prices and available appointments</li>
+            <li>Add your salon information, services and prices</li>
+            <li>Share a clear website and booking link with customers</li>
+            <li>Keep service and appointment information easy to explore</li>
           </ul>
-          <a class="sbtn sbtn-ink p-btn" href="/#nexora-template-library"><span>Explore 16 templates</span><i class="chev"></i></a>
+          <a class="sbtn sbtn-ink p-btn" href="/salon-onboarding#templates"><span>Open the templates page</span><i class="chev"></i></a>
         </div>
         <div class="win">
-          <div class="win-bar"><span class="crumb">Nexora <s>/</s> SalonOS <s>/</s> <b>storefronts</b></span><span class="env"><span class="dot"></span>demo</span></div>
-          <div class="win-body pv">
-            <div class="pv-head">
-              <span class="av" style="--hue: 18">MK</span>
-              <div class="pv-txt">
-                <div class="pv-title"><span class="pr-num">#482</span> <span id="prTitle">demo: salon storefront</span></div>
-                <div class="pv-meta"><code id="prBranch">jaipur-flagship</code> <span>→</span> <code>nexora-salonos</code> <span class="sep">·</span> a91f3c2</div>
-              </div>
-              <span class="pill ok">Ready</span>
+          <div class="win-bar"><span class="crumb">NEXORA <s>/</s> SalonOS <s>/</s> <b>website workspace</b></span><span class="env"><span class="dot"></span>CORE PRODUCT</span></div>
+          <div class="win-body" style="min-height:300px;padding:24px;display:grid;align-content:center;gap:16px">
+            <div>
+              <span style="display:inline-block;font-size:10px;font-weight:800;letter-spacing:.16em;color:#caa66e">SALON WEBSITE WORKSPACE</span>
+              <h3 style="margin-top:8px;font-size:22px;line-height:1.25;font-weight:800;color:#f7f4ff">Your salon information, ready to share.</h3>
+              <p style="margin-top:8px;max-width:440px;font-size:13px;line-height:1.7;color:#c8c4d8">Configure your services, location, contact information and booking journey from the salon owner workspace.</p>
             </div>
-            <div class="pv-grid">
-              <div class="browser">
-                <div class="b-bar">
-                  <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.5" y="5.5" width="7" height="5" rx="1.2"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"/></svg>
-                  <span class="b-url" id="prUrl">nexorasalon.online</span>
-                  <a href="/#nexora-template-library" class="open">Open ↗</a>
-                </div>
-                <div class="shop">
-                  <div class="shop-nav"><b>NEXORA</b><span>Services</span><span>Staff</span><span class="bag">Booking (1)</span></div>
-                  <div class="shop-main">
-                    <div class="shop-prod"><div class="shoe" hidden></div><span>Haircut &amp; styling</span><em>₹840.00</em></div>
-                    <div class="shop-pay">
-                      <b>Booking demo</b>
-                      <label>Email<span>demo@example.invalid</span></label>
-                      <label>Payment<span>UPI demo</span></label>
-                      <label>Salon<span>Jaipur, Rajasthan</span></label>
-                      <i>Pay ₹840.00</i>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="checks">
-                <div class="ck"><b></b><span>Theme</span><em>18.4s</em></div>
-                <div class="ck"><b></b><span>Services</span><em>212 ✓</em></div>
-                <div class="ck"><b></b><span>Booking</span><em>98</em></div>
-                <div class="ck"><b></b><span>Branch</span><em>0.8s</em></div>
-              </div>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+              <div style="padding:14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(255,255,255,.04)"><b style="font-size:12px;color:#fff">Business profile</b><p style="margin-top:5px;font-size:11px;color:#bcb7cf">Brand, location and contact</p></div>
+              <div style="padding:14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(255,255,255,.04)"><b style="font-size:12px;color:#fff">Service catalogue</b><p style="margin-top:5px;font-size:11px;color:#bcb7cf">Services, duration and pricing</p></div>
+              <div style="padding:14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(255,255,255,.04)"><b style="font-size:12px;color:#fff">Online booking</b><p style="margin-top:5px;font-size:11px;color:#bcb7cf">Customer booking journey</p></div>
+              <div style="padding:14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:rgba(255,255,255,.04)"><b style="font-size:12px;color:#fff">Salon operations</b><p style="margin-top:5px;font-size:11px;color:#bcb7cf">Plan-dependent owner tools</p></div>
             </div>
-            <ol class="log" id="log">
-              <li><b>✓</b> Opened demo for <span class="lb">jaipur-flagship</span><em>0.6s</em></li>
-              <li><b>✓</b> Loaded salon theme<em>3.1s</em></li>
-              <li><b>✓</b> Loaded services and staff<em>18.4s</em></li>
-              <li><b>✓</b> Prepared sample booking slots<em>0.8s</em></li>
-              <li class="ok"><b>●</b> Storefront demo ready</li>
-            </ol>
+            <p style="font-size:11px;color:#a9a3bd">The full 16-design catalogue lives on the dedicated templates page.</p>
           </div>
         </div>
       </article>

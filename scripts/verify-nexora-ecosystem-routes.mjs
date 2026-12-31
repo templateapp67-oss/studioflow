@@ -323,6 +323,18 @@ assert.ok(
 );
 
 /* The consolidated /faq route has its own metadata, visible content, schema, server handler and sitemap entry. */
+const homepageDocument = readFileSync('dist/index.html', 'utf8');
+const templatesDocument = readFileSync('dist/salon-onboarding/index.html', 'utf8');
+const homepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
+const templatesSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
+assert.ok(homepageDocument.includes('/salon-onboarding#templates'), 'Homepage hero links to the dedicated template catalogue');
+assert.ok(!homepageDocument.includes('data-nexora-template-library'), 'Homepage does not render the template catalogue grid');
+assert.ok(!homepageSource.includes('<NexoraTemplateLibrary'), 'Homepage source does not mount the template library');
+assert.ok(!homepageSource.includes('TemplatePreviewModal'), 'Homepage has no template preview modal');
+assert.ok(templatesDocument.includes('id="templates"'), 'Dedicated templates page contains its catalogue anchor');
+assert.ok(templatesSource.includes('NEXORA_PUBLIC_TEMPLATES.map'), 'Dedicated templates page renders the catalogue cards');
+assert.ok(templatesSource.includes('<NexoraWebsiteOfferInfo />'), 'Free website publishing information stays with the templates page');
+
 const faqDocument = readFileSync('dist/faq/index.html', 'utf8');
 const faqRootStart = faqDocument.indexOf('<div id="root">') + '<div id="root">'.length;
 const faqSchemaStart = faqDocument.indexOf('<script type="application/ld+json">', faqRootStart);
@@ -360,6 +372,9 @@ assert.ok(faqStyles.length > 0, 'FAQ page links a route stylesheet');
 const faqCss = faqStyles.map((file) => readFileSync(file, 'utf8')).join('\n');
 assert.ok(faqCss.includes('.nwf-page'), 'FAQ route stylesheet includes its page styles');
 
+console.log(
+  `PASS: Home links to the dedicated template catalogue; the homepage contains no template grid or preview modal; /salon-onboarding owns the 16-template catalogue and website publishing explainer.`,
+);
 console.log(
   `PASS: ${NEXORA_ECOSYSTEM_ROUTES.length} NEXORA marketing routes ship their own prerendered documents with unique titles, descriptions and canonicals, route-correct structured data, explicit Cloudflare/Express document handlers and single sitemap entries; the existing public routes are unchanged.`,
 );

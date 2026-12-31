@@ -55,10 +55,10 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   },
   '/salon-onboarding': {
     path: '/salon-onboarding',
-    label: 'Salon Onboarding',
-    title: 'Salon Website & Onboarding in India | NEXORA SalonOS',
+    label: 'Salon Website Templates',
+    title: '16 Salon Website Templates in India | NEXORA SalonOS',
     description:
-      'Build a salon website with NEXORA SalonOS. Explore hair salon, barber and beauty parlour templates; add your brand and services, then preview and publish.',
+      'Explore 16 salon website templates across 15 beauty and wellness categories. Preview live demos, customise your salon brand and learn about website publishing with NEXORA SalonOS.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA SalonOS salon website builder, salon templates and brand setup',
     themeColor: '#312347',

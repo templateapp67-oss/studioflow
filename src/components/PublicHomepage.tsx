@@ -1,8 +1,6 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Check, Clock3, Globe2, LayoutGrid, MessageCircle, Smartphone } from 'lucide-react';
-import { NEXORA_PUBLIC_TEMPLATES, NEXORA_PUBLIC_TEMPLATES_BY_ID } from '../lib/nexoraPublicTemplates';
+import React, { useEffect } from 'react';
+import { ArrowRight, Check, Globe2, LayoutGrid, MessageCircle, Smartphone } from 'lucide-react';
 import { applyPublicSeoMetadata, NEXORA_HOME_SEO } from '../lib/publicSeo';
-import { nexoraDisplayName, sortTemplatesByPriority } from '../lib/nexoraTemplateCatalogue';
 import {
   NEXORA_HOME_ANSWERS,
   NEXORA_HOME_AUDIENCE,
@@ -12,7 +10,6 @@ import {
 } from '../lib/nexoraHomeContent';
 import { NEXORA_PRODUCT_DESCRIPTION } from '../lib/nexoraProductPositioning';
 import type { BusinessTypeId } from '../types';
-import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
 import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
 import ScrollStack, { ScrollStackItem } from './scroll-stack/ScrollStack';
@@ -22,16 +19,12 @@ import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
 import { RogentaraSocialLinks } from './nexora-landing/sections/RogentaraSocialLinks';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
-import { LUXURY_EDITORIAL_IMAGES } from '../lib/luxuryEditorial';
 import { trackNexoraFunnel, trackNexoraMarketingEvent } from '../lib/nexoraFunnelTracking';
 import { entryPlanAuthPath } from '../lib/nexoraPricing';
-import { NexoraWebsiteOfferInfo } from './nexora/NexoraWebsiteOfferInfo';
 import { NexoraEcosystemSection } from './nexora/NexoraEcosystemSection';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../lib/customerApp';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME, ROGENTARA_SHORT_DESCRIPTION } from '../lib/companyIdentity';
 import './publicHomepage.css';
-
-const TemplatePreviewModal = lazy(() => import('./TemplatePreviewModal').then((module) => ({ default: module.TemplatePreviewModal })));
 
 export const PUBLIC_SIGNUP_PATH = '/login?auth=signup';
 
@@ -48,7 +41,7 @@ export function templateSignupPath(templateId?: BusinessTypeId) {
  */
 const navigation = [
   { label: 'Platform', href: '#features' },
-  { label: '16 Templates', href: '#nexora-template-library' },
+  { label: 'Templates', href: '/salon-onboarding#templates' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Salon Software', href: '/salon-os' },
 ];
@@ -57,7 +50,7 @@ const moreLinks = [
   { label: 'About', href: '/about' },
   { label: 'FAQs', href: '/faq' },
   { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Categories', href: '#salon-categories' },
+  { label: 'Templates', href: '/salon-onboarding#templates' },
   { label: 'Request a Demo', href: '/salon-os#product-demo' },
   { label: 'Salon Onboarding', href: '/salon-onboarding' },
   { label: 'Salon Growth', href: '/salon-growth' },
@@ -86,9 +79,9 @@ const platformLinks = [
   {
     icon: Globe2,
     title: 'Salon Website Builder',
-    description: 'Choose from 16 no-code website templates across 15 beauty and wellness categories. Preview every design free without an account.',
-    href: '#nexora-template-library',
-    action: 'Browse templates',
+    description: 'Create a branded salon website, customise your salon details and preview the result before publishing.',
+    href: '/salon-onboarding#templates',
+    action: 'Explore all templates',
   },
   {
     icon: LayoutGrid,
@@ -106,9 +99,8 @@ const platformLinks = [
   },
 ];
 
-const HERO_IMAGE = LUXURY_EDITORIAL_IMAGES.hero;
-const PRIMARY_CTA_LABEL = 'Explore 16 Templates';
-const PRIMARY_CTA_HREF = '#nexora-template-library';
+const PRIMARY_CTA_LABEL = 'Explore All 16 Templates';
+const PRIMARY_CTA_HREF = '/salon-onboarding#templates';
 
 function SectionHeading({
   id,
@@ -138,35 +130,16 @@ function SectionHeading({
  * Public marketing homepage, also shown to authenticated owners at the site root.
  *
  * Content contract:
- *  · one H1, one primary action ("Explore 16 Templates") and one secondary
- *    ("Create My Salon Website") per view;
- *  · one category filter system, shared with the template library;
+ *  · one H1 and clear primary/secondary product actions;
+ *  · the template catalogue is intentionally kept on /salon-onboarding only;
  *  · visible answers and FAQs that the JSON-LD graph mirrors exactly;
  *  · every band uses the shared spacing, type, colour and radius tokens.
  */
 export function PublicHomepage({ authenticated = false }: { authenticated?: boolean } = {}) {
-  const templates = sortTemplatesByPriority(NEXORA_PUBLIC_TEMPLATES);
-  const [activeCategory, setActiveCategory] = useState('all');
-  const [previewId, setPreviewId] = useState<BusinessTypeId | null>(null);
-  const closePreview = useCallback(() => setPreviewId(null), []);
-
   useEffect(() => {
     applyPublicSeoMetadata(NEXORA_HOME_SEO);
   }, []);
 
-  const customizeTemplate = useCallback((templateId: BusinessTypeId) => {
-    trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'create_salon_website', placement: 'template_library', template_id: templateId, destination: 'signup' });
-    trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'template_library', template_id: templateId, destination: 'signup' });
-    window.location.assign(templateSignupPath(templateId));
-  }, []);
-
-  const previewTemplate = useCallback((templateId: BusinessTypeId) => {
-    trackNexoraMarketingEvent('template_preview_open', { placement: 'template_library', template_id: templateId });
-    trackNexoraFunnel('cta_click', { cta_id: 'preview_salon_template', placement: 'template_library', template_id: templateId });
-    setPreviewId(templateId);
-  }, []);
-
-  const heroTemplate = NEXORA_PUBLIC_TEMPLATES_BY_ID.hair_salon;
   const signupLabel = authenticated ? 'Open Workspace' : 'Create My Salon Website';
   const signupHref = authenticated ? '/login' : entryPlanAuthPath('free');
 
@@ -203,14 +176,13 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                     Explore NEXORA <ArrowRight size={16} aria-hidden="true" />
                   </a>
                 </StarBorderWrap>
-                <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraMarketingEvent('template_preview_open', { placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--quiet">
-                  Preview 16 Templates
+                <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--quiet">
+                  Explore All 16 Templates <ArrowRight size={16} aria-hidden="true" />
                 </a>
               </div>
               <div className="mt-4 flex flex-wrap gap-2" aria-label="NEXORA starting options">
                 <a href="/pricing#entry-free" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('free_forever_click', { placement: 'homepage_offer_labels' })}>Free Forever</a>
                 <a href="/pricing#entry-trial" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('trial_start_click', { placement: 'homepage_offer_labels' })}>14-Day Standard Trial</a>
-                <span className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink">16 Website Templates</span>
               </div>
               <p className="mt-3 nx-t-small nx-muted">Free Forever is separate from the 14-day Standard Trial and the free salon website offer. The trial does not require a credit card and is not configured to create an automatic paid charge.</p>
               <a
@@ -241,43 +213,35 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             </div>
 
             <div className="public-hero-media mx-auto min-w-0 w-full max-w-[560px] lg:mx-0">
-              <div className="public-hero-photo relative isolate overflow-hidden rounded-3xl border nx-border shadow-[0_18px_50px_rgba(59,36,49,0.16)]">
-                <picture className="block h-full w-full">
-                  <source type="image/webp" srcSet={HERO_IMAGE.srcSet} sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(100vw - 48px), 480px" />
-                  <img
-                    src="/templates/luxury-editorial/hero-fallback.jpg"
-                    alt={HERO_IMAGE.alt}
-                    width={288}
-                    height={360}
-                    loading="eager"
-                    fetchPriority="high"
-                    decoding="async"
-                    className="h-full w-full object-cover object-center"
-                  />
-                </picture>
-              </div>
-              <div className="mt-3 rounded-2xl nx-surface-deep px-4 py-3 nx-on-dark">
-                <p className="nx-t-caption font-bold nx-gold-on-dark">Featured template · Haircut Studio</p>
-                <p className="mt-1 nx-t-lead font-semibold nx-on-dark">
-                  {nexoraDisplayName('hair_salon', heroTemplate.title)}
-                </p>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border nx-border nx-surface px-4 py-3">
-                <p className="nx-t-small font-semibold nx-body-ink">
-                  <Clock3 size={15} className="mr-1 inline nx-accent" aria-hidden="true" />
-                  Preview the real design before you create an account.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => previewTemplate('hair_salon')}
-                  aria-label={`Open the interactive preview of ${nexoraDisplayName('hair_salon', heroTemplate.title)}`}
-                  className="nx-home-btn nx-home-btn--secondary"
-                >
-                  Open preview
-                </button>
+              <div className="overflow-hidden rounded-3xl border nx-border nx-surface shadow-[0_18px_50px_rgba(59,36,49,0.12)]">
+                <div className="border-b nx-border px-5 py-4">
+                  <p className="nx-t-caption font-bold nx-accent-strong">NEXORA SALONOS · OWNER WORKSPACE</p>
+                  <h2 className="mt-2 nx-t-heading font-extrabold nx-ink">Your salon operations, connected.</h2>
+                  <p className="mt-2 nx-t-small nx-body-ink">An illustrative overview of the core salon-management product.</p>
+                </div>
+                <div className="grid grid-cols-2 gap-3 p-4 sm:p-5">
+                  {[
+                    ['Appointments', 'Bookings and availability'],
+                    ['Customers', 'Profiles and visit records'],
+                    ['Team', 'Staff and schedules'],
+                    ['Operations', 'Billing and plan-based tools'],
+                  ].map(([title, description]) => (
+                    <article key={title} className="min-w-0 rounded-2xl border nx-border nx-surface-alt p-4">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full nx-surface-deep nx-on-dark"><Check size={15} aria-hidden="true" /></span>
+                      <h3 className="mt-3 nx-t-small font-bold nx-ink">{title}</h3>
+                      <p className="mt-1 nx-t-caption nx-body-ink">{description}</p>
+                    </article>
+                  ))}
+                </div>
+                <div className="mx-4 mb-4 rounded-xl nx-surface-deep px-4 py-3 nx-on-dark sm:mx-5 sm:mb-5">
+                  <p className="nx-t-caption font-bold nx-gold-on-dark">ONE CORE PRODUCT</p>
+                  <p className="mt-1 nx-t-small nx-on-dark-muted">Explore SalonOS features and compare plan-specific capabilities.</p>
+                  <a href="/salon-os#platform" className="mt-3 inline-flex items-center gap-2 nx-t-small font-bold nx-gold-on-dark">Explore SalonOS <ArrowRight size={14} aria-hidden="true" /></a>
+                </div>
               </div>
             </div>
           </div>
+        </section>          </div>
         </section>
 
         <section id="features" aria-labelledby="features-title" className="nx-section nx-surface">
@@ -348,22 +312,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </section>
 
-        {/* 3 · The one 16-template library, with the one category filter system. */}
-        <section id="salon-categories" aria-labelledby="nexora-library-title" className="nx-section nx-surface-alt border-y nx-border">
-          <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-            <NexoraTemplateLibrary
-              appearance="public-homepage"
-              templates={templates}
-              activeCategory={activeCategory}
-              onCategoryChange={setActiveCategory}
-              onPreview={previewTemplate}
-              onCustomize={customizeTemplate}
-            />
-          </div>
-        </section>
-
-        <NexoraWebsiteOfferInfo />
-
         {/* 4 · Three-step launch process — mirrors the HowTo node. */}
         <section id="how-it-works" aria-labelledby="how-it-works-title" className="nx-section nx-surface-deep">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
@@ -384,7 +332,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               ))}
             </ol>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <StarBorderWrap radius={12}><a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_how_it_works', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL}</a></StarBorderWrap>
+              <StarBorderWrap radius={12}><a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_how_it_works', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL}</a></StarBorderWrap>
               <StarBorderWrap radius={12}><a href={signupHref} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'homepage_how_it_works', destination: signupHref })} className="nx-home-btn nx-home-btn--secondary">{signupLabel}</a></StarBorderWrap>
             </div>
           </div>
@@ -400,7 +348,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 title="Frequently asked questions"
                 description="Answers about templates, pricing, customisation and what you can manage after publishing."
               />
-              <StarBorderWrap radius={12} className="mt-5"><a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_faq', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL}</a></StarBorderWrap>
+              <StarBorderWrap radius={12} className="mt-5"><a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_faq', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL}</a></StarBorderWrap>
             </div>
             <div className="divide-y rounded-2xl border nx-border nx-surface">
               {NEXORA_HOME_FAQS.map((faq, index) => (
@@ -468,8 +416,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         <section aria-labelledby="closing-title" className="nx-section-tight nx-surface">
           <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
             <div>
-              <h2 id="closing-title" className="nx-t-heading font-extrabold nx-ink">Start with the templates, not a sales call.</h2>
-              <p className="mt-2 nx-t-body nx-body-ink">Preview all 16 designs free, then create your salon website when one fits.</p>
+              <h2 id="closing-title" className="nx-t-heading font-extrabold nx-ink">Ready to build your salon’s online presence?</h2>
+              <p className="mt-2 nx-t-body nx-body-ink">See the full website catalogue on the dedicated templates page, then choose a design that fits your business.</p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
               <StarBorderWrap radius={12}><a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_closing', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL} <ArrowRight size={16} aria-hidden="true" /></a></StarBorderWrap>
@@ -509,14 +457,11 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               <li><a href="/faq" className="hover:underline">All FAQs</a></li>
             </ul>
           </nav>
-          <nav aria-label="Footer template navigation">
-            <h2 className="nx-t-small font-bold nx-on-dark">Browse templates</h2>
+          <nav aria-label="Template page navigation">
+            <h2 className="nx-t-small font-bold nx-on-dark">Templates</h2>
             <ul className="mt-3 grid gap-2 nx-t-small">
-              <li><a href="#nexora-template-library" onClick={() => setActiveCategory('haircut-studio')} className="hover:underline">Haircut studio</a></li>
-              <li><a href="#nexora-template-library" onClick={() => setActiveCategory('barber-shop')} className="hover:underline">Barber shop</a></li>
-              <li><a href="#nexora-template-library" onClick={() => setActiveCategory('beauty-parlour')} className="hover:underline">Beauty parlour</a></li>
-              <li><a href="#nexora-template-library" onClick={() => setActiveCategory('nail-studio')} className="hover:underline">Nail studio</a></li>
-              <li><a href={PRIMARY_CTA_HREF} onClick={() => setActiveCategory('all')} className="font-bold nx-gold-on-dark hover:underline">All 16 templates</a></li>
+              <li><a href="/salon-onboarding#templates" className="font-bold nx-gold-on-dark hover:underline">Explore all 16 templates</a></li>
+              <li><a href="/salon-onboarding" className="hover:underline">Website customisation &amp; publishing</a></li>
             </ul>
           </nav>
           <div>
@@ -546,21 +491,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         </div>
       </footer>
 
-      {previewId && (
-        <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Loading interactive template preview…</div>}>
-          <TemplatePreviewModal
-            templateId={previewId}
-            onSelectPreview={setPreviewId}
-            onClose={closePreview}
-            onChoose={() => {
-              const id = previewId;
-              setPreviewId(null);
-              customizeTemplate(id);
-            }}
-            requireAuthToCustomize
-          />
-        </Suspense>
-      )}
     </div>
   );
 }
