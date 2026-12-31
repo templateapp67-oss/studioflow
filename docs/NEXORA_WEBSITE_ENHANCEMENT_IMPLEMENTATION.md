@@ -208,3 +208,63 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 4. Independently verify the three external ecosystem destinations and get signed Growth Partner/white-label/commercial terms.
 5. Resolve Section 06 and Section 14 blockers and complete privacy/analytics consent review.
 6. Obtain the owner's approval before creating a PR, merging, deploying or changing production.
+---
+
+## Phase 3 — Trust, SEO and conversion (31 Dec 2026 continuation)
+
+| Section | Status | Implementation record | Remaining blocker / verification |
+|---|---|---|---|
+| 14 — Privacy, Security and Trust | BLOCKED | Removed the unconditional Clarity script from the public document shell. Added browser-local Accept/Reject analytics choice, persisted preference, Clarity Consent V2 grant/deny signals, in-session revocation, and a persistent Cookie settings entry point on public marketing routes. Updated the published Privacy Notice to describe optional Clarity, conditional Turnstile, Tawk.to, the privacy-request limitations and the true scope of the current notice. Added Tawk.to privacy disclosure before Live Chat opens. | The current /privacy notice remains limited to demo requests, user-initiated chat/WhatsApp, optional website analytics and Partner Rewards entries. The full platform data-flow/provider schedule, named privacy/grievance contact, privacy request intake, data-subject workflows, Terms and Conditions, paid-plan cancellation/refund terms and evidence-backed technical security statements still require owner/legal/CA approval. Do not mark Section 14 complete or publish invented terms. |
+| 15 — Contact, Support and Conversion Paths | IMPLEMENTED | Preserved existing signup/trial/pricing/template/Customer App/marketplace/job/partner destinations and existing WhatsApp, Help Centre, Tawk.to click-to-load Live Chat and walkthrough enquiry. Added the Tawk.to third-party disclosure inside the support panel, linked Help Centre and WhatsApp from the Privacy Notice footer, and clarified the Support footer route. Demo enquiry success remains conditional on the submission service accepting the request; failure and validation are not reported as success. | Code destinations exist, but live channel monitoring/response ownership and desktop/tablet/mobile CTA/form behaviour still need runtime verification. No response-time promise or general contact form was invented. |
+| 16 — SEO and Search Visibility | IMPLEMENTED | Retained route-specific titles/descriptions/canonicals, prerender/document route mapping, sitemap inclusion for /privacy, /faq and all eight ecosystem routes, public robots policy, route-owned breadcrumbs and structured data. Added a Phase 3 source-contract verifier for route metadata, sitemap, robots/OAI-SearchBot, noindex boundaries, page-specific FAQ events and template-preview event wiring. | Existing build/SSR/prerender/technical SEO checks are not run on this exact branch head. Confirm unique rendered titles/descriptions, canonical tags, H1, schema-to-visible-content consistency, sitemap and crawler behaviour after build and browser QA. |
+| 17 — Analytics and Conversion Measurement | IMPLEMENTED | Both funnel and marketing event dispatchers now require explicit optional analytics consent before using gtag/dataLayer. Event-property sanitisation removes private identity/contact/auth/booking/payment/free-form data keys and long free-form strings. The PRD event contract is retained; `template_preview_open` is now emitted when a visitor opens a public template demo. `contact_form_submit` remains emitted only after an accepted lead response (including the same-origin fallback success). Added a focused consent/helper regression test and wired Phase 3 checks into the main npm test sequence. | The focused test files and full build/CI were not executed in this session. A real browser network check is still required for no Clarity request before consent, Accept, Reject, returning visitor, withdrawal, and successful event receipt. Analytics remains disabled on non-official/preview hosts. |
+
+### Phase 3 files changed
+
+- `index.html` — remove unconditional Clarity load.
+- `src/lib/nexoraPrivacyConsent.ts` and `src/components/NexoraPrivacyControls.tsx` — browser-local preference, Clarity consent signalling and persistent settings control.
+- `src/components/nexoraPrivacyControls.css` — responsive privacy control styling.
+- `src/AppRouter.tsx` — mount privacy settings on public marketing routes.
+- `src/components/NexoraTawkWidget.tsx` and `src/components/nexoraTawkWidget.css` — point-of-use Tawk.to privacy disclosure.
+- `src/components/nexora-landing/NexoraPrivacyNoticePage.tsx` — optional analytics/Turnstile disclosure, correct privacy-request instructions, explicit scope limits, verified support destinations.
+- `src/components/nexora-landing/sections/SiteFooter.tsx` — accurate Contact NEXORA support wording.
+- `src/lib/nexoraFunnelTracking.ts` — explicit-consent gating and private event-property filtering for both event dispatchers.
+- `src/components/nexora-landing/NexoraEcosystemPage.tsx` — track public template demo opens.
+- `scripts/verify-nexora-phase03.mjs` and `scripts/verify-nexora-privacy-consent.mjs` — source and helper contract checks.
+- `package.json` — include the Phase 3 checks in the main `npm test` sequence.
+- This implementation record.
+
+### Phase 3 execution and release boundaries
+
+- The consent preference is browser-local and is not written to a salon, customer, owner or staff table. Clarity is only injected after acceptance and only on `nexorasalon.online` / `www.nexorasalon.online`; event dispatch is also disabled on preview hosts.
+- The Clarity grant path denies advertising storage and grants analytics storage only. Reject/withdraw sends the Consent V2 denial; an already loaded Clarity session also receives the documented revocation command.
+- The existing published Privacy Notice has not been represented as a complete platform privacy policy. The legal/owner blocker is explicit above; the site continues to state that Terms and Refund Policy are unpublished.
+- No production database, SQL, billing, payment, booking, OTP/authentication, AI-agent, commission/reward calculation, secrets, DNS, Cloudflare Worker, Render or deployment changes were made.
+- No PR was created and no merge to main was performed.
+
+### Verification status after Phase 3 changes
+
+| Check | Result |
+|---|---|
+| Source files fetched and reviewed | PASS (source inspection only) |
+| Clarity unconditional load removed from index shell | IMPLEMENTED; browser network proof pending |
+| Accept / Reject / settings UI mounted on public marketing wrapper | IMPLEMENTED; browser interaction pending |
+| Marketing + funnel event consent gates and property sanitisation | IMPLEMENTED; helper test not run |
+| Template demo event call site | IMPLEMENTED; automated source verifier not run |
+| Demo enquiry success-only event and failure states | Source inspected; full form regression not run |
+| Sitemap / robots / route metadata | Existing source inspected; new contract verifier not run |
+| TypeScript / lint | NOT RUN |
+| Vite build / SSR prerender | NOT RUN |
+| Phase 3 test script | ADDED; NOT RUN |
+| Full npm test / GitHub Actions | NO RUNS for this feature branch; no PR opened |
+| Desktop / tablet / mobile browser QA | NOT RUN |
+| Production deployment | NOT PERFORMED |
+
+### Remaining exact blockers
+
+1. **Section 14:** approved cross-product privacy policy, provider/processor schedule, data collection and retention review, named privacy/grievance contact, request intake, Terms and Conditions, cancellation/refund policy and security-claim evidence are not available in approved published form.
+2. **Section 15:** verify that published WhatsApp, Help Centre, Tawk.to, demo form and support workflows are monitored and usable; test every CTA and form on desktop, tablet and mobile.
+3. **Section 16:** run `npm ci`, typecheck, build/prerender, `test:nexora-routes`, `test:technical-seo`, sitemap/robots checks and crawler/browser QA on the exact current branch head.
+4. **Section 17:** run the consent helper tests and capture browser network logs for a fresh visit, no choice, accept, reject, returning user and withdrawal; verify no analytics event or Clarity request is emitted before acceptance or after rejection.
+5. No current-head CI result exists because this working branch has no PR; do not report a CI pass.
+6. Obtain explicit approval before creating a PR, merging, changing production configuration or deploying.
