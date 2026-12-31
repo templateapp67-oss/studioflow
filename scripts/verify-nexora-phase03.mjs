@@ -31,7 +31,7 @@ assert.match(consent, /script\.src\s*=\s*'\/clarity\.js'/,
 assert.match(consent, /nexorasalon\.online/,
   'Clarity is limited to the official NEXORA marketing host');
 assert.match(controls, /Accept optional analytics/);
-assert.match(controls, /Reject optional analytics/);
+assert.match(controls, /Reject analytics cookies/);
 assert.match(controls, /Cookie settings/);
 assert.match(privacy, /Cloudflare Turnstile/);
 assert.match(privacy, /Microsoft Clarity/);
