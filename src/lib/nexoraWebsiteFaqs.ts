@@ -31,6 +31,7 @@ export interface NexoraWebsiteFaqCategory {
   title: string;
   description: string;
   questions: NexoraWebsiteFaqItem[];
+  relatedLinks?: Array<{ label: string; href: string }>;
 }
 
 const includedPlans = (featureId: string): string[] =>
@@ -53,6 +54,11 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     id: "free-forever-trial",
     title: "Free Forever and Trial",
     description: "Understand the permanent free option, the time-limited Standard Trial and the separate salon website offer.",
+    relatedLinks: [
+      { label: "Free Forever and trial plans", href: "/pricing#entry-free" },
+      { label: "Compare paid plans", href: "/pricing#comparison" },
+      { label: "Explore website templates", href: "/salon-onboarding#templates" },
+    ],
     questions: [
       {
         id: "free-forever",
@@ -105,6 +111,10 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     id: "ai-voice-booking",
     title: "AI Voice Booking",
     description: "How voice assistance fits into the normal appointment workflow.",
+    relatedLinks: [
+      { label: "AI Voice Booking", href: "/salon-os#ai-voice-booking" },
+      { label: "Open Customer App", href: "/customer-app" },
+    ],
     questions: [
       {
         id: "voice-book",
@@ -142,6 +152,10 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     id: "whatsapp-otp-security",
     title: "WhatsApp OTP and Security",
     description: "Where to enter the code and how to protect it.",
+    relatedLinks: [
+      { label: "AI Voice Booking and verification", href: "/salon-os#ai-voice-booking" },
+      { label: "Privacy notice", href: "/privacy" },
+    ],
     questions: [
       {
         id: "otp-meaning",
@@ -174,6 +188,10 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     id: "salon-website-templates",
     title: "Salon Website and Templates",
     description: "Template preview, customisation, publishing and domain conditions.",
+    relatedLinks: [
+      { label: "Browse all website templates", href: "/salon-onboarding#templates" },
+      { label: "Compare website plan features", href: "/pricing#comparison" },
+    ],
     questions: [
       {
         id: "templates-preview",
@@ -211,6 +229,10 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     id: "salonos-pricing",
     title: "SalonOS and Pricing",
     description: "Compare plans, billing labels and plan-dependent features.",
+    relatedLinks: [
+      { label: "Compare SalonOS plans", href: "/pricing#comparison" },
+      { label: "Explore SalonOS features", href: "/salon-os#features" },
+    ],
     questions: [
       {
         id: "plan-features",
@@ -268,6 +290,10 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     id: "customer-web-app-white-label",
     title: "Customer App and White-Label Apps",
     description: "The customer booking experience is different from a salon website, owner dashboard and branded Android app.",
+    relatedLinks: [
+      { label: "Open Customer Web App", href: "/customer-app" },
+      { label: "Android salon app offer", href: "/about#android-salon-booking-app" },
+    ],
     questions: [
       {
         id: "customer-web-app",
@@ -300,6 +326,11 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     id: "business-ecosystem",
     title: "Business Ecosystem",
     description: "Explore the B2B Beauty Marketplace, Salon Job Portal and Growth Partner Network as separate modules.",
+    relatedLinks: [
+      { label: "B2B Beauty Marketplace", href: "/b2b-beauty-marketplace" },
+      { label: "Salon Job Portal", href: "/salon-job-portal" },
+      { label: "Growth Partner Network", href: "/growth-partner-network" },
+    ],
     questions: [
       {
         id: "b2b-marketplace",
@@ -349,6 +380,10 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     id: "payments-privacy-support",
     title: "Payments, Privacy and Support",
     description: "Payment status, personal information and ways to contact NEXORA.",
+    relatedLinks: [
+      { label: "Pricing and payment options", href: "/pricing" },
+      { label: "Privacy notice", href: "/privacy" },
+    ],
     questions: [
       {
         id: "razorpay-deposits",
