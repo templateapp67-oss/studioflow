@@ -34,7 +34,12 @@ export function readNexoraAnalyticsConsent(): NexoraAnalyticsConsent {
 }
 
 export function hasNexoraAnalyticsConsent(): boolean {
-  return readNexoraAnalyticsConsent() === 'accepted';
+  const current = browserWindow();
+  return Boolean(
+    current &&
+    isOfficialMarketingHost(current.location.hostname) &&
+    readNexoraAnalyticsConsent() === 'accepted',
+  );
 }
 
 function ensureClarityQueue(current: ClarityWindow): ClarityCommand {
