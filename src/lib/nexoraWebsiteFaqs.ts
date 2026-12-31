@@ -363,7 +363,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "growth-partner-network",
         question: "What is the Growth Partner Network?",
-        answer: "The NEXORA Growth Partner Network is a referral and eligible reward programme. Rewards depend on attribution, verified salon status, genuine settled collections and the current programme conditions. It is separate from the B2B Beauty Marketplace and from the Marketplace Partner appointment-booking programme.",
+        answer: "The NEXORA Growth Partner Network is a referral and eligible reward programme for people who want to introduce salon businesses. Partner identity, region, account/KYC requirements and current enrolment availability are controlled by the external partner portal and current written offer; this FAQ does not confirm that sign-up is open. Rewards depend on attribution, verified salon status, genuine settled collections and the current programme conditions. It is separate from the B2B Beauty Marketplace and from the Marketplace Partner appointment-booking programme.",
       },
       {
         id: "growth-partner-register",
