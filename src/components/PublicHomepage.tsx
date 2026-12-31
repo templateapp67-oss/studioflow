@@ -82,6 +82,7 @@ const platformLinks = [
     description: 'Create a branded salon website, customise your salon details and preview the result before publishing.',
     href: '/salon-onboarding#templates',
     action: 'Explore all templates',
+    onClick: undefined,
   },
   {
     icon: LayoutGrid,
@@ -89,6 +90,7 @@ const platformLinks = [
     description: 'Manage appointments, customer records, staff and service prices. Compare plans for POS billing, inventory, WhatsApp and multi-branch features.',
     href: '/salon-os#platform',
     action: 'Explore management tools',
+    onClick: undefined,
   },
   {
     icon: Mic2,
@@ -104,6 +106,7 @@ const platformLinks = [
     description: 'Customers can find published salons, see services and book available slots in the web app. Branded Android apps are offered separately.',
     href: '/salon-os#customer-app-experience',
     action: 'See the app and booking flow',
+    onClick: undefined,
   },
 ];
 
