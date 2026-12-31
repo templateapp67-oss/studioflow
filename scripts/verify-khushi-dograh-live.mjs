@@ -248,7 +248,60 @@ assert.match(frameSource,/api\.start\(\)/);
 assert.match(frameSource,/api\?\.end\(\)/);
 assert.match(ui,/captureBuilderDesign/);
 assert.match(ui,/snapshotBuilder/);
-assert.match(ui,/if\(!data\|\|\(authOwner\.current&&authOwner\.current!==nextOwner\)\)stopRef\.current\(\);\s*auth\.current=data\?\.access_token/);
+assert.match(ui,/if\(!data\|\|\(authOwner\.current&&ownerChanged\)\)stopRef\.current\(\);[\s\S]*?auth\.current=nextToken/);
+assert.match(ui,/if\(!voiceReady\.current\|\|!session\.current/);
+// Run the actual first React effect in isolation with controlled auth, network,
+// and scheduler. No provider, real account, microphone or DB requests.
+async function readinessFixture(){
+ const start=ui.indexOf('  useEffect(()=>{');
+ const end=ui.indexOf('  useEffect(()=>{',start+1);
+ assert.ok(start>=0&&end>start);
+ const effect=stripTypeScriptTypes(ui.slice(start,end),{mode:'strip'});
+ const ref=current=>({current});
+ const auth=ref(''),authOwner=ref(''),session=ref(''),voiceReady=ref(false),retryVoice=ref(()=>{});
+ const timers=new Map(),requests=[],revoked=[],states=[];
+ let initialResolve,authCallback,cleanup,nextId=0,sessionIds=0,unsubscribed=false;
+ const initial=new Promise(resolve=>{initialResolve=resolve;});
+ const ctx={allowed:true,auth,authOwner,session,voiceReady,retryVoice,
+   useEffect(fn){cleanup=fn();},
+   supabase:{auth:{getSession:()=>initial,onAuthStateChange(fn){authCallback=fn;return {data:{subscription:{unsubscribe(){unsubscribed=true;}}}};}}},
+   ENDPOINT:'/api/khushi-live-view',AbortController,AbortSignal,
+   setTimeout(fn,delay){const id=++nextId;timers.set(id,{fn,delay});return id;},
+   clearTimeout(id){timers.delete(id);},
+   fetch(url,options){return new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}));},
+   randomSession:()=>String(++sessionIds),setAvailable(v){states.push(v);},setNotice(){},
+   stopRef:ref(()=>revoked.push(auth.current))};
+ vm.runInNewContext(effect,ctx);
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const run=(delay)=>{const item=[...timers].find(([,t])=>t.delay===delay);assert.ok(item,'expected readiness timer '+delay);timers.delete(item[0]);item[1].fn();};
+ const respond=(request,available,ok=true)=>request.resolve({ok,json:async()=>({available})});
+ const login=(id,token)=>authCallback('SIGNED_IN',{user:{id},access_token:token});
+ // A session delivered after launch must activate the character; an older
+ // getSession result must not overwrite a newer auth event.
+ login('owner-A','token-A');
+ initialResolve({data:{session:null}});await flush();
+ run(0);assert.equal(requests[0].options.headers.Authorization,'Bearer token-A');
+ respond(requests[0],false,false);await flush();
+ assert.equal(voiceReady.current,false);
+ run(1000);respond(requests[1],true);await flush();
+ assert.equal(voiceReady.current,true);assert.equal(states.at(-1),true);
+ const liveSession=session.current;
+ login('owner-A','token-A-refresh');await flush();
+ assert.equal(session.current,liveSession,'token refresh must not rotate an active call');
+ assert.equal(timers.size,0);
+ login('owner-B','token-B');assert.equal(revoked.at(-1),'token-A-refresh');assert.equal(voiceReady.current,false);
+ run(0);
+ // A stale response from a previous owner cannot enable the iframe.
+ login('owner-C','token-C');assert.equal(requests[2].options.signal.aborted,true);
+ respond(requests[2],true);await flush();assert.equal(voiceReady.current,false);
+ run(0);requests[3].reject(new Error('temporary outage'));await flush();
+ retryVoice.current();run(0);respond(requests[4],true);await flush();
+ assert.equal(voiceReady.current,true);
+ authCallback('SIGNED_OUT',null);
+ assert.equal(revoked.at(-1),'token-C');assert.equal(voiceReady.current,false);
+ cleanup();assert.equal(unsubscribed,true);assert.equal(timers.size,0);
+}
+await readinessFixture();
 assert.match(ui,/window\.addEventListener\('resize',clampPosition\)/);
 assert.match(ui,/else if\(stageChanged\)return;/);
 assert.match(ui,/e\.origin!==FRAME_ORIGIN\|\|e\.source!==frame\.current/);
@@ -322,6 +375,8 @@ const security=moduleInVM(headers);
 assert.equal(security.isBuilderVoiceFrameRequest('/?token=secret','nexorasalon.online'),false);
 assert.equal(security.isBuilderVoiceFrameRequest('/?site=salon','nexorasalon.online'),false);
 assert.equal(security.isBuilderVoiceFrameRequest('/?panel=website','nexorasalon.online'),true);
+assert.equal(security.isBuilderVoiceFrameRequest('/login?module=2','nexorasalon.online'),true);
+assert.equal(security.isBuilderVoiceFrameRequest('/login?module=2&token=secret','nexorasalon.online'),false);
 const policy=security.securityHeaders({allowBuilderVoiceFrame:true});
 assert.ok(policy['Permissions-Policy'].includes('microphone=(self "https://www.nexorasalon.online" "https://app.dograh.com")'));
 assert.match(policy['Content-Security-Policy'],/frame-src[^;]+https:\/\/www\.nexorasalon\.online/);
