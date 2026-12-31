@@ -1,4 +1,6 @@
 import type { NexoraFaqEntry } from './nexoraStructuredData.js';
+import { NEXORA_ANDROID_APP_OFFERS, NEXORA_ANDROID_APP_OFFER_DISCLOSURE } from './nexoraAppOffers.js';
+import { CUSTOMER_APP_AVAILABILITY } from './customerApp.js';
 
 /**
  * Questions rendered in the `/about` FAQ section ("Common questions").
@@ -21,16 +23,16 @@ export const NEXORA_ABOUT_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What does the Android salon app include?',
     answer:
-      'The ready-made Android app provides service categories, service details, straightforward navigation, and an appointment booking interface. Confirm the exact workflow, integrations, and deliverables in your demo.',
+      'The ready-made branded Android app is a separate product enquiry offer, listed at ' + new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(NEXORA_ANDROID_APP_OFFERS[0].pricePaise / 100) + '. Its published description covers service categories, service information and an appointment-booking interface. Confirm the exact workflow, integrations, branding, deployment and support deliverables in the written offer.',
   },
   {
     question: 'Can I change the branding or add features?',
     answer:
-      'Yes. Discuss app name, logo, colours, service categories, contact information, screens, and custom workflows with App Creator. Website and admin panel development can also be scoped separately.',
+      'Branding and customisation can be scoped separately. Discuss the app name, logo, colours, service categories, contact information, screens and custom workflows with the team. ' + NEXORA_ANDROID_APP_OFFER_DISCLOSURE,
   },
   {
     question: 'How do I choose between SalonOS and the Android app?',
     answer:
-      'SalonOS suits businesses that want a website builder and management tools. The Android app is a separate offer for teams that want a branded mobile booking experience. Contact the team for a walkthrough of either option.',
+      'SalonOS is the salon owner's website and management workspace. The NEXORA Customer Web App is the shared customer-facing web/PWA experience; ' + CUSTOMER_APP_AVAILABILITY + '. A salon-branded Android app is a separate offer, and Android Studio source code is a separate developer offer listed at ' + new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(NEXORA_ANDROID_APP_OFFERS[1].pricePaise / 100) + '. ' + NEXORA_ANDROID_APP_OFFER_DISCLOSURE,
   },
 ];
