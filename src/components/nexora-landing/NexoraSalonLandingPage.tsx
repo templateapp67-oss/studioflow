@@ -23,6 +23,7 @@ import { NEXORA_LANDING_SEO, nexoraSalonLandingSchema } from '../../lib/nexoraLa
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
 import { HeroSection } from './sections/HeroSection';
+import { NexoraVoiceBookingInfo } from './NexoraVoiceBookingInfo';
 import { CustomerAppExperienceSection } from './sections/CustomerAppExperienceSection';
 import { ProductProofStrip, BookingWorkflowProof, PricingDecisionProof } from './sections/NexoraDecisionProof';
 import { BusinessTypesSection } from './sections/BusinessTypesSection';
@@ -242,6 +243,7 @@ function LandingDocument() {
         <ProblemSolutionSection />
         <FeatureSections aliasId="platform" />
         <BookingWorkflowProof />
+        <NexoraVoiceBookingInfo />
         <CustomerAppExperienceSection />
         <HowItWorksSection />
         <PricingDecisionProof />

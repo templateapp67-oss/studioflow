@@ -38,6 +38,11 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
             );
           })}
         </div>
+        <p className="mt-6 max-w-4xl text-sm leading-6 text-[#685f70]">
+          Feature availability depends on the selected plan and approved entitlement matrix. Compare the current inclusions before subscribing. WhatsApp Business API, payment providers, custom domains and other external services may require separate setup or usage charges.
+          {' '}<a href="/pricing#comparison" className="font-bold text-[#65466a] underline underline-offset-2">Compare plan features</a>
+          {' '}· <a href="/faq" className="font-bold text-[#65466a] underline underline-offset-2">Read the FAQs</a>
+        </p>
       </div>
     </section>
   );
