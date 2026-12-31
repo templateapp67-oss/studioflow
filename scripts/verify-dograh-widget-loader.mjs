@@ -33,7 +33,6 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
         setAttribute(name, value) {
           this.attributes[name] = value;
         },
-        removeAttribute(name) { delete this.attributes[name]; },
         addEventListener(name, callback) { (this.listeners ||= {})[name] = callback; },
         appendChild(child) {
           (this.children ||= []).push(child);
@@ -237,30 +236,6 @@ for (const [index, businessType] of templateIds.entries()) {
   assert.ok(new TextEncoder().encode(JSON.stringify(data)).length < 8192,'Dograh conversation context stays within its total byte limit');
   for(const key of ['salon_services_1','salon_services_2','salon_services_3','salon_branches'])assert.ok(data[key].length<2000,'Dograh per-variable length remains bounded');
 }
-for (const [href,tenantStorefront,expectedScope,enabled] of [
- ['https://nexorasalon.online/',false,'salon_directory',true],
- ['https://nexorasalon.online/pricing',false,'platform_information',false],
- ['https://nexorasalon.online/?site=my-salon',true,'published_salon',true]
-]) {
- const {created,window}=executeLoader({href,tenantStorefront});
- const provider=created.find(e=>e.id==='dograh-widget');
- const context=JSON.parse(provider.attributes['data-dograh-context']);
- const card=created.find(e=>e.id==='nexora-dograh-disclosure');
- assert.equal(context.booking_checkout_scope,expectedScope);
- assert.equal(context.booking_checkout_available,enabled);
- assert.equal(card.attributes['data-voice-booking-active'],undefined,'no unsolicited booking control');
- let status,end,fail;
- window.DograhWidget={onStatusChange(cb){status=cb},onCallEnd(cb){end=cb},onError(cb){fail=cb}};
- provider.listeners.load();
- status('connecting');
- assert.equal(card.attributes['data-voice-booking-active'],undefined);
- status('connected');
- assert.equal(card.attributes['data-voice-booking-active'],enabled?'true':undefined);
- end();
- assert.equal(card.attributes['data-voice-booking-active'],undefined);
- status('connected');fail({message:'connection failed'});
- assert.equal(card.attributes['data-voice-booking-active'],undefined);
-}
 console.log('PASS: Dograh loader is canonical-host-only, public-tenant-scoped, idempotent, preview-isolated and does not forward URL query or fragment data.');
 
 const uiSource = readFileSync('public/nexora-voice-ui.js', 'utf8');
@@ -304,15 +279,9 @@ function executeUi({tenant=false, eligible=true, homepage=false, native=false, h
  const a=executeUi({tenant:true});
  assert.equal(a.button.removed,true);
  assert.equal(a.disclosure.removed,false,'tenant secure booking link retained');
- assert.equal(a.root.attributes['data-nexora-voice-booking'],'true');
+ assert.equal(a.root.attributes['data-nexora-voice-tenant'],'true');
  assert.equal(a.booking.textContent,'Book appointment');
  assert.equal(a.scope,null,'tenant context unchanged');
-}
-{
- const a=executeUi({homepage:true,native:true});
- assert.equal(a.disclosure.removed,false,'homepage retains the in-call directory handoff');
- assert.equal(a.root.attributes['data-nexora-voice-booking'],'true');
- assert.equal(a.scope,null,'homepage directory context preserved');
 }
 assert.equal(executeUi({eligible:false}).status,undefined,'private/preview surfaces without bootstrap are untouched');
 
@@ -365,8 +334,7 @@ assert.doesNotMatch(uiSource,/app\.dograh\.com\/share|_blank|window\.open/,'no h
  const originalEmbed=source.match(/widgetScript\.src = '([^']+)'/)[1];
  assert.ok(html.includes(new URL(originalEmbed).href),'same published Dograh embed, no new provider');
  assert.equal((await homepageVoiceFrame(new Request(frameUrl,{headers:reqHeaders}),async()=>'' )).status,503,'missing provider config fails closed');
- assert.ok(html.includes('salon_directory'));
- assert.ok(html.includes('nexora-voice-booking-ready'));
+ assert.ok(html.includes('platform_information'));
  assert.doesNotMatch(html,/localStorage|sessionStorage|parent\.document|app\.dograh\.com\/share/);
  assert.match(response.headers.get('Content-Security-Policy'),/frame-ancestors https:\/\/nexorasalon\.online/);
  assert.match(response.headers.get('Permissions-Policy'),/microphone=\(self/);

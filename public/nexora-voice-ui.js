@@ -11,21 +11,11 @@
     && Boolean(document.getElementById('public-home-title') && document.getElementById('public-main-content'))
     && !document.querySelector('meta[name="nexora-public-tenant-storefront"][content="true"]');
   const fallbackId = 'nexora-home-voice-fallback';
-  const fallbackBookingId = 'nexora-frame-book-appointment';
-  const clearFrameBooking = () => document.getElementById(fallbackBookingId)?.remove();
-  const showFrameBooking = () => {
-    if (document.getElementById(fallbackBookingId)) return;
-    const link = document.createElement('a');
-    link.id = fallbackBookingId;
-    link.setAttribute('href', '/customer-app?tab=explore&voice_booking=1');
-    link.textContent = 'Find a salon & book';
-    document.body.appendChild(link);
-  };
   let waitForNative = false;
   let waited = false;
   const syncHomeFallback = () => {
     const existing = document.getElementById(fallbackId);
-    if (!publicHome()) { existing?.remove(); clearFrameBooking(); return; }
+    if (!publicHome()) { existing?.remove(); return; }
     if (existing || document.getElementById('dograh-widget-cta')) return;
     if (document.getElementById('dograh-widget') && !waited) {
       if (!waitForNative) {
@@ -47,9 +37,7 @@
     const frame = document.getElementById(fallbackId);
     if (!frame || !publicHome() || event.origin !== 'https://www.nexorasalon.online' || event.source !== frame.contentWindow) return;
     if (event.data === 'nexora-voice-expanded') frame.setAttribute('data-call-expanded', 'true');
-    else if (event.data === 'nexora-voice-collapsed') { frame.removeAttribute('data-call-expanded'); clearFrameBooking(); }
-    else if (event.data === 'nexora-voice-booking-ready') showFrameBooking();
-    else if (event.data === 'nexora-voice-booking-ended') clearFrameBooking();
+    else if (event.data === 'nexora-voice-collapsed') frame.removeAttribute('data-call-expanded');
   });
   if (window.location.pathname === '/' && !document.getElementById(fallbackId)) {
     syncHomeFallback();
@@ -71,11 +59,10 @@
     } catch { /* missing publication never enables a booking CTA */ }
   }
   const tenant = Boolean(publishedSlug && bookingLink?.getAttribute('href') === '/customer-app?site=' + encodeURIComponent(publishedSlug) + '&voice_booking=1');
-  const directory = publicHome() && bookingLink?.getAttribute('href') === '/customer-app?tab=explore&voice_booking=1';
-  if (tenant || directory) {
-    document.documentElement.setAttribute('data-nexora-voice-booking', 'true');
+  if (tenant) {
+    document.documentElement.setAttribute('data-nexora-voice-tenant', 'true');
     if (legacyDisclosure?.firstElementChild) legacyDisclosure.firstElementChild.textContent = 'Appointments are completed in the secure booking checkout, not in the voice call.';
-    bookingLink.textContent = tenant ? 'Book appointment' : 'Find a salon & book';
+    bookingLink.textContent = 'Book appointment';
   } else {
     legacyDisclosure?.remove();
   }
@@ -104,8 +91,8 @@
     }).observe(legacyButton,{childList:true,characterData:true,subtree:true});
   }
   // No provider credentials, no call start, no screen access. Context is informational only.
-  // Only a real published salon or the canonical public homepage allows booking handoff.
-  if (!tenant && !directory) {
+  // The older salon_directory fallback also receives information-only prompt rules.
+  if (!tenant) {
     let attempts = 0;
     const useInformationScope = () => {
       const api = window.DograhWidget;

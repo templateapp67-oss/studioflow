@@ -2,20 +2,7 @@
 #nexora-plan-assistant-button,
 #nexora-dograh-disclosure,
 #nexora-dograh-error { display: none !important; }
-/* A checkout link, not a second voice launcher or unsolicited booking card. */
-html[data-nexora-voice-booking="true"] #nexora-dograh-disclosure[data-voice-booking-active="true"] {
- display:block !important;left:16px !important;right:auto !important;bottom:76px !important;
- width:auto !important;max-width:calc(100vw - 32px);padding:0 !important;
- background:transparent !important;border:0 !important;box-shadow:none !important;
-}
-#nexora-dograh-disclosure > p { display:none !important; }
-#nexora-frame-book-appointment,#nexora-dograh-disclosure #nexora-ai-book-appointment {
- display:block;min-height:44px;box-sizing:border-box;padding:12px 16px !important;
- background:#047857 !important;color:white !important;border-radius:999px !important;
- font:600 13px/20px system-ui,sans-serif;text-decoration:none;
-}
-#nexora-frame-book-appointment { position:fixed;left:16px;bottom:76px;z-index:2147483000; }
-html[data-nexora-voice-booking="true"] body:has(#nexora-home-voice-fallback) #nexora-dograh-disclosure[data-voice-booking-active="true"] {display:none !important;}
+html[data-nexora-voice-tenant="true"] #nexora-dograh-disclosure { display: block !important; }
 #nexora-voice-status {
  position:fixed;right:16px;bottom:82px;z-index:2147483000;
  width:min(290px,calc(100vw - 32px));box-sizing:border-box;
@@ -24,7 +11,7 @@ html[data-nexora-voice-booking="true"] body:has(#nexora-home-voice-fallback) #ne
  font:12px/1.45 system-ui,sans-serif;
 }
 #nexora-voice-status[hidden] { display:none !important; }
-
+html[data-nexora-voice-tenant="true"] #nexora-voice-status { bottom:180px; }
 
 
 /* A separate-origin native voice launcher; no link, dialog or extra tab. */

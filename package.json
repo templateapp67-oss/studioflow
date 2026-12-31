@@ -65,7 +65,7 @@
     "test:link-reveal": "node --import tsx --test tests/linkReveal.test.tsx",
     "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
     "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs",
-    "test:dograh": "node scripts/verify-dograh-agent-config.mjs && node scripts/verify-dograh-widget-loader.mjs && node scripts/verify-security-policy.mjs",
+    "test:dograh": "node scripts/verify-dograh-agent-config.mjs && node scripts/verify-dograh-widget-loader.mjs && node scripts/verify-security-policy.mjs && node scripts/verify-booking-voice.mjs",
     "test:booking-advance-payment": "node scripts/verify-razorpay-checkout-readiness.mjs && node scripts/verify-marketplace-checkout-origin.mjs && node scripts/verify-marketplace-booking-accounting.mjs && node scripts/verify-payment-reliability.mjs"
   },
   "dependencies": {
@@ -115,3 +115,4 @@
     "ws": "8.23.4"
   }
 }
+
