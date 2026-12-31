@@ -241,7 +241,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               </div>
             </div>
           </div>
-        </section>          </div>
         </section>
 
         <section id="features" aria-labelledby="features-title" className="nx-section nx-surface">
