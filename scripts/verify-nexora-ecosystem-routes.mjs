@@ -292,7 +292,6 @@ for (const content of [
   'Founder’s Message',
   'Technology should make business simpler, not more complicated.',
   'NEXORA SalonOS is a product brand of Rogentara Technologies Private Limited.',
-  'Free salon website template demos',
   'Android Salon Booking App',
   '₹25,000',
   '₹20,000',
@@ -301,13 +300,14 @@ for (const content of [
   'Rogentara Editorial Team',
 ]) assert.ok(aboutDocument.includes(content), `About prerenders ${content}`);
 assert.ok(aboutDocument.includes('src="/nexora-about/salon-operations.webp"') && existsSync('dist/nexora-about/salon-operations.webp'), 'About artwork ships with the site');
-const aboutCatalog = aboutDocument.match(/<section id="free-salon-website-templates"[\s\S]*?<\/section>/)?.[0] ?? '';
-const aboutTemplateUrls = new Set(Array.from(aboutCatalog.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
-assert.equal(aboutTemplateUrls.size, 16, 'About links directly to all public template demos');
-for (const url of aboutTemplateUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
+const aboutSource = readFileSync('src/components/nexora-landing/NexoraAboutContent.tsx', 'utf8');
+assert.ok(!aboutSource.includes('NEXORA_PUBLIC_TEMPLATES'), 'About does not import or render the template catalogue');
+assert.ok(!aboutDocument.includes('free-salon-website-templates'), 'About does not expose a duplicate template-catalogue section');
+const aboutTemplateUrls = new Set(Array.from(aboutDocument.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
+assert.equal(aboutTemplateUrls.size, 0, 'About does not link directly to template demos');
 const portfolio = aboutDocument.match(/<section id="product-portfolio"[\s\S]*?<\/section>/)?.[0] ?? '';
 assert.equal((portfolio.match(/Coming Soon/g) ?? []).length, 14, 'About renders all 14 Rogentara products with a Coming Soon label');
-for (const id of ['rogentara', 'who-we-serve', 'product-portfolio', 'capabilities', 'approach', 'mission-vision', 'founder-message', 'salonos', 'free-salon-website-templates', 'android-salon-booking-app', 'about-faq']) {
+for (const id of ['rogentara', 'who-we-serve', 'product-portfolio', 'capabilities', 'approach', 'mission-vision', 'founder-message', 'salonos', 'android-salon-booking-app', 'about-faq']) {
   assert.ok(aboutDocument.includes(`href="#${id}"`) && aboutDocument.includes(`id="${id}"`), `About section navigation resolves to ${id}`);
 }
 
@@ -328,11 +328,17 @@ const templatesDocument = readFileSync('dist/salon-onboarding/index.html', 'utf8
 const homepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
 const templatesSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
 assert.ok(homepageDocument.includes('/salon-onboarding#templates'), 'Homepage hero links to the dedicated template catalogue');
+assert.match(homepageDocument, /<a(?=[^>]*href="\/salon-onboarding#templates")[^>]*>[\s\S]*?Explore All 16 Templates[\s\S]*?<\/a>/, 'Homepage renders the Explore All 16 Templates CTA');
+const homepageTemplateUrls = new Set(Array.from(homepageDocument.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
+assert.equal(homepageTemplateUrls.size, 0, 'Homepage does not expose individual template demos');
 assert.ok(!homepageDocument.includes('data-nexora-template-library'), 'Homepage does not render the template catalogue grid');
 assert.ok(!homepageSource.includes('<NexoraTemplateLibrary'), 'Homepage source does not mount the template library');
 assert.ok(!homepageSource.includes('TemplatePreviewModal'), 'Homepage has no template preview modal');
 assert.ok(templatesDocument.includes('id="templates"'), 'Dedicated templates page contains its catalogue anchor');
 assert.ok(templatesSource.includes('NEXORA_PUBLIC_TEMPLATES.map'), 'Dedicated templates page renders the catalogue cards');
+const templatesDemoUrls = new Set(Array.from(templatesDocument.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
+assert.equal(templatesDemoUrls.size, 16, 'The dedicated templates page alone links to all 16 template demos');
+for (const url of templatesDemoUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
 assert.ok(templatesSource.includes('<NexoraWebsiteOfferInfo />'), 'Free website publishing information stays with the templates page');
 
 const faqDocument = readFileSync('dist/faq/index.html', 'utf8');
@@ -373,7 +379,7 @@ const faqCss = faqStyles.map((file) => readFileSync(file, 'utf8')).join('\n');
 assert.ok(faqCss.includes('.nwf-page'), 'FAQ route stylesheet includes its page styles');
 
 console.log(
-  `PASS: Home links to the dedicated template catalogue; the homepage contains no template grid or preview modal; /salon-onboarding owns the 16-template catalogue and website publishing explainer.`,
+  `PASS: The homepage has the templates CTA but no template catalogue or demo links; About has no duplicate catalogue; /salon-onboarding alone links to all 16 template demos and owns the publishing explainer.`,
 );
 console.log(
   `PASS: ${NEXORA_ECOSYSTEM_ROUTES.length} NEXORA marketing routes ship their own prerendered documents with unique titles, descriptions and canonicals, route-correct structured data, explicit Cloudflare/Express document handlers and single sitemap entries; the existing public routes are unchanged.`,
