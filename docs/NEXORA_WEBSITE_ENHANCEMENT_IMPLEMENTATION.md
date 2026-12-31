@@ -121,7 +121,7 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Check | Result | Evidence / reason |
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
-| Branch freshness | BLOCKED | Latest code commit `4817f491c8a64fe690dac4993f1f6b14dea91e5f` is on a divergent feature branch: 114 commits ahead and 35 commits behind current `main` (`1e3407b241031195685aee77c7cfbe3df2971d93`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e6`). The branch has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
+| Branch freshness | PASS (reconciled) | On 31 Dec 2026, current main 1e3407b241031195685aee77c7cfbe3df2971d93 was merged as the first parent into this branch; prior feature head 6a48c90082c7c16bfc64ea15d3900b7f5c919b2d is the second parent. Merge commit cd87ea647ce8e16f6f61c024838072b6b8506233. The branch is now 0 commits behind main; its 42 changed paths do not overlap the 63 main-side changed paths from the shared merge base. |
 | Source-level route review | PARTIAL | Inspected router render dispatch, metadata, sitemap, reserved slugs, prerender loop, Cloudflare/Express document routes and Worker preview smoke paths. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | Source defines 54 question entries across eight categories; the release verifier now checks unique question IDs, visible question/answer content, category links and question anchors. The script has not been executed against a built site. |
 | Website enhancement source contracts | PASS (source-level only) | Phase 1: 28/28 fetched-source assertions passed. Phase 2: 35/35 fetched-source assertions passed for canonical template metadata, Customer Web App/PWA vs Android offers, B2B buyer/supplier routes, Job Portal employer/candidate privacy/placement caveats, Growth Partner rules and 54-question FAQ/SEO alignment. The Node built-document release verifier includes assertions for these behaviours but has not been executed; source checks are not a TypeScript build, prerender, browser test or CI run. |
@@ -136,8 +136,8 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Login/signup regression | NOT RUN | Not executed. |
 | Customer App/booking/payment regression | NOT RUN | Not executed; protected backend flows were not changed. |
 | External Marketplace/Job/Partner URLs | NOT VERIFIED | The PRD-supplied B2B Marketplace, Salon Job Portal and Growth Partner Network destinations are linked from the pages, but the external hosts did not respond to the verification lookup. This does not establish that the services are offline; live transaction, privacy and programme terms still need review on those services. |
-| Pull request / preview | NOT CREATED | No PR or preview deployment exists for this feature branch; no merge or production release was performed. |
-| GitHub Actions | NO RUNS / NO CHECKS | Latest code commit `4817f491c8a64fe690dac4993f1f6b14dea91e5f` has no associated push or pull-request workflow runs. No workflow dispatch was performed. |
+| Pull request / preview | NOT CREATED | No PR or preview deployment exists for this feature branch. A PR was not created as part of this continuation; the branch remains reviewable without merging or deploying it. |
+| GitHub Actions | NO RUNS / NO CHECKS | Exact merge commit cd87ea647ce8e16f6f61c024838072b6b8506233 has no push or pull_request workflow runs and an empty combined status. The repository CI workflow listens for PRs targeting main and pushes only to its configured protected branch; this feature branch has no PR, so the Phase 2 change has not received a fresh CI run. |
 | Production | NOT DEPLOYED | No deployment action was taken. Phase 1 and Phase 2 branch changes are not live at `nexorasalon.online`; no production configuration, DNS, Cloudflare Worker, database, booking, payment or auth state was changed. |
 
 ## Execution limitation
@@ -164,3 +164,47 @@ A local git clone attempt failed because the runtime could not resolve GitHub DN
 - No production deployment.
 - No production database, SQL, environment, payment, subscription, booking, authentication, AI-agent or reward-calculation changes.
 - No production verification is claimed.
+---
+
+## 2026-12-31 continuation — branch reconciliation and end-to-end gap pass
+
+### Current repository state
+
+- Current main at reconciliation: 1e3407b241031195685aee77c7cfbe3df2971d93.
+- Working branch: feat/nexora-website-enhancement-20261231.
+- Reconciliation commit: cd87ea647ce8e16f6f61c024838072b6b8506233 (current main is first parent; previous feature head 6a48c90082c7c16bfc64ea15d3900b7f5c919b2d is second parent).
+- Branch comparison after reconciliation: 0 commits behind main, 116 commits ahead, and the same 42 website-enhancement paths remain in the feature diff. The 42 feature paths did not overlap with the 63 main-side changed paths from the shared merge base.
+- No file from current main was intentionally replaced by a stale feature version. No PR was created, no merge into main, no production deploy and no production configuration/data change occurred.
+
+### Phase 2 source-review result
+
+| Section | Status | Source-review result | Remaining gate |
+|---|---|---|---|
+| 07 — Free Salon Website and 16 Templates | IMPLEMENTED | Canonical catalogue feeds 15 category cards and 16 template cards, including two Beauty Parlour variants. The dedicated templates route links to previews; free preview, customisation, publishing, domain and source-code ownership are separated. | Execute build/prerender and verify all 16 demo links in desktop, tablet and mobile browsers. |
+| 08 — Customer Web App and White-Label/Android App Offers | IMPLEMENTED | Shared /customer-app PWA, public salon site and owner workspace are distinguished from separately priced Android app/source-code enquiries. Written scope controls branding, licence, deployment, maintenance and support. | Verify app route and install flow in browsers/devices; product owner must confirm the app-offer prices and written deliverables before purchase claims are treated as contractual. |
+| 09 — B2B Beauty Marketplace | IMPLEMENTED | Buyer discovery/enquiry/order and supplier onboarding/listing journeys are separated. Listing-specific transaction terms are not generalised; B2B product orders are separated from Marketplace Partner appointment commission. | Verify the external marketplace URL and its actual buyer/supplier, payment, delivery, returns and support workflows. |
+| 10 — Salon Job Portal | IMPLEMENTED | Employer and candidate journeys are separate; privacy/document-sharing cautions are present; no interview, hire or placement is guaranteed. | Verify the external portal, listing/application/contact process, privacy notice and employer/candidate terms. |
+| 11 — Growth Partner Network | IMPLEMENTED | Referral attribution, settled collections, refunds/reversals, claim review, advertised share model, tax caveats and non-guarantee language are represented separately from salon registration. | Obtain and compare current signed partner terms; verify eligibility, thresholds, tax/TDS, claim/payout timing and external portal before treating advertised figures as contractual. |
+
+### End-to-end observations and blockers
+
+- Source-level checks: the feature branch contains npm run test:nexora-routes; its built-document assertions cover route-specific metadata/canonicals, prerendered route documents, sitemap entries, the 16-template catalogue, Customer App versus Android offers, B2B buyer/supplier descriptions, employer/candidate descriptions, Growth Partner disclaimers and the 54-question FAQ. The verifier is present but was NOT executed against a built site in this session.
+- Public production homepage, read-only observation (31 Dec 2026): the current live homepage still renders the 16-template catalogue in-page. The feature branch instead directs visitors to the dedicated /salon-onboarding#templates catalogue, consistent with the implementation record's no-duplicate-gallery rule. This feature branch has not been deployed, so production has not received that change.
+- Public Growth Partner rewards page: the current live /growth-partner-rewards page publicly describes a 15-day qualifying period, ₹1,000 settled QR collections after refunds, an additional ₹100 cleared NEXORA commission per qualifying day, advertised 10%/5%/2% shares and a described 7-day cycle. These are observed public statements, not independent verification of the current signed partner agreement. The new explainer retains written-offer/approval disclaimers; the programme owner must confirm the current signed terms before these figures are treated as enforceable or guaranteed.
+- External systems: the configured Marketplace, Job Portal and Growth Partner destinations could not be independently inspected in this pass. A fetch failure is not proof that a service is offline; availability and live workflows remain unverified.
+- Runtime QA: no local checkout/build was available because the environment could not resolve GitHub DNS. No TypeScript/lint, Vite build, SSR/prerender, route verifier, Playwright, responsive browser, end-to-end or regression suite was executed.
+- CI: no workflow run or status check exists for the exact reconciliation commit. The repository CI workflow requires a PR targeting main (or its configured special push branch); no PR was opened in this continuation. Therefore there is no current-head CI pass.
+- Cross-phase blockers: Section 06 remains IN PROGRESS (commercial details such as custom-domain conditions, additional seats, branch limits and cancellation/refund terms need confirmation); Section 14 remains BLOCKED pending approved privacy/security content. Analytics event receipt/consent and support-channel runtime checks also remain outstanding.
+
+### End-to-end disposition
+
+No source-contract defect was established in the reviewed Section 07–11 paths, so no speculative code changes were made to working booking, payment, auth, database, commission or reward logic. Phase 2 is IMPLEMENTED, not TESTED or VERIFIED. The full website enhancement is not complete until the exact current branch passes CI/build/prerender, responsive browser and regression testing, and the external/commercial/privacy blockers above are resolved.
+
+### Next execution gates
+
+1. Run npm ci, npm run typecheck, npm run build and npm run test:nexora-routes on exact commit cd87ea647ce8e16f6f61c024838072b6b8506233.
+2. Run desktop/tablet/mobile Playwright checks and CTA, internal route, sitemap, canonical and structured-data checks against the built SSR site.
+3. Run registration/login, Customer App, booking, payment, owner dashboard and all-16-template regression tests.
+4. Independently verify the three external ecosystem destinations and get signed Growth Partner/white-label/commercial terms.
+5. Resolve Section 06 and Section 14 blockers and complete privacy/analytics consent review.
+6. Obtain the owner's approval before creating a PR, merging, deploying or changing production.
