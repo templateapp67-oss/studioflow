@@ -327,6 +327,7 @@ const homepageDocument = readFileSync('dist/index.html', 'utf8');
 const templatesDocument = readFileSync('dist/salon-onboarding/index.html', 'utf8');
 const homepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
 const templatesSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
+const templateCatalogueSource = readFileSync('src/lib/nexoraTemplateCatalogue.ts', 'utf8');
 const pricingSource = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 const homepageSchemaSource = readFileSync('src/lib/nexoraHomeSchema.ts', 'utf8');
 const homepageContentSource = readFileSync('src/lib/nexoraHomeContent.ts', 'utf8');
@@ -356,6 +357,8 @@ assert.ok(!homepageSource.includes('<NexoraTemplateLibrary'), 'Homepage source d
 assert.ok(!homepageSource.includes('TemplatePreviewModal'), 'Homepage has no template preview modal');
 assert.ok(templatesDocument.includes('id="templates"'), 'Dedicated templates page contains its catalogue anchor');
 assert.ok(templatesSource.includes('NEXORA_PUBLIC_TEMPLATES.map'), 'Dedicated templates page renders the catalogue cards');
+const templateCatalogueIds = templateCatalogueSource.match(/templateId:\s*['"][^'"]+['"]/g) ?? [];
+assert.equal(templateCatalogueIds.length, 16, 'The canonical template metadata defines exactly 16 website templates');
 const templatesDemoUrls = new Set(Array.from(templatesDocument.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
 assert.equal(templatesDemoUrls.size, 16, 'The dedicated templates page alone links to all 16 template demos');
 for (const url of templatesDemoUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
