@@ -1,6 +1,7 @@
 import { LandingIcon } from '../icons';
 import { SectionHeading } from '../ui';
 import { FEATURE_CATEGORIES, FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, type FeatureItem } from '../../../lib/nexoraPricing';
+import { NEXORA_STAFF_SEAT_LIMITS } from '../../../lib/nexoraComparisonMatrix';
 import { useLandingModel } from '../LandingContentProvider';
 
 const FEATURE_AUDIENCES: Record<string, string> = {
@@ -66,6 +67,11 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
                     </li>
                   ))}
                 </ul>
+                {category.id === 'staff' && (
+                  <p className="mt-3 text-xs leading-5 text-[#5e4269]">
+                    Total team seats, including the salon owner: Free {NEXORA_STAFF_SEAT_LIMITS.free}, Lite {NEXORA_STAFF_SEAT_LIMITS.lite}, Grow {NEXORA_STAFF_SEAT_LIMITS.grow}, Standard {NEXORA_STAFF_SEAT_LIMITS.standard}, Premium {NEXORA_STAFF_SEAT_LIMITS.premium}. Extra-seat add-on pricing is not configured.
+                  </p>
+                )}
                 <a href="/pricing#comparison" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">See plan eligibility</a>
               </article>
             );
@@ -92,8 +98,9 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
             <h3>AI tools and voice booking</h3>
             <p className="sl-feature-card__benefit">For salon owners and customers using the AI capabilities already available in supported NEXORA workflows.</p>
             <ul className="sl-feature-card__list">
-              <li><span>AI Voice Booking</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Voice assistance through the connected appointment-booking workflow; confirmation follows successful appointment creation.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">Plan-specific entitlement is not published in the approved matrix; confirm current access and setup.</span></li>
-              <li><span>AI Offer Creator, AI Poster Creator and AI Business Assistant</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Existing AI tools for promotion and business workflows. Their outputs and available actions depend on each tool's current implementation.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">Confirm the available tools and plan eligibility before subscribing.</span></li>
+              <li><span>AI Voice Booking</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Voice assistance through the connected appointment-booking workflow; customers can use normal online booking as an alternative. A booking is confirmed only after successful appointment creation.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">No approved plan-by-plan entitlement row is published for AI Voice Booking; confirm workspace access and setup.</span></li>
+              <li><span>AI Offer Creator and AI Poster Creator</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Promotion tools are limited in Grow and included in Standard and Premium according to the public comparison.</span></li>
+              <li><span>AI Business Assistant</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Included in Standard and advanced in Premium according to the public comparison. Actual actions remain subject to the tool's current implementation.</span></li>
             </ul>
             <a href="/faq#ai-voice-booking" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">Read AI Voice Booking FAQs</a>
           </article>
