@@ -122,13 +122,14 @@ export function NexoraPrivacyNoticePage() {
               </p>
               <h2>Optional website analytics</h2>
               <p>
-                Optional Microsoft Clarity analytics is not loaded until you choose
-                “Accept optional analytics” in the Cookie settings control. If you accept, the Clarity service
-                may process page and interaction information to provide website analytics. If you reject, the
-                Clarity loader is not added on future visits; if you withdraw a previous choice during the same
-                visit, NEXORA sends a consent-revocation signal to Clarity. You can reopen Cookie settings at
-                any time from the floating control. Your choice is stored in this browser and is not linked by
-                this control to a customer, salon, booking or owner account.
+                Microsoft Clarity is not loaded until you choose “Accept optional analytics” in the
+                Cookie settings control. If you reject before accepting, NEXORA does not add the Clarity loader.
+                If you withdraw after Clarity has loaded, NEXORA sends the current Consent V2 denied signal.
+                Microsoft documents that Clarity can then use limited cookieless measurement without writing
+                its persistent first-party or third-party cookies. NEXORA also stops sending its gtag/dataLayer
+                funnel and marketing events after rejection. You can reopen Cookie settings at any time from
+                the floating control. Your preference is stored in this browser and is not linked by this
+                control to a customer, salon, booking or owner account.
               </p>
               <p>
                 The demo request form may also display Cloudflare Turnstile human verification when it is
