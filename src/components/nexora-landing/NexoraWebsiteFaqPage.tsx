@@ -139,9 +139,15 @@ export function NexoraWebsiteFaqPage() {
                 </div>
                 <span>{category.questions.length} questions</span>
               </div>
+              {category.relatedLinks?.length ? (
+                <nav className="nwf-category__links" aria-label={"Related " + category.title + " pages"}>
+                  {category.relatedLinks.map((link) => <a key={link.href} href={link.href}>{link.label}<ArrowRight size={13} aria-hidden="true" /></a>)}
+                </nav>
+              ) : null}
               <div className="nwf-questions">
                 {category.questions.map((item) => (
                   <details
+                    id={item.id}
                     className="nwf-question"
                     key={item.id}
                     onToggle={(event) => {
