@@ -6,7 +6,7 @@
 **Baseline:** \`main\` at \`723725b2ffe18dba09b29b09b58971cf84ba07e6\`  
 **Last recorded working commit:** \`e14e01c9e2fbdaa2457986c07ac0320aa3f9b8ed\`  
 **Record date:** 2026-12-31  
-**Execution boundary:** Website content, UX, routes, SEO, public analytics only. No production database, billing, payment, booking, OTP authentication, AI-agent, commission/reward calculation, secrets, or deployment changes.
+**Execution boundary:** Website content, UX, public document routing, SEO, public analytics and preview-test coverage only. No production database, billing, payment, booking, OTP authentication, AI-agent, commission/reward calculation, secrets, or deployment changes.
 
 ## Status key
 
@@ -106,7 +106,7 @@ Existing \`/\`, \`/pricing\`, \`/salon-os\`, \`/about\`, \`/customer-app\`, \`/p
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
 | Working branch | PASS | Dedicated feature branch; based on \`main\`; currently 11 commits ahead at the last recorded check. |
-| Source-level route review | PARTIAL | Inspected route loader/render dispatch, route metadata, sitemap list, reserved slugs, prerender loop and static rewrites. Not a runtime route test. |
+| Source-level route review | PARTIAL | Inspected route loader/render dispatch, route metadata, sitemap list, reserved slugs, prerender loop, static rewrites and explicit Cloudflare/Node document routes. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | 54 question entries and eight category definitions are present in the source. |
 | Pricing source review | PARTIAL | Compared display copy with the existing pricing and entitlement constants. Runtime rendering/checkout was not tested. |
 | Desktop browser | NOT RUN | No live browser session or local site build available. |

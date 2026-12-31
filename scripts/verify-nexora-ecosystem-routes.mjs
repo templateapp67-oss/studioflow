@@ -348,6 +348,16 @@ assert.equal(rewrites[faqRouteIndex][1], '/faq/index.html', 'FAQ rewrite points 
 assert.ok(faqRouteIndex < fallbackIndex, 'FAQ rewrite appears before the dynamic salon storefront fallback');
 assert.ok(readFileSync('src/AppRouter.tsx', 'utf8').includes("publicPath === '/faq'"), 'AppRouter serves the FAQ route');
 assert.ok(readFileSync('src/lib/publicRoutePolicy.ts', 'utf8').includes("'/faq'"), 'FAQ is reserved as a public marketing route');
+const productionServerRoutes = readFileSync('server.ts', 'utf8');
+for (const route of [
+  '/faq',
+  '/b2b-beauty-marketplace',
+  '/salon-job-portal',
+  '/growth-partner-network',
+]) {
+  assert.ok(productionServerRoutes.includes(route), route + ' has an explicit production document route');
+}
+
 const faqStyles = Array.from(faqDocument.matchAll(/<link rel="stylesheet"[^>]*href="([^"]+\.css)"/g), (match) => 'dist/' + match[1].replace(/^\//, ''));
 assert.ok(faqStyles.length > 0, 'FAQ page links a route stylesheet');
 const faqCss = faqStyles.map((file) => readFileSync(file, 'utf8')).join('\n');
