@@ -350,7 +350,9 @@ assert.ok(!aboutFaqSource.includes('All 16 salon website template demos'), 'Abou
 assert.ok(!salonProofSource.includes('salon website templates'), 'SalonOS proof strips do not duplicate the template catalogue count');
 assert.ok(entryPricingSource.includes("form_type: 'trial_activation'"), 'Successful Standard trial activation is measured separately from the start click');
 assert.ok(entryPricingSource.includes("outcome: 'activated'"), 'Trial activation event fires only from the successful activation result');
+assert.match(entryPricingSource, /if \(plan === 'trial' && result\.data\?\.success === true\) \{\s*trackNexoraFunnel\('form_completion', \{\s*form_type: 'trial_activation'/, 'Trial activation completion is emitted only after the activation RPC succeeds');
 assert.ok(authPageSource.includes("form_type: 'account_signup'"), 'Successful account signup has a distinct form-completion event');
+assert.match(authPageSource, /if \(signup && result\.data\.session\) \{\s*trackNexoraFunnel\('form_completion', \{[\s\S]*?outcome: 'session_created'/, 'Account signup completion is emitted only after an authenticated session is created');
 assert.ok(pricingSource.includes("{ label: 'Website templates', href: '/salon-onboarding#templates' }"), 'Pricing navigation opens the dedicated templates page');
 assert.ok(!pricingSource.includes('/#nexora-template-library'), 'Pricing has no stale homepage template anchor');
 assert.ok(homepageDocument.includes('/salon-onboarding#templates'), 'Homepage hero links to the dedicated template catalogue');
