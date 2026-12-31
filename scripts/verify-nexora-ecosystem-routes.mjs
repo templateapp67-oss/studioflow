@@ -16,7 +16,7 @@ import { build } from 'esbuild';
  *   1. each route ships its own document with a unique head;
  *   2. the document contains that route's copy and no sibling's copy;
  *   3. the structured data describes the same URL as the canonical;
- *   4. Vercel rewrites the route to its document instead of the SPA shell;
+ *   4. the Cloudflare Worker/Express server routes each path to its prerendered document;
  *   5. the sitemap lists each route exactly once, next to the old ones.
  */
 
@@ -209,19 +209,13 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
   }
 }
 
-/* 4. Every marketing route is served before the final dynamic salon fallback. */
-const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
-const rewrites = vercel.rewrites.map((entry) => [entry.source, entry.destination]);
-const storefrontFallbackSource = '/:path((';
-const fallbackIndex = rewrites.findIndex(([source]) => source.startsWith(storefrontFallbackSource));
-assert.ok(fallbackIndex >= 0, 'The path-parameter storefront SSR fallback must exist');
-assert.equal(fallbackIndex, rewrites.length - 1, 'The storefront SSR fallback must stay the last rewrite');
-assert.ok(!rewrites.some(([source]) => source === '/(.*)'), 'A broad SPA catch-all must not shadow dynamic salon storefront URLs');
-for (const path of NEXORA_ECOSYSTEM_ROUTES) {
-  const index = rewrites.findIndex(([source]) => source === path);
-  assert.ok(index >= 0, `${path} must be served by its own rewrite`);
-  assert.equal(rewrites[index][1], `${path}/index.html`, `${path} rewrites to its document`);
-  assert.ok(index < fallbackIndex, `${path} must be resolved before the dynamic storefront fallback`);
+/* 4. Each public marketing route has an explicit document handler on the current server path. */
+const productionServerRoutes = readFileSync('server.ts', 'utf8');
+for (const path of [...NEXORA_ECOSYSTEM_ROUTES, NEXORA_WEBSITE_FAQ_ROUTE]) {
+  assert.ok(
+    productionServerRoutes.includes(path),
+    `${path} must have an explicit Cloudflare Worker/Express document handler`,
+  );
 }
 
 /* 5. The sitemap lists each route once, without dropping the existing ones. */
@@ -342,21 +336,8 @@ for (const category of NEXORA_WEBSITE_FAQ_CATEGORIES) {
     assert.ok(faqDocument.includes(item.answer), 'FAQ page renders answer ' + item.id);
   }
 }
-const faqRouteIndex = rewrites.findIndex(([source]) => source === NEXORA_WEBSITE_FAQ_ROUTE);
-assert.ok(faqRouteIndex >= 0, 'FAQ has an explicit static-document rewrite');
-assert.equal(rewrites[faqRouteIndex][1], '/faq/index.html', 'FAQ rewrite points to the prerendered document');
-assert.ok(faqRouteIndex < fallbackIndex, 'FAQ rewrite appears before the dynamic salon storefront fallback');
 assert.ok(readFileSync('src/AppRouter.tsx', 'utf8').includes("publicPath === '/faq'"), 'AppRouter serves the FAQ route');
 assert.ok(readFileSync('src/lib/publicRoutePolicy.ts', 'utf8').includes("'/faq'"), 'FAQ is reserved as a public marketing route');
-const productionServerRoutes = readFileSync('server.ts', 'utf8');
-for (const route of [
-  '/faq',
-  '/b2b-beauty-marketplace',
-  '/salon-job-portal',
-  '/growth-partner-network',
-]) {
-  assert.ok(productionServerRoutes.includes(route), route + ' has an explicit production document route');
-}
 
 const faqStyles = Array.from(faqDocument.matchAll(/<link rel="stylesheet"[^>]*href="([^"]+\.css)"/g), (match) => 'dist/' + match[1].replace(/^\//, ''));
 assert.ok(faqStyles.length > 0, 'FAQ page links a route stylesheet');
@@ -364,5 +345,5 @@ const faqCss = faqStyles.map((file) => readFileSync(file, 'utf8')).join('\n');
 assert.ok(faqCss.includes('.nwf-page'), 'FAQ route stylesheet includes its page styles');
 
 console.log(
-  `PASS: ${NEXORA_ECOSYSTEM_ROUTES.length} NEXORA marketing routes ship their own prerendered documents with unique titles, descriptions and canonicals, route-correct structured data, deployment rewrites ahead of the SPA fallback and single sitemap entries; the existing public routes are unchanged.`,
+  `PASS: ${NEXORA_ECOSYSTEM_ROUTES.length} NEXORA marketing routes ship their own prerendered documents with unique titles, descriptions and canonicals, route-correct structured data, explicit Cloudflare/Express document handlers and single sitemap entries; the existing public routes are unchanged.`,
 );
