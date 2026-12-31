@@ -295,7 +295,7 @@ for (const content of [
   'Headquartered in India and built for a global market',
   'Who We Serve',
   'Our Product Portfolio',
-  'Coming Soon',
+  'Project preview',
   'Investor App',
   'Customer App',
   'White Label App',
@@ -370,7 +370,7 @@ assert.ok(phase2TemplatesSource.includes('meta?.bestFor') && phase2TemplatesSour
 assert.ok(websiteOfferSource.includes('separate from the Free Forever SalonOS software plan'), 'Free salon website offer is clearly separate from Free Forever');
 assert.ok(websiteOfferSource.includes('Custom Domain Connection from Grow') && websiteOfferSource.includes('not a source-code download'), 'Free website publishing, domain and source-code boundaries are explained');
 assert.ok(aboutModules.includes('NEXORA SalonOS') && aboutModules.includes('NEXORA Customer Web App') && aboutModules.includes('Growth Partner Network'), 'About exposes separate live ecosystem modules');
-assert.ok(aboutModules.includes('B2B Beauty Marketplace') && aboutModules.includes('Salon Job Portal') && aboutModules.includes('Salon Website & 16 Templates'), 'About ecosystem links all Section 07–11 module experiences');
+assert.ok(aboutModules.includes('B2B Beauty Marketplace') && aboutModules.includes('Salon Job Portal') && decode(aboutModules).includes('Salon Website & 16 Templates'), 'About ecosystem links all Section 07–11 module experiences');
 assert.equal(NEXORA_ANDROID_APP_OFFERS.length, 2, 'Ready-made Android app and Android Studio source code remain separate offers');
 assert.equal(NEXORA_ANDROID_APP_OFFERS[0].pricePaise, 2_500_000, 'Ready-made Android app enquiry price remains ₹25,000');
 assert.equal(NEXORA_ANDROID_APP_OFFERS[1].pricePaise, 2_000_000, 'Android Studio source-code enquiry price remains ₹20,000');
@@ -397,7 +397,7 @@ assert.ok(gpnRulesSource.includes('cash Growth Share is not enabled through this
 assert.ok(phase2WebsiteFaqsSource.includes('CUSTOMER_APP_AVAILABILITY') && phase2WebsiteFaqsSource.includes('readyAndroidAppPrice') && phase2WebsiteFaqsSource.includes('growthShareSchedule'), 'FAQ source reuses the Customer App, app pricing and Growth Partner rule sources');
 assert.ok(phase2WebsiteFaqsSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowStartDay') && phase2WebsiteFaqsSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowEndDay'), 'FAQ derives Growth Partner claim review timing from shared programme constants');
 assert.ok(phase2AboutFaqsSource.includes('NEXORA_ANDROID_APP_OFFERS') && phase2AboutFaqsSource.includes('CUSTOMER_APP_AVAILABILITY'), 'About FAQ shares the same app offer and PWA details');
-assert.ok(ecosystemSeoSource.includes('buyer and supplier journeys') && ecosystemSeoSource.includes('employer and beauty-professional journeys') && ecosystemSeoSource.includes('15 consecutive qualifying days'), 'Ecosystem SEO descriptions explain Phase 2 workflows and qualification caveats');
+assert.ok(ecosystemSeoSource.includes('buyer and supplier journeys') && ecosystemSeoSource.includes('employer and beauty-professional journeys') && ecosystemSeoSource.includes('15-day qualification'), 'Ecosystem SEO descriptions explain Phase 2 workflows and qualification caveats');
 
 const page = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
 assert.ok(

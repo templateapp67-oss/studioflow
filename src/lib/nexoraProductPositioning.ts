@@ -13,10 +13,10 @@ export const NEXORA_PRODUCT_FEATURES = [
   'Separate B2B Beauty Marketplace, Salon Job Portal and Growth Partner Network modules',
 ] as const;
 
-export const NEXORA_HOME_TITLE = 'NEXORA | Beauty Business Ecosystem & SalonOS';
+export const NEXORA_HOME_TITLE = 'NEXORA Beauty Business Ecosystem | SalonOS & Booking';
 
 export const NEXORA_HOME_DESCRIPTION =
-  'NEXORA is a beauty-business ecosystem with SalonOS at its core. Explore salon management, 16 website templates, customer and voice booking, and partner modules.';
+  'Explore NEXORA’s beauty-business ecosystem: SalonOS management, 16 salon website templates, customer and AI voice booking, and separate partner modules.';
 
 export const NEXORA_HOME_OG_IMAGE_PATH = '/nexora-salon-software-og.jpg';
 export const NEXORA_HOME_OG_IMAGE_ALT = 'NEXORA SalonOS – salon software, websites and booking app for salons, spas and beauty studios in India.';

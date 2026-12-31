@@ -18,9 +18,9 @@ import { GROWTH_PARTNER_QUALIFICATION_RULES, GROWTH_PARTNER_SHARE_RATES } from "
 export const NEXORA_WEBSITE_FAQ_ROUTE = "/faq";
 
 export const NEXORA_WEBSITE_FAQ_SEO = {
-  title: "NEXORA FAQs | Free Plan, Pricing, Booking & Beauty Business Modules",
+  title: "NEXORA FAQs | Free Plan, Pricing, Booking & App Offers",
   description:
-    "Answers about NEXORA Free Forever, the 14-day Standard Trial, SalonOS pricing, AI Voice Booking, WhatsApp OTP, salon websites, customer apps and partner programmes.",
+    "Answers about Free Forever, the 14-day Standard Trial, SalonOS pricing, AI Voice Booking, WhatsApp OTP, templates, customer apps and partner programmes.",
   canonicalPath: NEXORA_WEBSITE_FAQ_ROUTE,
   themeColor: "#312347",
 } as const;

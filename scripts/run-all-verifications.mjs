@@ -23,6 +23,7 @@ if (staging) {
 const OPTIONAL_ENV = new Map([
   ['verify-live-seo-http.mjs', ['LIVE_SEO_URL']],
   ['verify-nexora-responsive-browser.mjs', ['BROWSER_TOOLS_ROOT', 'PREVIEW_URL']],
+  ['verify-nexora-phase03-browser.mjs', ['BROWSER_TOOLS_ROOT']],
   ['verify-preview-browser-e2e.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-openwa-registration-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT']],
   ['verify-qa-cross-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
@@ -46,6 +47,7 @@ const SERIAL_SUITES = new Set([
   // Headless browser suites run serially to avoid Chromium memory contention.
   'verify-nexora-interaction-responsiveness.mjs',
   'verify-nexora-responsive-browser.mjs',
+  'verify-nexora-phase03-browser.mjs',
   'verify-nexora-subscription-browser-e2e.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-openwa-registration-browser.mjs',
@@ -65,6 +67,7 @@ const REQUIRED_LOCAL_AUDITS = new Set([
   'verify-live-seo-http.mjs',
   'verify-nexora-interaction-responsiveness.mjs',
   'verify-nexora-responsive-browser.mjs',
+  'verify-nexora-phase03-browser.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-openwa-registration-browser.mjs',
   'verify-booking-preview-browser.mjs',

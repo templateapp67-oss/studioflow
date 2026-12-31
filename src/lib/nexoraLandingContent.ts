@@ -545,7 +545,7 @@ export const NEXORA_LANDING_DISCLOSURES = [
 export const NEXORA_LANDING_SEO = {
   title: 'Salon Management Software & POS for Salons | NEXORA',
   description:
-    'Explore NEXORA’s beauty-business ecosystem, with SalonOS at its core. Compare salon management software, online booking, customer-facing experiences and supported business modules for salons and beauty businesses in India.',
+    'Explore SalonOS management, POS, online booking and plan-dependent features for salons and beauty businesses in India, with separate NEXORA modules.',
   canonicalPath: '/salon-os',
   ogImagePath: '/nexora-homepage-og.jpg',
   themeColor: '#FF2323',

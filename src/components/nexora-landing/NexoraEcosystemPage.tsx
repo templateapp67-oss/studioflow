@@ -1,3 +1,4 @@
+import { nexoraPreviewImage, nexoraPreviewImageFallback } from '../../lib/nexoraPreviewImages';
 import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
 import { NexoraWebsiteOfferInfo } from '../nexora/NexoraWebsiteOfferInfo';
 import { nexoraTemplatePagePath, NEXORA_CATEGORIES, NEXORA_TEMPLATE_META } from '../../lib/nexoraTemplateCatalogue';
@@ -271,7 +272,14 @@ function OnboardingLanding() {
             <article key={template.id} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#e9e4eb] bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
               <a href={nexoraTemplatePagePath(template.id)} onClick={() => trackNexoraMarketingEvent("template_preview_open", { placement: "salon_templates_catalogue", template_id: template.id })} className="flex h-full flex-col">
                 <div className="relative overflow-hidden">
-                  <img className="h-56 w-full object-cover transition duration-500 group-hover:scale-105" src={template.coverImageUrl} alt={`${meta?.displayName ?? template.shortName} salon website template preview`} loading="lazy"/>
+                  <img className="h-56 w-full object-cover transition duration-500 group-hover:scale-105" src={nexoraPreviewImage(template)} data-registry-cover={template.coverImageUrl} alt={`${meta?.displayName ?? template.shortName} salon website template preview`} width={280} height={176} loading="lazy" decoding="async" onError={(event) => {
+                    const image = event.currentTarget;
+                    const fallback = nexoraPreviewImageFallback(template);
+                    if (image.dataset.fallback !== '1' && fallback && image.getAttribute('src') !== fallback) {
+                      image.dataset.fallback = '1';
+                      image.src = fallback;
+                    }
+                  }}/>
                   <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-[#49345e]">{meta?.categoryName ?? 'Salon Website'}</span>
                 </div>
                 <div className="flex flex-1 flex-col p-5">

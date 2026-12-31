@@ -13,6 +13,7 @@ export const NEXORA_PRIVACY_CONSENT_CHANGED_EVENT = 'nexora:privacy-consent-chan
 type ClarityCommand = ((...args: unknown[]) => void) & { q?: unknown[][] };
 type ClarityWindow = Window & { clarity?: ClarityCommand };
 let sessionChoice: NexoraAnalyticsConsent = null;
+let sessionOnly = false;
 
 function browserWindow(): ClarityWindow | null {
   return typeof window === 'undefined' ? null : window as ClarityWindow;
@@ -21,12 +22,12 @@ function browserWindow(): ClarityWindow | null {
 export function readNexoraAnalyticsConsent(): NexoraAnalyticsConsent {
   const current = browserWindow();
   if (!current) return null;
+  // If a write failed, reading an older persisted value must not undo the
+  // visitor's most recent in-tab choice (especially a withdrawal).
+  if (sessionOnly) return sessionChoice;
   try {
     const value = current.localStorage.getItem(NEXORA_ANALYTICS_CONSENT_STORAGE_KEY);
-    if (value === 'accepted' || value === 'rejected') {
-      sessionChoice = value;
-      return value;
-    }
+    sessionChoice = value === 'accepted' || value === 'rejected' ? value : null;
   } catch {
     // Use the in-memory choice for this visit when storage is unavailable.
   }
@@ -98,8 +99,10 @@ export function saveNexoraAnalyticsConsent(choice: Exclude<NexoraAnalyticsConsen
   sessionChoice = choice;
   try {
     current.localStorage.setItem(NEXORA_ANALYTICS_CONSENT_STORAGE_KEY, choice);
+    sessionOnly = false;
   } catch {
     // The in-page choice still applies for this visit if browser storage is blocked.
+    sessionOnly = true;
   }
   applyNexoraAnalyticsConsent(choice);
   try {

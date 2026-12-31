@@ -33,6 +33,6 @@ export const NEXORA_ABOUT_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'How do I choose between SalonOS and the Android app?',
     answer:
-      'SalonOS is the salon owner's website and management workspace. The NEXORA Customer Web App is the shared customer-facing web/PWA experience; ' + CUSTOMER_APP_AVAILABILITY + '. A salon-branded Android app is a separate offer, and Android Studio source code is a separate developer offer listed at ' + new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(NEXORA_ANDROID_APP_OFFERS[1].pricePaise / 100) + '. ' + NEXORA_ANDROID_APP_OFFER_DISCLOSURE,
+      'SalonOS is the salon owner\'s website and management workspace. The NEXORA Customer Web App is the shared customer-facing web/PWA experience; ' + CUSTOMER_APP_AVAILABILITY + '. A salon-branded Android app is a separate offer, and Android Studio source code is a separate developer offer listed at ' + new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(NEXORA_ANDROID_APP_OFFERS[1].pricePaise / 100) + '. ' + NEXORA_ANDROID_APP_OFFER_DISCLOSURE,
   },
 ];

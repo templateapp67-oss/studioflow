@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { NEXORA_CATEGORIES, NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from '../src/lib/nexoraTemplateCatalogue';
-import { NEXORA_PUBLIC_ORIGIN } from '../src/lib/publicSeo';
+import { NEXORA_HOME_SEO, NEXORA_PUBLIC_ORIGIN } from '../src/lib/publicSeo';
 import { NEXORA_WEBSITE_FAQ_SEO, NEXORA_WEBSITE_FAQ_ROUTE } from '../src/lib/nexoraWebsiteFaqs';
 import { NEXORA_ABOUT_ARTWORK } from '../src/lib/nexoraAboutArtwork';
 import { normalizeSeoDescription, normalizeSeoTitle } from '../src/lib/seoText';
@@ -126,6 +126,10 @@ const renderBreadcrumbHtml = (items: readonly NexoraBreadcrumbItem[]) => {
 
 const indexPath = join(dist, 'index.html');
 const indexHtml = await readFile(indexPath, 'utf8');
+if (!indexHtml.includes(`<title>${escapeHtml(NEXORA_HOME_SEO.title)}</title>`) ||
+    !indexHtml.includes(`<meta name="description" content="${escapeHtml(NEXORA_HOME_SEO.description)}"`)) {
+  throw new Error('Homepage document metadata must match the shared NEXORA_HOME_SEO constants.');
+}
 const vite = await createServer({
   server: { middlewareMode: true, watch: null },
   appType: 'custom',
@@ -143,10 +147,12 @@ try {
   // to every public marketing page. Emit that exact component in each prerendered
   // document as well, otherwise React sees a server/client tree mismatch.
   const supportWidget = await vite.ssrLoadModule('/src/components/NexoraTawkWidget.tsx');
+  const privacyControls = await vite.ssrLoadModule('/src/components/NexoraPrivacyControls.tsx');
   const withPublicSupport = (content: React.ReactNode) => React.createElement(
     React.Fragment,
     null,
     content,
+    React.createElement(privacyControls.NexoraPrivacyControls),
     React.createElement(supportWidget.NexoraTawkWidget),
   );
   const homepage = await vite.ssrLoadModule('/src/components/PublicHomepage.tsx');
@@ -175,8 +181,8 @@ const rootMarker = '<div id="root"></div>';
 if (!indexHtml.includes(rootMarker)) throw new Error('Expected an empty #root in Vite index.html before prerendering.');
 
 // The homepage graph is generated from the same module the client head writer
-// uses (Organization, WebSite, WebPage+speakable, SoftwareApplication, ItemList
-// of 16 templates, HowTo and FAQPage). Replacing the shell's placeholder
+// uses (Organization, WebSite, WebPage+speakable, SoftwareApplication,
+// HowTo and FAQPage). Replacing the shell's placeholder
 // keeps the served document and the runtime head identical by construction.
 const homepageJsonLd = `<script id="${NEXORA_HOME_JSONLD_ID}" type="application/ld+json">${safeJson(nexoraHomeSchema(NEXORA_PUBLIC_ORIGIN))}</script>`;
 const placeholderMarker = `id="${NEXORA_HOME_JSONLD_ID}"`;
@@ -197,11 +203,10 @@ await writeFile(indexPath, indexHtmlWithNoScriptFallback.replace(rootMarker, `<d
 // first one is not guaranteed to be the app entry. Keep all of them, exactly as the
 // prerendered homepage does, or marketing routes never hydrate.
 const moduleScript = (indexHtml.match(/<script type="module"[^>]*><\/script>/g) ?? []).join('\n');
-const clarityScript = indexHtml.match(/<script async src="\/clarity\.js"><\/script>/)?.[0] ?? '';
 const voiceScripts = (indexHtml.match(/<script\b[^>]*src="\/(?:dograh-widget-loader|nexora-voice-ui)\.js(?:\?[^"]*)?"[^>]*><\/script>/g) ?? []).join('\n');
 if (!voiceScripts.includes('/dograh-widget-loader.js') || !voiceScripts.includes('/nexora-voice-ui.js')) throw new Error('Expected both same-origin public voice scripts in the built shell.');
 const stylesheet = indexHtml.match(/<link rel="stylesheet"[^>]*>/)?.[0] ?? '';
-if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected the built entry script, async Clarity loader and stylesheet in dist/index.html.');
+if (!moduleScript || !stylesheet) throw new Error('Expected the built entry script and stylesheet in dist/index.html.');
 
 // The customer app has its own Vite HTML entry; never overwrite its built module graph.
 
@@ -296,7 +301,6 @@ const landingHtml = `<!doctype html>
 <meta name="twitter:description" content="${escapeHtml(NEXORA_LANDING_SEO.description)}" />
 <meta name="twitter:image" content="${escapeHtml(`${NEXORA_PUBLIC_ORIGIN}${NEXORA_LANDING_SEO.ogImagePath}`)}" />
 <script type="application/ld+json">${safeJson(nexoraSalonLandingSchema(NEXORA_PUBLIC_ORIGIN))}</script>
-${clarityScript}
 ${moduleScript}
 ${stylesheet}
 ${LANDING_CSS}
@@ -350,7 +354,6 @@ const pricingHtml = `<!doctype html>
 ${PRICING_STYLE_PRELOADS}
 ${stylesheet}
 ${PRICING_CSS}
-${clarityScript}
 ${moduleScript}
 ${NO_SCRIPT_HEADER_FALLBACK}
 <meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPricingLandingPage.tsx'))}" />
@@ -382,7 +385,6 @@ const whyHtml = `<!doctype html>
 <meta property="og:image" content="${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg" />
 <meta name="twitter:card" content="summary_large_image" />
 <script type="application/ld+json">${safeJson(whySchema(whyCanonical))}</script>
-${clarityScript}
 ${moduleScript}
 ${stylesheet}
 ${routeStylesheets('src/components/nexora-landing/NexoraWhyPage.tsx')}
@@ -431,7 +433,6 @@ const privacyHtml = `<!doctype html>
 <meta name="twitter:description" content="${escapeHtml(privacyDescription)}" />
 <meta name="twitter:image" content="${escapeHtml(`${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg`)}" />
 <meta name="twitter:image:alt" content="NEXORA SALONOS salon management software" />
-${clarityScript}
 ${moduleScript}
 ${stylesheet}
 ${PRIVACY_CSS}
@@ -475,7 +476,6 @@ const faqHtml = [
   '<meta name="twitter:title" content="' + escapeHtml(faqTitle) + '" />',
   '<meta name="twitter:description" content="' + escapeHtml(faqDescription) + '" />',
   '<meta name="twitter:image" content="' + escapeHtml(NEXORA_PUBLIC_ORIGIN + "/nexora-homepage-og.jpg") + '" />',
-  clarityScript,
   moduleScript,
   stylesheet,
   FAQ_CSS,
@@ -539,7 +539,6 @@ ${heroPreload}
 <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
 <meta name="twitter:image:alt" content="${escapeHtml(seo.ogImageAlt)}" />
 <script type="application/ld+json">${safeJson(nexoraEcosystemSchema(path))}</script>
-${clarityScript}
 ${moduleScript}
 ${stylesheet}
 ${path === '/partner-rewards' ? PARTNER_REWARDS_CSS : ECOSYSTEM_CSS}
@@ -608,7 +607,6 @@ for (const meta of NEXORA_TEMPLATE_META) {
 <meta name="twitter:description" content="${escapeHtml(description)}">
 <meta name="twitter:image" content="${escapeHtml(`${NEXORA_PUBLIC_ORIGIN}${image}`)}">
 <script type="application/ld+json">${safeJson(schema)}</script>
-${clarityScript}
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>

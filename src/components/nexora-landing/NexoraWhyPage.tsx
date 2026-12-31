@@ -45,7 +45,7 @@ const showcase = [
   {
     title: 'Website templates',
     detail: 'Preview real Nexora website layouts for different salon and wellness specialties.',
-    href: '/#nexora-template-library',
+    href: '/salon-onboarding#templates',
     image: 'templates',
     alt: 'Nexora website template library showing salon categories and website previews',
   },
@@ -390,7 +390,7 @@ export function NexoraWhyPage() {
       <section className="why-final" aria-labelledby="why-final-title"><div className="why-wrap">
         <h2 id="why-final-title">Choose the plan that fits your salon.</h2>
         <p>Explore the plan comparison or check eligibility for a 14-day Standard trial without a card.</p>
-        <div className="why-actions"><StarBorderWrap radius={12}><a className="why-button" href="/pricing#comparison">Compare plan features <ArrowRight size={17} aria-hidden="true" /></a></StarBorderWrap><a className="why-button why-button-outline" href="/#nexora-template-library">Browse Website Templates</a><a className="why-button why-button-outline" href="/pricing#entry-trial">See Standard trial</a></div>
+        <div className="why-actions"><StarBorderWrap radius={12}><a className="why-button" href="/pricing#comparison">Compare plan features <ArrowRight size={17} aria-hidden="true" /></a></StarBorderWrap><a className="why-button why-button-outline" href="/salon-onboarding#templates">Browse Website Templates</a><a className="why-button why-button-outline" href="/pricing#entry-trial">See Standard trial</a></div>
       </div></section>
     </main>
     <footer className="why-footer"><div className="why-wrap"><a href="/">Nexora SalonOS</a><a href="#comparison">Compare Nexora</a><a href="/privacy">Privacy notice</a></div></footer>

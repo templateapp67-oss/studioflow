@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   applyNexoraAnalyticsConsent,
   NEXORA_PRIVACY_SETTINGS_EVENT,
+  NEXORA_ANALYTICS_CONSENT_STORAGE_KEY,
   readNexoraAnalyticsConsent,
   saveNexoraAnalyticsConsent,
   type NexoraAnalyticsConsent,
@@ -26,7 +27,20 @@ export function NexoraPrivacyControls() {
 
     const showSettings = () => setOpen(true);
     window.addEventListener(NEXORA_PRIVACY_SETTINGS_EVENT, showSettings);
-    return () => window.removeEventListener(NEXORA_PRIVACY_SETTINGS_EVENT, showSettings);
+    // A withdrawal or cleared preference in another tab must also revoke
+    // this tab's optional measurement, not just update its next event check.
+    const syncSettings = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== NEXORA_ANALYTICS_CONSENT_STORAGE_KEY) return;
+      const nextChoice = readNexoraAnalyticsConsent();
+      setChoice(nextChoice);
+      applyNexoraAnalyticsConsent(nextChoice ?? 'rejected');
+      if (nextChoice === null) setOpen(true);
+    };
+    window.addEventListener('storage', syncSettings);
+    return () => {
+      window.removeEventListener(NEXORA_PRIVACY_SETTINGS_EVENT, showSettings);
+      window.removeEventListener('storage', syncSettings);
+    };
   }, []);
 
   const choose = (nextChoice: Exclude<NexoraAnalyticsConsent, null>) => {

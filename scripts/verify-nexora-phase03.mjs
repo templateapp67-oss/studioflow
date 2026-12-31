@@ -20,6 +20,12 @@ const templatesPage = read('src/components/nexora-landing/NexoraEcosystemPage.ts
 
 assert.doesNotMatch(index, /<script[^>]+src=["']\/clarity\.js["']/i,
   'Clarity must not be loaded unconditionally by the document shell');
+for (const path of ['login.html', 'public/offline.html', 'public/customer-offline.html', 'public/templates/10/preview.html']) {
+  assert.doesNotMatch(read(path), /<script[^>]+src=["']\/clarity\.js["']/i,
+    path + ' must not load the optional analytics loader before consent');
+}
+assert.doesNotMatch(read('scripts/prerender-public.tsx'), /clarityScript/,
+  'the prerenderer must not require or propagate an unconditional Clarity loader');
 assert.match(router, /<NexoraPrivacyControls\s*\/>/,
   'all supported public marketing routes mount the privacy controls');
 assert.match(consent, /analytics_Storage:\s*'granted'/,

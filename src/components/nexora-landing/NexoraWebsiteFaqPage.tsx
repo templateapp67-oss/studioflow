@@ -6,7 +6,7 @@ import {
   NEXORA_WEBSITE_FAQ_SCHEMA,
   NEXORA_WEBSITE_FAQ_SEO,
 } from "../../lib/nexoraWebsiteFaqs";
-import { NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from "../../lib/publicSeo";
+import { clearRouteJsonLd, NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from "../../lib/publicSeo";
 import { NEXORA_KNOWLEDGE_BASE_URL } from "../../lib/nexoraSupport";
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from "../../lib/whatsappContact";
 import { entryPlanAuthPath } from "../../lib/nexoraPricing";
@@ -35,6 +35,17 @@ export function NexoraWebsiteFaqPage() {
     upsertMeta("property", "og:title", NEXORA_WEBSITE_FAQ_SEO.title);
     upsertMeta("property", "og:description", NEXORA_WEBSITE_FAQ_SEO.description);
     upsertMeta("property", "og:url", NEXORA_PUBLIC_ORIGIN + NEXORA_WEBSITE_FAQ_SEO.canonicalPath);
+    const image = NEXORA_PUBLIC_ORIGIN + "/nexora-homepage-og.jpg";
+    upsertMeta("property", "og:image", image);
+    upsertMeta("property", "og:image:width", "1200");
+    upsertMeta("property", "og:image:height", "630");
+    upsertMeta("property", "og:image:alt", "NEXORA SalonOS salon-management and beauty-business ecosystem");
+    upsertMeta("name", "twitter:card", "summary_large_image");
+    upsertMeta("name", "twitter:title", NEXORA_WEBSITE_FAQ_SEO.title);
+    upsertMeta("name", "twitter:description", NEXORA_WEBSITE_FAQ_SEO.description);
+    upsertMeta("name", "twitter:image", image);
+    upsertMeta("name", "twitter:image:alt", "NEXORA SalonOS salon-management and beauty-business ecosystem");
+    clearRouteJsonLd();
     setCanonicalLink(NEXORA_PUBLIC_ORIGIN + NEXORA_WEBSITE_FAQ_SEO.canonicalPath);
     setRobotsMeta("index,follow");
   }, []);
