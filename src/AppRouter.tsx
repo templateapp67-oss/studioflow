@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { PublicHomepage } from './components/PublicHomepage';
 import { NexoraTawkWidget } from './components/NexoraTawkWidget';
+import { NexoraPrivacyControls } from './components/NexoraPrivacyControls';
 import { loadScreen } from './lib/loadScreen';
 import { capturePublicReferral } from './lib/publicReferral';
 import { inviteTokenFrom } from './lib/staffRoutes';
@@ -134,6 +135,7 @@ function withNexoraPublicSupport(content: React.ReactNode) {
   return (
     <>
       {content}
+      <NexoraPrivacyControls />
       <NexoraTawkWidget />
     </>
   );
