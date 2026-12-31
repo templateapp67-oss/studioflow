@@ -300,4 +300,6 @@ console.log("PASS: Dograh configuration is secret-safe and workflow-pinned; desk
 
 const singleUi = readFileSync('public/nexora-voice-ui.js','utf8');
 has(singleUi, "booking_checkout_scope:'platform_information'", 'Public marketing assistant uses information-only scope.');
-has(config, 'do not instruct the visitor to click a booking CTA on this page', 'Marketing scope must not advertise a missing booking CTA.');
+has(config, 'do not instruct the visitor to click a booking CTA on this page', 'Information-only scope must not advertise a missing booking CTA.');
+has(config, 'If scope is salon_directory', 'Homepage booking intent uses the real customer directory.');
+has(config, 'Find a salon & book', 'Spoken directions match the in-call homepage link.');

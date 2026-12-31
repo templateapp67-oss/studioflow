@@ -17,8 +17,8 @@ const script = `
   provider.async = true;
   provider.setAttribute('data-dograh-context', JSON.stringify({
     page_url: 'https://nexorasalon.online/',
-    booking_checkout_scope: 'platform_information',
-    booking_checkout_available: false
+    booking_checkout_scope: 'salon_directory',
+    booking_checkout_available: true
   }));
   const failed = () => {
     if (document.getElementById('dograh-widget-cta')) return;
@@ -33,10 +33,14 @@ const script = `
     const bind = () => {
       const api = window.DograhWidget;
       if (!api) { if (++attempts < 50) setTimeout(bind, 100); return; }
-      if (typeof api.setContext === 'function') api.setContext({booking_checkout_scope:'platform_information',booking_checkout_available:false});
-      if (typeof api.onStatusChange === 'function') api.onStatusChange(status => resize(status === 'connecting' || status === 'connected' || status === 'failed'));
-      if (typeof api.onCallEnd === 'function') api.onCallEnd(() => resize(false));
-      if (typeof api.onError === 'function') api.onError(() => resize(true));
+      if (typeof api.setContext === 'function') api.setContext({booking_checkout_scope:'salon_directory',booking_checkout_available:true});
+      const booking = active => window.parent.postMessage(active ? 'nexora-voice-booking-ready' : 'nexora-voice-booking-ended', 'https://nexorasalon.online');
+      if (typeof api.onStatusChange === 'function') api.onStatusChange(status => {
+        resize(status === 'connecting' || status === 'connected' || status === 'failed');
+        booking(status === 'connected');
+      });
+      if (typeof api.onCallEnd === 'function') api.onCallEnd(() => { resize(false); booking(false); });
+      if (typeof api.onError === 'function') api.onError(() => { resize(true); booking(false); });
     };
     bind();
   });

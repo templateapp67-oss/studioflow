@@ -212,7 +212,12 @@
     'cursor:pointer'
   ].join(';');
 
+  const bookingEnabled = Boolean(bookingSlug || (!isPublishedTenant && normalizedPath === '/'));
   let currentCallStatus = 'idle';
+  const updateBookingAction = status => {
+    if (bookingEnabled && status === 'connected') disclosure.setAttribute('data-voice-booking-active', 'true');
+    else disclosure.removeAttribute('data-voice-booking-active');
+  };
   const registerWidgetCallbacks = () => {
     const api = window.DograhWidget;
     if (!api) return false;
@@ -220,6 +225,7 @@
     if (typeof api.onStatusChange === 'function') {
       api.onStatusChange((status) => {
         currentCallStatus = status;
+        updateBookingAction(status);
         if (status === 'connected') {
           errorText.textContent = '';
           errorText.style.display = 'none';
@@ -230,8 +236,10 @@
           : assistantLabel;
       });
     }
+    if (typeof api.onCallEnd === 'function') api.onCallEnd(() => updateBookingAction('idle'));
     if (typeof api.onError === 'function') {
       api.onError((error) => {
+        updateBookingAction('failed');
         const detail = String(error && error.message || '').toLowerCase();
         if (/permission|microphone|mic|notallowed|getusermedia|audio input|device/.test(detail)) {
           showError('Microphone access blocked/unavailable. Chrome Site Settings → Microphone ko Allow karein, phir Retry karein. / Allow microphone access in browser settings, then retry.');
@@ -252,8 +260,8 @@
   widgetScript.setAttribute('data-dograh-context', JSON.stringify({
     page_url: publicPageUrl,
     today: todayInIndia,
-    booking_checkout_available: true,
-    booking_checkout_scope: bookingSlug ? 'published_salon' : 'salon_directory',
+    booking_checkout_available: bookingEnabled,
+    booking_checkout_scope: bookingSlug ? 'published_salon' : bookingEnabled ? 'salon_directory' : 'platform_information',
     ...tenantContext
   }));
   widgetScript.async = true;

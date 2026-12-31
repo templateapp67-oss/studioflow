@@ -35,7 +35,7 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
     if(url.startsWith('https://app.dograh.com/embed/dograh-widget.js')){
      providerRequests++;
      if(signedIn && providerRequests===1)return route.abort('failed');
-     return route.fulfill({contentType:'application/javascript',body:`(()=>{const root=document.createElement('div');root.id='dograh-widget-root';const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Nexora';b.onclick=()=>{b.textContent=b.textContent==='Talk to Nexora'?'End call':'Talk to Nexora'};b.style.cssText='position:fixed;right:20px;bottom:20px;background:#10b981;border:0;border-radius:20px;padding:12px;';root.append(b);document.body.append(root);window.DograhWidget={setContext(){},onStatusChange(){},onError(){},onCallEnd(){},start(){},end(){}}})();`});
+     return route.fulfill({contentType:'application/javascript',body:`(()=>{const root=document.createElement('div');root.id='dograh-widget-root';const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Nexora';let state; b.onclick=()=>{const active=b.textContent==='Talk to Nexora';b.textContent=active?'End call':'Talk to Nexora';state?.(active?'connected':'idle')};b.style.cssText='position:fixed;right:20px;bottom:20px;background:#10b981;border:0;border-radius:20px;padding:12px;';root.append(b);document.body.append(root);window.DograhWidget={setContext(){},onStatusChange(cb){state=cb},onError(){},onCallEnd(){},start(){},end(){}}})();`});
     }
     return route.abort();
    });
@@ -59,13 +59,25 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
     assert.equal(result.blocked,true,'frame cannot read parent document');
     assert.equal(result.mic,true,'microphone permission is delegated to the frame');
     assert.equal(result.auth,null,'frame cannot read parent auth storage');
+    assert.equal(await page.getByRole('link',{name:'Find a salon & book'}).count(),0,'no homepage booking action before a call');
     await b.click();
     await frame.getByRole('button',{name:'End call'}).waitFor();
+    const book=page.getByRole('link',{name:'Find a salon & book'});
+    await book.waitFor();
+    assert.equal(await book.getAttribute('href'),'/customer-app?tab=explore&voice_booking=1');
     await frame.getByRole('button',{name:'End call'}).click();
     await b.waitFor();
+    await book.waitFor({state:'hidden'});
    }else{
     await page.getByRole('button',{name:'Talk to Nexora'}).waitFor({timeout:10000});
     assert.equal(await page.locator('#nexora-home-voice-fallback').count(),0,'anonymous native widget has no duplicate frame');
+    const book=page.getByRole('link',{name:'Find a salon & book'});
+    assert.equal(await book.count(),0,'no booking link visible before a call');
+    await page.getByRole('button',{name:'Talk to Nexora'}).click();
+    await book.waitFor();
+    assert.equal(await book.getAttribute('href'),'/customer-app?tab=explore&voice_booking=1');
+    await page.getByRole('button',{name:'End call'}).click();
+    await book.waitFor({state:'hidden'});
    }
    assert.equal(context.pages().length,1,'never open another tab');
    assert.equal(page.url(),parent);
