@@ -117,11 +117,15 @@ assert.match(workerEntry, /import \{ httpServerHandler \} from 'cloudflare:node'
   'Worker entry uses the supported Cloudflare Node HTTP server adapter');
 assert.ok(!Object.hasOwn(workerConfig, 'limits'), 'Free plan must not request a paid CPU override');
 assert.equal(workerConfig.vars.STUDIOFLOW_RUNTIME_TARGET, 'cloudflare');
+assert.equal(workerConfig.vars.KHUSHI_DOGRAH_LIVE_ENABLED, '1', 'reviewed production release must explicitly enable the live Builder bridge');
 assert.equal(workerConfig.vars.SUPABASE_URL, 'https://zilwgiuiygqqardzutxi.supabase.co');
 
 assert.match(workerEntry, /httpServerHandler/);
 assert.match(workerEntry, /configureStorefrontRenderer/);
-assert.match(workerEntry, /startServer\(\{ port, assets: env\.ASSETS \}\)/);
+assert.match(workerEntry, /startServer\(\{ port, assets: env\.ASSETS, khushiLiveStore: khushiNamespace \? durableLiveStore\(khushiNamespace\) : undefined \}\)/);
+assert.match(workerEntry, /KHUSHI_LIVE_SESSIONS/);
+assert.ok(workerConfig.durable_objects?.bindings?.some(binding => binding.name === 'KHUSHI_LIVE_SESSIONS' && binding.class_name === 'KhushiLiveSession'), 'live Builder store must be bound to the isolated Durable Object');
+assert.ok(workerConfig.migrations?.some(migration => migration.new_sqlite_classes?.includes('KhushiLiveSession')), 'live Builder store requires the SQLite Durable Object migration');
 assert.match(workerAssets, /binding\.fetch\.bind\(binding\)/);
 assert.match(workerAssets, /workerSendFileMiddleware/);
 assert.match(workerAssets, /req\.path === '\/' \? '\/index\.html'/, 'root route must map to the actual static index asset when HTML canonicalization is disabled');

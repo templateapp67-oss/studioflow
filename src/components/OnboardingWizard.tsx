@@ -1,3 +1,4 @@
+import {builderStepMissing,stepCompletion,completionMessage} from '../lib/builderStepCompletion';
 import { WebsiteScreenGuide } from './WebsiteScreenGuide';
 import { wizardGuideStage } from '../lib/websiteGuide';
 import {ServiceManagement} from './ServiceManagement';
@@ -80,6 +81,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     } catch { return 3; }
   });
   const [photoError, setPhotoError] = useState('');
+  const [photoUploading,setPhotoUploading]=useState(false);
   const [draftName, setDraftName] = useState<string|null>(() => {
     try { return draftNameKey ? localStorage.getItem(draftNameKey) : null; }
     catch { return null; }
@@ -95,6 +97,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const stepIndex = creationSteps.findIndex(step => step.id === currentStep);
   const totalSteps = creationSteps.length;
   const guideStage = wizardGuideStage(currentStep);
+  const missing=builderStepMissing('wizard',currentStep,{profile,services,stylists,gallery,candidate});
+  const completion=stepCompletion(missing,checkingName||brandUploading||photoUploading);
+  const continuationBlocked=completion.busy||missing.length>0;
 
   const changeStep = (step: number) => {
     if (!creationSteps.some(item => item.id === step)) return;
@@ -117,7 +122,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   };
 
   const nextStep = async () => {
-    if (checking.current || brandUploading) return;
+    if (checking.current || continuationBlocked) return;
     if (currentStep === 3) {
       const businessName = normalizeOwnerSignupName(candidate || '');
       if (!businessName) {
@@ -156,13 +161,13 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   return (
     <main className="sf-owner-editor min-h-screen bg-white pb-12 pt-4 text-slate-900 sm:pt-8" data-testid="onboarding-wizard">
       <div className="mx-auto w-full max-w-4xl px-3 sm:px-6">
-        {guideEnabled && guideStage && <WebsiteScreenGuide visualRoot={visualRoot} stage={guideStage} stepLabel={creationSteps[stepIndex].title} nextStepLabel={creationSteps[stepIndex+1]?.title||"Website preview"} status={checkingName||brandUploading?'busy':currentStep===3&&nameError?'blocked':'ready'} />}
+        {guideEnabled && guideStage && <WebsiteScreenGuide designMedia={[profile.logoUrl||'',profile.coverImageUrl||'',...(profile.photoGallery||[]).map(photo=>photo.url),...services.map(service=>service.imageUrl||''),...(gallery||[])]} visualRoot={visualRoot} stage={guideStage} stepLabel={creationSteps[stepIndex].title} nextStepLabel={creationSteps[stepIndex+1]?.title||"Website preview"} status={checkingName||brandUploading?'busy':currentStep===3&&nameError?'blocked':'ready'} />}
         <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <h1 ref={heading} tabIndex={-1} className="mb-2 text-2xl font-bold outline-none">Create Your Website</h1>
           <p className="mb-2 text-sm font-medium text-slate-700">Step {stepIndex+1} of {totalSteps} · {creationSteps[stepIndex].title}</p>
           <progress className="block h-2 w-full accent-emerald-700" value={stepIndex+1} max={totalSteps} aria-label="Website creation progress" />
         </div>
-        <div ref={visualRoot} data-khushi-builder="true" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-8">
+        <div ref={visualRoot} data-khushi-builder="true" data-khushi-completion={JSON.stringify(completion)} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-8">
 
           {/* STEP 2: Business Type Grid (Matches Screenshot 2) */}
           {currentStep === 2 && (
@@ -276,9 +281,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <div className="font-display text-sm font-bold">{profile.ownerName || 'Salon Owner'}</div>
                     <div className="text-xs text-gray-500">{profile.ownerRole || 'Founder'}</div>
                   </div>
-                  <label className="text-xs font-bold text-emerald-800 cursor-pointer">
+                  <label data-khushi-field="Upload public profile photo" data-khushi-status={profile.ownerPhotoUrl?.trim()?'filled':'empty'} className="text-xs font-bold text-emerald-800 cursor-pointer">
                     Upload public profile photo
-                    <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={async(e)=>{const file=e.target.files?.[0];if(!file)return;try{const url=await uploadSalonImage(file);setProfile(p=>({...p,ownerPhotoUrl:url}));setPhotoError('');}catch(error){setPhotoError(error instanceof Error?error.message:'Photo upload failed');}}} />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={async(e)=>{const file=e.target.files?.[0];if(!file)return;setPhotoUploading(true);try{const url=await uploadSalonImage(file);setProfile(p=>({...p,ownerPhotoUrl:url}));setPhotoError('');}catch(error){setPhotoError(error instanceof Error?error.message:'Photo upload failed');}finally{setPhotoUploading(false);}}} />
                   </label>
                   {photoError&&<p role="alert" className="text-xs text-red-700">{photoError}</p>}
                 </div>
@@ -311,7 +316,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div>
                     <label htmlFor="wizard-public-owner" className="font-bold text-gray-700">Public owner or artist name</label>
                     <input
-                      id="wizard-public-owner"
+                      id="wizard-public-owner" data-khushi-field="Public owner or artist name"
                       type="text"
                       maxLength={80}
                       value={profile.ownerName}
@@ -327,7 +332,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div>
                     <label htmlFor="wizard-public-phone" className="font-bold text-gray-700">Public business phone</label>
                     <input
-                      id="wizard-public-phone"
+                      id="wizard-public-phone" data-khushi-field="Public business phone"
                       type="tel"
                       value={profile.phone}
                       onChange={(e) => {
@@ -341,7 +346,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div>
                     <label htmlFor="wizard-public-whatsapp" className="font-bold text-gray-700">Business WhatsApp for customers</label>
                     <input
-                      id="wizard-public-whatsapp"
+                      id="wizard-public-whatsapp" data-khushi-field="Business WhatsApp for customers"
                       type="tel"
                       value={profile.whatsapp}
                       onChange={(e) => {
@@ -356,7 +361,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div className="sm:col-span-2">
                     <label htmlFor="wizard-business-email" className="font-bold text-gray-700">Business email (optional)</label>
                     <input
-                      id="wizard-business-email"
+                      id="wizard-business-email" data-khushi-field="Business email (optional)"
                       type="email"
                       maxLength={254}
                       aria-describedby="wizard-business-email-hint"
@@ -614,6 +619,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             </div>
           )}
 
+            {missing.length>0&&<p id="wizard-incomplete-fields" role="status" className="mt-4 text-sm text-amber-800">{completionMessage(missing)}{currentStep===11?' Use Back to complete earlier steps.':''}</p>}
             <div className="mt-6 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-4">
               <button
                 type="button"
@@ -630,8 +636,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   type="button"
                   data-khushi-control="Continue / Preview" data-testid="wizard-continue"
                   onClick={() => void nextStep()}
-                  disabled={checkingName || brandUploading}
-                  className="primary-action"
+                  disabled={continuationBlocked}
+                  aria-describedby={missing.length?'wizard-incomplete-fields':undefined}
+                  className="primary-action disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span>{checkingName ? 'Checking name…' : stepIndex === totalSteps-1 ? 'Preview website' : 'Continue'}</span>
                   <span aria-hidden="true" className="material-symbols-outlined text-sm">arrow_forward</span>
