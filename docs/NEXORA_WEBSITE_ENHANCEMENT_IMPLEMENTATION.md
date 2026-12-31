@@ -4,7 +4,7 @@ PRD: NEXORA_Website_Enhancement_PRD.md (1,292 lines; 17 sections)
 Repository: templateapp67-oss/studioflow
 Working branch: feat/nexora-website-enhancement-20261231
 Baseline: main at 723725b2ffe18dba09b29b09b58971cf84ba07e6
-Last recorded working commit: 48214d60d30d51118d7d6d5ef29e2a41c7b114b7
+Last recorded implementation commit: 27b6bde7c75a8942a275203e6c9cbbb1c966a782
 Record date: 2026-12-31
 Execution boundary: website content, UX, public document routing, SEO, public analytics and preview-test coverage only. No production database, billing, payment, booking, OTP authentication, AI-agent, commission/reward calculation, secrets, or deployment changes.
 
@@ -23,7 +23,7 @@ IMPLEMENTED means code/content changes have been committed to this working branc
 | 04 | WhatsApp OTP and Customer Verification | IMPLEMENTED | Added OTP entry-location and safety explanation beside AI Voice Booking and in FAQs. Explicitly says never speak/share OTP and do not treat incomplete verification as confirmed. Resend, expiry and fallback policy remain unspecified pending verified system settings. No OTP implementation changed. |
 | 05 | SalonOS Feature Overview | IMPLEMENTED | Feature cards show benefit, audience, feature descriptions and plan eligibility from the existing entitlement matrix. Added business-management and AI capability explanations plus configuration caveats for walk-in queue and deposits. UI/build verification remains pending. |
 | 06 | Pricing and Plan Comparison | IN PROGRESS | Kept four paid-plan prices and entitlements in existing sources; centralised Free Forever marketing copy as a mirror of the approved Free contract; corrected billing and commission explanations. Paid-plan numeric staff-seat limits, owner-seat rule, custom-domain rules, branch limits/setup and paid cancellation/refund terms require business confirmation. |
-| 07 | Free Salon Website and 16 Templates | IMPLEMENTED | The 16-template catalogue, preview links and free website publishing explainer are centralised on `/salon-onboarding#templates`. Homepage template cards, featured-template preview and category shortcuts have been removed; template detail breadcrumbs return to the dedicated catalogue. Browser testing for all 16 previews remains pending. |
+| 07 | Free Salon Website and 16 Templates | IMPLEMENTED | The 16-template catalogue, all 16 preview links and free website publishing explainer are centralised on `/salon-onboarding#templates`. Homepage template cards and previews are removed; the hero has a prominent `Explore All 16 Templates` CTA. The duplicate 16-card catalogue was also removed from `/about`; template detail breadcrumbs return to the dedicated catalogue. Browser testing for all 16 previews remains pending. |
 | 08 | Customer Web App and White-Label/Android App Offers | IN PROGRESS | Clarified Customer Web App vs salon website vs SalonOS owner dashboard vs separate branded Android/source-code offers. Existing app offer pricing is not mixed with subscription pricing. Licensing, deployment, maintenance and support deliverables need written confirmation. |
 | 09 | B2B Beauty Marketplace | IN PROGRESS | Added a dedicated public information route with buyer/supplier explanations and a link to the operational marketplace. Payment, delivery, returns, seller onboarding and external endpoint reachability have not been independently validated. |
 | 10 | Salon Job Portal | IN PROGRESS | Added a dedicated public route and employer/job-seeker journey, with no guaranteed placement claim. Portal listing/application details, privacy handling, support and external endpoint reachability require validation against the live portal. |
@@ -103,7 +103,7 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Check | Result | Evidence / reason |
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
-| Working branch | PASS | Dedicated feature branch; based on main; 20 commits ahead and zero behind at the latest recorded check. Compare against main showed 35 changed files. |
+| Branch freshness | BLOCKED | The feature branch is 30 commits ahead and 30 commits behind current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e6`). It has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
 | Source-level route review | PARTIAL | Inspected router render dispatch, metadata, sitemap, reserved slugs, prerender loop, Cloudflare/Express document routes and Worker preview smoke paths. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | 54 question entries and eight category definitions are present in the source. |
 | Pricing source review | PARTIAL | Compared display copy with pricing and entitlement constants and read-only trial/Free subscription source. Runtime rendering/checkout was not tested. |
