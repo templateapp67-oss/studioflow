@@ -415,6 +415,16 @@ function GrowthPartnerNetworkContent() {
       <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">
         The NEXORA Growth Partner Network is a referral and eligible-reward programme. Registering a partner account or salon alone does not create an earning entitlement. Any eligible commission share or reward depends on referral attribution, salon verification, genuine settled collections, refunds and reversals, and the written terms that apply to the partner.
       </p>
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <article className="rounded-xl border border-[#eadfed] bg-[#fbf7fc] p-5">
+          <h3 className="font-extrabold text-[#312347]">Who can apply?</h3>
+          <p className="mt-2 text-sm leading-6 text-[#665d6c]">People interested in introducing salon businesses can review the registration criteria on the partner portal. The portal and current written offer control partner identity, region, account, KYC and approval requirements; this overview does not invent additional eligibility criteria. Registration alone is not approval or an earning event.</p>
+        </article>
+        <article className="rounded-xl border border-[#eadfed] bg-[#fbf7fc] p-5">
+          <h3 className="font-extrabold text-[#312347]">Programme and enrolment status</h3>
+          <p className="mt-2 text-sm leading-6 text-[#665d6c]">The separate network portal controls current partner onboarding and claim submission. Check its live registration route and the written offer before joining. This information page does not confirm that enrolment is currently open or validate a partner account.</p>
+        </article>
+      </div>
 
       <section className="mt-8" aria-labelledby="nexora-gpn-steps-title">
         <h3 id="nexora-gpn-steps-title" className="text-xl font-extrabold text-[#312347]">How the programme is assessed</h3>
