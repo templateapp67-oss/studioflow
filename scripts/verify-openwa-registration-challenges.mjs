@@ -16,7 +16,9 @@ await check('anon and authenticated cannot call private functions',async()=>{
 });
 await db.exec('set role service_role');
 await check('phone reservation excludes concurrent and different subjects',async()=>{
- const a=await Promise.all([call('reserve',[P,S,id]),call('reserve',[P,T,id2])]);assert.deepEqual(a,[true,false]);assert.equal(await call('reserve',[Q,S,id2]),false);assert.equal(await call('begin_verify',[P,S,id,op]),false);
+ const a=await Promise.all([call('reserve',[P,S,id]),call('reserve',[P,T,id2])]);assert.deepEqual(a,[true,false]);
+ const deadline=(await db.query('select extract(epoch from (expires_at-created_at))::int as seconds from nexora_registration_private.challenges where phone_key=$1',[P])).rows[0];
+ assert.equal(deadline.seconds,300,'The database enforces exactly five minutes');assert.equal(await call('reserve',[Q,S,id2]),false);assert.equal(await call('begin_verify',[P,S,id,op]),false);
 });
 await check('sent only for exact challenge identity',async()=>{
  assert.equal(await call('sent',[P,T,id,true]),false);assert.equal(await call('sent',[P,S,id,true]),true);

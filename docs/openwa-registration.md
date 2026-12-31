@@ -28,7 +28,9 @@ and 3/hour and 5/day per phone or subject. These are the existing safety
 limits, not guarantees of WhatsApp delivery or unlimited registrations.
 A contact already claimed by a customer cannot start another first-time
 registration OTP. Existing customer sign-in never asks for this OTP.
-An incomplete signup can retry after expiry subject to the existing quotas;
+The signup form displays a disabled resend countdown for five minutes after
+a successful send; it does not automatically resend. An incomplete signup
+can request another OTP only after the cooldown, subject to existing quotas;
 otherwise a missed message could permanently lock out a legitimate customer.
 
 ## Preview verification

@@ -36,6 +36,10 @@ await act(async()=>{check().props.onChange({target:{checked:true}});tree.root.fi
 assert.equal(button('Send WhatsApp OTP').props.disabled,false);
 await act(async()=>{await button('Send WhatsApp OTP').props.onClick();});
 assert.equal(requests[0].action,'send');assert.equal(requests[0].consent,true);
+const resendButton=tree.root.findAllByType('button').find((b:any)=>b.children.join('').startsWith('Resend OTP in '));
+assert.ok(resendButton,'The customer sees a resend countdown');
+assert.equal(resendButton.props.disabled,true);
+assert.equal(button('Request new WhatsApp OTP'),undefined,'No early resend control');
 await act(async()=>{otp().props.onChange({target:{value:'000000'}});});
 await act(async()=>{await button('Verify OTP').props.onClick();});
 assert.equal(captured,null);
@@ -69,6 +73,33 @@ assert.equal(expiredProof,null);
 assert.equal(tree.root.findByProps({'data-testid':'parent-continue'}).props.disabled,true);
 await act(async()=>{tree.unmount();});
 console.log('PASS expiring proof clears parent state and disables Continue without typing');
+// Advance the UI clock without sleeping five minutes. The resend control
+// stays disabled until the deadline; the DB independently guards it.
+const realNow=Date.now, realInterval=window.setInterval, realClear=window.clearInterval;
+let clock=realNow(), tick:(()=>void)|undefined;
+try{
+  Date.now=()=>clock;
+  (window as any).setInterval=(callback:()=>void)=>{tick=callback;return 1;};
+  (window as any).clearInterval=()=>{};
+  await act(async()=>{tree=create(<Fixture phone={intent.phone}/>);});
+  await act(async()=>{check().props.onChange({target:{checked:true}});tree.root.findByProps({'data-testid':'human-fixture'}).props.onClick();});
+  const send=button('Send WhatsApp OTP').props.onClick;
+  await act(async()=>{await send();});
+  const count=requests.length;
+  clock+=299000;
+  await act(async()=>{tick?.();});
+  assert.equal(button('Resend OTP in 0:01').props.disabled,true);
+  assert.equal(button('Request new WhatsApp OTP'),undefined);
+  assert.equal(requests.length,count);
+  clock+=1000;
+  await act(async()=>{tick?.();});
+  assert.ok(button('Request new WhatsApp OTP'));
+  assert.equal(requests.length,count,'Timer expiry never sends automatically');
+  await act(async()=>{tree.unmount();});
+}finally{
+  Date.now=realNow;window.setInterval=realInterval;window.clearInterval=realClear;
+}
+console.log('PASS UI shows fixed 5-minute resend countdown; no automatic or early resend');
 const stored=new Map<string,string>();
 (globalThis as any).sessionStorage={getItem:(k:string)=>stored.get(k)??null,setItem:(k:string,v:string)=>stored.set(k,v),removeItem:(k:string)=>stored.delete(k)};
 const {saveGoogleOAuthIntent,readGoogleOAuthIntent,clearGoogleOAuthIntent}=await import('../src/lib/googleOAuth');
