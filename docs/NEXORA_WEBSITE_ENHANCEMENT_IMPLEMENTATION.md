@@ -246,7 +246,7 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 
 | Check | Result |
 |---|---|
-| Source files fetched and reviewed | PASS (source inspection only) |
+| Source files fetched and reviewed | PASS (source inspection only) | 40 direct source-contract assertions passed in this session: 14 for privacy/consent/support/demo flow and 26 for SEO/robots/sitemap/event wiring/package integration. These were V8 checks over fetched GitHub source, not execution of the committed npm scripts, TypeScript compiler, build or browser. |
 | Clarity unconditional load removed from index shell | IMPLEMENTED; browser network proof pending |
 | Accept / Reject / settings UI mounted on public marketing wrapper | IMPLEMENTED; browser interaction pending |
 | Marketing + funnel event consent gates and property sanitisation | IMPLEMENTED; helper test not run |
