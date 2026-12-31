@@ -83,7 +83,6 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
   const isMarketplace = path === '/b2b-beauty-marketplace';
   const isJobPortal = path === '/salon-job-portal';
   const isGrowthPartnerNetwork = path === '/growth-partner-network';
-  const isNewModule = isMarketplace || isJobPortal || isGrowthPartnerNetwork;
 
   if (isRewards) {
     return <><NexoraEcosystemSeoHead path={path} /><NexoraGrowthPartnerRewardsPage /></>;

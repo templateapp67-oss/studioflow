@@ -28,6 +28,9 @@ const RESERVED_SITEMAP_SLUGS = new Set([
   "salon-onboarding",
   "salon-growth",
   "growth-partner-rewards",
+  "b2b-beauty-marketplace",
+  "salon-job-portal",
+  "growth-partner-network",
 ]);
 
 function normaliseCanonicalAliasOrigin(origin: string): string {

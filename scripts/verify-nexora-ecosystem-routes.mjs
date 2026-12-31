@@ -66,7 +66,7 @@ const { NEXORA_WEBSITE_FAQ_ROUTE, NEXORA_WEBSITE_FAQ_COUNT, NEXORA_WEBSITE_FAQ_C
 
 assert.deepEqual(
   [...NEXORA_ECOSYSTEM_ROUTES],
-  ['/about', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards'],
+  ['/about', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards', '/b2b-beauty-marketplace', '/salon-job-portal', '/growth-partner-network'],
   'All routed NEXORA marketing pages are covered by the metadata source',
 );
 assert.equal(new URL(NEXORA_HOME_SEO.canonicalUrl).origin, NEXORA_PUBLIC_ORIGIN);

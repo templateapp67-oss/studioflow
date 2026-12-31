@@ -1,7 +1,24 @@
 import { LandingIcon } from '../icons';
 import { SectionHeading } from '../ui';
-import type { FeatureItem } from '../../../lib/nexoraPricing';
+import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, type FeatureItem } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
+
+const FEATURE_AUDIENCES: Record<string, string> = {
+  appointments: 'Salon owners and reception teams',
+  customers: 'Owners and customer-facing staff',
+  billing: 'Owners, reception teams and cashiers',
+  staff: 'Salon owners and team managers',
+  inventory: 'Owners and stock handlers',
+  marketing: 'Owners and customer-care teams',
+  analytics: 'Owners and branch managers',
+};
+
+function featureEligibility(featureId: string): string {
+  const entitlements = FEATURE_PLAN_ENTITLEMENTS[featureId];
+  if (!entitlements) return 'Check the plan comparison';
+  const included = PRICING_PLANS.filter((plan) => entitlements[plan.id] === 'included').map((plan) => plan.name);
+  return included.length ? 'Included in: ' + included.join(', ') : 'Not included in current paid plans';
+}
 
 export function FeatureSections({ id = 'features', aliasId }: { id?: string; aliasId?: string }) {
   const { copy, featureGroups, featureItems } = useLandingModel();
@@ -29,9 +46,14 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
                 </span>
                 <h3>{category.title}</h3>
                 <p className="sl-feature-card__benefit">{category.benefit}</p>
+                <p className="mt-2 text-xs font-semibold text-[#6d5b76]">For: {FEATURE_AUDIENCES[category.id] ?? 'Salon teams'}</p>
                 <ul className="sl-feature-card__list">
                   {items.map((item) => (
-                    <li key={item.id}>{item.label}</li>
+                    <li key={item.id}>
+                      <span>{item.label}</span>
+                      <span className="mt-1 block text-xs leading-5 text-[#766d7e]">{item.description}</span>
+                      <span className="mt-1 block text-xs font-semibold text-[#5e4269]">{featureEligibility(item.id)}</span>
+                    </li>
                   ))}
                 </ul>
               </article>

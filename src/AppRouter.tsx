@@ -86,7 +86,7 @@ export async function preparePublicRoute(pathname: string, prerenderedModule?: s
     case '/privacy': ReadyNexoraPrivacyNoticePage = await resolveRoute(loadNexoraPrivacyNoticePage, 'NexoraPrivacyNoticePage'); break;
     case '/faq': ReadyNexoraWebsiteFaqPage = await resolveRoute(loadNexoraWebsiteFaqPage, 'NexoraWebsiteFaqPage'); break;
     case '/partner-rewards': ReadyNexoraPartnerRewardsPage = await resolveRoute(loadNexoraPartnerRewardsPage, 'NexoraPartnerRewardsPage'); break;
-    case '/about': case '/salon-onboarding': case '/salon-growth': case '/growth-partner-rewards':
+    case '/about': case '/salon-onboarding': case '/salon-growth': case '/growth-partner-rewards': case '/b2b-beauty-marketplace': case '/salon-job-portal': case '/growth-partner-network':
       ReadyNexoraEcosystemPage = await resolveRoute(loadNexoraEcosystemPage, 'NexoraEcosystemPage'); break;
   }
 }
@@ -191,7 +191,7 @@ export function AppRouter() {
   if (publicPath === '/privacy') return withNexoraPublicSupport(<NexoraPrivacyNoticePage />);
   if (publicPath === '/faq') return withNexoraPublicSupport(<NexoraWebsiteFaqPage />);
   if (publicPath === '/partner-rewards') return withNexoraPublicSupport(<NexoraPartnerRewardsPage />);
-  if (publicPath === '/about' || publicPath === '/salon-onboarding' || publicPath === '/salon-growth' || publicPath === '/growth-partner-rewards') {
+  if (publicPath === '/about' || publicPath === '/salon-onboarding' || publicPath === '/salon-growth' || publicPath === '/growth-partner-rewards' || publicPath === '/b2b-beauty-marketplace' || publicPath === '/salon-job-portal' || publicPath === '/growth-partner-network') {
     return withNexoraPublicSupport(<NexoraEcosystemPage path={publicPath} />);
   }
   if (publicPath === '/owner/security-center') return withApplicationLoading(<StudioFlowSecurityCenterRoute mode="owner" />);
