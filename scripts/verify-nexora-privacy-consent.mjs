@@ -36,6 +36,7 @@ assert.equal(hasNexoraAnalyticsConsent(), false, 'analytics is denied by default
 assert.equal(appendedScripts.length, 0, 'Clarity is not loaded before a choice');
 trackNexoraMarketingEvent('homepage_cta_click', { placement: 'hero', email: 'private@example.com', phone: '+911234567890', booking_reference: 'private-ref' });
 assert.equal(current.dataLayer.length, 0, 'marketing events are not sent before consent');
+assert.equal(current.dispatched.length, 0, 'local analytics events are not emitted before consent');
 
 saveNexoraAnalyticsConsent('accepted');
 assert.equal(storage.get(NEXORA_ANALYTICS_CONSENT_STORAGE_KEY), 'accepted');
@@ -52,6 +53,8 @@ assert.equal('phone' in acceptedEvent, false, 'phone is removed from the analyti
 assert.equal('booking_reference' in acceptedEvent, false, 'booking references are removed from the analytics event');
 assert.equal('private_notes' in acceptedEvent, false, 'free-form private notes are removed from the analytics event');
 const afterAcceptedEventCount = current.dataLayer.length;
+const afterAcceptedDispatchCount = current.dispatched.length;
+assert.equal(afterAcceptedDispatchCount, 1, 'the local marketing event is emitted after consent');
 assert.ok(current.clarity?.q?.some((args) =>
   args[0] === 'consentv2' && args[1]?.analytics_Storage === 'granted' && args[1]?.ad_Storage === 'denied',
 ), 'acceptance grants analytics storage but never grants ad storage');
@@ -63,7 +66,8 @@ saveNexoraAnalyticsConsent('rejected');
 assert.equal(storage.get(NEXORA_ANALYTICS_CONSENT_STORAGE_KEY), 'rejected');
 assert.equal(hasNexoraAnalyticsConsent(), false);
 trackNexoraFunnel('form_completion', { form_id: 'demo', completion_state: 'accepted', email: 'private@example.com' });
-assert.equal(current.dataLayer.length, afterAcceptedEventCount, 'funnel events stop after consent is withdrawn');
+assert.equal(current.dataLayer.length, afterAcceptedEventCount, 'funnel network events stop after consent is withdrawn');
+assert.equal(current.dispatched.length, afterAcceptedDispatchCount, 'local funnel events stop after consent is withdrawn');
 assert.ok(current.clarity.q.some((args) =>
   args[0] === 'consentv2' && args[1]?.analytics_Storage === 'denied',
 ), 'withdrawal sends the Consent V2 denial');
