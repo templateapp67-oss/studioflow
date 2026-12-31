@@ -535,7 +535,7 @@ export const NEXORA_LANDING_TESTIMONIALS: LandingTestimonial[] = [];
 
 export const NEXORA_LANDING_DISCLOSURES = [
   'No independently verified customer-count, revenue-uplift, ranking or review-rating claim is made on this page.',
-  'The 14-Day Standard Trial is a one-time ₹0 Standard-plan offer for eligible workspaces, with no card requirement or automatic paid charge. Standard plan entitlements and limits apply, including up to ' + TRIAL_POLICY.days + ' days and up to ' + NEXORA_STAFF_SEAT_LIMITS.standard + ' active team seats with the salon owner counted. Final paid-subscription cancellation and refund terms must be confirmed in writing; no refund guarantee is stated here.',
+  'The 14-Day Standard Trial is a one-time ₹0 Standard-plan offer for eligible workspaces, with no card requirement or automatic paid charge. Standard-plan entitlements and limits apply, including up to ' + NEXORA_STAFF_SEAT_LIMITS.standard + ' active team seats with the salon owner counted. Final paid-subscription cancellation and refund terms must be confirmed in writing; no refund guarantee is stated here.',
   'Plan entitlements are shown only where they have been confirmed; everything else is marked as pending.',
   'Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission. Monthly equivalents shown for yearly plans are not standalone monthly rates.',
   'Selecting a plan opens Razorpay Checkout; no charge or subscription activation occurs until you authorize and complete payment. Cancellation, renewal, expiry and refund terms for a paid subscription are not published here; obtain written terms before paying.',
