@@ -149,6 +149,7 @@ assert.equal(plan.status,0,plan.stderr);
 assert.match(plan.stdout,/no stub/);
 assert.match(plan.stdout,/Prerequisites before 20261121120000: 3 archived definitions\./,
   'legacy catalogue columns must exist before the domain RLS and column privacy migrations');
+assert.match(plan.stdout,/Prerequisites before 20261203184000: 1 archived definitions\./, 'catalog-derived legacy payroll prerequisites precede the original payroll migration');
 console.log('PASS: registration Preview initialization is explicit, exact-target and manual-only.');
 
 const isolation = spawnSync(process.execPath, ['scripts/verify-preview-registration-isolation.mjs'], { encoding: 'utf8' });

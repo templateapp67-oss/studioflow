@@ -169,4 +169,51 @@ assert.equal((await db.query("select count(*)::int n from public.studioflow_book
 console.log('PASS: #3024 exact duplicate reproduced; only known archived guard is replaced with original canonical migration in one transaction; occupied/unexpected state rejected, rollback preserves guard.');
 
 
+// #3026: reproduce the live legacy staff/bookings schema *before* the
+// unrecorded payroll prerequisites. All four payroll tables are absent.
+await db.exec(`
+alter table public.salons add column organization_id uuid, add column name text, add column timezone text;
+create table public.organization_members(organization_id uuid not null,user_id uuid not null,role text not null,status text not null);
+create function public.is_my_salon(uuid) returns boolean language sql stable as $$select false$$;
+create table public.staff(
+ id uuid primary key default gen_random_uuid(),salon_id uuid not null,role_id uuid,name text not null,full_name text,
+ role_title text,bio text,profile_photo_url text,avatar_path text,phone text,email text,
+ specialties jsonb not null default '[]',employment_status text not null default 'active',
+ is_active boolean not null default true,is_public boolean not null default true,
+ commission_rate numeric(5,2) not null default 0,editor_key text not null,
+ created_at timestamptz not null default now(),updated_at timestamptz not null default now()
+);
+create table public.bookings(
+ id uuid primary key default gen_random_uuid(),service_id uuid,service_name text,booking_date date,
+ total_amount numeric(12,2) default 0,status text default 'pending'
+);
+create table public.salon_services(id uuid primary key,salon_id uuid not null, name text,price numeric(12,2),is_active boolean,status text);
+alter table public.staff enable row level security;
+alter table public.bookings enable row level security;
+grant select on public.staff,public.bookings to anon,authenticated;
+`);
+const payroll='20261203184000_staff_commission_payroll.sql';
+const payrollSource=readFileSync('supabase/migrations/'+payroll,'utf8');
+const payrollBefore=[...beforeReceipt,'20261127143000'];
+await assert.rejects(replay.apply(payroll,payrollSource,payrollBefore),e=>e.code==='42703'&&/commission_percent/.test(e.message));
+assert.equal((await db.query("select to_regclass('public.staff_payroll_records') is null absent")).rows[0].absent,true);
+const payrollPrereq=readFileSync('scripts/preview-payroll-legacy-prerequisites.sql','utf8');
+await replay.prerequisite(payrollPrereq,'prerequisite 20261203184000');
+await replay.prerequisite(payrollPrereq,'prerequisite 20261203184000');
+assert.deepEqual((await db.query('select version from supabase_migrations.schema_migrations order by version')).rows.map(r=>r.version),payrollBefore);
+assert.equal((await db.query("select count(*)::int n from pg_class where relname in ('staff_payroll_records','staff_payroll_commissions','staff_payout_runs','staff_payout_items') and relrowsecurity")).rows[0].n,4);
+assert.equal((await db.query("select has_table_privilege('anon','public.staff_payroll_records','select') anon,has_table_privilege('authenticated','public.staff_payroll_records','update') auth_write")).rows[0].anon,false);
+assert.equal((await db.query("select has_table_privilege('authenticated','public.staff_payroll_records','update') auth_write")).rows[0].auth_write,false);
+await replay.apply(payroll,payrollSource,payrollBefore);
+const privacyStaff='20261217110000_staff_public_projection_and_owner_payroll.sql';
+await replay.apply(privacyStaff,readFileSync('supabase/migrations/'+privacyStaff,'utf8'),[...payrollBefore,'20261203184000']);
+assert.deepEqual((await db.query(`select has_column_privilege('anon','public.staff','commission_percent','select') anon_commission,
+has_column_privilege('authenticated','public.staff','base_salary','select') auth_salary,
+has_column_privilege('anon','public.staff','name','select') anon_name,
+has_function_privilege('anon','public.staff_payroll_owner_staff(uuid)','execute') anon_rpc,
+has_function_privilege('authenticated','public.staff_payroll_owner_staff(uuid)','execute') auth_rpc`)).rows[0],
+{anon_commission:false,auth_salary:false,anon_name:true,anon_rpc:false,auth_rpc:true});
+console.log('PASS: #3026 commission_percent error reproduced, actual catalog-derived prerequisites idempotent, canonical payroll and staff privacy SQL apply; salary and payroll remain private.');
+
+
 await db.close();

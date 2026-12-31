@@ -68,6 +68,7 @@ const phases=[
    `do $preview_prereq$ begin if to_regprocedure('public.nexora_catalog_uuid(uuid,text,text)') is null then execute $preview_ddl$${record('20261202111505','staging_bootstrap_nexora_catalog_uuid_resolver')}$preview_ddl$; revoke all on function public.nexora_catalog_uuid(uuid,text,text) from public,anon,authenticated,service_role; end if; end $preview_prereq$;`,
    record('20261202111526','staging_bootstrap_salon_services_status'),
  ]},
+ {before:'20261203184000',sql:[readFileSync(join(ROOT,'scripts/preview-payroll-legacy-prerequisites.sql'),'utf8')]},
 ];
 for(const phase of phases) assert.ok(versions.includes(phase.before));
 assert.ok(phases.every((p,i)=>i===0||p.before>phases[i-1].before));
