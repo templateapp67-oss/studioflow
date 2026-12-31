@@ -111,6 +111,10 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
             <a href="/salon-onboarding">Salon Onboarding</a>
             <a href="/salon-growth">Salon Growth</a>
             <a href="/growth-partner-rewards">Growth Partner Rewards</a>
+            <a href="/customer-app">Customer Web App</a>
+            <a href="/b2b-beauty-marketplace">B2B Beauty Marketplace</a>
+            <a href="/salon-job-portal">Salon Job Portal</a>
+            <a href="/growth-partner-network">Growth Partner Network</a>
             <a href="/pricing">Pricing</a>
             <a href="/privacy">Privacy notice</a>
             <a href="/login">Owner Workspace</a>
