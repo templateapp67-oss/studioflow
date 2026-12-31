@@ -67,7 +67,7 @@ const environment={
 globalThis.Deno={env:{get:name=>environment[name]},serve:fn=>{handler=fn;}};
 globalThis.__testRegistrationClient={rpc:call,auth:{async getUser(token){
   if(token!=='valid-session'||authMode==='invalid')return {data:{user:null},error:{message:'secret auth diagnostic'}};
-  return {data:{user:{id:authMode==='old'?oldUid:authMode==='pre'?preUid:authMode==='phone-google'?phoneGoogleUid:newUid}},error:null};
+  return {data:{user:{id:authMode==='old'?oldUid:authMode==='email'?emailUid:authMode==='pre'?preUid:authMode==='phone-google'?phoneGoogleUid:newUid}},error:null};
 }}};
 const oldFetch=globalThis.fetch;
 globalThis.fetch=async (url,init)=>{
@@ -172,13 +172,33 @@ try{
   const googleFromPhone={action:'complete',kind:'google',phone:googleNumber,...phoneProof,name:'Phone Google',birthDate:'1995-01-01',preverifiedPhone:true};
   const beforeGoogle=[sends,verifies];
   assert.equal((await req(googleFromPhone)).status,401);
+  authMode='email';
+  assert.notEqual((await req(googleFromPhone,{authorization:'Bearer valid-session'})).status,200,'A non-Google identity cannot consume a Google signup proof');
+  authMode='phone-google';
+  assert.notEqual((await req({...googleFromPhone,phone:'9876543216'},{authorization:'Bearer valid-session'})).status,200);
   assert.notEqual((await req({...googleFromPhone,proof:'f'.repeat(64)},{authorization:'Bearer valid-session'})).status,200);
+  // A DB failure after proof consumption must roll back the proof and activation.
+  await db.exec('reset role');
+  await db.exec("alter table public.studioflow_android_profiles add constraint fixture_google_late_failure check (full_name is distinct from 'Phone Google')");
+  await db.exec('set role service_role');
+  assert.notEqual((await req(googleFromPhone,{authorization:'Bearer valid-session'})).status,200);
+  await db.exec('reset role');
+  assert.equal((await db.query('select count(*)::int as n from nexora_registration_private.activations where user_id=$1',[phoneGoogleUid])).rows[0].n,0);
+  await db.exec('alter table public.studioflow_android_profiles drop constraint fixture_google_late_failure');
+  await db.exec('set role service_role');
   assert.equal((await req(googleFromPhone,{authorization:'Bearer valid-session'})).status,200);
   assert.notEqual((await req(googleFromPhone,{authorization:'Bearer valid-session'})).status,200);
   assert.deepEqual([sends,verifies],beforeGoogle);
   await db.exec('reset role');
   assert.equal((await db.query('select method from nexora_registration_private.activations where user_id=$1',[phoneGoogleUid])).rows[0].method,'google');
-  console.log('PASS Google reuses phone-only WhatsApp proof; direct phone signup endpoint absent, no second OTP and replay denied');
+  await db.exec('set role service_role');
+  const afterRegistration=sends;
+  const duplicate={action:'send',kind:'phone',phone:googleNumber,consent:true,turnstileToken:'synthetic-token'};
+  assert.notEqual((await req(duplicate)).status,200,'A registered WhatsApp number cannot start another first-time signup');
+  assert.notEqual((await req({...duplicate,kind:'email',email:'duplicate@example.test'})).status,200);
+  assert.equal(sends,afterRegistration,'No additional WhatsApp message for an already registered contact');
+  await db.exec('reset role');
+  console.log('PASS Google reuses phone-only WhatsApp proof; direct phone signup endpoint absent, duplicate number sends and replay denied');
 
 
   console.log('PASS real HTTP entrypoint binds email and authenticated Google uid, wrong OTP and replay denied');

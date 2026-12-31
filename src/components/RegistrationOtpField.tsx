@@ -19,13 +19,24 @@ function OtpField({intent,proof,onProof}:{intent:RegistrationIntent;proof:Regist
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   useEffect(()=>{if(!challenge)return;const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer);},[challenge]);
+  const binding=registrationBinding(intent);
+  // Clear the parent proof too, not just this field's visual state. Otherwise
+  // Continue with Google stays enabled after expiry until another parent render,
+  // and changing away from a number then back can resurrect its old proof.
+  useEffect(()=>{
+    if(!proof)return;
+    if(proof.binding!==binding||proof.expiresAt<=Date.now()){onProof(null);return;}
+    const timer=setTimeout(()=>onProof(null),Math.max(0,proof.expiresAt-Date.now()));
+    return()=>clearTimeout(timer);
+  },[binding,proof,onProof]);
   const verified=Boolean(matchingRegistrationProof(intent,proof));
   const remaining=challenge?Math.max(0,Math.ceil((challenge.expiresAt-now)/1000)):0;
   async function send(){
     if(busy)return;setBusy(true);setError('');onProof(null);
+    const requestedAt=Date.now();
     try{
       const result=await sendRegistrationOtp(intent,consent,token);
-      if(mounted.current){const time=Date.now();setChallenge({id:result.challengeId,expiresAt:time+result.expiresIn*1000});setNow(time);setCode('');}
+      if(mounted.current){const time=Date.now();setChallenge({id:result.challengeId,expiresAt:requestedAt+result.expiresIn*1000});setNow(time);setCode('');}
     }catch(e){if(mounted.current)setError(e instanceof Error?e.message:'Could not send code.');}
     finally{if(mounted.current){setToken('');setBusy(false);window.dispatchEvent(new Event('nexora-turnstile-reset'));}}
   }

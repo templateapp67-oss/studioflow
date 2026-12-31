@@ -1,41 +1,111 @@
-# OpenWA registration integration (inactive)
+# Nexora first-time customer WhatsApp registration
 
-This first phase is a server-only transport for new customer signup. It is intentionally not connected to a public endpoint or the existing signup UI. No changes to email verification, Google login, existing customer accounts, owner registration, booking, payments, or WhatsApp billing.
+## Scope and behavior
 
-Use a dedicated OpenWA app (`nexora-registration`), six-digit OTPs and a 300-second TTL. Configure its HTTPS origin and API key only through server-side secrets after the service is paired. The adapter rejects redirects, incompatible provider/health responses, unexpected app identifiers, invalid OTP input, and malformed success responses. No raw provider data or secret is returned. It requires a ready Baileys sender; Meta is not yet enabled for this registration transport.
+When the registration feature is enabled, a first-time customer enters their
+name, date of birth and WhatsApp number, consents to one verification message,
+verifies the six-digit WhatsApp OTP, then continues with Google. There is no
+new SMS or email OTP provider. Existing customer email/password and Google
+sign-in, owner/staff onboarding, booking, payments and Meta/AiSensy messaging
+are not changed. A newly authenticated Google identity reached directly
+through sign-in must complete WhatsApp verification before customer activation.
 
-Before enabling: implement durable server-side challenge reservation, rate limiting, exact phone/email or OAuth UID binding, hash-only single-use proof consumption in the Auth transaction, and enforce pending Google account restrictions without breaking existing users. Preserve existing global phone uniqueness and email confirmation. Verify direct Auth API bypass, resend/concurrent attempts, wrong phone/identity, replay, expiry, existing sign-in, booking and payments in isolated preview. The adapter alone does not authenticate a registration.
+The browser gets only a short-lived opaque proof; the OTP is not stored in
+browser storage. For OAuth, the proof is kept in session storage and expires
+at the challenge deadline. Changing the phone or losing the proof requires
+verification again. The database consumes the proof once in the same
+transaction as activation and customer profile creation. A failed transaction
+does not consume it. A server-owned pending status gates customer access;
+client metadata, session storage and the public project key do not grant
+activation.
 
-Run `npm run test:openwa-registration` for mock transport tests; no real WhatsApp messages are sent. Production activation requires a verified dedicated gateway, sender pairing, consented real OTP delivery and a reviewed deployment configuration.
+The server-only HTTPS transport uses the dedicated OpenWA app
+`nexora-registration` in Baileys mode. It rejects redirects and unexpected
+provider responses. The private challenge store uses domain-separated HMACs,
+one active challenge per phone/subject, a five-minute deadline and a maximum
+of five verify attempts. Reservation quotas are 30/hour and 150/day globally,
+and 3/hour and 5/day per phone or subject. These are the existing safety
+limits, not guarantees of WhatsApp delivery or unlimited registrations.
+A contact already claimed by a customer cannot start another first-time
+registration OTP. Existing customer sign-in never asks for this OTP.
+An incomplete signup can retry after expiry subject to the existing quotas;
+otherwise a missed message could permanently lock out a legitimate customer.
 
-## Phase 2 — durable private challenge store
+## Preview verification
 
-The same PR now includes an additive, inactive SQL migration with private service-role-only storage, exact phone/subject/challenge binding, serialized reservation, rolling quotas (30/hour, 150/day globally, up to 3/hour and 5/day per phone or subject), five verification attempts, and one-time proof consumption. The proof must be consumed in the same transaction as successful account activation. Tests run against a disposable PGlite database, run the migration twice, and do not access hosted Supabase or WhatsApp.
+Use only the dedicated StudioFlow Preview database and Preview credentials.
+The guarded manual `initialize_studioflow_preview` workflow is an initialization
+operation for that isolated database, not a production migration command.
+Do not replay it against an already initialized database.
 
-Gateway source: `templateapp67-oss/OpenWA-OTP@b71f305d3a4633a97d5e2f166e304bcf9af4f59f`. This is an independently hosted dependency; all Nexora UI, API and registration-enforcement changes remain in StudioFlow PR #410. This migration alone does not activate OTP, and must not be deployed until the trusted server endpoint, atomic Auth proof consumption and new Google account registration boundary are integrated and direct-API and live-provider acceptance tests pass.
+The isolated Preview signup was tested with the owner's consented WhatsApp
+recipient and a real Google account: OTP delivery and verification, account
+activation and My Bookings landing succeeded. The named Preview gateway is
+a restricted HTTPS route; the administrator UI must not be publicly exposed.
+Preview is not evidence of a production-ready always-online sender.
 
-The private registration orchestration service now binds canonical Indian phone plus normalized email/verified Google UID through domain-separated HMAC, reserves before sending, serializes verification, and returns an opaque random proof only after provider success and durable acknowledgement. The service test uses the actual migration and a mocked provider. No public endpoint or account activation is enabled yet.
+Local repeatable tests (no real messages, no hosted DB writes):
 
-The privileged server store now uses the narrow `nexora_registration_challenge_rpc` PostgREST bridge. It grants execution exclusively to `service_role`, calls invoker-only private functions, rejects malformed actions, and never exposes proof consumption as a separate RPC. The integration test exercises the migration through that bridge and checks browser roles cannot execute it. The migration remains pending owner review; this is not a deploy or a public signup endpoint.
+- `npm run test:openwa-registration` — transport, durable store, server HTTP,
+  atomic activation, React consent/proof and regression checks.
+- `PLAYWRIGHT_PACKAGE_ROOT=/path/to/pinned/playwright node scripts/verify-openwa-registration-browser.mjs`
+  — actual signup and profile-completion UI, desktop and mobile, mock Auth,
+  provider and Turnstile only. Optionally set `CHROMIUM_EXECUTABLE`.
+- `npm run typecheck` and the existing hosted CI/Release Gate.
 
-## Phase 3 — first-time registration HTTP boundary (disabled)
+## Production readiness and rollout (explicit approval required)
 
-The new `nexora-registration-otp` Edge Function is not on the generic production deploy list. The server environment switch and private database rollout are both disabled by default. Only an approved release may configure them after the signup activation gate is integrated. The request surface accepts only registration send/verify, a configured HTTPS origin and public project key, explicit WhatsApp consent, and a fresh server-verified Turnstile token with action `nexora-registration`. Google uses the authenticated UID from Auth getUser, never a body field. Owner-only rollout cutover and the privileged eligibility lookup prevent OTP sends for existing email accounts, existing Google customers, unrelated identity providers and pre-cutover Google accounts. Existing Google login, Meta and booking functions are unchanged.
+The feature is disabled by default in the client, Edge Function and private
+database rollout table. The generic production deployment intentionally
+excludes the registration Edge Function. Merging alone must not enable it.
 
-Required future server configuration (names only): `NEXORA_REGISTRATION_OTP_ENABLED`, `NEXORA_REGISTRATION_ALLOWED_ORIGINS`, `NEXORA_REGISTRATION_TURNSTILE_SECRET`, `NEXORA_REGISTRATION_HMAC_KEY`, `NEXORA_REGISTRATION_OPENWA_ORIGIN`, `NEXORA_REGISTRATION_OPENWA_KEY`. All secrets must be server-only. Tests exercise the actual HTTP entrypoint with a disposable database and simulated Auth, Turnstile and WhatsApp gateway. Do not enable before atomic account activation, UI integration, review and consented provider verification.
+Before a separate authorized release:
 
-## Phase 4 — atomic activation and customer signup UI
+1. Verify the exact reviewed commit's hosted CI and Release Gate. Verify the
+   production migration dry-run against the correct project and the normal
+   production release/parity gate. Apply only approved canonical migrations.
+2. Provision a durable, continuously available production OpenWA sender with
+   a separate registration app/key, stable restricted HTTPS origin, persisted
+   pairing state, monitoring and restart recovery. Do not depend on the
+   owner's temporary Windows Preview process or expose its admin port.
+   Verify health, ready sender, admin denial, unauthenticated OTP denial,
+   and consented real send/verify/replay rejection. Capacity must fit the
+   expected registration demand; keep the current limits unless reviewed.
+3. Configure the dedicated registration Edge Function in Production:
+   - `NEXORA_REGISTRATION_OTP_ENABLED=false` initially
+   - `NEXORA_REGISTRATION_ALLOWED_ORIGINS` (exact deployed HTTPS origins)
+   - `NEXORA_REGISTRATION_TURNSTILE_SECRET` (matching public site key and
+     `nexora-registration` action/hostname)
+   - `NEXORA_REGISTRATION_PUBLIC_KEY` (the actual application's public project
+     key, not a service-role key)
+   - `NEXORA_REGISTRATION_OPENWA_ORIGIN`, `NEXORA_REGISTRATION_OPENWA_KEY`
+   - `NEXORA_REGISTRATION_HMAC_KEY` and Vault
+     `nexora_registration_hmac_key`: the **same** random 256-bit hex secret.
+   Keep keys server-only; never commit or paste them into chat/logs.
+   Deploy the dedicated Edge Function only when authorized.
+4. Verify the production Google OAuth provider and exact callback allowlist
+   without changing existing sign-in or exposing Preview credentials.
+   Build the intended client with the matching public Turnstile key and
+   `VITE_NEXORA_REGISTRATION_OTP_ENABLED=true` only as part of a coordinated
+   approved rollout. Verify client/Edge/DB configuration together; never
+   expose a feature-enabled signup while its server or DB is unavailable.
+5. Establish the private rollout cutoff at the approved activation time,
+   preserving pre-cutover users. Enable Edge and database rollout in the
+   controlled release window with the client. Confirm new-account OTP first,
+   Google callback, successful activation, My Bookings, wrong/expired/replay
+   rejection, and existing customer/owner/booking/payment regressions.
+   Stop and investigate immediately if any check fails. Never send unsolicited
+   customer OTP messages during testing.
 
-The candidate atomic-activation migration verifies the exact HMAC-bound proof in the Auth INSERT transaction for email or phone signup, removes the proof from user metadata, and creates the private activation record. A failed Auth insert or profile/contact uniqueness failure rolls back proof consumption. New shared identities that enter Nexora through Google or another authenticated route must complete the service-only profile transaction first. Legacy pre-cutover Auth identities, existing login, owner's signup, Meta, booking and payment code remain unchanged. The customer-profile insertion guard cannot be bypassed by editing metadata or invoking old profile RPCs; shared Auth itself is preserved for other applications. The UI reads server pending status for authenticated customer routes and never stores a proof in local/session storage.
+## Recovery
 
-The existing signup WhatsApp input now has a one-time verification control when `VITE_NEXORA_REGISTRATION_OTP_ENABLED=true`. Existing phone signup keeps its SMS sign-in/confirmation and adds WhatsApp verification only before first creation. The existing email verification and Google OAuth remain intact. Google completion uses the real signed-in user UID and completes the profile transaction before account setup. The separate welcome/booking/Meta WhatsApp paths are unchanged.
+During verification failure or gateway outage, do not turn off the database
+guard alone: that would permit unverified new registrations. Keep existing
+sign-in working and pause affected new registration traffic. Preserve the
+original cutoff, activation records and proof history. Diagnose the actual
+gateway/Edge/configuration cause; do not expose admin routes or extend OTP
+lifetimes to work around it. Any full rollback to the legacy registration
+policy must be separately approved and coordinated across client, server and
+database. Never silently reset the cutoff or delete verified accounts.
 
-Coordinated rollout is **not authorized by this draft**. Set the browser feature flag only on the isolated test build; configure the dedicated Edge public project key `NEXORA_REGISTRATION_PUBLIC_KEY` to match that build (never a service key), and provision the same random 256-bit secret in server env `NEXORA_REGISTRATION_HMAC_KEY` and Vault `nexora_registration_hmac_key` in the authorized environment. Never store the value in repo or chat. An approved database administrator sets the rollout cutoff at activation time; it remains disabled otherwise. First verify the complete migration chain, real Auth, local browser acceptance and consented pairing/delivery. No deployment, paid service or new Supabase project has occurred.
-
-Browser verification uses an isolated local HTML fixture with the actual AuthPage and Google ProfileCompletionGate components, mock Auth/gateway/Turnstile only, and all external requests blocked. Run `PLAYWRIGHT_PACKAGE_ROOT=/path/to/pinned/playwright node scripts/verify-openwa-registration-browser.mjs` (optionally set `CHROMIUM_EXECUTABLE`). It tests blocked signup before OTP, incorrect code, email change invalidating the proof, mandatory verified proof in the email signup metadata, and Google completion at desktop and mobile viewport sizes. This is not evidence of real WhatsApp delivery.
-
-## Phase 5 — one WhatsApp OTP, no email code for new customers
-
-New customer signup (feature enabled) verifies the WhatsApp number first, then completes via Google. No phone/SMS Auth provider is connected, no email code is requested, and the existing email/password and Google sign-in paths, owner signup, booking, payment, and other WhatsApp paths remain unchanged.
-
-Google signup is disabled until the phone proof is valid; a short-lived, single-use opaque proof (not the OTP itself or gateway secrets) survives the OAuth redirect in session storage. The service-role RPC validates the actual authenticated Google identity and consumes the phone proof atomically. A first-time Google identity reached through the ordinary sign-in route still cannot activate a customer profile without WhatsApp proof. Expired or reused proofs fail closed. Google requires its configured OAuth provider. Do not globally disable email confirmation or reuse production OAuth credentials in Preview.
+No production activation is implied by Preview success, CI success or merge.

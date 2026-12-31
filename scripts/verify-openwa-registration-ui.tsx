@@ -47,9 +47,28 @@ assert.throws(()=>registrationMetadata({...intent,email:'wrong@example.test'},ca
 assert.equal(matchingRegistrationProof(intent,{...captured,expiresAt:0}),null);
 await act(async()=>{tree.update(<Fixture phone="+919876543211"/>);});
 assert.equal(button('Send WhatsApp OTP').props.disabled,true);
-assert.throws(()=>registrationMetadata({...intent,phone:'+919876543211'},captured),/Verify your WhatsApp/);
+assert.equal(captured,null,'Changing the number clears the parent proof');
+await act(async()=>{tree.update(<Fixture phone={intent.phone}/>);});
+assert.equal(captured,null,'Returning to a previous number never resurrects a proof');
+assert.equal(tree.root.findAllByProps({role:'status'}).length,0);
 await act(async()=>{tree.unmount();});
 console.log('PASS signup OTP field consent, wrong code, verified binding, expiry, changed phone/email');
+
+// A verified proof can expire without anybody typing into the parent form.
+// Make the proof short-lived rather than waiting for the real 300-second TTL.
+let expiredProof:any={challengeId:'00000000-0000-4000-8000-000000000001',proof:'a'.repeat(64),binding:registrationBinding(intent),expiresAt:Date.now()+1000};
+function ExpiryFixture(){
+  const [proof,setProof]=useState(expiredProof);
+  return <><button data-testid="parent-continue" disabled={!matchingRegistrationProof(intent,proof)}>Continue</button>
+    <RegistrationOtpField intent={intent} proof={proof} onProof={p=>{expiredProof=p;setProof(p);}}/></>;
+}
+await act(async()=>{tree=create(<ExpiryFixture/>);});
+assert.equal(tree.root.findByProps({'data-testid':'parent-continue'}).props.disabled,false);
+await act(async()=>{await new Promise(resolve=>setTimeout(resolve,1050));});
+assert.equal(expiredProof,null);
+assert.equal(tree.root.findByProps({'data-testid':'parent-continue'}).props.disabled,true);
+await act(async()=>{tree.unmount();});
+console.log('PASS expiring proof clears parent state and disables Continue without typing');
 const stored=new Map<string,string>();
 (globalThis as any).sessionStorage={getItem:(k:string)=>stored.get(k)??null,setItem:(k:string,v:string)=>stored.set(k,v),removeItem:(k:string)=>stored.delete(k)};
 const {saveGoogleOAuthIntent,readGoogleOAuthIntent,clearGoogleOAuthIntent}=await import('../src/lib/googleOAuth');
