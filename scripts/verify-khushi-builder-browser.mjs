@@ -41,6 +41,61 @@ export async function verifyKhushiMicrophoneDelegation(browser) {
   } finally { await context.close(); }
 }
 
+// Real cross-origin Chromium frame, exact production Builder entry and character.
+// All traffic is intercepted; provider calls and microphone hardware are NOT used.
+export async function verifyKhushiLiveCharacterBrowser(browser) {
+  const parent='https://nexorasalon.online/login?module=2';
+  const child='https://www.nexorasalon.online/_nexora/builder-voice-frame';
+  const fixtureJs='https://nexorasalon.online/khushi-browser-fixture.js';
+  const parentBody='<!doctype html><iframe id="khushi" title="Khushi" src="'+child+'" sandbox="allow-scripts allow-same-origin" allow="microphone https://www.nexorasalon.online https://app.dograh.com; autoplay https://www.nexorasalon.online https://app.dograh.com" width="64" height="64"></iframe><script src="/khushi-browser-fixture.js"></script>';
+  const parentScript=`let generation=0;window.__khushiFrameEvents=[];const frame=document.getElementById('khushi');
+    const session=()=>frame.contentWindow.postMessage({type:'khushi-session',session:(++generation).toString(16).padStart(64,'0')},'https://www.nexorasalon.online');
+    frame.addEventListener('load',session);
+    window.addEventListener('message',e=>{if(e.origin!=='https://www.nexorasalon.online'||e.source!==frame.contentWindow)return;
+      window.__khushiFrameEvents.push(e.data.type);if(e.data.type==='khushi-ready'||e.data.type==='khushi-stop')session();});`;
+  const provider=`let cb;window.DograhWidget={setContext(ctx){if(!ctx.builder_session)throw Error('missing fixture session');},
+    start(){cb('connected');return Promise.resolve();},end(){cb('idle');return Promise.resolve();},
+    onStatusChange(fn){cb=fn;},onCallEnd(){},onError(){}};`;
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+    const context=await browser.newContext({viewport,serviceWorkers:'block'});
+    try{
+      await context.route('**/*',async route=>{
+        const url=route.request().url();
+        if(url===parent)return route.fulfill({status:200,contentType:'text/html',headers:securityHeaders({allowBuilderVoiceFrame:true}),body:parentBody});
+        if(url===fixtureJs)return route.fulfill({status:200,contentType:'application/javascript',body:parentScript});
+        if(url===child){
+          const response=await homepageVoiceFrame(new Request(child,{headers:{'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':'same-site'}}),()=>{throw Error('public loader must not be used');});
+          assert.equal(response.status,200);
+          return route.fulfill({status:200,headers:Object.fromEntries(response.headers),body:await response.text()});
+        }
+        if(url.startsWith('https://app.dograh.com/embed/dograh-widget.js?'))return route.fulfill({status:200,contentType:'application/javascript',body:provider});
+        return route.abort();
+      });
+      const page=await context.newPage();
+      await page.goto(parent);
+      const frame=page.frameLocator('#khushi'),character=frame.locator('#khushi-character');
+      await frame.locator('#khushi-character:enabled').waitFor();
+      assert.equal(await character.count(),1);
+      await character.click();
+      await frame.locator('#khushi-character[data-state="active"]').waitFor();
+      await character.click();
+      await frame.locator('#khushi-character[data-state="idle"]:enabled').waitFor();
+      await character.click();
+      await frame.locator('#khushi-character[data-state="active"]').waitFor();
+      await page.locator('#khushi').evaluate(el=>el.contentWindow.postMessage({type:'khushi-end',failed:true},'https://www.nexorasalon.online'));
+      await frame.locator('#khushi-character[data-state="failed"]:enabled').waitFor();
+      await character.click();
+      await frame.locator('#khushi-character[data-state="active"]').waitFor();
+      await page.waitForFunction(()=>window.__khushiFrameEvents.filter(x=>x==='khushi-start').length===3);
+      assert.equal(page.url(),parent);
+      assert.equal(await page.locator('iframe').count(),1);
+      await character.click();
+      await frame.locator('#khushi-character[data-state="idle"]:enabled').waitFor();
+    }finally{await context.close();}
+  }
+  console.log('PASS: actual Chromium isolated compact Builder character, one-click start/end/retry on desktop and mobile, no redirect; provider simulated.');
+}
+
 export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin) {
   const host = new URL(origin).hostname;
   assert.ok(['127.0.0.1','localhost'].includes(host), 'Khushi fixture must use the isolated local preview');
@@ -50,6 +105,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
     app_metadata:{provider:'email',providers:['email']}, user_metadata:{role:'owner'}, factors:[],
     created_at:'2026-12-01T00:00:00Z' };
   await verifyKhushiMicrophoneDelegation(browser);
+  await verifyKhushiLiveCharacterBrowser(browser);
   const evidence = [];
   for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
     const context = await browser.newContext({viewport, serviceWorkers:'block'});
