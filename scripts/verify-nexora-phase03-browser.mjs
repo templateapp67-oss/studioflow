@@ -120,6 +120,15 @@ try {
 
   const beforePreview = analyticsRequests().length;
   await goto('/faq', 'https://preview.example.invalid');
+  // The previous prerenderer retained only the first entry CSS link. Assert
+  // the actual panel is positioned and the overlapping mobile launcher hidden
+  // before clicking; do not force-click through an overlay.
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('.nexora-privacy-controls');
+    const support = document.querySelector('.nexora-support');
+    return panel && support && getComputedStyle(panel).position === 'fixed'
+      && getComputedStyle(support).visibility === 'hidden';
+  }, undefined, { timeout: 10000 });
   await choice('Accept optional analytics').click();
   await page.waitForTimeout(250);
   assert.equal(analyticsRequests().length, beforePreview, 'preview host cannot load production analytics');

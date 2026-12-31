@@ -205,7 +205,11 @@ await writeFile(indexPath, indexHtmlWithNoScriptFallback.replace(rootMarker, `<d
 const moduleScript = (indexHtml.match(/<script type="module"[^>]*><\/script>/g) ?? []).join('\n');
 const voiceScripts = (indexHtml.match(/<script\b[^>]*src="\/(?:dograh-widget-loader|nexora-voice-ui)\.js(?:\?[^"]*)?"[^>]*><\/script>/g) ?? []).join('\n');
 if (!voiceScripts.includes('/dograh-widget-loader.js') || !voiceScripts.includes('/nexora-voice-ui.js')) throw new Error('Expected both same-origin public voice scripts in the built shell.');
-const stylesheet = indexHtml.match(/<link rel="stylesheet"[^>]*>/)?.[0] ?? '';
+// The HTML entry has multiple stylesheet links. In particular, the shared
+// app chunk owns privacy controls. Dropping all but the first can leave the
+// fresh consent panel unstyled while the separately linked support widget
+// covers it, especially on preview origins and small screens.
+const stylesheet = (indexHtml.match(/<link rel="stylesheet"[^>]*>/g) ?? []).join('\n');
 if (!moduleScript || !stylesheet) throw new Error('Expected the built entry script and stylesheet in dist/index.html.');
 
 // The customer app has its own Vite HTML entry; never overwrite its built module graph.
