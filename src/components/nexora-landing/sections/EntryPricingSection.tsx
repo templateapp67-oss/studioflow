@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { ENTRY_PLANS, MARKETPLACE_COMMISSION_MODEL, TRIAL_POLICY, entryPlanAuthPath, type EntryPlanId } from '../../../lib/nexoraPricing';
+import { ENTRY_PLANS, FREE_FOREVER_FEATURES, FREE_FOREVER_LIMITATIONS, MARKETPLACE_COMMISSION_MODEL, TRIAL_POLICY, entryPlanAuthPath, type EntryPlanId } from '../../../lib/nexoraPricing';
 import { trackNexoraMarketingEvent } from '../../../lib/nexoraFunnelTracking';
-import { FREE_FOREVER_FEATURES, FREE_FOREVER_LIMITATIONS } from '../../../lib/nexoraPricing';
 import { supabase } from '../../../lib/supabase';
 import { MarketplacePartnerAgreement } from './MarketplacePartnerAgreement';
 
@@ -86,13 +85,13 @@ export function EntryPricingSection() {
           <article className="sl-entry-pricing__card" id="entry-marketplace_partner" tabIndex={-1}>
             <h3>Nexora {partner.name} — Coming Soon</h3>
             <p className="sl-entry-pricing__price">₹{partner.fixedPricePaise / 100} subscription + {commission}% commission</p>
-            <p>Planned commission applies to eligible completed marketplace bookings. Direct bookings on paid subscription plans carry 0% Nexora commission.</p>
+            <p>The planned 10% / 90% split applies only to eligible Marketplace Partner bookings if enrollment opens. It does not apply to direct bookings or B2B product purchases.</p>
+            <p>Planned programme model — not currently available:</p>
             <ul>
-              <li>No fixed subscription</li>
-              <li>Business profile and marketplace listing</li>
-              <li>Marketplace bookings</li>
-              <li>Online payments</li>
-              <li>Essential salon management</li>
+              <li>No fixed subscription in the proposed model</li>
+              <li>Eligible Marketplace Partner appointment bookings only</li>
+              <li>Planned commission split: 10% NEXORA / 90% salon</li>
+              <li>No enrollment, commission collection, transfers or withdrawals until the programme opens</li>
             </ul>
             <MarketplacePartnerAgreement />
             <p>Coming Soon — enrollment, commission collection, transfers and withdrawals are not available.</p>

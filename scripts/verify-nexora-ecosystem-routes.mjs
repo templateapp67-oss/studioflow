@@ -81,6 +81,12 @@ const attribute = (html, name) =>
   decode(html.match(new RegExp(`<meta name="${name}" content="([^"]*)"`))?.[1]);
 const property = (html, name) =>
   decode(html.match(new RegExp(`<meta property="${name}" content="([^"]*)"`))?.[1]);
+const escapeRenderedText = (value) => value
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#x27;');
 const titleOf = (html) => decode(html.match(/<title>([^<]*)<\/title>/)?.[1]);
 const canonicalOf = (html) => decode(html.match(/<link rel="canonical" href="([^"]*)"/)?.[1]);
 const jsonLdOf = (html) =>
@@ -318,6 +324,10 @@ assert.ok(
 
 /* The consolidated /faq route has its own metadata, visible content, schema, server handler and sitemap entry. */
 const faqDocument = readFileSync('dist/faq/index.html', 'utf8');
+const faqRootStart = faqDocument.indexOf('<div id="root">') + '<div id="root">'.length;
+const faqSchemaStart = faqDocument.indexOf('<script type="application/ld+json">', faqRootStart);
+assert.ok(faqRootStart >= '<div id="root">'.length && faqSchemaStart > faqRootStart, 'FAQ prerender separates visible content from its JSON-LD script');
+const faqVisibleMarkup = faqDocument.slice(faqRootStart, faqSchemaStart);
 assert.equal(titleOf(faqDocument), NEXORA_WEBSITE_FAQ_SEO.title, 'FAQ page has its own title');
 assert.equal(attribute(faqDocument, 'description'), NEXORA_WEBSITE_FAQ_SEO.description, 'FAQ page has its own meta description');
 assert.equal(attribute(faqDocument, 'robots'), 'index,follow', 'FAQ page is indexable');
@@ -329,15 +339,21 @@ assert.equal(faqSchema['@type'], 'FAQPage', 'FAQ page declares FAQPage structure
 assert.equal(faqSchema.mainEntity.length, NEXORA_WEBSITE_FAQ_COUNT, 'FAQ structured data matches the complete visible question set');
 assert.equal(NEXORA_WEBSITE_FAQ_COUNT, 54, 'FAQ page contains all 54 questions in the PRD');
 assert.equal(NEXORA_WEBSITE_FAQ_CATEGORIES.length, 8, 'FAQ page contains all eight PRD categories');
+const faqIds = NEXORA_WEBSITE_FAQ_ENTRIES.map((item) => item.id);
+assert.equal(new Set(faqIds).size, faqIds.length, 'FAQ question IDs are unique');
 for (const category of NEXORA_WEBSITE_FAQ_CATEGORIES) {
-  assert.ok(faqDocument.includes(category.title), 'FAQ page renders category ' + category.title);
+  assert.ok(faqVisibleMarkup.includes(escapeRenderedText(category.title)), 'FAQ page visibly renders category ' + category.title);
   for (const item of category.questions) {
-    assert.ok(faqDocument.includes(item.question), 'FAQ page renders question ' + item.id);
-    assert.ok(faqDocument.includes(item.answer), 'FAQ page renders answer ' + item.id);
+    assert.ok(faqVisibleMarkup.includes(escapeRenderedText(item.question)), 'FAQ page visibly renders question ' + item.id);
+    assert.ok(faqVisibleMarkup.includes(escapeRenderedText(item.answer)), 'FAQ page visibly renders answer ' + item.id);
   }
 }
 assert.ok(readFileSync('src/AppRouter.tsx', 'utf8').includes("publicPath === '/faq'"), 'AppRouter serves the FAQ route');
-assert.ok(readFileSync('src/lib/publicRoutePolicy.ts', 'utf8').includes("'/faq'"), 'FAQ is reserved as a public marketing route');
+const publicRoutePolicy = readFileSync('src/lib/publicRoutePolicy.ts', 'utf8');
+assert.ok(publicRoutePolicy.includes("'/faq'"), 'FAQ is reserved as a public marketing route');
+for (const path of NEXORA_ECOSYSTEM_ROUTES) {
+  assert.ok(publicRoutePolicy.includes(`'${path}'`), path + ' is reserved as a public marketing route');
+}
 
 const faqStyles = Array.from(faqDocument.matchAll(/<link rel="stylesheet"[^>]*href="([^"]+\.css)"/g), (match) => 'dist/' + match[1].replace(/^\//, ''));
 assert.ok(faqStyles.length > 0, 'FAQ page links a route stylesheet');

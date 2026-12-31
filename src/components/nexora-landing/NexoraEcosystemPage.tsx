@@ -12,6 +12,7 @@ import AnimatedContent from '../AnimatedContent';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME } from '../../lib/companyIdentity';
 import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
 import { NEXORA_B2B_MARKETPLACE_URL, NEXORA_GROWTH_PARTNER_NETWORK_URL, NEXORA_SALON_JOB_PORTAL_URL } from '../../lib/nexoraPublicModules';
+import { trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
 
 const pageData = {
   '/about': {
@@ -130,6 +131,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
         intro={page.intro}
         primaryLabel={isAbout ? 'Explore NEXORA SalonOS' : isMarketplace ? 'Open B2B Marketplace' : isJobPortal ? 'Open Salon Job Portal' : isGrowthPartnerNetwork ? 'Explore Partner Programme' : 'Explore Salon Growth'}
         primaryHref={isAbout ? '/salon-os' : isMarketplace ? NEXORA_B2B_MARKETPLACE_URL : isJobPortal ? NEXORA_SALON_JOB_PORTAL_URL : isGrowthPartnerNetwork ? NEXORA_GROWTH_PARTNER_NETWORK_URL : '#growth'}
+        onPrimaryActionClick={isMarketplace ? () => trackNexoraMarketingEvent('marketplace_open', { placement: 'b2b_marketplace_hero' }) : isJobPortal ? () => trackNexoraMarketingEvent('job_portal_open', { placement: 'salon_job_hero' }) : isGrowthPartnerNetwork ? () => trackNexoraMarketingEvent('growth_partner_open', { placement: 'growth_partner_hero' }) : undefined}
         tagNumber={isAbout ? '01' : '02'}
       />
       </AnimatedContent>
@@ -279,7 +281,7 @@ function B2BMarketplaceContent() {
         The B2B Beauty Marketplace is a product and supplies discovery module. Marketplace Partner appointment bookings are a separate programme,
         currently marked Coming Soon; their planned commission model does not apply to B2B product purchases.
       </p>
-      <a href={NEXORA_B2B_MARKETPLACE_URL} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">
+      <a href={NEXORA_B2B_MARKETPLACE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("marketplace_open", { placement: "b2b_marketplace_page_cta" })} className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">
         Open B2B Beauty Marketplace ↗
       </a>
       <p className="mt-3 text-xs leading-5 text-[#756b7b]">Payment, delivery, returns, dispute resolution and seller-support policies should be reviewed on the live marketplace listing or confirmed in writing before purchase.</p>
@@ -320,7 +322,7 @@ function SalonJobPortalContent() {
         A job listing or application does not guarantee a hire, placement, interview or job outcome. Review the portal's privacy notice and terms before submitting a profile or application;
         this page does not claim a particular applicant-data retention or verification process.
       </p>
-      <a href={NEXORA_SALON_JOB_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">
+      <a href={NEXORA_SALON_JOB_PORTAL_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("job_portal_open", { placement: "salon_job_page_cta" })} className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">
         Open Salon Job Portal ↗
       </a>
     </section>
@@ -356,7 +358,7 @@ function GrowthPartnerNetworkContent() {
         Cash Growth Share is not enabled through the website according to the published programme material.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
-        <a href={NEXORA_GROWTH_PARTNER_NETWORK_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">Open Growth Partner Network ↗</a>
+        <a href={NEXORA_GROWTH_PARTNER_NETWORK_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("growth_partner_open", { placement: "growth_partner_page_cta" })} className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">Open Growth Partner Network ↗</a>
         <a href="/growth-partner-rewards" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d9cce1] px-6 py-3 font-bold text-[#312347]">Read Growth Partner reward details</a>
       </div>
     </section>

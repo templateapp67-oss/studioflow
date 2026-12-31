@@ -46,7 +46,6 @@ const marketplaceSalonPercent = 100 - marketplaceCommissionPercent;
 const freePlan = ENTRY_PLANS[0];
 const branchPlans = planNames("branches");
 const inventoryPlans = planNames("inventory");
-const inventoryReportPlans = planNames("inventory-reports");
 const whatsappApiPlans = planNames("whatsapp-api");
 
 export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
@@ -58,7 +57,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "free-forever",
         question: "What is NEXORA Free Forever?",
-        answer: "NEXORA Free Forever is a separate ₹" + (freePlan.fixedPricePaise / 100) + " entry option for a salon business profile and marketplace listing. It is not the 14-day Standard Trial and it is not the free salon website offer.",
+        answer: "NEXORA Free Forever is an ongoing ₹" + (freePlan.fixedPricePaise / 100) + " plan. " + FREE_FOREVER_SUMMARY + " " + FREE_FOREVER_LIMITATIONS_SUMMARY + " It is separate from the 14-day Standard Trial and the 16-template free salon website offer.",
       },
       {
         id: "free-features",

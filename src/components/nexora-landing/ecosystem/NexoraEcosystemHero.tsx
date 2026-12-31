@@ -97,6 +97,7 @@ export function NexoraEcosystemHero({
   intro,
   primaryLabel,
   primaryHref,
+  onPrimaryActionClick,
   tagNumber = '01',
 }: {
   path: NexoraEcosystemPath;
@@ -104,12 +105,14 @@ export function NexoraEcosystemHero({
   intro: string;
   primaryLabel: string;
   primaryHref: string;
+  onPrimaryActionClick?: () => void;
   /** Section number that takes over the tag as the title lands. */
   tagNumber?: string;
 }) {
   const { label } = NEXORA_ECOSYSTEM_SEO[path];
   const { words, trailing, keepWrapped } = splitTitle(heading);
   const isAbout = path === '/about';
+  const opensExternalPrimary = path === '/b2b-beauty-marketplace' || path === '/salon-job-portal' || path === '/growth-partner-network';
   const { heroRef, copyRef, titleRef, stage } = useNexoraTitleDemote(words.length, !isAbout);
 
   return (
@@ -190,7 +193,7 @@ export function NexoraEcosystemHero({
 
           <div className="nxh-hero__actions nxh-reveal" style={{ '--nxh-reveal-delay': 90 } as CSSProperties}>
             <StarBorderWrap radius={14}>
-              <a className="nxh-btn nxh-btn--primary" href={primaryHref}>
+              <a className="nxh-btn nxh-btn--primary" href={primaryHref} target={opensExternalPrimary ? "_blank" : undefined} rel={opensExternalPrimary ? "noopener noreferrer" : undefined} onClick={onPrimaryActionClick}>
                 {primaryLabel}
                 <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
               </a>

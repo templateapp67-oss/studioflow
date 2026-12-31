@@ -91,7 +91,7 @@ export function NexoraEcosystemSection() {
                     { module_id: item.id, destination_type: item.external ? "external" : "internal" },
                   )}
                 >
-                  Explore {item.title} {item.external ? <ArrowUpRight size={15} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />}
+                  Explore {item.title} <ArrowUpRight size={15} aria-hidden="true" />
                 </a>
               </article>
             );

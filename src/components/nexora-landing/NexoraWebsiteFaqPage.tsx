@@ -9,6 +9,7 @@ import {
 import { NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from "../../lib/publicSeo";
 import { NEXORA_KNOWLEDGE_BASE_URL } from "../../lib/nexoraSupport";
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from "../../lib/whatsappContact";
+import { entryPlanAuthPath } from "../../lib/nexoraPricing";
 import { trackNexoraMarketingEvent } from "../../lib/nexoraFunnelTracking";
 import "./nexoraWebsiteFaq.css";
 
@@ -78,7 +79,7 @@ export function NexoraWebsiteFaqPage() {
           <a href="/customer-app">Customer App</a>
           <a href="/" className="nwf-nav__home">Home</a>
         </nav>
-        <a className="nwf-button nwf-button--primary" href="/login?auth=signup">Start Free <ArrowRight size={16} aria-hidden="true" /></a>
+        <a className="nwf-button nwf-button--primary" href={entryPlanAuthPath("free")} onClick={() => trackNexoraMarketingEvent("free_forever_click", { placement: "faq_header" })}>Start Free Forever <ArrowRight size={16} aria-hidden="true" /></a>
       </header>
 
       <main id="nwf-main">

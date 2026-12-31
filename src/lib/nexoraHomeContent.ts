@@ -76,23 +76,23 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'Staff profiles',
-    description: 'Introduce your team with roles, experience and specialities.',
+    description: 'Staff-management tools are included from Grow. Lite is a single-operator workspace; exact paid-plan seat counts and owner-seat treatment must be confirmed.',
   },
   {
     title: 'Online appointment booking',
     description: 'Let customers request appointments from your website and the customer app.',
   },
   {
-    title: 'Customers and recall',
-    description: 'Keep booking history and contact records with customer consent.',
+    title: 'Customer records and recall',
+    description: 'Customer profiles and booking history are included in paid plans. CRM features start from Grow; recall, retention and loyalty tools start from Standard.',
   },
   {
     title: 'Billing and inventory',
-    description: 'Paid plans provide billing and payments; product stock and inventory tools depend on your selected plan.',
+    description: 'POS billing and payments are included in paid plans. Inventory tracking starts from Grow; inventory reports start from Standard.',
   },
   {
     title: 'WhatsApp updates',
-    description: "Prepare individual WhatsApp messages for human review. Automated or bulk sending depends on your salon's configured provider integration, approved templates and customer consent.",
+    description: "WhatsApp integration starts from Grow. Official WhatsApp Business API is included in Standard and Premium, subject to provider setup, approved templates, applicable message charges and customer consent.",
   },
 ];
 
