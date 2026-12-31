@@ -63,7 +63,7 @@ export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
     links: [
       { label: 'Business benefits', href: '#benefits' },
       { label: 'FAQs', href: '/faq', external: true },
-      { label: 'Salon templates', href: '/', external: true },
+      { label: 'Salon templates', href: '/salon-onboarding#templates', external: true },
       { label: 'B2B Beauty Marketplace', href: '/b2b-beauty-marketplace', external: true },
       { label: 'Salon Job Portal', href: '/salon-job-portal', external: true },
       { label: 'Growth Partner Network', href: '/growth-partner-network', external: true },
