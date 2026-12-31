@@ -11,7 +11,7 @@ export const NEXORA_ABOUT_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'Can I browse free salon website templates?',
     answer:
-      'Yes. All 16 salon website template demos can be previewed for free on the dedicated Salon Website Templates page. Review website publishing conditions there and on the SalonOS Pricing page.',
+      'Yes. Salon website demos can be previewed for free on the dedicated Salon Website Templates page. Review website publishing conditions there and on the SalonOS Pricing page.',
   },
   {
     question: 'Can I download the templates for free?',
