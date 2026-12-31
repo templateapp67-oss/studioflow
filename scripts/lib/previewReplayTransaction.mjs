@@ -1,5 +1,51 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {preparePreviewMigration} from './previewMigrationStatements.mjs';
+
+// The archived payment-order prerequisite contains a later 25%-advance guard
+// that already occupies the same function/trigger names the original receipts
+// migration creates. Only replace that exact bootstrap pair on the empty,
+// isolated Preview, inside the SAME transaction as the original migration.
+const RECEIPTS='20261127143000_studioflow_web_checkout_receipts.sql';
+const records=JSON.parse(readFileSync(new URL('../../docs/integrations/staging-bootstrap-history.json',import.meta.url),'utf8')).migration_records;
+const archive=records.find(r=>r.version==='20261202110156' && r.name==='staging_bootstrap_payment_orders_manual_table');
+const archivedBody=archive?.statements[0].match(/create or replace function studioflow_private\.guard_web_checkout_order\(\)[\s\S]*?as \$function\$([\s\S]*?)\$function\$;/)?.[1];
+assert.ok(archivedBody?.includes('Order does not match the 25%% booking advance checkout'));
+assert.ok(!archivedBody.includes('$archived_checkout_body$'));
+const prepareReceiptsReplacement=`do $preview_checkout$
+declare f oid := to_regprocedure('studioflow_private.guard_web_checkout_order()'); t oid;
+begin
+  lock table public.studioflow_bookings,public.studioflow_payment_orders in access exclusive mode;
+  if exists(select from auth.users) or exists(select from public.studioflow_bookings)
+     or exists(select from public.studioflow_payment_orders) then
+    raise exception 'Preview checkout replacement requires empty Auth/bookings/orders';
+  end if;
+  select oid into t from pg_trigger where tgrelid='public.studioflow_payment_orders'::regclass
+    and tgname='studioflow_guard_web_checkout_order';
+  if f is null and t is null then return; end if;
+  if not exists(select from pg_proc p join pg_language l on l.oid=p.prolang
+      where p.oid=f and p.prosrc=$archived_checkout_body$${archivedBody}$archived_checkout_body$
+        and p.prosecdef and p.proconfig=array['search_path=""']::text[]
+        and p.proowner=(select oid from pg_roles where rolname=current_user)
+        and l.lanname='plpgsql' and p.prorettype='trigger'::regtype)
+     or not exists(select from pg_trigger where oid=t and tgfoid=f and tgtype=7
+        and tgenabled='O' and tgnargs=0 and tgqual is null and not tgisinternal)
+     or (select count(*) from pg_trigger where tgfoid=f)<>1 then
+    raise exception 'Unexpected Preview checkout guard; refusing to replace it';
+  end if;
+  drop trigger studioflow_guard_web_checkout_order on public.studioflow_payment_orders restrict;
+  drop function studioflow_private.guard_web_checkout_order() restrict;
+end $preview_checkout$;`;
+const verifyReceiptsReplacement=`do $preview_checkout_verify$
+begin
+  if not exists(select from pg_trigger t join pg_proc p on p.oid=t.tgfoid
+      where t.tgrelid='public.studioflow_payment_orders'::regclass
+        and t.tgname='studioflow_guard_web_checkout_order' and t.tgtype=7
+        and t.tgenabled='O' and p.oid=to_regprocedure('studioflow_private.guard_web_checkout_order()')
+        and p.prosecdef and position('Order does not match the booking checkout' in p.prosrc)>0) then
+    raise exception 'Original checkout guard was not installed';
+  end if;
+end $preview_checkout_verify$;`;
 
 // A genuine ledger entry is inserted only after the original SQL executes,
 // with the isolation assertion before commit. Canonical source is unchanged.
@@ -47,7 +93,9 @@ export function previewReplayTransaction(client,guardSql) {
         const got=(await client.query('select version from supabase_migrations.schema_migrations order by version')).rows.map(x=>x.version);
         assert.deepEqual(got,expectedPrevious,'Preview migration ledger changed');
         await guard();
+        if(file===RECEIPTS)await single(prepareReceiptsReplacement);
         for(const s of executable)await single(s);
+        if(file===RECEIPTS)await single(verifyReceiptsReplacement);
         await guard();
         await client.query('insert into supabase_migrations.schema_migrations(version,name,statements) values($1,$2,$3::text[])',[version,name,statements]);
       });

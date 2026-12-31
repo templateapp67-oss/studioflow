@@ -126,4 +126,47 @@ assert.equal((await db.query("select column_default from information_schema.colu
 console.log('PASS: #3022 missing legacy column reproduced; archived columns permit original domain RLS and privacy migrations with genuine ledger, no anonymous owner ID and fail-closed defaults.');
 
 
+// Hosted #3024: the earlier archived payment table installed the later
+// advance guard; the original receipts migration must replace the exact
+// bootstrap function/trigger pair atomically, never a different guard.
+await db.exec(`
+alter table public.studioflow_bookings add column id uuid primary key default gen_random_uuid(),
+  add column customer_id uuid, add column status text, add column hold_expires_at timestamptz,
+  add column starts_at timestamptz, add column ends_at timestamptz;
+`);
+const paymentArchive=records.find(r=>r.version==='20261202110156').statements[0];
+await replay.prerequisite(paymentArchive,'fixture archived payment order table');
+const receipt='20261127143000_studioflow_web_checkout_receipts.sql';
+const receiptSql=readFileSync('supabase/migrations/'+receipt,'utf8');
+const beforeReceipt=['20261121120000','20261121130000'];
+const body=async()=> (await db.query("select prosrc from pg_proc where oid='studioflow_private.guard_web_checkout_order()'::regprocedure")).rows[0].prosrc;
+const originalBody=await body();
+assert.match(originalBody,/25%% booking advance checkout/);
+// Hosted error reproduced by running the *unmodified* receipt SQL directly.
+await db.exec('begin');
+try{await assert.rejects(db.exec(receiptSql),e=>e.code==='42723');}
+finally{await db.exec('rollback');}
+assert.equal(await body(),originalBody);
+await db.exec("insert into public.studioflow_bookings(owner_id) values('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')");
+await assert.rejects(replay.apply(receipt,receiptSql,beforeReceipt),/requires empty Auth\/bookings\/orders/);
+await db.exec('delete from public.studioflow_bookings');
+assert.equal(await body(),originalBody);
+// A different function body must never be dropped, even inside this fixture.
+await db.exec(paymentArchive.match(/create or replace function studioflow_private\.guard_web_checkout_order\(\)[\s\S]*?\$function\$;/g).find(x=>x.includes('25%%')).replace('25%%','26%%'));
+const changedBody=await body();
+assert.notEqual(changedBody,originalBody);
+await assert.rejects(replay.apply(receipt,receiptSql,beforeReceipt),/Unexpected Preview checkout guard/);
+assert.equal(await body(),changedBody);
+await db.exec(paymentArchive);
+await assert.rejects(replay.apply(receipt,receiptSql+'\nselect nonexistent_function();',beforeReceipt));
+assert.equal(await body(),originalBody,'canonical failure must restore the archived guard');
+assert.deepEqual((await db.query('select version from supabase_migrations.schema_migrations order by version')).rows.map(r=>r.version),beforeReceipt);
+await replay.apply(receipt,receiptSql,beforeReceipt);
+assert.match(await body(),/Order does not match the booking checkout/);
+assert.equal((await db.query("select count(*)::int n from pg_trigger where tgrelid='public.studioflow_payment_orders'::regclass and tgname='studioflow_guard_web_checkout_order' and tgenabled='O'")).rows[0].n,1);
+assert.deepEqual((await db.query('select version from supabase_migrations.schema_migrations order by version')).rows.map(r=>r.version),[...beforeReceipt,'20261127143000']);
+assert.equal((await db.query("select count(*)::int n from public.studioflow_booking_receipts")).rows[0].n,0);
+console.log('PASS: #3024 exact duplicate reproduced; only known archived guard is replaced with original canonical migration in one transaction; occupied/unexpected state rejected, rollback preserves guard.');
+
+
 await db.close();
