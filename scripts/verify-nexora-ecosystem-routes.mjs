@@ -363,7 +363,7 @@ for (const category of NEXORA_CATEGORIES) {
   assert.ok(phase2TemplatesSource.includes('NEXORA_CATEGORIES.map') && phase2TemplatesSource.includes('category.categoryName'), 'Templates page renders category ' + category.categoryName + ' from the canonical catalogue');
   assert.ok(phase2TemplatesSource.includes('category.categoryDescription'), 'Templates page uses catalogue category descriptions');
 }
-assert.ok(templatesSource.includes('meta?.bestFor') && templatesSource.includes('meta?.shortDescription'), 'Every template card can explain its intended salon type and design');
+assert.ok(phase2TemplatesSource.includes('meta?.bestFor') && phase2TemplatesSource.includes('meta?.shortDescription'), 'Every template card can explain its intended salon type and design');
 assert.ok(websiteOfferSource.includes('separate from the Free Forever SalonOS software plan'), 'Free salon website offer is clearly separate from Free Forever');
 assert.ok(websiteOfferSource.includes('Custom Domain Connection from Grow') && websiteOfferSource.includes('not a source-code download'), 'Free website publishing, domain and source-code boundaries are explained');
 assert.ok(aboutModules.includes('NEXORA SalonOS') && aboutModules.includes('NEXORA Customer Web App') && aboutModules.includes('Growth Partner Network'), 'About exposes separate live ecosystem modules');
@@ -408,6 +408,14 @@ assert.ok(
 /* The consolidated /faq route has its own metadata, visible content, schema, server handler and sitemap entry. */
 const homepageDocument = readFileSync('dist/index.html', 'utf8');
 const templatesDocument = readFileSync('dist/salon-onboarding/index.html', 'utf8');
+for (const category of NEXORA_CATEGORIES) {
+  assert.ok(templatesDocument.includes(escapeRenderedText(category.categoryName)), 'Built templates page renders category ' + category.categoryName);
+}
+for (const template of NEXORA_TEMPLATE_META) {
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.displayName)), 'Built templates page renders template ' + template.displayName);
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.bestFor)), 'Built template card renders its intended salon type for ' + template.templateId);
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.shortDescription)), 'Built template card renders its description for ' + template.templateId);
+}
 const homepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
 const templatesSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
 const templateCatalogueSource = readFileSync('src/lib/nexoraTemplateCatalogue.ts', 'utf8');
