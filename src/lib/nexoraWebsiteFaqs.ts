@@ -2,7 +2,6 @@ import {
   ENTRY_PLANS,
   FEATURE_PLAN_ENTITLEMENTS,
   MARKETPLACE_COMMISSION_MODEL,
-  PENDING_COMMERCIAL_DECISIONS,
   PRICING_PLANS,
   SUBSCRIPTION_COMMISSION_BPS,
   TRIAL_POLICY,
@@ -43,7 +42,6 @@ const directCommissionPercent = SUBSCRIPTION_COMMISSION_BPS / 100;
 const marketplaceCommissionPercent = MARKETPLACE_COMMISSION_MODEL.commissionBps / 100;
 const marketplaceSalonPercent = 100 - marketplaceCommissionPercent;
 const freePlan = ENTRY_PLANS[0];
-const branchTermsPending = PENDING_COMMERCIAL_DECISIONS.some((item) => item.featureId === "branches");
 const branchPlans = planNames("branches");
 const inventoryPlans = planNames("inventory");
 const inventoryReportPlans = planNames("inventory-reports");

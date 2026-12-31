@@ -59,7 +59,7 @@ import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
 import type { CheckoutErrorDetails } from '../OwnerPlanBilling';
-import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
+import { trackNexoraFunnel, trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 import './nexoraCommercePricing.css';
 
@@ -87,6 +87,7 @@ const PRICING_FOOTER_NAV = [
       { label: 'Subscription plans', href: '#pricing' },
       { label: 'Compare plans', href: '#comparison' },
       { label: 'Pricing FAQs', href: '#faq' },
+      { label: 'All NEXORA FAQs', href: '/faq', external: true },
     ] as LandingNavLink[],
   },
   {
@@ -224,6 +225,7 @@ function PricingLandingDocument({
   const [showBillingHistory, setShowBillingHistory] = useState(false);
 
   useEffect(() => {
+    trackNexoraMarketingEvent('pricing_plan_view', { page_path: '/pricing' });
     const canonicalUrl = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.canonicalPath}`;
     const ogImage = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.ogImagePath}`;
     document.title = NEXORA_PRICING_SEO.title;
@@ -321,7 +323,7 @@ function PricingLandingDocument({
             <div className="nx-commerce-hero__grid">
               <div>
                 <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-                <p>Compare GST-inclusive monthly and yearly prices, included tools and team seats before you choose.</p>
+                <p>Compare GST-inclusive monthly and yearly prices and check the features included in each plan before you choose.</p>
                 <div className="sl-hero__actions">
                   <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
                   <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
@@ -330,7 +332,7 @@ function PricingLandingDocument({
               <aside className="nx-commerce-hero__note" aria-label="Billing at a glance">
                 <h2>Billing at a glance</h2>
                 <p>Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
-                <a className="sl-qr-commission-link" href="#qr-commission">See the 10% partner QR commission and 90% salon share</a>
+                <a className="sl-qr-commission-link" href="#qr-commission">Marketplace Partner booking model — Coming Soon (planned 10% / 90%)</a>
                 <a href="/why-nexora">See Why Nexora Is Different</a>
               </aside>
             </div>
@@ -661,6 +663,7 @@ export function NexoraPricingLandingPage() {
     clearSubscriptionConfirmation();
     setSelectingPlanId(plan.id);
     const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
+    trackNexoraMarketingEvent('pricing_plan_select', { plan_id: plan.id, billing_period: interval });
     trackNexoraFunnel('plan_selection', {
       plan_id: plan.id,
       plan_name: plan.name,

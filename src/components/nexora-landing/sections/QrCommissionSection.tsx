@@ -1,12 +1,13 @@
-import { CalendarDays, ClipboardList, Landmark } from 'lucide-react';
+import { CalendarDays, Info } from 'lucide-react';
 import { GROWTH_PARTNER_EARNINGS_PATH } from '../../../lib/nexoraGrowthPartnerFaqs';
-import { MARKETPLACE_COMMISSION_MODEL } from '../../../lib/nexoraPricing';
+import { MARKETPLACE_COMMISSION_MODEL, SUBSCRIPTION_COMMISSION_BPS } from '../../../lib/nexoraPricing';
 import './qrCommissionSection.css';
 
 const commissionPercent = MARKETPLACE_COMMISSION_MODEL.commissionBps / 100;
 const salonPercent = 100 - commissionPercent;
+const directBookingCommissionPercent = SUBSCRIPTION_COMMISSION_BPS / 100;
 const dailyMinimum = 1000;
-const dailyTotals = [1250, 800];
+
 const rupees = new Intl.NumberFormat('en-IN', {
   style: 'currency',
   currency: 'INR',
@@ -19,18 +20,28 @@ export function QrCommissionSection() {
       <div className="sl-container">
         <div className="sl-qr-commission__hero">
           <div className="sl-qr-commission__intro">
-            <p className="sl-eyebrow">PARTNER DESK / QR PAYMENTS</p>
-            <h2 id="sl-qr-commission-title">{commissionPercent}% Nexora commission. {salonPercent}% salon share.</h2>
-            <p>For eligible partner desk or QR payments, Nexora’s fixed share is {commissionPercent}% and the salon’s share is {salonPercent}% before fees, applicable taxes and settlement adjustments.</p>
-            <p>Direct bookings on paid SalonOS subscription plans carry 0% Nexora booking commission.</p>
+            <p className="sl-eyebrow">MARKETPLACE PARTNER BOOKINGS · COMING SOON</p>
+            <h2 id="sl-qr-commission-title">{commissionPercent}% NEXORA commission. {salonPercent}% salon share.</h2>
+            <p>
+              This planned split applies only to eligible bookings made through the separate Marketplace Partner booking programme.
+              The salon share is calculated before applicable fees, taxes and settlement adjustments.
+            </p>
+            <p>
+              Direct bookings under paid SalonOS subscription plans carry {directBookingCommissionPercent}% NEXORA booking commission,
+              subject to the current subscription terms.
+            </p>
             <div className="sl-qr-commission__split" aria-hidden="true">
               <span style={{ flexGrow: salonPercent }} />
               <span style={{ flexGrow: commissionPercent }} />
             </div>
             <div className="sl-qr-commission__legend" aria-hidden="true">
               <span>{salonPercent}% Salon</span>
-              <span>{commissionPercent}% Nexora</span>
+              <span>{commissionPercent}% NEXORA</span>
             </div>
+            <p className="sl-qr-commission__note">
+              Enrollment is currently unavailable and marked Coming Soon. The B2B Beauty Marketplace is a separate operational module;
+              its operation does not mean Marketplace Partner booking enrollment is open.
+            </p>
           </div>
           <img
             src="/nexora-partner-desk-qr.webp"
@@ -42,49 +53,42 @@ export function QrCommissionSection() {
           />
         </div>
 
-        <h3>What counts as a qualifying day?</h3>
-        <p className="sl-qr-commission__description">
-          For Growth Partner milestones, a verified outlet passes the day when eligible settled QR payments total at least {rupees.format(dailyMinimum)} after refunds. The {commissionPercent}% commission applies to eligible settled volume on both qualifying and non-qualifying days.
-        </p>
+        <h3>Keep the two booking models separate</h3>
         <div className="sl-qr-commission__examples">
-          {dailyTotals.map((total) => {
-            const commission = total * commissionPercent / 100;
-            const passed = total >= dailyMinimum;
-            return (
-              <article className="sl-qr-commission__card" key={total}>
-                <div className="sl-qr-commission__example-heading">
-                  <h4>{rupees.format(total)} QR volume</h4>
-                  <p className={passed ? 'is-passed' : 'is-below'}>{passed ? 'Passed' : 'Not Passed'}</p>
-                </div>
-                <dl>
-                  <div><dt>Nexora commission ({commissionPercent}%)</dt><dd>{rupees.format(commission)}</dd></div>
-                  <div><dt>Salon share ({salonPercent}%)</dt><dd>{rupees.format(total - commission)}</dd></div>
-                </dl>
-              </article>
-            );
-          })}
+          <article className="sl-qr-commission__card">
+            <div className="sl-qr-commission__example-heading">
+              <h4>Paid SalonOS direct bookings</h4>
+              <p className="is-passed">{directBookingCommissionPercent}% commission</p>
+            </div>
+            <p>Bookings received directly through the salon’s own booking channels under a paid subscription do not attract NEXORA booking commission under the current subscription model.</p>
+          </article>
+          <article className="sl-qr-commission__card">
+            <div className="sl-qr-commission__example-heading">
+              <h4>Eligible Marketplace Partner bookings</h4>
+              <p className="is-below">{commissionPercent}% / {salonPercent}% planned split</p>
+            </div>
+            <p>This model applies only to the Marketplace Partner booking flow, if and when enrollment opens. It does not apply to every appointment or to B2B product purchases.</p>
+          </article>
         </div>
-        <p className="sl-qr-commission__note">Examples assume settled payments with no refunds. Salon shares are shown before fees, applicable taxes and other adjustments.</p>
 
-        <h3>Qualification, settlement and TDS</h3>
+        <h3>Growth Partner qualification is a different programme</h3>
+        <p className="sl-qr-commission__description">
+          The published programme material describes a qualifying day as at least {rupees.format(dailyMinimum)} in eligible settled QR collections after refunds.
+          The condition is assessed across 15 consecutive qualifying days. That QR activity rule is separate from the Marketplace Partner 10% / 90% booking split.
+        </p>
         <ul className="sl-qr-commission__details">
           <li className="sl-qr-commission__card">
             <CalendarDays size={22} aria-hidden="true" />
-            <h4>15 consecutive days</h4>
-            <p>An outlet qualifies toward Growth Partner milestones after 15 qualifying days in a row. An approved reward claim has a separate processing window on days 16–30.</p>
+            <h4>Daily qualifying activity</h4>
+            <p>Use genuine eligible settled collections after refunds. Additional verification, attribution and reward conditions apply under the current Growth Partner programme terms.</p>
           </li>
           <li className="sl-qr-commission__card">
-            <Landmark size={22} aria-hidden="true" />
-            <h4>Settlement and reconciliation</h4>
-            <p>See the Marketplace Partner agreement for the planned 10:00 PM IST payout cutoff, settlement rules and bank credit timing.</p>
-          </li>
-          <li className="sl-qr-commission__card">
-            <ClipboardList size={22} aria-hidden="true" />
-            <h4>Tax deductions</h4>
-            <p>Any applicable tax deducted at source (TDS) is separate from the {commissionPercent}% Nexora commission. E-commerce and contractor payments follow the tax rules that apply to each payment.</p>
+            <Info size={22} aria-hidden="true" />
+            <h4>Confirm current written terms</h4>
+            <p>Reward eligibility, reversals, claim processing and any tax treatment must follow the current programme rules. Do not assume that registration or QR volume alone guarantees a reward.</p>
           </li>
         </ul>
-        <p><a className="sl-qr-commission-link" href="#entry-marketplace_partner">Read the Marketplace Partner agreement</a></p>
+        <p><a className="sl-qr-commission-link" href="#entry-marketplace_partner">Marketplace Partner — Coming Soon</a></p>
         <p><a className="sl-qr-commission-link" href={GROWTH_PARTNER_EARNINGS_PATH}>How Growth Partner earnings are calculated</a></p>
       </div>
     </section>
