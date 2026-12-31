@@ -1,5 +1,4 @@
-import { FEATURE_CATEGORIES, PRICING_PLANS, type FeatureItem } from './nexoraPricing';
-import { NEXORA_TEMPLATE_META } from './nexoraTemplateCatalogue';
+import { FEATURE_CATEGORIES, PRICING_PLANS, TRIAL_POLICY, type FeatureItem } from './nexoraPricing';
 import { nexoraBreadcrumbListSchema, nexoraBreadcrumbsForPath } from './nexoraBreadcrumbs';
 import { nexoraOrganizationSchema } from './nexoraOrganization';
 import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData';
@@ -87,17 +86,16 @@ export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
 
 /** Factual, repository-backed overview numbers; deliberately no ROI or testimonial claims. */
 export const NEXORA_OVERVIEW_FACTS = [
-  { value: String(NEXORA_TEMPLATE_META.length), label: 'salon website templates' },
-  { value: '15', label: 'salon and beauty categories' },
   { value: '79+', label: 'service options for salon catalogues' },
-  { value: '4', label: 'subscription plan tiers' },
+  { value: String(PRICING_PLANS.length), label: 'paid subscription tiers' },
+  { value: String(TRIAL_POLICY.days), label: 'days in the Standard trial' },
 ] as const;
 
 export const NEXORA_LANDING_COPY = {
   heroEyebrow: 'SALON MANAGEMENT SOFTWARE',
   heroTitle: 'The core salon-management product in the NEXORA beauty-business ecosystem',
   heroDescription:
-    'NEXORA is a connected beauty-business ecosystem, with SalonOS as its core salon-management product. Manage supported appointments, customers, staff and billing, while customers use the separate booking experience and salons explore website templates and additional ecosystem modules.',
+    'NEXORA is a connected beauty-business ecosystem, with SalonOS as its core salon-management product. Manage supported appointments, customers, staff and billing, while customers use the separate booking experience and salons access website setup and additional ecosystem modules.',
   heroPrimary: 'Create My Salon Website',
   heroSecondary: 'Explore Features',
   heroNote: 'Illustrative interface preview — no live salon data is shown.',
@@ -439,7 +437,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'Which types of businesses can use it?',
     answer:
-      'Nexora SalonOS is designed for salons and beauty parlours, barbershops, spas and wellness centres, nail studios, tattoo studios, skin and beauty clinics, and multi-location salon businesses. You choose the business type and template when you set up your workspace.',
+      'Nexora SalonOS is designed for salons and beauty parlours, barbershops, spas and wellness centres, nail studios, tattoo studios, skin and beauty clinics, and multi-location salon businesses. Choose your business type and add your salon information in the owner workspace. Visit the dedicated Salon Website Templates page to review design options.',
   },
   {
     question: 'How can I get started?',
@@ -474,7 +472,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'Does Nexora support online bookings?',
     answer:
-      'Customers can choose services and an available time, provide booking details and submit an appointment through a published salon website. The owner workspace manages the booking, and the status is confirmed only after the server-side booking/payment flow returns a confirmed result. Template previews do not create real bookings or payments.',
+      'Customers can choose services and an available time, provide booking details and submit an appointment through a published salon website. The owner workspace manages the booking, and the status is confirmed only after the server-side booking/payment flow returns a confirmed result. Website previews do not create real bookings or payments.',
   },
   {
     question: 'Can I manage products and billing?',
@@ -546,7 +544,7 @@ export const NEXORA_LANDING_DISCLOSURES = [
 export const NEXORA_LANDING_SEO = {
   title: 'Salon Management Software & POS for Salons | NEXORA',
   description:
-    'Explore NEXORA’s beauty-business ecosystem, with SalonOS at its core. Compare salon management software, online booking, 16 website templates and customer-facing experiences for salons and beauty businesses in India.',
+    'Explore NEXORA’s beauty-business ecosystem, with SalonOS at its core. Compare salon management software, online booking, customer-facing experiences and supported business modules for salons and beauty businesses in India.',
   canonicalPath: '/salon-os',
   ogImagePath: '/nexora-homepage-og.jpg',
   themeColor: '#FF2323',
