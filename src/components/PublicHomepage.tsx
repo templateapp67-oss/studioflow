@@ -298,7 +298,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               id="straight-answers-title"
               eyebrow="Straight answers"
               title="What NEXORA SalonOS is, what it costs and how fast you can publish"
-              description="What is included, how pricing works and how to choose or publish a template."
+              description="What is included, how pricing works and what you can manage after publishing."
             />
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               {NEXORA_HOME_ANSWERS.map((entry) => (
@@ -316,7 +316,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <SectionHeading
               id="how-it-works-title"
-              eyebrow="From template to live website"
+              eyebrow="Your website launch, step by step"
               title="How it works"
               description="Three steps between your salon and a published website. No designer, no developer and no plugin setup."
               tone="dark"
@@ -345,7 +345,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 id="home-faq-title"
                 eyebrow="FAQ · Questions salon owners ask"
                 title="Frequently asked questions"
-                description="Answers about templates, pricing, customisation and what you can manage after publishing."
+                description="Answers about pricing, website setup and what you can manage after publishing."
               />
               <StarBorderWrap radius={12} className="mt-5"><a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_faq', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL}</a></StarBorderWrap>
             </div>
