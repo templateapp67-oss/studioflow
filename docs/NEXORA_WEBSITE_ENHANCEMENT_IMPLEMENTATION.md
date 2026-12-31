@@ -4,7 +4,7 @@ PRD: NEXORA_Website_Enhancement_PRD.md (1,292 lines; 17 sections)
 Repository: templateapp67-oss/studioflow
 Working branch: feat/nexora-website-enhancement-20261231
 Baseline: main at 723725b2ffe18dba09b29b09b58971cf84ba07e6
-Last recorded working commit: ccacacb7d451a8b400c8c1dd36b13aa1516fcffe
+Last recorded working commit: 3393d5daa4be2c83acb3643185cd91744ae4e28f
 Record date: 2026-12-31
 Execution boundary: website content, UX, public document routing, SEO, public analytics and preview-test coverage only. No production database, billing, payment, booking, OTP authentication, AI-agent, commission/reward calculation, secrets, or deployment changes.
 
@@ -103,7 +103,7 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Check | Result | Evidence / reason |
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
-| Working branch | PASS | Dedicated feature branch; based on main; 18 commits ahead and zero behind at the latest recorded check. Compare against main showed 35 changed files. |
+| Working branch | PASS | Dedicated feature branch; based on main; 20 commits ahead and zero behind at the latest recorded check. Compare against main showed 35 changed files. |
 | Source-level route review | PARTIAL | Inspected router render dispatch, metadata, sitemap, reserved slugs, prerender loop, Cloudflare/Express document routes and Worker preview smoke paths. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | 54 question entries and eight category definitions are present in the source. |
 | Pricing source review | PARTIAL | Compared display copy with pricing and entitlement constants and read-only trial/Free subscription source. Runtime rendering/checkout was not tested. |

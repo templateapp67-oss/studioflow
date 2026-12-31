@@ -12,7 +12,7 @@ import { build } from 'esbuild';
  * canonical shared by three pages, none of them in the sitemap.
  *
  * The suite asserts the emitted artefacts — not the source — so it fails if the
- * prerenderer, the deployment rewrites or the sitemap ever stop agreeing:
+ * prerenderer, the Cloudflare/Express document handlers or the sitemap ever stop agreeing:
  *   1. each route ships its own document with a unique head;
  *   2. the document contains that route's copy and no sibling's copy;
  *   3. the structured data describes the same URL as the canonical;
@@ -316,7 +316,7 @@ assert.ok(
   'The client head reads the shared metadata source instead of duplicating route copy',
 );
 
-/* The consolidated /faq route has its own metadata, visible content, schema, rewrite and sitemap entry. */
+/* The consolidated /faq route has its own metadata, visible content, schema, server handler and sitemap entry. */
 const faqDocument = readFileSync('dist/faq/index.html', 'utf8');
 assert.equal(titleOf(faqDocument), NEXORA_WEBSITE_FAQ_SEO.title, 'FAQ page has its own title');
 assert.equal(attribute(faqDocument, 'description'), NEXORA_WEBSITE_FAQ_SEO.description, 'FAQ page has its own meta description');
