@@ -1,5 +1,6 @@
 import type { Request as ExpressRequest, RequestHandler, Response as ExpressResponse } from 'express';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { hasSensitiveAuthParameters } from '../src/lib/authResponseSafety.js';
 
 export interface WorkerAssetsBinding {
   fetch: (request: globalThis.Request) => Promise<globalThis.Response>;
@@ -12,6 +13,12 @@ const FORWARDED_HEADERS = [
   'range',
 ] as const;
 
+// ASSETS is a static-file binding. Do not forward redirect, cookie, auth or
+// upstream tracing headers to the public Express response.
+const SAFE_RESPONSE_HEADERS = new Set([
+  'content-type', 'content-length', 'content-encoding', 'content-range',
+  'accept-ranges', 'etag', 'last-modified', 'cache-control', 'expires', 'vary',
+]);
 // Some Wrangler/asset runtime versions still canonicalize document URLs even
 // with html_handling set to none. Resolve only equivalent HTML paths inside
 // the ASSETS binding; never follow an external or unrelated redirect.
@@ -69,12 +76,24 @@ async function serveAsset(
   }
   if (response.status === 404) return false;
 
+  // A redirect that was not safely chased must never become a public
+  // Location header (or a publicly cached redirect) at the application origin.
+  if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+    await response.body?.cancel();
+    res.status(502);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end();
+    return true;
+  }
+
+  const sensitive = hasSensitiveAuthParameters(incomingUrl.search);
   res.status(response.status);
   response.headers.forEach((value, name) => {
-    if (!['connection', 'transfer-encoding'].includes(name.toLowerCase())) {
-      res.setHeader(name, value);
-    }
+    const header = name.toLowerCase();
+    if (!SAFE_RESPONSE_HEADERS.has(header)) return;
+    res.setHeader(name, header === 'cache-control' && sensitive ? 'no-store' : value);
   });
+  if (sensitive) res.setHeader('Cache-Control', 'no-store');
 
   if (method === 'HEAD' || response.status === 204 || response.status === 304 || !response.body) {
     res.end();

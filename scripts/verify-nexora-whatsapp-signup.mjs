@@ -190,7 +190,14 @@ const document = {
 };
 const sdk = {
   init: (options) => { assert.equal(options.appId, appId); },
-  login: (callback, options) => { login = callback; assert.equal(options.extras.version, 'v5'); assert.equal(options.config_id, configId); },
+  login: (callback, options) => {
+    login = callback;
+    assert.equal(options.extras.version, 'v5');
+    assert.equal(options.config_id, configId);
+    assert.equal(typeof options.state, 'string');
+    assert.equal(createHash('sha256').update(options.state).digest('hex'), server.states.at(-1).state_hash,
+      'the browser sends the exact server-prepared state to Meta');
+  },
 };
 const supabase = { functions: { invoke(name, { body }) {
   assert.equal(name, 'nexora-whatsapp-connect');
@@ -202,8 +209,14 @@ const supabase = { functions: { invoke(name, { body }) {
 } } };
 const foldSend = evaluate('src/components/FoldSend.tsx',
   { React, useEffect, useRef, useState, Check, RotateCcw, Send, setTimeout, clearTimeout }, '({ FoldSend, useFoldSend })');
-const Panel = evaluate('src/components/NexoraWhatsAppPanel.tsx',
-  { React, useCallback, useEffect, useRef, useState, FunctionsHttpError, window, document, supabase, ...foldSend }, 'NexoraWhatsAppPanel');
+const panelModule = evaluate('src/components/NexoraWhatsAppPanel.tsx',
+  { React, useCallback, useEffect, useRef, useState, FunctionsHttpError, window, document, supabase, ...foldSend }, '({ NexoraWhatsAppPanel, metaSignupStateMatches })');
+const Panel = panelModule.NexoraWhatsAppPanel;
+const stateMatches = panelModule.metaSignupStateMatches;
+assert.equal(stateMatches('prepared-state', undefined), true, 'documented code-only callbacks retain the server-state fallback');
+assert.equal(stateMatches('prepared-state', 'prepared-state'), true);
+assert.equal(stateMatches('prepared-state', 'other-state'), false, 'a mismatched returned state is rejected');
+assert.equal(stateMatches('prepared-state', null), false);
 let view;
 await act(async () => { view = create(React.createElement(Panel)); });
 const button = (label) => view.root.findAllByType('button').find((node) => node.props.children === label);
@@ -279,4 +292,4 @@ const decrypt = evaluate('supabase/functions/nexora-whatsapp-webhook/index.ts', 
 assert.equal(await decrypt(server.db, connection), token, 'webhook decrypts the onboarding token with a Base64URL Vault key');
 assert.equal(await decrypt({ rpc: async () => ({ data: Buffer.from(key, 'base64url').toString('base64') }) }, connection), token);
 await act(async () => view.unmount());
-console.log('PASS: owner panel SDK retry, synchronous Meta popup, standard/coexistence onboarding, authorization guards, encrypted token round-trip and webhook subscription. All Meta/DB interactions were local fixtures.');
+console.log('PASS: owner panel SDK retry, synchronous Meta popup with prepared-state assertion, code-only/state-match handling, standard/coexistence onboarding, authorization guards, encrypted token round-trip and webhook subscription. All Meta/DB interactions were local fixtures.');

@@ -10,7 +10,8 @@ import {MENS_LOYALTY,MENS_STAFF} from './lib/keshkraft';
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { useAuthSession } from './lib/useAuthSession';
-import { appendAuthErrorParams, clearOAuthIntent, consumeOAuthCallbackForwarded, hasAuthCallbackFragment, hasAuthCallbackQuery, hasAuthErrorParams, hasOAuthExchangeParams, markOAuthCallbackForwarded, readAuthUrlError, readOAuthIntent } from './lib/authEntry';
+import { applyAuthCallbackScrub, clearCapturedAuthCallbackContext, clearOAuthIntent, consumeOAuthCallbackForwarded, hasAuthCallbackFragment, hasAuthCallbackQuery, hasAuthErrorParams, hasOAuthExchangeParams, markOAuthCallbackForwarded, readAuthUrlError, readOAuthIntent } from './lib/authEntry';
+import { cleanCurrentAuthUrl, safeAuthNavigationTarget } from './lib/authNavigation';
 import { PRICING_PLANS, pricingResumePath } from './lib/nexoraPricing';
 import { trackNexoraFunnel } from './lib/nexoraFunnelTracking';
 import { metadataRole, OWNER_DASHBOARD_PATH, ownerDestination, ownerEntryView, readOwnerSiteState, readOwnerWebsite, readOwnerWebsiteSlug, roleMetadata } from './lib/authRole';
@@ -182,13 +183,20 @@ async function markOwnerOnboardingComplete(userId:string):Promise<void>{
  */
 function clearReferralAuthQueryParams(){
  if(typeof window==='undefined')return;
- const url=new URL(window.location.href);
+ const current=new URL(window.location.href);
+ // Do not remove an active exchange before Auth JS has consumed it. Once the
+ // session is ready, the post-auth effect below performs the credential scrub.
+ const activeExchange=hasOAuthExchangeParams(current.search,current.hash);
+ const url=new URL(activeExchange?current.href:cleanCurrentAuthUrl(current.href,{pathname:current.pathname}));
  const authMode=url.searchParams.get('auth');
  const preserveAuthMode=authMode==='signin'||authMode==='signup'||authMode==='forgot';
- if(!url.searchParams.has('ref')&&(!url.searchParams.has('auth')||preserveAuthMode))return;
+ const removeReferral=url.searchParams.has('ref');
+ const removeMode=!preserveAuthMode&&url.searchParams.has('auth');
+ if(!removeReferral&&!removeMode&&url.href===current.href)return;
  url.searchParams.delete('ref');
  if(!preserveAuthMode)url.searchParams.delete('auth');
- window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
+ const target=activeExchange?`${url.pathname}${url.search}${url.hash}`:safeAuthNavigationTarget(url.pathname+url.search+url.hash,{pathname:url.pathname})||'/';
+ window.history.replaceState(window.history.state,'',target);
 }
 function Application() {
  const [,setLocationTick]=useState(0);
@@ -229,6 +237,13 @@ function Application() {
  const pricingBilling=pricingParams.get('billing_interval')==='monthly'?'monthly':'annual';
  const onRecovery=useCallback(()=>{try{sessionStorage.setItem('studioflow_recovery','1');}catch{}setRecovery(true);},[]);
  const {session,ready:authReady,error:authError,mfa,retryMfa,retrySession}=useAuthSession(onRecovery);
+ useEffect(()=>{
+  if(!authReady||typeof window==='undefined'||!window.location?.href||typeof window.history?.replaceState!=='function')return;
+  applyAuthCallbackScrub();
+  const current=new URL(window.location.href);
+  const cleaned=cleanCurrentAuthUrl(current.href,{pathname:current.pathname});
+  if(cleaned!==current.href)window.history.replaceState(window.history.state,'',cleaned);
+ },[authReady]);
  const resumeWorkspaceEntry=publicHomeRoute&&Boolean(session?.user.id)&&metadataRole(session?.user.user_metadata)!=='customer';
  const pricingRedirectTarget=session&&!recovery&&pricingPlan?pricingResumePath({planId:pricingPlan.id,billingInterval:pricingBilling}):'';
  // Google owner sign-in returning to a plain platform /login, /sign-in or /sign-up callback
@@ -252,7 +267,10 @@ function Application() {
    if(intent.path!=='/'){
     const hasErrors=hasAuthErrorParams(location.search,location.hash);
     if(!hasErrors&&hasOAuthExchangeParams(location.search,location.hash))markOAuthCallbackForwarded();
-    const nextTarget=!session&&hasErrors?appendAuthErrorParams(intent.path,location.search,location.hash):intent.path;
+    // Never copy provider errors or exchange credentials into the destination.
+    // The validated intent path may retain unrelated routing parameters only.
+    const nextTarget=safeAuthNavigationTarget(intent.path,{pathname:'/'})||'/';
+    clearCapturedAuthCallbackContext();
     location.replace(nextTarget);
     return;
    }
@@ -271,7 +289,7 @@ function Application() {
   if(!authReady||oauthIntentPending||!pricingRedirectTarget||awaitingGoogleSignupProfile||googleOAuthStatus==='processing'||googleOAuthStatus==='incomplete'||googleOAuthStatus==='error')return;
   clearGoogleOAuthIntent();
   clearOAuthIntent();
-  location.replace(pricingRedirectTarget);
+  location.replace(safeAuthNavigationTarget(pricingRedirectTarget,{pathname:'/'})||'/');
  },[authReady,oauthIntentPending,pricingRedirectTarget,oauthCallbackReturn,session?.user?.id,pendingGoogleIntent?.mode,pendingGoogleIntent?.role,googleOAuthStatus]);
  useEffect(()=>{
   if(!authReady||oauthIntentPending||!ownerSignInRedirectTarget||!session)return;
@@ -282,7 +300,7 @@ function Application() {
    if(!active)return;
    clearGoogleOAuthIntent();
    clearOAuthIntent();
-   location.replace(ownerDestination(state));
+   location.replace(safeAuthNavigationTarget(ownerDestination(state),{pathname:'/'})||'/');
   });
   return()=>{active=false;};
  },[authReady,oauthIntentPending,ownerSignInRedirectTarget,session?.user?.id]);
@@ -501,7 +519,7 @@ function Application() {
  const urlAuthError=readAuthUrlError(location.search,location.hash);
  if(!session)return authEntry?<>{authError&&authError!==urlAuthError&&<p role="alert" className="p-4">{authError}</p>}<AuthPage initialMode={authModeForPath(location.pathname)||undefined} /></>:<PublicHomepage />;
  if(customer)return <CustomerBookings session={session} />;
- if(error)return <main className="p-8"><h1 className="text-2xl font-bold">Account could not load</h1><p role="alert" className="my-4">{error.includes('database') || error.includes('connection') ? 'There was a database connection issue. Please check your internet or try again later.' : error}</p><button className="primary-action" onClick={()=>setRetry(r=>r+1)}>Retry</button><button className="secondary-action ml-3" onClick={()=>void supabase.auth.signOut({scope:'local'})}>Sign out</button><button className="secondary-action ml-3" onClick={()=>{localStorage.removeItem('studioflow_pending_ref');const url=new URL(location.href);url.searchParams.delete('ref');history.replaceState(null,'',url);setSkipReferral(true);setRetry(r=>r+1);}}>Continue without pending referral</button></main>;
+ if(error)return <main className="p-8"><h1 className="text-2xl font-bold">Account could not load</h1><p role="alert" className="my-4">{error.includes('database') || error.includes('connection') ? 'There was a database connection issue. Please check your internet or try again later.' : error}</p><button className="primary-action" onClick={()=>setRetry(r=>r+1)}>Retry</button><button className="secondary-action ml-3" onClick={()=>void supabase.auth.signOut({scope:'local'})}>Sign out</button><button className="secondary-action ml-3" onClick={()=>{localStorage.removeItem('studioflow_pending_ref');const url=new URL(cleanCurrentAuthUrl(location.href,{pathname:location.pathname}));url.searchParams.delete('ref');history.replaceState(null,'',new URL(safeAuthNavigationTarget(url.pathname+url.search+url.hash,{pathname:url.pathname})||'/',url));setSkipReferral(true);setRetry(r=>r+1);}}>Continue without pending referral</button></main>;
  if(!account||account.user_id!==session.user.id)return <AccountLoading profileState={account?'user-mismatch':'loading'} userId={session.user.id} onRetry={()=>setRetry(r=>r+1)} onSignOut={()=>void supabase.auth.signOut({scope:'local'})} />;
  return <AppErrorBoundary resetKey={session.user.id}><Workspace key={session.user.id} session={session} account={account} templates={templates} /></AppErrorBoundary>;
 }
@@ -562,7 +580,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const [currentView,setCurrentView]=useState<AppView>(()=>explicitEntry?requestedEntryView:restoredView);
  useEffect(()=>{
   if(typeof location==='undefined'||!location.href||typeof history==='undefined'||typeof history.replaceState!=='function')return;
-  const url=new URL(location.href);
+  const url=new URL(cleanCurrentAuthUrl(location.href,{pathname:location.pathname}));
   let changed=false;
    if(entry||(!canStartWebsite&&url.searchParams.get('create')==='1')){
    for(const key of ['template','category','create']){if(url.searchParams.has(key)){url.searchParams.delete(key);changed=true;}}
@@ -570,7 +588,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   }
   if(authModeForPath(url.pathname)){url.pathname='/login';changed=true;}
   if(url.searchParams.has('auth')){url.searchParams.delete('auth');changed=true;}
-  if(changed)history.replaceState(null,'',url);
+  if(changed){const target=safeAuthNavigationTarget(url.pathname+url.search+url.hash,{pathname:url.pathname})||'/';history.replaceState(null,'',new URL(target,url));}
   },[entry,canStartWebsite]);
  const [clientPreview,setClientPreview]=useState(()=>savedUi.clientPreview===true&&currentView==='preview');
  const [clientDevice,setClientDevice]=useState<'desktop'|'tablet'|'mobile'>(()=>savedUi.clientDevice==='mobile'||savedUi.clientDevice==='tablet'?savedUi.clientDevice:'desktop');
@@ -891,7 +909,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
    }await refreshBookings();})().catch(()=>setBookingError('Could not update the booking. Refresh bookings and try again.'));
  };
 
- const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(window.location.href);url.searchParams.set('module',String(moduleId));window.history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));};
+ const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(cleanCurrentAuthUrl(window.location.href,{pathname:window.location.pathname}));url.searchParams.set('module',String(moduleId));const target=safeAuthNavigationTarget(url.pathname+url.search+url.hash,{pathname:url.pathname})||'/';window.history.pushState(null,'',new URL(target,url));window.dispatchEvent(new PopStateEvent('popstate'));};
  const logout=async()=>{
   let keepLocalDraft=false;
   const editorDraftExists=(()=>{try{return Boolean(localStorage.getItem(`${cacheKey}_arch_customizer`)||localStorage.getItem(`${cacheKey}_veda_customizer`));}catch{return false;}})();
@@ -982,7 +1000,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-3 py-1 text-xs text-slate-600">
       <BookingNotificationInbox key={session.user.id} userId={session.user.id} onNavigate={link=>{
         if(link==='/?module=20')navigateOwnerModule(20);
-        else window.location.assign(link);
+        else window.location.assign(safeAuthNavigationTarget(link,{pathname:'/'})||'/');
       }}/>
       {visibleNotice?null:<span role="status">{status}</span>}
       {!visibleNotice&&(recoveryNotice||saveConflicts.length>0)&&<button type="button" className="min-h-11 font-semibold underline" onClick={()=>setDismissedNotices(previous=>previous.filter(item=>item!==notice))}>Review draft</button>}

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { NEXORA_PROJECT_HOST, resolveSupabaseConfig } from './nexoraEnv';
 import { AUTH_STORAGE_KEY, createPersistentAuthStorage, migrateSessionAuthTokens } from './authStorage';
+import { applyAuthCallbackScrub, captureAuthCallbackContext } from './authEntry';
 import { buildStorageFileName, validateUploadFile } from '../utils/fileSignature';
 import { createUploadAdapter, type TransferProgress } from '../contracts/upload.contract';
 
@@ -34,6 +35,15 @@ try {
   if (typeof window !== 'undefined') migrateSessionAuthTokens(AUTH_STORAGE_KEY);
 } catch { /* storage may be unavailable */ }
 
+// Capture routing/error metadata before Auth JS starts. The snapshot contains
+// no credentials and lets App forward an intent after the SDK cleans the URL.
+// Some non-browser/test runtimes expose a window object without a Location;
+// leave callback handling disabled there rather than crashing module import.
+const browserLocation = typeof window !== 'undefined' && window.location ? window.location : null;
+if (browserLocation) {
+  captureAuthCallbackContext(browserLocation.search, browserLocation.hash, browserLocation.pathname);
+}
+
 /** The single browser Supabase client used by the whole application. */
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
@@ -44,6 +54,13 @@ export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
     storage: createPersistentAuthStorage(),
   },
 });
+
+// Auth JS owns the actual implicit/PKCE exchange. Only scrub after its
+// initialization settles; scrubbing earlier would make a valid callback look
+// like an ordinary page load and strand the user on the public homepage.
+if (typeof window !== 'undefined') {
+  void supabase.auth.initialize().then(applyAuthCallbackScrub, applyAuthCallbackScrub);
+}
 
 /** Project URL the browser client is pointed at. */
 export const SUPABASE_PROJECT_URL = supabaseUrl;

@@ -1,4 +1,5 @@
 import { WebsiteScreenGuide } from './WebsiteScreenGuide';
+import { cleanCurrentAuthUrl, safeAuthNavigationTarget } from '../lib/authNavigation';
 import { editorGuideStage } from '../lib/websiteGuide';
 import { SalonNameInput } from './SalonNameInput';
 import {ClinicEnquiries} from './dermacure/ClinicEnquiries';
@@ -154,7 +155,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   }, [ownerId, accessRole, active]);
   const headingRef=useRef<HTMLHeadingElement>(null);
   const visualRoot=useRef<HTMLDivElement>(null);
-  const navigate=(id:number)=>{const next=ownerModule(String(id));setActive(next);const url=new URL(location.href);url.searchParams.set('module',String(next));history.pushState(null,'',url);};
+  const navigate=(id:number)=>{const next=ownerModule(String(id));setActive(next);const url=new URL(cleanCurrentAuthUrl(location.href,{pathname:location.pathname}));url.searchParams.set('module',String(next));const target=safeAuthNavigationTarget(`${url.pathname}${url.search}${url.hash}`,{pathname:url.pathname})||'/';history.pushState(null,'',new URL(target,url));};
   useEffect(()=>{const back=()=>setActive(readLocationModule());window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[readLocationModule]);
   useEffect(()=>{headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:'start'});},[active]);
   const [notice, setNotice] = useState('');
@@ -250,9 +251,10 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
       const receiptInterval = isBillingInterval(billingInterval) ? billingInterval : 'annual';
       const confirmingPayment = billingConfirmationVisible;
       const dismissBillingConfirmation = () => {
-        const url = new URL(location.href);
+        const url = new URL(cleanCurrentAuthUrl(location.href,{pathname:location.pathname}));
         ['subscription_confirmed', 'confirmed_plan', 'billing_interval', 'subscription_order_id', 'subscription_payment_id'].forEach(key => url.searchParams.delete(key));
-        window.location.assign(`${url.pathname}${url.search}${url.hash}`);
+        const target = safeAuthNavigationTarget(`${url.pathname}${url.search}${url.hash}`,{pathname:url.pathname}) || '/';
+        window.location.assign(target);
       };
       return <OwnerPlanBilling key={`owner-billing:${billingRouteVersion}:${location.search}`} planId={receiptPlan} interval={receiptInterval} showCheckoutControls={false} showPostPaymentConfirmation={confirmingPayment} onDismissConfirmation={dismissBillingConfirmation} onSubscriptionActivated={() => setBillingConfirmationVisible(new URLSearchParams(location.search).get('subscription_confirmed') === '1')} onBack={() => { window.location.assign('/pricing#comparison'); }} />;
     }

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { hasPersistedAuthSession } from './authStorage';
 import { messageOf, withTimeout } from './asyncDeadline';
 import { createAuthWorkspaceAdapter } from '../contracts/auth-workspace.contract';
+import { authSessionKey, canRetainVerifiedSession } from './authSessionPolicy';
 
 type AuthState = { session: Session | null; ready: boolean; error: string };
 type AssuranceState = { key: string; required: boolean; error: string; retryable?: boolean };
@@ -62,6 +63,7 @@ function isDefinitiveSessionFailure(error: unknown): boolean {
  */
 export function useAuthSession(onRecovery?: () => void) {
   const [state, setState] = useState<AuthState>({ session: null, ready: false, error: '' });
+  const verifiedSession = useRef('');
   const [assurance, setAssurance] = useState<AssuranceState>();
   const [attempt, setAttempt] = useState(0);
   const token = state.session?.access_token;
@@ -122,16 +124,33 @@ export function useAuthSession(onRecovery?: () => void) {
     let restoreRequested = false;
 
     const accept = (session: Session | null | undefined, error = '') => {
-      if (active) setState({ session: session?.user?.id ? session : null, ready: true, error });
+      if (!active) return;
+      const accepted = session?.user?.id ? session : null;
+      // Auth events and a successful getUser() are the two paths that establish
+      // verification. INITIAL_SESSION is deliberately ignored above.
+      verifiedSession.current = authSessionKey(accepted);
+      setState({ session: accepted, ready: true, error });
     };
 
-    const keepRecoverableSession = (error: unknown) => {
+    const keepRecoverableSession = (error: unknown, candidate?: Session | null) => {
       if (!active) return;
-      setState((previous) => ({
-        ...previous,
-        ready: previous.ready && Boolean(previous.session),
-        error: messageOf(error, 'Your session could not be restored. Try again.'),
-      }));
+      const candidateKey = authSessionKey(candidate);
+      if (candidateKey && candidateKey !== verifiedSession.current) verifiedSession.current = '';
+      setState((previous) => {
+        const previousKey = authSessionKey(previous.session);
+        const canRetain = canRetainVerifiedSession({
+          previousReady: previous.ready,
+          previousKey,
+          candidateKey,
+          verifiedKey: verifiedSession.current,
+        });
+        return {
+          ...previous,
+          session: canRetain ? previous.session : null,
+          ready: previous.ready && Boolean(previous.session) && canRetain,
+          error: messageOf(error, 'Your session could not be restored. Try again.'),
+        };
+      });
     };
 
     const { data } = authWorkspaceAdapter.onAuthStateChange((event, session) => {
@@ -148,6 +167,7 @@ export function useAuthSession(onRecovery?: () => void) {
     });
 
     const restore = async () => {
+      let candidateForRecovery: Session | null = null;
       if (!active || authChanged) return;
       if (restoreInFlight) {
         restoreRequested = true;
@@ -179,7 +199,8 @@ export function useAuthSession(onRecovery?: () => void) {
           return;
         }
 
-        const candidateSession = result.data?.session;
+        const candidateSession = result.data?.session || null;
+        candidateForRecovery = candidateSession;
         if (!candidateSession?.user?.id) {
           accept(null);
           return;
@@ -194,18 +215,16 @@ export function useAuthSession(onRecovery?: () => void) {
         if (!verification.error && verification.data?.user?.id === candidateSession.user.id) {
           accept(candidateSession);
         } else if (verification.error && !isDefinitiveSessionFailure(verification.error)) {
-          const stillUnexpired = Number(candidateSession.expires_at || 0) > Math.floor(Date.now() / 1000);
-          if (isTransientAuthError(verification.error) && hasPersistedAuthSession() && stillUnexpired) {
-            accept(candidateSession);
-          } else {
-            keepRecoverableSession(verification.error);
-          }
+          // A stored envelope is not proof of identity. Never adopt a new
+          // candidate after a transient /user failure; only an already
+          // verified, identical session may remain usable during an outage.
+          keepRecoverableSession(verification.error, candidateSession);
         } else {
           await supabase.auth.signOut({ scope: 'local' });
           if (!authChanged) accept(null, 'Your session is no longer valid. Please sign in again.');
         }
       } catch (error) {
-        if (active && !authChanged) keepRecoverableSession(error);
+        if (active && !authChanged) keepRecoverableSession(error, candidateForRecovery);
       } finally {
         restoreInFlight = false;
         if (active && restoreRequested && !authChanged) {

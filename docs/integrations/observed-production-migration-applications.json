@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project_ref": "zilwgiuiygqqardzutxi",
-  "observed_at": "2026-12-26",
+  "observed_at": "2026-12-29",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 Production #389 reported 329 matching local and remote versions and zero local-only versions; independent read-only queries verified the four legacy pre-hotfix versions 20261217110000, 20261217120000, 20261217130000, 20261217140000 including recorded names and statement counts (17, 6, 6, 37). No migration or owner-approval state was changed in the database. On 2026-12-27 the ledger was completed: 20261221130000 salon_wa_hub added (51 stored statements, matching blob, 11 live wa_* tables), and the four legacy pre-hotfix versions gained the owner attestation fields recorded from the PR #388 merge. On 2026-12-27 the seven dependency-repair migrations were added here after a read-only production ledger query showed them applied (29/54/87/45/37/14/12 statements) and the protected Production run completed; they were removed from the pending ledger. On 2026-12-28 main advanced with 20261222100000 customer_profile_verified_hydration; the branch was synced and the applied version recorded here.",
+  "provenance": "Read-only production checks confirm the migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 Production #389 reported 329 matching local and remote versions and zero local-only versions; independent read-only queries verified the four legacy pre-hotfix versions 20261217110000, 20261217120000, 20261217130000, 20261217140000 including recorded names and statement counts (17, 6, 6, 37). No migration or owner-approval state was changed in the database. On 2026-12-27 the ledger was completed: 20261221130000 salon_wa_hub added (51 stored statements, matching blob, 11 live wa_* tables), and the four legacy pre-hotfix versions gained the owner attestation fields recorded from the PR #388 merge. On 2026-12-27 the seven dependency-repair migrations were added here after a read-only production ledger query showed them applied (29/54/87/45/37/14/12 statements) and the protected Production run completed; they were removed from the pending ledger. On 2026-12-28 main advanced with 20261222100000 customer_profile_verified_hydration; the branch was synced and the applied version recorded here. On 2026-12-29, a read-only production query matched all 344 local/remote version/name rows through 20261228120000 (sorted SHA-256 96023f3be65fbe3d24a9eecb51ce3716522a5a5b332b85763c7c0701a9748bb2) and recorded 13 statements for that migration; 20261229090000 remained absent and pending owner review.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -876,6 +876,19 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-29",
       "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261228103000 / studioflow_booking_progress_lifecycle with cardinality(statements)=14; local source blob/sha256 match the owner-approved pending record. Moved from release-pending-migrations after direct production verification on 2026-12-29; the pending approval recorded authorization only, not application state.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261228120000",
+      "name": "iron_ink_booking_rate_limit",
+      "file": "20261228120000_iron_ink_booking_rate_limit.sql",
+      "git_blob_sha": "21fcc626c2287ae1ccb85f4736e1264b37f4bcc6",
+      "sha256": "7fef1cacd3269e11b9b895e8b6f806410c854d9019d037664b059442e635d037",
+      "database_statement_count": 13,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-29",
+      "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261228120000 / iron_ink_booking_rate_limit with cardinality(statements)=13. A sorted version/name SHA-256 hash over all 344 local and remote rows through this version matched (96023f3be65fbe3d24a9eecb51ce3716522a5a5b332b85763c7c0701a9748bb2), and 20261229090000 was absent. Local source blob/sha256 match the owner-approved pending record. Moved from release-pending-migrations after direct production verification; this records history only and does not authorize applying 20261229090000.",
       "prior_release_state": "approved_pending_apply"
     }
   ]

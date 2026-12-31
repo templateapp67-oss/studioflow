@@ -232,7 +232,7 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
     event.preventDefault();
     setError('');
     if (!selected) return setError('Choose a team member first.');
-    if (!email.trim() && !phone.trim()) return setError('Add an email or a WhatsApp number so the invite can reach them.');
+    if (!email.trim()) return setError('Add an email address for the staff login. WhatsApp can be added as a delivery contact, but phone-only invites are not supported.');
     if (!allBranches && !branchIds.length) return setError('Choose at least one branch, or tick "All branches". A login with no branch cannot see any data.');
     setBusyKey('create');
     try {
@@ -279,7 +279,7 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
       return false;
     }
     if (!lastInvite.email) {
-      setError('This invite has no email address. Add one, or send the link on WhatsApp.');
+      setError('This invite has no login email. Recreate it with an email address; WhatsApp alone cannot verify staff access.');
       return false;
     }
     setBusyKey('email');
@@ -428,6 +428,7 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="staff@example.com"
+              required
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm font-normal text-slate-900"
             />
           </label>

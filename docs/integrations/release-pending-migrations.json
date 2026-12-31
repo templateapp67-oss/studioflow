@@ -3,16 +3,15 @@
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
-      "version": "20261228120000",
-      "file": "20261228120000_iron_ink_booking_rate_limit.sql",
-      "name": "iron_ink_booking_rate_limit",
-      "purpose": "Throttle public Iron Ink booking creation (5 per client IP and 60 per site per 10 minutes) through a trigger on ink_bookings, mirroring the existing enquiry limiter. iron-ink-public is anon-key-only and cannot call the service-role rate-limit RPC.",
-      "reason": "Approved by the repository owner on 2026-12-29 for the protected Production apply_and_deploy release. Production history remains unapplied; this migration may be applied only by the protected Production workflow after exact-SHA CI and remote migration dry-run pass.",
-      "sha256": "7fef1cacd3269e11b9b895e8b6f806410c854d9019d037664b059442e635d037",
-      "git_blob_sha": "21fcc626c2287ae1ccb85f4736e1264b37f4bcc6",
-      "status": "approved_pending_apply",
-      "owner_review": "approved",
-      "approved_at": "2026-12-29"
+      "version": "20261229090000",
+      "file": "20261229090000_studioflow_staff_invite_identity_binding.sql",
+      "name": "studioflow_staff_invite_identity_binding",
+      "purpose": "Require a confirmed email identity for staff invite creation and acceptance, retain fail-closed handling for legacy rows, and serialize invite claims so only one staff login can be admitted.",
+      "reason": "New security migration pending owner review. Do not apply it to staging or production until the exact migration chain is reviewed and the protected release workflow is authorized.",
+      "sha256": "cf2e706277ddb65dcbcc7f95608dbaf76b7f90f20b1f645c06e51cec5bf10668",
+      "git_blob_sha": "fa99ffef25b567b3604457ef6e25fef1271d34c5",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     }
   ],
   "deferred_owner_review": [
@@ -240,7 +239,7 @@
     "pending_after_reconciliation": {
       "count": 0,
       "files": [],
-      "note": "Updated 2026-12-29: direct read-only production verification confirmed 20261227170000, 20261227171000, 20261227172000, 20261227181932, 20261228090000 and 20261228103000 applied; all six moved from this ledger to observed-production-migration-applications.json. 20261228120000 remains pending_owner_review: production has no schema_migrations row, table, trigger or claim function for it."
+      "note": "Updated 2026-12-29: direct read-only production verification confirmed 20261227170000, 20261227171000, 20261227172000, 20261227181932, 20261228090000 and 20261228103000 applied; all six moved from this ledger to observed-production-migration-applications.json. Later read-only production evidence confirmed 20261228120000 applied with 13 statements; it was also moved to the observed ledger. The staff-invite migration 20261229090000 remains pending_owner_review."
     },
     "note": "Status fields are unchanged. The eight pending entries are unapplied release candidates awaiting owner review and the protected production workflow.",
     "applied_dependency_repairs": [
@@ -280,7 +279,7 @@
         "database_statement_count": 12
       }
     ],
-    "observed_entries": 60,
+    "observed_entries": 61,
     "main_sync_2026_12_28": {
       "merged_main_head": "9d970398a2fcb71e44f3002e889bc8d786946734",
       "added_migration": "20261222100000_customer_profile_verified_hydration",

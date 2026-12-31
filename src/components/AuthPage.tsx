@@ -2,6 +2,7 @@ import { customerBookingRecoveryPath } from '../lib/bookingDeepLink';
 import React, { useEffect, useRef, useState, useId } from 'react';
 import {captureCustomerReferral,rememberCustomerReferral,clearCustomerReferral} from '../lib/customerReferral';
 import { cleanCustomerAppReturnPath, clearOAuthIntent, isSafeRelativePath, readAuthUrlError, saveOAuthIntent } from '../lib/authEntry';
+import { cleanCurrentAuthUrl, safeAuthNavigationTarget } from '../lib/authNavigation';
 import { isPlatformRootHost, isStorefrontRootHost } from '../lib/resolveSite';
 import {whatsappNational,validCustomerWhatsApp,customerWhatsApp} from '../lib/customerWhatsApp';
 import {customerToday,validCustomerBirthDate} from '../lib/customerBirthDate';
@@ -77,16 +78,22 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   // `/sign-in` and `/sign-up` are first-class aliases of the same document;
   // their path selects the mode when no explicit `?auth=` override is present.
   const pathAuthMode = authModeForPath(safePathname);
-  const safeRedirectPathOverride = isSafeRelativePath(redirectPathOverride) ? redirectPathOverride : '';
-  const cleanCustomerReturn = customerReturn && (/^[a-z0-9-]+$/i.test(customerReturn) || isSafeRelativePath(customerReturn)) ? customerReturn : '';
+  // An override is a navigation hint, never a credential forwarding channel.
+  // Validate authority forms and remove auth credentials/errors from both the
+  // query and fragment while retaining unrelated document parameters.
+  const safeRedirectPathOverride = safeAuthNavigationTarget(redirectPathOverride, { pathname: safePathname }) || '';
+  const cleanCustomerReturn = customerReturn && (/^[a-z0-9-]+$/i.test(customerReturn)
+    ? customerReturn
+    : safeAuthNavigationTarget(customerReturn, { pathname: safePathname }) || '') || '';
   const pendingCustomerRef=customer?captureCustomerReferral():'';
   const customerAppReturn=loginParams.has('app')?cleanCustomerAppReturnPath(search,''):'';
   // A link that already targets one customer (a salon site, the customer app or
   // an invite) keeps its destination; the role card alone opens the customer app.
   const explicitCustomerEntry = Boolean(customerMode) || loginParams.has('customer');
   const customerHomePath = `/?customer=1${cleanCustomerReturn?'&return='+encodeURIComponent(cleanCustomerReturn):''}`;
-  const baseRedirectPath=loginParams.has('app')?customerAppReturn:safeRedirectPathOverride?safeRedirectPathOverride:customer?(explicitCustomerEntry?customerHomePath:CUSTOMER_APP_PATH):selectedTemplate?`/?template=${encodeURIComponent(selectedTemplate.id)}&create=1`:pricingReturnPath||'/';
-  const redirectPath=baseRedirectPath+(pendingCustomerRef?(baseRedirectPath.includes('?')?'&':'?')+'customer_ref='+encodeURIComponent(pendingCustomerRef):'');
+  const rawBaseRedirectPath=loginParams.has('app')?customerAppReturn:safeRedirectPathOverride?safeRedirectPathOverride:customer?(explicitCustomerEntry?customerHomePath:CUSTOMER_APP_PATH):selectedTemplate?`/?template=${encodeURIComponent(selectedTemplate.id)}&create=1`:pricingReturnPath||'/';
+  const baseRedirectPath=safeAuthNavigationTarget(rawBaseRedirectPath,{pathname:safePathname})||'/';
+  const redirectPath=safeAuthNavigationTarget(baseRedirectPath+(pendingCustomerRef?(baseRedirectPath.includes('?')?'&':'?')+'customer_ref='+encodeURIComponent(pendingCustomerRef):''),{pathname:safePathname})||'/';
   const authQueryMode = loginParams.get('auth');
   const [mode, setMode] = useState<'signin'|'signup'|'forgot'>(
     authQueryMode === 'signin' || authQueryMode === 'signup' || authQueryMode === 'forgot'
@@ -106,7 +113,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     setCheckedNames(undefined);
     if (typeof location !== 'undefined' && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
       try {
-        const url = new URL(location.href);
+        const url = new URL(cleanCurrentAuthUrl(location.href, { pathname: safePathname }));
         for (const key of ['role', 'customer']) url.searchParams.delete(key);
         const patched = new URLSearchParams(roleEntrySearch(url.search, next));
         patched.forEach((value, key) => url.searchParams.set(key, value));
@@ -279,14 +286,20 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       : '')
     : redirectPath;
   const cleanOwnerAuthSearch = (() => {
+    // Referral/mode state is captured separately. Do not copy callback
+    // credentials or provider errors into a new provider redirect; retain
+    // unrelated state, signature, invite and document parameters.
     const q = new URLSearchParams(search);
-    for (const k of ['ref', 'auth', 'code', 'state', 'error', 'error_code', 'error_description', 'type']) q.delete(k);
+    for (const k of ['ref', 'auth']) q.delete(k);
     const s = q.toString();
     return s ? '?' + s : '';
   })();
   const preserveOwnerAuthEntry = !customer && !loginParams.has('app') && (isAuthEntryPath(safePathname) || loginParams.has('auth') || loginParams.has('owner') || loginParams.has('panel'));
   const oauthFallbackPath = customer && signup ? baseRedirectPath : redirectPath;
-  const authReturnPath = pricingReturnPath || (selectedTemplate ? redirectPath : preserveOwnerAuthEntry ? authCallbackPath(safePathname, cleanOwnerAuthSearch) : oauthFallbackPath);
+  const authReturnPath = safeAuthNavigationTarget(
+    pricingReturnPath || (selectedTemplate ? redirectPath : preserveOwnerAuthEntry ? authCallbackPath(safePathname, cleanOwnerAuthSearch) : oauthFallbackPath),
+    { pathname: safePathname },
+  ) || '/login';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -344,7 +357,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if(signup&&customer)rememberCustomerReferral(ref);
       if (signup && !customer) {
         localStorage.removeItem('studioflow_pending_ref');
-        const url = new URL(location.href); url.searchParams.delete('ref'); history.replaceState(null, '', url);
+        const url = new URL(cleanCurrentAuthUrl(location.href, { pathname: safePathname })); url.searchParams.delete('ref'); history.replaceState(null, '', url);
         if (normalizedRef) localStorage.setItem('studioflow_pending_ref', normalizedRef);
       }
       if(invitationMode&&signup){const current=await supabase.auth.getSession();if(current.error)throw new Error(current.error.message);if(current.data.session){const out=await supabase.auth.signOut({scope:'local'});if(out.error)throw new Error(out.error.message);}}
@@ -414,8 +427,9 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         });
       }
       const replaceLocation = (target: string) => {
-        if (typeof location.replace === 'function') location.replace(target);
-        else location.assign(target);
+        const safeTarget = safeAuthNavigationTarget(target) || '/';
+        if (typeof location.replace === 'function') location.replace(safeTarget);
+        else location.assign(safeTarget);
       };
       // Accounts created before the role selector have no stored role. Record the
       // card they just used, but never rewrite a role the account already has:
@@ -503,7 +517,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         } else {
           try { localStorage.removeItem('studioflow_pending_ref'); } catch {}
           if (typeof location !== 'undefined' && location.href && typeof history !== 'undefined') {
-            const url = new URL(location.href);
+            const url = new URL(cleanCurrentAuthUrl(location.href, { pathname: safePathname }));
             url.searchParams.delete('ref');
             history.replaceState(null, '', url);
           }

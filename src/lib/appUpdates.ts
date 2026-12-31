@@ -1,3 +1,5 @@
+import { cleanCurrentAuthUrl } from './authNavigation';
+
 const BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : import.meta.env?.VITE_SCREEN_BUILD;
 export const CURRENT_BUILD = BUILD_ID || 'development';
 export async function latestAppVersion():Promise<string|null>{
@@ -12,7 +14,7 @@ export async function latestAppVersion():Promise<string|null>{
  const data=await response.json();return typeof data.version==='string'&&/^[a-z0-9-]{16,80}$/i.test(data.version)?data.version:null;
 }
 export function applyAppVersion(version:string):boolean{
- const url=new URL(window.location.href);
+ const url=new URL(cleanCurrentAuthUrl(window.location.href));
  url.searchParams.set('__sf_update',version);url.searchParams.set('__sf_reload',String(Date.now()));
  try{sessionStorage.setItem('nexora_updated_version',version)}catch{/* The URL also prevents automatic loops. */}
  window.location.replace(url.href);return true;

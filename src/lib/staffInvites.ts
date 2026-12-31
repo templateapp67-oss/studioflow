@@ -14,6 +14,8 @@
  *  - Nothing here mints a token or trusts a role from the browser.
  */
 import { STAFF_ACCEPT_PATH, STAFF_LOGIN_PATH, STAFF_WORKSPACE_PATH } from './staffPaths';
+import { staffRouteFor } from './staffRoutes';
+import { isSafeRelativePath } from './urlSafety';
 import { supabase } from './supabase';
 import { normalizeAccessRole } from './staffPermissions';
 import type { StaffAccessRole } from '../types';
@@ -318,6 +320,8 @@ export interface InviteLookup {
   /** Every branch on the invite is gone/inactive — accepting must be refused. */
   branchMissing: boolean;
   email: string | null;
+  /** Legacy rows that cannot be bound to a confirmed staff login. */
+  identityError?: 'phone_only' | 'missing' | null;
   expiresAt: string | null;
 }
 
@@ -336,6 +340,7 @@ export async function lookupStaffInvite(token: string): Promise<InviteLookup> {
     allBranches: row.allBranches === true,
     branchMissing: row.branchMissing === true,
     email: row.email || null,
+    identityError: row.identityError === 'phone_only' || row.identityError === 'missing' ? row.identityError : null,
     expiresAt: row.expiresAt || null,
   };
 }
@@ -515,7 +520,12 @@ export function watchStaffAccess(
 /** Fails closed: only a value the login page produced is used as a redirect. */
 export function safeStaffRedirect(value: unknown): string {
   const raw = typeof value === 'string' ? value : '';
-  if (!raw.startsWith('/staff')) return STAFF_WORKSPACE_PATH;
-  if (raw.startsWith('//') || raw.includes('\\') || raw.includes('://')) return STAFF_WORKSPACE_PATH;
-  return raw;
+  if (!isSafeRelativePath(raw)) return STAFF_WORKSPACE_PATH;
+  try {
+    const target = new URL(raw, 'https://nexora.invalid');
+    if (target.origin !== 'https://nexora.invalid' || !staffRouteFor(target.pathname)) return STAFF_WORKSPACE_PATH;
+    return raw;
+  } catch {
+    return STAFF_WORKSPACE_PATH;
+  }
 }

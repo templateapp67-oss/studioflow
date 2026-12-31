@@ -1,6 +1,7 @@
 import React, { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuthSession } from '../lib/useAuthSession';
+import { safeAuthNavigationTarget } from '../lib/authNavigation';
 import { AuthPage } from './AuthPage';
 import { AuthMfaChallenge } from './AuthMfa';
 import { generateRecoveryCodes, issuePayload, type RecoveryCodeEntry } from '../lib/recoveryCodes';
@@ -185,6 +186,12 @@ export function AccountSecurityPage() {
   const { session, ready, mfa, retryMfa } = useAuthSession();
   if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
   if (!ready) return <p role="status" className="p-6">Checking your session…</p>;
-  if (!session) return <AuthPage redirectPathOverride={location.pathname + location.search} />;
+  if (!session) {
+    const returnPath = safeAuthNavigationTarget(
+      `${location.pathname}${location.search}${location.hash}`,
+      { pathname: location.pathname },
+    ) || '/login';
+    return <AuthPage redirectPathOverride={returnPath} />;
+  }
   return <AuthenticatorSettings key={session.user.id} />;
 }

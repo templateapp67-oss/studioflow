@@ -56,6 +56,11 @@ assert.equal(safeStaffRedirect('https://evil.test'), '/staff', 'absolute URLs ar
 assert.equal(safeStaffRedirect('//evil.test'), '/staff', 'protocol-relative URLs are refused');
 assert.equal(safeStaffRedirect('/\\evil.test'), '/staff', 'backslash tricks are refused');
 assert.equal(safeStaffRedirect('/login'), '/staff', 'non-staff destinations are refused');
+assert.equal(safeStaffRedirect('/staffing'), '/staff', 'prefix lookalikes are not staff routes');
+assert.equal(safeStaffRedirect(`/staff/accept?token=${token}`), `/staff/accept?token=${token}`, 'valid invite return URLs remain intact');
+for (const value of ['/%2f%2fevil.test', '/%5cevil.test', '/staff/%2e%2e//evil.test', '/staff%2f..%2f%2fevil.test']) {
+  assert.equal(safeStaffRedirect(value), '/staff', `encoded staff redirect is refused: ${value}`);
+}
 assert.equal(safeStaffRedirect(undefined), '/staff');
 assert.equal(safeStaffRedirect({}), '/staff');
 

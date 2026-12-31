@@ -69,7 +69,7 @@ type SignupConfig = {
   embeddedSignupVersion?: string;
 };
 type MetaLoginResponse = {
-  authResponse?: { code?: string };
+  authResponse?: { code?: string; state?: string };
   status?: string;
 };
 type MetaSdk = {
@@ -174,6 +174,16 @@ function loadFacebookSdk() {
   });
 }
 
+/**
+ * Meta's documented Embedded Signup callback can contain only `code`. When an
+ * SDK does return state, correlate it; code-only responses still rely on the
+ * server's owner-bound, single-use state record rather than claiming browser
+ * state proof that Meta does not document.
+ */
+export function metaSignupStateMatches(prepared: string, returned: unknown): boolean {
+  return returned === undefined || returned === prepared;
+}
+
 // The caller prepares the SDK and the server-side state on the previous step.
 // FB.login must run synchronously on the owner's click to open its popup.
 function runEmbeddedSignup({ sdk: FB, configId, state }: PreparedSignup) {
@@ -247,6 +257,10 @@ function runEmbeddedSignup({ sdk: FB, configId, state }: PreparedSignup) {
 
     try {
       FB.login((response) => {
+        if (!metaSignupStateMatches(state, response?.authResponse?.state)) {
+          fail('Meta login state did not match this connection attempt. Please start again.');
+          return;
+        }
         const returnedCode = response?.authResponse?.code;
         if (typeof returnedCode === 'string' && returnedCode) {
           code = returnedCode;
@@ -258,6 +272,7 @@ function runEmbeddedSignup({ sdk: FB, configId, state }: PreparedSignup) {
         }
       }, {
         config_id: configId,
+        state,
         auth_type: 'rerequest',
         response_type: 'code',
         override_default_response_type: true,

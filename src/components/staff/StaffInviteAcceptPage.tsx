@@ -119,7 +119,7 @@ export function StaffInviteAcceptPage({ token }: { token: string }) {
     return () => { active = false; };
   }, [token, valid, ready]);
 
-  const canAccept = lookup?.status === 'pending';
+  const canAccept = lookup?.status === 'pending' && !lookup.identityError;
   const branchMissing = lookup?.branchMissing === true;
 
   // A signed-in visitor is accepted straight away — no extra click, no
@@ -254,6 +254,22 @@ export function StaffInviteAcceptPage({ token }: { token: string }) {
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
           {lookup.salonName || 'The salon'} removed the branch this invite was created for. For safety your login is
           not created with empty access — ask the owner to send a fresh invite with a current branch.
+        </p>
+        <a className="mt-5 inline-block rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white" href={STAFF_LOGIN_PATH}>
+          Go to staff sign-in
+        </a>
+      </Shell>
+    );
+  }
+
+  if (lookup.identityError) {
+    return (
+      <Shell salonName={lookup.salonName}>
+        <h1 className="text-xl font-extrabold leading-snug text-slate-900">An email login is required</h1>
+        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+          {lookup.identityError === 'phone_only'
+            ? 'This older invite has only a WhatsApp number. WhatsApp can deliver a link, but it cannot verify a staff login. Ask the salon owner to send a new invite with an email address.'
+            : 'This invite has no verified login identity. Ask the salon owner to send a new invite with an email address.'}
         </p>
         <a className="mt-5 inline-block rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white" href={STAFF_LOGIN_PATH}>
           Go to staff sign-in

@@ -31,6 +31,7 @@ let checkNamesAfterDebounce: (() => void) | undefined;
   removeItem: (k: string) => sessionMap.delete(k),
 };
 (globalThis as any).window = {
+  location: new URL('https://app.invalid/login'),
   setInterval: (callback: () => void) => { updateOtpCountdown = callback; return 1; },
   clearInterval: () => { updateOtpCountdown = undefined; },
   setTimeout: (callback: () => void) => { checkNamesAfterDebounce = callback; return 2; },
@@ -46,6 +47,7 @@ let checkNamesAfterDebounce: (() => void) | undefined;
 };
 const go = (url: string) => {
   (globalThis as any).location = new URL(url);
+  (globalThis as any).window.location = (globalThis as any).location;
 };
 (globalThis as any).history = {
   replaceState: (_a: any, _b: any, url: any) => go(new URL(url, location.href).href),

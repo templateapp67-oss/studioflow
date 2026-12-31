@@ -6,13 +6,21 @@ import type { Env } from './env';
 import type { Site, SiteState, BookingResult } from '../types';
 import { normalizePhone } from './format';
 import { createPersistentAuthStorage, removeLegacyAuthTokens } from './authStorage';
+import { applyAuthCallbackScrub, captureAuthCallback } from './authCallback';
 
 export const fallbackSite: Site = siteSchema.parse(fallbackJson);
 let client: SupabaseClient | null = null;
 // Sessions persist in Supabase-supported localStorage. Legacy tab-only
 // sessionStorage entries are migrated without deleting the only copy on failure.
 try { if (typeof window !== 'undefined') removeLegacyAuthTokens(); } catch { /* storage may be unavailable */ }
-export function getSupabase(env: Env) { return client ??= createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storage: createPersistentAuthStorage() }, global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8000) }) } }); }
+export function getSupabase(env: Env) {
+  if (client) return client;
+  const browserLocation = typeof window !== 'undefined' && window.location ? window.location : null;
+  if (browserLocation) captureAuthCallback(browserLocation.search, browserLocation.hash, browserLocation.pathname);
+  client = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storage: createPersistentAuthStorage() }, global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8000) }) } });
+  if (browserLocation) void client.auth.initialize().then(applyAuthCallbackScrub, applyAuthCallbackScrub);
+  return client;
+}
 async function rpc(env: Env, name: string, args: Record<string, unknown> = {}) {
   const { data, error } = await getSupabase(env).rpc(name, args);
   if (error) throw new Error('The live service is temporarily unavailable. Please try again.');

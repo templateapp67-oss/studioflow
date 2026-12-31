@@ -1,4 +1,5 @@
 import { normalizeCanonicalUrl, normalizeSeoDescription, normalizeSeoTitle } from '../src/lib/seoText.js';
+import { resolveSafeRelativeUrl } from '../src/lib/urlSafety.js';
 import { assertSafeOutboundUrl } from '../server/httpValidation.js';
 import { safeLogger } from '../server/safeLogger.js';
 
@@ -375,6 +376,14 @@ function renderHead(
   ].join('\n');
 }
 
+function rejectStorefrontPath(res: ResponseLike, method: string): void {
+  res.status(400);
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  if (method === 'HEAD') res.end();
+  else res.send('Invalid storefront path');
+}
+
 export default async function storefrontHandler(req: RequestLike, res: ResponseLike): Promise<void> {
   const method = (req.method || 'GET').toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') {
@@ -386,9 +395,21 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
 
   res.setHeader('X-NEXORA-SSR-Handler', 'entered');
   const { origin, hostname } = getRequestOrigin(req);
-  const requestUrl = new URL(req.url || '/', origin);
+  let requestUrl: URL;
+  try { requestUrl = new URL(req.url || '/', origin); } catch {
+    rejectStorefrontPath(res, method);
+    return;
+  }
+  if (requestUrl.origin !== origin) {
+    rejectStorefrontPath(res, method);
+    return;
+  }
   const originalPath = requestUrl.searchParams.get('path') || requestUrl.pathname || '/';
-  const pageUrl = new URL(originalPath.startsWith('/') ? originalPath : '/' + originalPath, origin);
+  const pageUrl = resolveSafeRelativeUrl(originalPath, origin);
+  if (!pageUrl) {
+    rejectStorefrontPath(res, method);
+    return;
+  }
   // Preserve selectors and app/customer flags across a Vercel rewrite. Without
   // the flags, a vanity URL such as /salon?app=1 can be mistaken for a public
   // storefront even though resolveStorefrontSlug deliberately excludes apps.

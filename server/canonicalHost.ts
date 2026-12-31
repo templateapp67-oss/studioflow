@@ -1,3 +1,5 @@
+import { hasSensitiveAuthParameters } from '../src/lib/authResponseSafety.js';
+
 /**
  * Canonical host redirects for the public NEXORA domain.
  *
@@ -159,17 +161,26 @@ export function canonicalHostRedirect() {
   return (req: ExpressRequest, res: ExpressResponse, next: Next): unknown => {
     const originalUrl = String(req.originalUrl || req.url || '/');
     const queryIndex = originalUrl.indexOf('?');
+    const search = queryIndex >= 0 ? originalUrl.slice(queryIndex) : '';
     const target = canonicalRedirectTarget({
       host: header(req, 'host') || req.hostname || '',
       forwardedProto: header(req, 'x-forwarded-proto'),
       protocol: req.protocol,
       method: req.method,
       path: queryIndex >= 0 ? originalUrl.slice(0, queryIndex) : originalUrl,
-      search: queryIndex >= 0 ? originalUrl.slice(queryIndex) : '',
+      search,
     });
-    if (!target) return next();
+    const sensitive = hasSensitiveAuthParameters(search) || hasSensitiveAuthParameters(target || '');
+    if (!target) {
+      // Auth/callback documents must not become publicly cacheable even when
+      // this request is already on the canonical host.
+      if (sensitive) {
+        try { res.setHeader?.('Cache-Control', 'no-store'); } catch { /* best effort */ }
+      }
+      return next();
+    }
     try {
-      res.setHeader?.('Cache-Control', 'public, max-age=3600');
+      res.setHeader?.('Cache-Control', sensitive ? 'no-store' : 'public, max-age=3600');
       res.setHeader?.('Vary', 'Host');
     } catch {
       // Header writes are best-effort.

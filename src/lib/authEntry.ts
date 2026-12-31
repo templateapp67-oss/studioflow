@@ -1,3 +1,7 @@
+import { isSafeRelativePath } from './urlSafety';
+
+export { isSafeRelativePath } from './urlSafety';
+
 /**
  * Query keys that must keep loading the existing auth/application bundle after
  * the public homepage was split into a lightweight prerendered route.
@@ -11,6 +15,14 @@ export const AUTH_CALLBACK_QUERY_KEYS = [
   'invite',
   'code',
   'access_token',
+  'refresh_token',
+  'token_hash',
+  'expires_in',
+  'expires_at',
+  'token_type',
+  'provider_token',
+  'provider_refresh_token',
+  'sb_flow_id',
   'error',
   'error_description',
   'error_code',
@@ -19,7 +31,7 @@ export const AUTH_CALLBACK_QUERY_KEYS = [
 
 export function hasAuthCallbackQuery(search: string): boolean {
   const query = new URLSearchParams(search || '');
-  return AUTH_CALLBACK_QUERY_KEYS.some((key) => query.has(key));
+  return AUTH_CALLBACK_QUERY_KEYS.some((key) => query.has(key)) || Boolean(currentCapturedAuthCallback());
 }
 
 /** Supabase implicit-grant callbacks and redirect errors arrive in the fragment. */
@@ -28,6 +40,13 @@ export const AUTH_CALLBACK_FRAGMENT_KEYS = [
   'access_token',
   'refresh_token',
   'code',
+  'token_hash',
+  'expires_in',
+  'expires_at',
+  'token_type',
+  'provider_token',
+  'provider_refresh_token',
+  'sb_flow_id',
   'error',
   'error_description',
   'error_code',
@@ -35,31 +54,106 @@ export const AUTH_CALLBACK_FRAGMENT_KEYS = [
 
 export function hasAuthCallbackFragment(hash: string): boolean {
   const fragment = new URLSearchParams((hash || '').replace(/^#/, ''));
-  return AUTH_CALLBACK_FRAGMENT_KEYS.some((key) => fragment.has(key));
+  return AUTH_CALLBACK_FRAGMENT_KEYS.some((key) => fragment.has(key)) || Boolean(currentCapturedAuthCallback());
+}
+
+export type AuthCallbackContext = {
+  pathname: string;
+  kind: 'implicit' | 'pkce' | 'recovery' | 'error' | 'other';
+  exchange: boolean;
+  recovery: boolean;
+  codeExchange: boolean;
+  tokenHash: boolean;
+  flowId: boolean;
+  errors: { error: string; error_description: string; error_code: string };
+};
+
+// This snapshot deliberately lives only in the current JavaScript realm. It is
+// captured before Auth JS starts, so App can still recognize a callback after
+// the SDK removes credentials. It is never written to Web Storage or a URL.
+let capturedAuthCallback: AuthCallbackContext | null = null;
+
+function authParameters(search: string, hash: string): URLSearchParams {
+  const params = new URLSearchParams((hash || '').replace(/^#/, ''));
+  new URLSearchParams(search || '').forEach((value, key) => params.set(key, value));
+  return params;
+}
+
+function authCallbackKind(params: URLSearchParams, pathname: string): AuthCallbackContext['kind'] {
+  const recovery = params.get('type') === 'recovery' || params.has('recovery');
+  const hasError = ['error', 'error_description', 'error_code'].some((key) => params.has(key));
+  const hasBearer = ['access_token', 'refresh_token', 'token_type', 'expires_in', 'expires_at', 'provider_token', 'provider_refresh_token'].some((key) => params.has(key));
+  if (hasError) return 'error';
+  if (hasBearer) return recovery ? 'recovery' : 'implicit';
+  if (recovery || params.has('token_hash')) return 'recovery';
+  if (params.has('code')) {
+    const authPath = pathname === '/' || /^\/(?:login|sign-in|sign-up|staff\/accept)\/?$/.test(pathname);
+    if (authPath || params.has('sb_flow_id')) return 'pkce';
+  }
+  return 'other';
+}
+
+/** Capture non-secret routing metadata before Supabase consumes the URL. */
+export function captureAuthCallbackContext(search = '', hash = '', pathname = '/'): AuthCallbackContext | null {
+  const rawCallback = AUTH_CALLBACK_QUERY_KEYS.some((key) => new URLSearchParams(search || '').has(key))
+    || AUTH_CALLBACK_FRAGMENT_KEYS.some((key) => new URLSearchParams((hash || '').replace(/^#/, '')).has(key));
+  if (!rawCallback) {
+    capturedAuthCallback = null;
+    return null;
+  }
+  const params = authParameters(search, hash);
+  const kind = authCallbackKind(params, pathname);
+  const hasBearerOrError = ['access_token', 'refresh_token', 'token_type', 'expires_in', 'expires_at', 'provider_token', 'provider_refresh_token', 'error', 'error_description', 'error_code']
+    .some((key) => params.has(key));
+  const authPath = pathname === '/' || /^\/(?:login|sign-in|sign-up|staff\/accept)\/?$/.test(pathname);
+  // A code next to an unrelated bearer/error/document parameter is not enough
+  // evidence to delete that code. A flow ID, or a code-only auth route, does
+  // establish the callback shape without touching signed-document parameters.
+  // A bare root code is ambiguous with signed-document links; explicit flow
+  // correlation (or the existing non-root auth-route contract) is required.
+  const codeExchange = params.has('code') && (
+    params.has('sb_flow_id') || (!hasBearerOrError && authPath && pathname !== '/')
+  );
+  const tokenHash = params.has('token_hash') && (kind === 'recovery' || codeExchange || hasBearerOrError);
+  const error = (key: 'error' | 'error_description' | 'error_code') => (params.get(key) || '').trim();
+  capturedAuthCallback = {
+    pathname,
+    kind,
+    exchange: kind === 'implicit' || kind === 'pkce',
+    recovery: kind === 'recovery' || params.get('type') === 'recovery' || params.has('recovery'),
+    codeExchange,
+    tokenHash,
+    flowId: params.has('sb_flow_id'),
+    errors: { error: error('error'), error_description: error('error_description'), error_code: error('error_code') },
+  };
+  return capturedAuthCallback;
+}
+
+export function getCapturedAuthCallbackContext(): AuthCallbackContext | null {
+  return capturedAuthCallback;
+}
+
+function currentCapturedAuthCallback(): AuthCallbackContext | null {
+  if (!capturedAuthCallback) return null;
+  const browserPath = typeof window !== 'undefined' && window.location?.pathname
+    ? window.location.pathname
+    : typeof location !== 'undefined' && location.pathname ? location.pathname : '';
+  return !browserPath || browserPath === capturedAuthCallback.pathname ? capturedAuthCallback : null;
+}
+
+export function clearCapturedAuthCallbackContext(): void {
+  capturedAuthCallback = null;
 }
 
 const AUTH_ERROR_KEYS = ['error', 'error_description', 'error_code'] as const;
 const OAUTH_EXCHANGE_KEYS = ['code', 'access_token', 'refresh_token'] as const;
 
-/**
- * Rejects protocol-relative (`//evil.com`), backslash (`/\evil.com`) and
- * non-same-origin relative redirect targets.
- */
-export function isSafeRelativePath(path: unknown): path is string {
-  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
-    return false;
-  }
-  try {
-    return new URL(path, 'https://nexora.invalid').origin === 'https://nexora.invalid';
-  } catch {
-    return false;
-  }
-}
-
 export function hasAuthErrorParams(search = '', hash = ''): boolean {
   const query = new URLSearchParams(search || '');
   const fragment = new URLSearchParams((hash || '').replace(/^#/, ''));
-  return AUTH_ERROR_KEYS.some((key) => query.has(key) || fragment.has(key));
+  const captured = currentCapturedAuthCallback();
+  return AUTH_ERROR_KEYS.some((key) => query.has(key) || fragment.has(key))
+    || AUTH_ERROR_KEYS.some((key) => Boolean(captured?.errors[key]));
 }
 
 /**
@@ -71,16 +165,20 @@ export function hasOAuthExchangeParams(search = '', hash = ''): boolean {
   if (hasAuthErrorParams(search, hash)) return false;
   const query = new URLSearchParams(search || '');
   const fragment = new URLSearchParams((hash || '').replace(/^#/, ''));
-  if (query.has('recovery') || fragment.get('type') === 'recovery') return false;
-  return OAUTH_EXCHANGE_KEYS.some((key) => query.has(key) || fragment.has(key));
+  const captured = currentCapturedAuthCallback();
+  if (query.has('recovery') || fragment.get('type') === 'recovery' || captured?.recovery) return false;
+  return captured?.exchange === true
+    || OAUTH_EXCHANGE_KEYS.some((key) => query.has(key) || fragment.has(key));
 }
 
 export function readAuthUrlError(search = '', hash = ''): string {
   const query = new URLSearchParams(search || '');
   const fragment = new URLSearchParams((hash || '').replace(/^#/, ''));
-  const description = (fragment.get('error_description') || query.get('error_description') || '').trim();
+  const captured = currentCapturedAuthCallback()?.errors;
+  const description = (fragment.get('error_description') || query.get('error_description') || captured?.error_description || '').trim();
   if (description) return description;
-  const code = (fragment.get('error') || query.get('error') || fragment.get('error_code') || query.get('error_code') || '').trim();
+  const code = (fragment.get('error') || query.get('error') || fragment.get('error_code') || query.get('error_code')
+    || captured?.error || captured?.error_code || '').trim();
   if (!code) return '';
   if (code === 'access_denied') return 'Google sign-in was cancelled. You can try again or use email.';
   return code;
@@ -89,9 +187,10 @@ export function readAuthUrlError(search = '', hash = ''): string {
 export function appendAuthErrorParams(targetPath: string, search = '', hash = ''): string {
   const query = new URLSearchParams(search || '');
   const fragment = new URLSearchParams((hash || '').replace(/^#/, ''));
+  const captured = currentCapturedAuthCallback();
   const url = new URL(isSafeRelativePath(targetPath) ? targetPath : '/', 'https://nexora.invalid');
   for (const key of AUTH_ERROR_KEYS) {
-    const value = fragment.get(key) || query.get(key);
+    const value = fragment.get(key) || query.get(key) || captured?.errors[key];
     if (value && !url.searchParams.has(key)) url.searchParams.set(key, value);
   }
   return url.pathname + url.search + url.hash;
@@ -123,6 +222,53 @@ export function cleanCustomerAppReturnPath(search = '', customerRef?: string | n
     else params.delete('customer_ref');
   }
   return `/?${params.toString()}`;
+}
+
+// Only these Supabase exchange fields are removed. In particular, `token` is
+// the staff-invite credential, while `state`, `connect`, signatures and other
+// document parameters are not auth-callback credentials and must survive.
+const AUTH_CALLBACK_CREDENTIAL_KEYS = [
+  'access_token', 'refresh_token', 'expires_in', 'expires_at', 'token_type',
+  'provider_token', 'provider_refresh_token',
+] as const;
+
+/**
+ * Remove credentials after Auth JS has finished its callback exchange. The
+ * captured context is required so an unrelated URL containing `code` or
+ * `token` is never scrubbed merely because those names occur in it.
+ */
+export function scrubAuthCallbackUrl(search = '', hash = '', pathname = '/'): string {
+  const context = capturedAuthCallback;
+  const original = `${pathname || '/'}${search || ''}${hash || ''}`;
+  if (!context || context.pathname !== pathname || (context.kind === 'other' && !context.flowId)) return original;
+  try {
+    const url = new URL(original, 'https://nexora.invalid');
+    const credentialKeys: string[] = [...AUTH_CALLBACK_CREDENTIAL_KEYS];
+    if (context.flowId) credentialKeys.push('sb_flow_id');
+    if (context.codeExchange) credentialKeys.push('code');
+    if (context.tokenHash) credentialKeys.push('token_hash');
+    for (const key of credentialKeys) url.searchParams.delete(key);
+    const fragment = new URLSearchParams(url.hash.replace(/^#/, ''));
+    const fragmentIsAuth = AUTH_CALLBACK_FRAGMENT_KEYS.some((key) => fragment.has(key))
+      || credentialKeys.some((key) => fragment.has(key));
+    if (fragmentIsAuth) {
+      for (const key of credentialKeys) fragment.delete(key);
+      const remaining = fragment.toString();
+      url.hash = remaining ? `#${remaining}` : '';
+    }
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return original;
+  }
+}
+
+/** Apply the post-exchange scrub without discarding React Router history state. */
+export function applyAuthCallbackScrub(): void {
+  if (typeof window === 'undefined' || !window.location || typeof window.history?.replaceState !== 'function') return;
+  const browserLocation = window.location;
+  const next = scrubAuthCallbackUrl(browserLocation.search, browserLocation.hash, browserLocation.pathname);
+  const current = `${browserLocation.pathname}${browserLocation.search}${browserLocation.hash}`;
+  if (next !== current) window.history.replaceState(window.history.state, '', next);
 }
 
 export type OAuthFlowKind = 'owner' | 'customer' | 'app' | 'invite';

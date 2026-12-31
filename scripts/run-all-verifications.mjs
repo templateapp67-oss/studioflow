@@ -28,8 +28,10 @@ const OPTIONAL_ENV = new Map([
   ['verify-nexora-interaction-responsiveness.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-nexora-subscription-browser-e2e.mjs', ['NEXORA_BROWSER_E2E', 'PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-booking-preview-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
-  // Runs as a dedicated required CI job against a throwaway PostgreSQL service.
+  // Real multi-session PostgreSQL races run as dedicated CI jobs against
+  // throwaway loopback services. Ordinary offline runs record them as skipped.
   ['verify-postgres-booking-concurrency.mjs', ['STUDIOFLOW_TEST_POSTGRES_URL', 'STUDIOFLOW_DISPOSABLE_POSTGRES']],
+  ['verify-staff-invite-postgres-concurrency.mjs', ['STUDIOFLOW_TEST_POSTGRES_URL', 'STUDIOFLOW_DISPOSABLE_POSTGRES']],
   // Compares the repository against a live Supabase database. Ordinary PR
   // CI intentionally has no production database credentials and records this
   // as an explicit SKIPPED prerequisite. The protected Production workflow
