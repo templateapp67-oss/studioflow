@@ -77,7 +77,7 @@ export function nexoraHomeSchema(origin: string) {
     about: [{ '@id': `${origin}/#software` }, { '@id': `${origin}/#organization` }],
     primaryImageOfPage: { '@type': 'ImageObject', contentUrl: `${origin}${NEXORA_HOME_OG_IMAGE_PATH}`, width: 1200, height: 630 },
     inLanguage: 'en-IN',
-    dateModified: '2026-12-19',
+    dateModified: '2026-12-31',
     speakable: {
       '@type': 'SpeakableSpecification',
       cssSelector: ['#straight-answers', '#home-faq'],

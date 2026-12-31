@@ -21,7 +21,7 @@ export const NEXORA_HOME_ANSWERS: readonly { id: string; question: string; answe
     id: 'cost',
     question: 'How much does NEXORA SalonOS cost?',
     answer:
-      'NEXORA SalonOS has a Free Forever option for a basic business profile, marketplace listing and limited booking enquiries. Lite, Grow, Standard and Premium have GST-inclusive monthly and yearly prices. Compare features and confirm the full charge at checkout before paying.',
+      'NEXORA Free Forever currently covers a basic business profile and marketplace listing. It is separate from the free salon website offer and the 14-Day Standard Trial. Lite, Grow, Standard and Premium have GST-inclusive monthly and yearly prices; compare the approved plan features before paying.',
   },
   {
     id: 'start',
@@ -55,7 +55,7 @@ export const NEXORA_HOME_STEPS: readonly { number: string; title: string; descri
     number: '03',
     title: 'Publish and manage',
     description:
-      'Publish your website under the options included in your plan, then manage appointments, customers, billing and reminders from the owner workspace.',
+      'Publish your website under the options included in your plan, then manage appointments, customers, billing and reminders according to your plan and configured integrations.',
   },
 ];
 
@@ -87,7 +87,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'Billing and inventory',
-    description: 'Record salon bills, payments and product stock in the workspace.',
+    description: 'Record salon bills and payments; product stock and inventory tools depend on your selected plan.',
   },
   {
     title: 'WhatsApp updates',
@@ -99,7 +99,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
 export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What can I use for free?',
-    answer: 'Preview all 16 website templates across 15 business categories without signing in. Free Forever covers the basic business profile, marketplace listing and limited booking enquiries. Check Pricing for the publishing, branded website and management features included in each plan.',
+    answer: 'Preview all 16 website templates across 15 business categories without signing in. Free Forever currently covers a basic business profile and marketplace listing. The free salon website and the 14-Day Standard Trial are separate offers. Check Pricing for publishing and paid management features.',
   },
   {
     question: 'How many salon website templates does NEXORA include?',
@@ -124,7 +124,7 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What can I manage after my salon website is live?',
     answer:
-      'Your owner workspace covers appointments and availability, customer records and booking history, staff profiles and schedules, services and prices, billing and payments, product inventory, gallery and customer reviews, and supported WhatsApp workflows. Website content and business records stay in one account.',
+      'Your owner workspace brings together appointments and availability, customer records, staff profiles, services and prices, and billing. Inventory, reporting, staff-management tools and WhatsApp Business API depend on your selected plan and required provider setup. Website content and business records are managed through the workspace.',
   },
   {
     question: 'How is NEXORA SalonOS priced?',
@@ -143,7 +143,7 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'Can NEXORA SalonOS work for more than one salon branch?',
     answer:
-      'NEXORA SalonOS includes branch management for salons that operate several locations, with branch-level staff schedules and bookings. Availability depends on your plan and setup, so confirm the exact branch configuration for your business during onboarding.',
+      'The current entitlement matrix marks Multi-Branch Management for Premium, but its exact branch limits and any add-on requirement remain a pending commercial decision. Confirm the branch count and setup conditions with NEXORA in writing before relying on it.',
   },
 ];
 
