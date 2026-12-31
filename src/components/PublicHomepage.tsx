@@ -13,7 +13,6 @@ import {
 import { NEXORA_PRODUCT_DESCRIPTION } from '../lib/nexoraProductPositioning';
 import type { BusinessTypeId } from '../types';
 import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
-import { ExploreNexoraSection } from './nexora/ExploreNexoraSection';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
 import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
 import ScrollStack, { ScrollStackItem } from './scroll-stack/ScrollStack';
@@ -25,6 +24,7 @@ import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
 import { LUXURY_EDITORIAL_IMAGES } from '../lib/luxuryEditorial';
 import { trackNexoraFunnel, trackNexoraMarketingEvent } from '../lib/nexoraFunnelTracking';
+import { entryPlanAuthPath } from '../lib/nexoraPricing';
 import { NexoraWebsiteOfferInfo } from './nexora/NexoraWebsiteOfferInfo';
 import { NexoraEcosystemSection } from './nexora/NexoraEcosystemSection';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../lib/customerApp';
@@ -155,6 +155,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   }, []);
 
   const customizeTemplate = useCallback((templateId: BusinessTypeId) => {
+    trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'create_salon_website', placement: 'template_library', template_id: templateId, destination: 'signup' });
     trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'template_library', template_id: templateId, destination: 'signup' });
     window.location.assign(templateSignupPath(templateId));
   }, []);
@@ -167,7 +168,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
 
   const heroTemplate = NEXORA_PUBLIC_TEMPLATES_BY_ID.hair_salon;
   const signupLabel = authenticated ? 'Open Workspace' : 'Create My Salon Website';
-  const signupHref = authenticated ? '/login' : PUBLIC_SIGNUP_PATH;
+  const signupHref = authenticated ? '/login' : entryPlanAuthPath('free');
 
   return (
     <div className="public-homepage min-h-screen antialiased nx-surface">
@@ -412,8 +413,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               ))}
             </div>
           </div>
-        </section>
-
           <div className="mx-auto mt-5 max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <a href="/faq" className="inline-flex items-center gap-2 font-bold nx-accent-strong hover:underline">Browse all 54 NEXORA FAQs <ArrowRight size={16} aria-hidden="true" /></a>
           </div>
