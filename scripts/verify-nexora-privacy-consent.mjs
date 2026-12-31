@@ -67,8 +67,8 @@ assert.equal(current.dataLayer.length, afterAcceptedEventCount, 'funnel events s
 assert.ok(current.clarity.q.some((args) =>
   args[0] === 'consentv2' && args[1]?.analytics_Storage === 'denied',
 ), 'withdrawal sends the Consent V2 denial');
-assert.ok(current.clarity.q.some((args) => args[0] === 'consent' && args[1] === false),
-  'withdrawal sends the Clarity cookie-revocation command');
+assert.ok(!current.clarity.q.some((args) => args[0] === 'consent'),
+  'the deprecated Clarity Consent v1 API is not used');
 
 const previewScripts = [];
 const previewWindow = {
