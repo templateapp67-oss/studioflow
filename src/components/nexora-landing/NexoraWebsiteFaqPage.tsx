@@ -174,7 +174,7 @@ export function NexoraWebsiteFaqPage() {
             <p>For plan, setup or policy details that are not published here, ask the NEXORA team before making a purchase or sharing sensitive information.</p>
           </div>
           <div className="nwf-contact__actions">
-            <a className="nwf-button nwf-button--primary" href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("contact_form_submit", { channel: "whatsapp_support" })}>
+            <a className="nwf-button nwf-button--primary" href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("homepage_cta_click", { placement: "faq_support", channel: "whatsapp_support" })}>
               <MessageCircle size={17} aria-hidden="true" /> WhatsApp Support
             </a>
             <a className="nwf-button nwf-button--secondary" href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">
