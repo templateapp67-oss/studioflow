@@ -79,4 +79,51 @@ assert.equal((await db.query("select has_table_privilege('anon','public.studiofl
 console.log('PASS: archived multi-statement prerequisite applies without synthetic migration history; RLS and anonymous denial retained.');
 
 
+// Regression for hosted #3022. Reproduce the exact legacy services column
+// shape at migration 20261119140000, before the archived manual columns.
+await db.exec(`
+create table public.services (
+  id uuid primary key default gen_random_uuid(), owner_id uuid not null,
+  name text not null, category text default 'General', description text,
+  icon text default 'sparkles', price numeric not null default 0,
+  duration_minutes integer default 45, popular boolean default false,
+  show_duration boolean default true, sort_order integer default 0,
+  created_at timestamptz default now(), updated_at timestamptz default now()
+);
+create table public.salons(id uuid primary key, is_active boolean not null default true, deleted_at timestamptz);
+create table public.branches(id uuid primary key,site_id uuid not null);
+create table public.studioflow_services(owner_id uuid not null,service_id text not null);
+create table public.studioflow_bookings(owner_id uuid not null,branch_id uuid,stylist_id text,payload jsonb);
+create function public.studioflow_is_salon_owner(uuid) returns boolean language sql as $$select false$$;
+create function public.studioflow_current_staff_can(uuid,text) returns boolean language sql as $$select false$$;
+create function public.studioflow_is_assigned_branch(uuid,text) returns boolean language sql as $$select false$$;
+create function public.studioflow_current_staff_id(uuid) returns text language sql as $$select null::text$$;
+grant select on public.services,public.salons to anon,authenticated;
+alter table public.services enable row level security;
+`);
+const domain='20261121120000_domain_tables_fail_closed_rls.sql';
+const privacy='20261121130000_hide_owner_id_on_public_services.sql';
+const domainSql=readFileSync('supabase/migrations/'+domain,'utf8');
+const privacySql=readFileSync('supabase/migrations/'+privacy,'utf8');
+// Use a clean fixture ledger (not a real project). Confirm the original
+// failing canonical SQL rolls back with the same missing column error.
+await db.exec('truncate supabase_migrations.schema_migrations');
+await assert.rejects(replay.apply(domain,domainSql,[]),e=>e.code==='42703' && /is_active/.test(e.message));
+assert.equal((await db.query('select count(*)::int n from supabase_migrations.schema_migrations')).rows[0].n,0);
+const servicePrereq=['20261202110732','20261202110803','20261202110859'].map(v=>records.find(r=>r.version===v).statements[0]).join('\n');
+await replay.prerequisite(servicePrereq,'prerequisite 20261121120000');
+assert.equal((await db.query('select count(*)::int n from supabase_migrations.schema_migrations')).rows[0].n,0);
+await replay.apply(domain,domainSql,[]);
+await replay.apply(privacy,privacySql,['20261121120000']);
+assert.deepEqual((await db.query('select version from supabase_migrations.schema_migrations order by version')).rows.map(r=>r.version),['20261121120000','20261121130000']);
+assert.deepEqual((await db.query(`select has_column_privilege('anon','public.services','owner_id','select') anon_owner,
+has_column_privilege('authenticated','public.services','owner_id','select') auth_owner,
+has_column_privilege('anon','public.services','name','select') anon_name,
+(select relrowsecurity from pg_class where oid='public.services'::regclass) rls,
+(select count(*)::int from pg_policies where schemaname='public' and tablename='services' and policyname='services_public_read') policy_count`)).rows[0],
+{anon_owner:false,auth_owner:true,anon_name:true,rls:true,policy_count:1});
+assert.equal((await db.query("select column_default from information_schema.columns where table_schema='public' and table_name='services' and column_name='is_active'")).rows[0].column_default,'false');
+console.log('PASS: #3022 missing legacy column reproduced; archived columns permit original domain RLS and privacy migrations with genuine ledger, no anonymous owner ID and fail-closed defaults.');
+
+
 await db.close();

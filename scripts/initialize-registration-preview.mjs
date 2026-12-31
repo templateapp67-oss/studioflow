@@ -57,10 +57,14 @@ const phases=[
  {before:'20261115173757',sql:[
    missingTable('payment_orders',record('20261202110400','staging_bootstrap_payment_orders_manual_table')),
  ]},
- {before:'20261127143001',sql:[
+ // The domain RLS policy and subsequent anonymous column grant require the
+ // historical service columns earlier than the owner-workspace repair.
+ {before:'20261121120000',sql:[
    record('20261202110732','staging_bootstrap_services_manual_columns'),
    record('20261202110803','staging_bootstrap_services_owner_id'),
    record('20261202110859','staging_bootstrap_authenticated_services_owner_id_grant'),
+ ]},
+ {before:'20261127143001',sql:[
    `do $preview_prereq$ begin if to_regprocedure('public.nexora_catalog_uuid(uuid,text,text)') is null then execute $preview_ddl$${record('20261202111505','staging_bootstrap_nexora_catalog_uuid_resolver')}$preview_ddl$; revoke all on function public.nexora_catalog_uuid(uuid,text,text) from public,anon,authenticated,service_role; end if; end $preview_prereq$;`,
    record('20261202111526','staging_bootstrap_salon_services_status'),
  ]},
@@ -73,6 +77,7 @@ for(const [f,sql] of sources)preparePreviewMigration(sql,f);
 for(const phase of phases)preparePreviewMigration(phase.sql.join('\n'),'prerequisite '+phase.before);
 if(process.argv.includes('--plan')){
   console.log('PASS: '+phases.length+' historical prerequisite boundaries, '+versions.length+' exact tracked migrations; real reconciled owner RPC, no stub.');
+  for(const phase of phases)console.log('Prerequisites before '+phase.before+': '+phase.sql.length+' archived definitions.');
   process.exit(0);
 }
 const env=process.env;

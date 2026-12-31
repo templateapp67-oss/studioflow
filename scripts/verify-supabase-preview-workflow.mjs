@@ -147,6 +147,8 @@ assert.match(initialized.stdout,/CLI scripts\/initialize-registration-preview\.m
 const plan = spawnSync(process.execPath, ['scripts/initialize-registration-preview.mjs','--plan'], { encoding: 'utf8' });
 assert.equal(plan.status,0,plan.stderr);
 assert.match(plan.stdout,/no stub/);
+assert.match(plan.stdout,/Prerequisites before 20261121120000: 3 archived definitions\./,
+  'legacy catalogue columns must exist before the domain RLS and column privacy migrations');
 console.log('PASS: registration Preview initialization is explicit, exact-target and manual-only.');
 
 const isolation = spawnSync(process.execPath, ['scripts/verify-preview-registration-isolation.mjs'], { encoding: 'utf8' });
