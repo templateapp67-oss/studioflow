@@ -19,7 +19,7 @@ let pending=false;
 const {RegistrationOtpField}=await import('../src/components/RegistrationOtpField');
 const {ProfileCompletionGate}=await import('../src/components/ProfileCompletionGate');
 const {CustomerRegistrationGuard}=await import('../src/components/CustomerRegistrationGuard');
-const {registrationMetadata,matchingRegistrationProof,registrationBinding,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone,registerWithVerifiedPhone}=await import('../src/lib/customerRegistrationOtp');
+const {registrationMetadata,matchingRegistrationProof,registrationBinding,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone}=await import('../src/lib/customerRegistrationOtp');
 const intent={kind:'email' as const,email:'new@example.test',phone:'+919876543210'};
 let captured:any=null;
 function Fixture({phone}:{phone:string}){
@@ -65,14 +65,10 @@ clearGoogleOAuthIntent();assert.equal(readGoogleOAuthIntent(),null);
 console.log('PASS preverified Google proof survives redirect, rejects mismatched email and completes without another OTP');
 const phoneIntent={kind:'phone' as const,phone:intent.phone};
 const phoneProof={...savedProof,binding:registrationBinding(phoneIntent)};
-await assert.rejects(registerWithVerifiedPhone(phoneIntent,null,'Test Customer','1995-01-01','Test-password',''),/Verify your WhatsApp/);
 const previous=requests.length;
-const phoneAccount=await registerWithVerifiedPhone(phoneIntent,phoneProof,'Test Customer','1995-01-01','Test-password','');
-assert.equal(phoneAccount.data.session?.user.id,'phone-user');
-assert.equal(requests.length,previous+1);assert.equal(requests.at(-1)?.action,'register');assert.equal(requests.at(-1)?.kind,'phone');assert.equal(requests.at(-1)?.email,undefined);
 await completeGoogleWithVerifiedPhone(phoneIntent,phoneProof,'Test Customer','1995-01-01');
-assert.equal(requests.at(-1)?.preverifiedPhone,true);assert.equal(requests.length,previous+2);
-console.log('PASS new phone registration signs in without email; Google reuses phone proof');
+assert.equal(requests.at(-1)?.preverifiedPhone,true);assert.equal(requests.length,previous+1);
+console.log('PASS Google signup reuses phone proof without any email or SMS confirmation');
 
 
 const values={fullName:'Test Customer',dateOfBirth:'1995-01-01',whatsappNumber:'9876543210'};

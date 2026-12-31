@@ -46,13 +46,6 @@ export async function registrationPending():Promise<boolean>{
   if(error||typeof data!=='boolean')throw new Error('Could not verify your registration status. Please retry.');
   return data;
 }
-export async function registerWithVerifiedPhone(intent:RegistrationIntent,proof:RegistrationProof|null|undefined,name:string,birthDate:string,password:string,referral:string){
-  if(intent.kind!=='phone')throw new Error('Verify your WhatsApp number before continuing.');
-  const verified=matchingRegistrationProof(intent,proof);
-  if(!verified)throw new Error('Verify your WhatsApp number before creating your account.');
-  await request({action:'register',kind:'phone',phone:intent.phone,challengeId:verified.challengeId,proof:verified.proof,name,birthDate,password,referral});
-  return supabase.auth.signInWithPassword({phone:'+'+registrationBinding(intent).split(':')[1],password});
-}
 export async function completeGoogleWithVerifiedPhone(intent:RegistrationIntent,proof:RegistrationProof|null|undefined,name:string,birthDate:string){
   if(intent.kind!=='phone')throw new Error('Verify your WhatsApp number before continuing.');
   const verified=matchingRegistrationProof(intent,proof);

@@ -29,24 +29,6 @@ const handler=createRegistrationRequestHandler({
     const {data,error}=await db().rpc(rpc,{p_uid:subject.value,...(preverifiedEmail||preverifiedPhone?{}:{p_kind:subject.kind}),p_phone:phone,p_id:id,p_proof:proof,p_name:name,p_birth_date:birthDate});
     return !error&&data===true;
   },
-  async registerPhone(phone,id,proof,name,birthDate,password,referral){
-    // Fail before creating an account if this project does not accept
-    // phone/password sign-in. Never turn on email auto-confirm or SMS delivery.
-    const settings=await fetch(env('SUPABASE_URL')+'/auth/v1/settings',{headers:{apikey:publicKey},signal:AbortSignal.timeout(10000)});
-    if(!settings.ok||(await settings.json()).external?.phone!==true)return false;
-    const client=db();
-    if(referral){
-      const {data,error}=await client.rpc('studioflow_customer_validate_ref',{p_code:referral});
-      if(error||!data)return false;
-    }
-    const {data,error}=await client.auth.admin.createUser({phone:'+'+phone,phone_confirm:true,password,user_metadata:{
-      role:'customer',source:'studioflow',full_name:name,date_of_birth:birthDate,whatsapp_number:'+'+phone,
-      phone_number:'+'+phone,customer_referral_code:referral,nexora_registration_challenge_id:id,nexora_registration_proof:proof,
-    }});
-    // The Auth insert trigger atomically consumes the one-time phone proof.
-    // No email is invented or marked verified; no SMS/email OTP is requested.
-    return !error&&!!data.user;
-  },
   async human(token,hostname){
     const secret=env('NEXORA_REGISTRATION_TURNSTILE_SECRET');
     if(!secret)return false;

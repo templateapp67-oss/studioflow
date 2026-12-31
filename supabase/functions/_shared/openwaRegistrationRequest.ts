@@ -14,18 +14,11 @@ type Dependencies = {
   authenticatedGoogleUid:(token:string)=>Promise<string|null>;
   eligible:(subject:Subject,phone:string)=>Promise<boolean>;
   complete:(subject:Subject,phone:string,id:string,proof:string,name:string,birthDate:string,preverifiedEmail?:boolean,preverifiedPhone?:boolean)=>Promise<boolean>;
-  registerPhone?:(phone:string,id:string,proof:string,name:string,birthDate:string,password:string,referral:string)=>Promise<boolean>;
   human:(token:string,hostname:string)=>Promise<boolean>;
   service:()=>Promise<Service>;
 };
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BYTES=4096;
-function validBirthDate(value:unknown):value is string {
-  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<'1900-01-01')return false;
-  const parsed=new Date(value+'T00:00:00Z');
-  const today=new Date(Date.now()+330*60*1000).toISOString().slice(0,10);
-  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value&&value<=today;
-}
 const invalid={ok:false,message:'Please check your registration details.'};
 const refused={ok:false,message:'WhatsApp verification is unavailable. Please try again later.'};
 
@@ -58,10 +51,10 @@ export function createRegistrationRequestHandler(deps:Dependencies) {
     try {
       const body=await readBody(request);
       const action=body.action;
-      if(action!=='send'&&action!=='verify'&&action!=='complete'&&action!=='register')return json(400,invalid);
+      if(action!=='send'&&action!=='verify'&&action!=='complete')return json(400,invalid);
       const kind=body.kind;
       if(kind!=='email'&&kind!=='google'&&kind!=='phone'&&kind!=='account')return json(400,invalid);
-      const allowedKeys=new Set(['action','kind','phone',...(kind==='email'?['email']:[]),...(action==='send'?['consent','turnstileToken']:action==='verify'?['challengeId','otp']:['challengeId','proof','name','birthDate',...(action==='register'?['password','referral']:[]),...(kind==='google'?['preverifiedEmail','preverifiedPhone']:[])])]);
+      const allowedKeys=new Set(['action','kind','phone',...(kind==='email'?['email']:[]),...(action==='send'?['consent','turnstileToken']:action==='verify'?['challengeId','otp']:['challengeId','proof','name','birthDate',...(kind==='google'?['preverifiedEmail','preverifiedPhone']:[])])]);
       if(Object.keys(body).some(key=>!allowedKeys.has(key)))return json(400,invalid);
       if(typeof body.phone!=='string')return json(400,invalid);
       const phone=registrationPhone(body.phone);
@@ -87,10 +80,6 @@ export function createRegistrationRequestHandler(deps:Dependencies) {
         // Turnstile verifies a one-time token on the server for this action and
         // originating hostname; public app key/CORS alone do not stop abuse.
         if(await deps.human(body.turnstileToken,new URL(origin).hostname)!==true)return json(403,invalid);
-      } else if(action==='register'){
-        if(kind!=='phone'||typeof body.challengeId!=='string'||!uuid.test(body.challengeId)||typeof body.proof!=='string'||!/^[0-9a-f]{64}$/.test(body.proof)||typeof body.name!=='string'||body.name.trim().length<2||body.name.trim().length>150||!validBirthDate(body.birthDate)||typeof body.password!=='string'||[...body.password].length<8||new TextEncoder().encode(body.password).length>72||typeof body.referral!=='string'||body.referral.length>32)return json(400,invalid);
-        if(!deps.registerPhone||await deps.eligible(subject,phone)!==true)return json(503,refused);
-        return await deps.registerPhone(phone,body.challengeId,body.proof,body.name.trim(),body.birthDate,body.password,body.referral.trim().toUpperCase())===true?json(200,{ok:true}):json(400,invalid);
       } else if(action==='complete'){
         if((kind!=='google'&&kind!=='account')||typeof body.challengeId!=='string'||!uuid.test(body.challengeId)||typeof body.proof!=='string'||!/^[0-9a-f]{64}$/.test(body.proof)||typeof body.name!=='string'||body.name.trim().length<2||body.name.trim().length>150||typeof body.birthDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(body.birthDate))return json(400,invalid);
         if((body.preverifiedEmail!==undefined&&body.preverifiedEmail!==true)||(body.preverifiedPhone!==undefined&&body.preverifiedPhone!==true)||(body.preverifiedEmail===true&&body.preverifiedPhone===true))return json(400,invalid);
