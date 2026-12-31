@@ -4,7 +4,7 @@ PRD: NEXORA_Website_Enhancement_PRD.md (1,292 lines; 17 sections)
 Repository: templateapp67-oss/studioflow
 Working branch: feat/nexora-website-enhancement-20261231
 Baseline: main at 723725b2ffe18dba09b29b09b58971cf84ba07e6
-Last recorded implementation commit: 27b6bde7c75a8942a275203e6c9cbbb1c966a782
+Last recorded implementation commit: b1af71bc31ca9812c42d1e98c4a54f6ad773b9ab
 Record date: 2026-12-31
 Execution boundary: website content, UX, public document routing, SEO, public analytics and preview-test coverage only. No production database, billing, payment, booking, OTP authentication, AI-agent, commission/reward calculation, secrets, or deployment changes.
 
@@ -17,13 +17,13 @@ IMPLEMENTED means code/content changes have been committed to this working branc
 
 | Section | Exact PRD section name | Status | Implementation record / unresolved condition |
 |---|---|---|---|
-| 01 | Homepage Hero and Overall Positioning | IMPLEMENTED | Reworked the homepage to present SalonOS and the wider ecosystem without rendering template cards or preview modals. The hero now links directly to `/salon-onboarding#templates`; the template catalogue and website publishing explainer are kept on the dedicated templates page. Browser QA remains pending. |
+| 01 | Homepage Hero and Overall Positioning | IMPLEMENTED | The homepage presents SalonOS and its wider ecosystem; all template cards, preview modals, direct demo links, template FAQ duplication and the template ItemList structured data have been removed. The prominent hero CTA and navigation links route to `/salon-onboarding#templates`. Browser QA remains pending. |
 | 02 | Free Forever and 14-Day Standard Trial | IN PROGRESS | Separately explains Free Forever, Standard Trial and free salon website in homepage, pricing entry card and FAQs. Read-only verification confirms one 14-day Standard trial, no card, no automatic charge, and Free fallback when no paid/trial term is active. Any extra trial-specific usage quotas beyond Standard entitlements need product confirmation. |
 | 03 | AI Voice Appointment Booking | IMPLEMENTED | Added the AI Voice explanation and journey on SalonOS; explains that confirmation follows successful booking creation and normal online booking remains available. No AI workflow or booking logic changed. Runtime voice and booking regression tests remain pending. |
 | 04 | WhatsApp OTP and Customer Verification | IMPLEMENTED | Added OTP entry-location and safety explanation beside AI Voice Booking and in FAQs. Explicitly says never speak/share OTP and do not treat incomplete verification as confirmed. Resend, expiry and fallback policy remain unspecified pending verified system settings. No OTP implementation changed. |
 | 05 | SalonOS Feature Overview | IMPLEMENTED | Feature cards show benefit, audience, feature descriptions and plan eligibility from the existing entitlement matrix. Added business-management and AI capability explanations plus configuration caveats for walk-in queue and deposits. UI/build verification remains pending. |
 | 06 | Pricing and Plan Comparison | IN PROGRESS | Kept four paid-plan prices and entitlements in existing sources; centralised Free Forever marketing copy as a mirror of the approved Free contract; corrected billing and commission explanations. Paid-plan numeric staff-seat limits, owner-seat rule, custom-domain rules, branch limits/setup and paid cancellation/refund terms require business confirmation. |
-| 07 | Free Salon Website and 16 Templates | IMPLEMENTED | The 16-template catalogue, all 16 preview links and free website publishing explainer are centralised on `/salon-onboarding#templates`. Homepage template cards and previews are removed; the hero has a prominent `Explore All 16 Templates` CTA. The duplicate 16-card catalogue was also removed from `/about`; template detail breadcrumbs return to the dedicated catalogue. Browser testing for all 16 previews remains pending. |
+| 07 | Free Salon Website and 16 Templates | IMPLEMENTED | The canonical 16-template metadata and preview cards remain on `/salon-onboarding#templates`, alongside the free website publishing explainer. All 16 preview links are verified by the source-level release contract. Homepage, About and secondary marketing pages no longer render duplicate catalogues or repeat the template-count proof; the homepage retains only a prominent `Explore All 16 Templates` CTA and navigation links. Runtime testing of all previews remains pending. |
 | 08 | Customer Web App and White-Label/Android App Offers | IN PROGRESS | Clarified Customer Web App vs salon website vs SalonOS owner dashboard vs separate branded Android/source-code offers. Existing app offer pricing is not mixed with subscription pricing. Licensing, deployment, maintenance and support deliverables need written confirmation. |
 | 09 | B2B Beauty Marketplace | IN PROGRESS | Added a dedicated public information route with buyer/supplier explanations and a link to the operational marketplace. Payment, delivery, returns, seller onboarding and external endpoint reachability have not been independently validated. |
 | 10 | Salon Job Portal | IN PROGRESS | Added a dedicated public route and employer/job-seeker journey, with no guaranteed placement claim. Portal listing/application details, privacy handling, support and external endpoint reachability require validation against the live portal. |
@@ -33,7 +33,7 @@ IMPLEMENTED means code/content changes have been committed to this working branc
 | 14 | Privacy, Security and Trust | BLOCKED | Existing Privacy Notice retained and its scope clarified: it does not claim to document every customer booking/workspace/third-party data flow. Privacy-policy detail, booking/workspace lifecycle, retention/deletion, paid cancellation/refund policy and evidence for technical security claims are not fully available. Do not publish unsupported claims until the policy owner supplies approved text. |
 | 15 | Contact, Support and Conversion Paths | IMPLEMENTED | Retained existing WhatsApp/Help Centre routes; added links and CTAs to new pages. Demo request analytics fires only after an accepted submission. Form success/failure behaviour and contacts need browser/live-channel tests. |
 | 16 | SEO and Search Visibility | IMPLEMENTED | Added unique metadata, canonical/indexability, Open Graph fields, breadcrumbs, prerendered documents, sitemap entries, reserved slugs and explicit Cloudflare/Express document routes for FAQ and three public module pages. Extended Cloudflare preview smoke paths and route verification script. Build/prerender and crawler tests have not run. |
-| 17 | Analytics and Conversion Measurement | IMPLEMENTED | Added PRD event-name type and wrapper over existing gtag/dataLayer integration; instrumented homepage, pricing, template preview, Customer App, AI Voice, ecosystem clicks, FAQ and successful demo enquiry. Does not intentionally include OTPs, credentials or private booking details. Live event receipt and consent/privacy review remain pending. |
+| 17 | Analytics and Conversion Measurement | IMPLEMENTED | Added PRD event-name type and wrapper over existing gtag/dataLayer integration; instrumented homepage, pricing, template preview, Customer App, AI Voice, ecosystem clicks, FAQ, successful demo enquiry and account-signup completion. Added a distinct trial-activation completion event that fires only after the activation RPC returns success. No OTPs, names, email addresses, phone numbers, credentials, booking details or payment data are sent in these events. Live event receipt and consent/privacy review remain pending. |
 
 ## Current product/configuration facts used
 
@@ -77,6 +77,9 @@ IMPLEMENTED means code/content changes have been committed to this working branc
 - src/components/nexora-landing/sections/ComparisonSection.tsx
 - src/components/nexora-landing/sections/EntryPricingSection.tsx
 - src/components/nexora-landing/sections/FeatureSections.tsx
+- src/components/nexora-landing/sections/EntryPricingSection.tsx
+- src/components/nexora-landing/sections/NexoraDecisionProof.tsx
+- src/lib/nexoraAboutFaqs.ts
 - src/components/nexora-landing/sections/QrCommissionSection.tsx
 - src/components/nexora-pricing/DemoProvider.tsx
 - src/lib/nexoraBreadcrumbs.ts
@@ -103,9 +106,10 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Check | Result | Evidence / reason |
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
-| Branch freshness | BLOCKED | The feature branch has diverged from current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e`). It has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
+| Branch freshness | BLOCKED | The feature branch is 50 commits ahead and 30 commits behind current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e`). It has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
 | Source-level route review | PARTIAL | Inspected router render dispatch, metadata, sitemap, reserved slugs, prerender loop, Cloudflare/Express document routes and Worker preview smoke paths. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | 54 question entries and eight category definitions are present in the source. |
+| Website enhancement source contracts | PASS (source-level only) | 22 in-memory checks passed for homepage/template separation, balanced homepage JSX tag counts, exact 16-template metadata, route destinations, FAQ wiring, and signup/trial conversion-event wiring. This is not a TypeScript build, prerender, browser or runtime test. |
 | Pricing source review | PARTIAL | Compared display copy with pricing and entitlement constants and read-only trial/Free subscription source. Runtime rendering/checkout was not tested. |
 | Desktop browser | NOT RUN | No live browser session or local site build available. |
 | Mobile browser | NOT RUN | No live browser session or local site build available. |
@@ -117,8 +121,9 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Login/signup regression | NOT RUN | Not executed. |
 | Customer App/booking/payment regression | NOT RUN | Not executed; protected backend flows were not changed. |
 | External Marketplace/Job/Partner URLs | NOT VERIFIED | Destinations are from the PRD; the verification browser could not access these three external endpoints. This does not prove the services are offline. |
-| GitHub Actions | NO RUNS / NO CHECKS | Latest branch commit had no associated push or pull-request workflow runs and no combined statuses when queried. Available GitHub tools exposed run reads but no workflow-dispatch action. |
-| Production | NOT DEPLOYED | No deployment action was taken. Public homepage still shows the pre-enhancement copy. |
+| Pull request / preview | NOT CREATED | No PR or preview deployment exists for this feature branch; no merge or production release was performed. |
+| GitHub Actions | NO RUNS / NO CHECKS | Latest implementation commit `b1af71bc31ca9812c42d1e98c4a54f6ad773b9ab` had no associated push or pull-request workflow runs and no combined statuses when queried. Available GitHub tools exposed run reads but no workflow-dispatch action. |
+| Production | NOT DEPLOYED | No deployment action was taken. The live homepage still shows the old template gallery and featured-template preview; branch changes are not visible at `nexorasalon.online`. |
 
 ## Execution limitation
 
