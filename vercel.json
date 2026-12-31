@@ -114,6 +114,18 @@
       "destination": "/faq/index.html"
     },
     {
+      "source": "/b2b-beauty-marketplace",
+      "destination": "/b2b-beauty-marketplace/index.html"
+    },
+    {
+      "source": "/salon-job-portal",
+      "destination": "/salon-job-portal/index.html"
+    },
+    {
+      "source": "/growth-partner-network",
+      "destination": "/growth-partner-network/index.html"
+    },
+    {
       "source": "/salon-onboarding",
       "destination": "/salon-onboarding/index.html"
     },

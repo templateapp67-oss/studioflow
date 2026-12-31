@@ -15,7 +15,10 @@ export type NexoraEcosystemPath =
   | '/salon-onboarding'
   | '/salon-growth'
   | '/growth-partner-rewards'
-  | '/partner-rewards';
+  | '/partner-rewards'
+  | '/b2b-beauty-marketplace'
+  | '/salon-job-portal'
+  | '/growth-partner-network';
 
 export interface NexoraEcosystemSeo {
   path: NexoraEcosystemPath;
@@ -94,6 +97,36 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
     themeColor: '#24172d',
     contentMarker: 'Your Growth Deserves',
   },
+  '/b2b-beauty-marketplace': {
+    path: '/b2b-beauty-marketplace',
+    label: 'B2B Beauty Marketplace',
+    title: 'B2B Beauty Products & Salon Supplies Marketplace | NEXORA',
+    description: 'Explore the NEXORA B2B Beauty Marketplace to discover beauty products and salon business supplies. Follow the enquiry or ordering options shown on each listing.',
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'NEXORA beauty-business ecosystem and salon marketplace',
+    themeColor: '#312347',
+    contentMarker: 'Discover beauty products and salon business supplies through the NEXORA B2B Beauty Marketplace.',
+  },
+  '/salon-job-portal': {
+    path: '/salon-job-portal',
+    label: 'Salon Job Portal',
+    title: 'Salon Jobs & Beauty Professional Opportunities | NEXORA',
+    description: 'Explore the NEXORA Salon Job Portal for salon employer listings and beauty professional opportunities. Applications and contact options depend on the portal workflow.',
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'NEXORA SalonOS connecting salon businesses and beauty professionals',
+    themeColor: '#312347',
+    contentMarker: 'Explore salon hiring and beauty professional opportunities through the NEXORA Salon Job Portal.',
+  },
+  '/growth-partner-network': {
+    path: '/growth-partner-network',
+    label: 'Growth Partner Network',
+    title: 'NEXORA Growth Partner Network | Referral Programme & Terms',
+    description: 'Understand NEXORA Growth Partner referrals, qualifying conditions and programme limitations before visiting the partner network.',
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'NEXORA Growth Partner Network programme information',
+    themeColor: '#312347',
+    contentMarker: 'Explore the NEXORA Growth Partner Network and understand the conditions that apply before joining.',
+  },
 };
 
 export const NEXORA_ECOSYSTEM_ROUTES: readonly NexoraEcosystemPath[] = [
@@ -102,6 +135,9 @@ export const NEXORA_ECOSYSTEM_ROUTES: readonly NexoraEcosystemPath[] = [
   '/salon-growth',
   '/growth-partner-rewards',
   '/partner-rewards',
+  '/b2b-beauty-marketplace',
+  '/salon-job-portal',
+  '/growth-partner-network',
 ];
 
 export function nexoraEcosystemCanonicalUrl(path: NexoraEcosystemPath): string {

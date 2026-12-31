@@ -22,6 +22,9 @@ export const NEXORA_BREADCRUMB_TRAILS = {
   '/salon-growth': [HOME_LINK, SALON_OS_LINK, { label: 'Salon Growth' }],
   '/growth-partner-rewards': [HOME_LINK, SALON_OS_LINK, { label: 'Growth Partner Rewards' }],
   '/partner-rewards': [HOME_LINK, { label: 'Partner Rewards & Recognition' }],
+  '/b2b-beauty-marketplace': [HOME_LINK, { label: 'B2B Beauty Marketplace' }],
+  '/salon-job-portal': [HOME_LINK, { label: 'Salon Job Portal' }],
+  '/growth-partner-network': [HOME_LINK, { label: 'Growth Partner Network' }],
 } as const satisfies Record<string, readonly NexoraBreadcrumbItem[]>;
 
 /** Return the reviewed hierarchy for a NEXORA public route, if one exists. */

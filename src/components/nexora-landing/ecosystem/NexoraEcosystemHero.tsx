@@ -28,6 +28,9 @@ const NAV_LINKS = [
   { label: 'Salon Onboarding', href: '/salon-onboarding' },
   { label: 'Salon Growth', href: '/salon-growth' },
   { label: 'Growth Partner Rewards', href: '/growth-partner-rewards' },
+  { label: 'B2B Marketplace', href: '/b2b-beauty-marketplace' },
+  { label: 'Salon Job Portal', href: '/salon-job-portal' },
+  { label: 'Growth Partner Network', href: '/growth-partner-network' },
   { label: 'Pricing', href: '/pricing' },
 ];
 

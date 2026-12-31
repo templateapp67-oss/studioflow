@@ -11,6 +11,7 @@ import { NexoraGrowthPartnerRewardsPage } from './NexoraGrowthPartnerRewardsPage
 import AnimatedContent from '../AnimatedContent';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME } from '../../lib/companyIdentity';
 import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
+import { NEXORA_B2B_MARKETPLACE_URL, NEXORA_GROWTH_PARTNER_NETWORK_URL, NEXORA_SALON_JOB_PORTAL_URL } from '../../lib/nexoraPublicModules';
 
 const pageData = {
   '/about': {
@@ -32,6 +33,21 @@ const pageData = {
     title: 'Nexora Growth Partner — Reward Journey.',
     heading: 'Salon Onboarding Se Achievement Tak.',
     intro: 'Growth Partner rewards are subject to current programme rules, qualifying shops, verified collections and approval. Confirm eligibility and fulfilment conditions with Nexora before relying on a reward.',
+  },
+  '/b2b-beauty-marketplace': {
+    title: 'NEXORA B2B Beauty Marketplace',
+    heading: 'Discover Beauty Products and Salon Supplies.',
+    intro: 'Discover beauty products and salon business supplies through the NEXORA B2B Beauty Marketplace. View available listings and use the enquiry or ordering options shown for each product.',
+  },
+  '/salon-job-portal': {
+    title: 'NEXORA Salon Job Portal',
+    heading: 'Find Beauty Talent. Explore Salon Opportunities.',
+    intro: 'Explore salon hiring and beauty professional opportunities through the NEXORA Salon Job Portal. Employers and candidates should follow the listing, application and contact steps actually provided by the portal.',
+  },
+  '/growth-partner-network': {
+    title: 'NEXORA Growth Partner Network',
+    heading: 'Build a Beauty Business Network with NEXORA.',
+    intro: 'Explore the NEXORA Growth Partner Network and understand the conditions that apply before joining. Referral attribution, verified settled collections and current programme terms determine whether a reward may qualify.',
   },
 } as const;
 
@@ -64,6 +80,10 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
   const isAbout = path === '/about';
   const isOnboarding = path === '/salon-onboarding';
   const isRewards = path === '/growth-partner-rewards';
+  const isMarketplace = path === '/b2b-beauty-marketplace';
+  const isJobPortal = path === '/salon-job-portal';
+  const isGrowthPartnerNetwork = path === '/growth-partner-network';
+  const isNewModule = isMarketplace || isJobPortal || isGrowthPartnerNetwork;
 
   if (isRewards) {
     return <><NexoraEcosystemSeoHead path={path} /><NexoraGrowthPartnerRewardsPage /></>;
@@ -109,8 +129,8 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
         path={path}
         heading={page.heading}
         intro={page.intro}
-        primaryLabel={isAbout ? 'Explore NEXORA SalonOS' : 'Explore Salon Growth'}
-        primaryHref={isAbout ? '/salon-os' : '#growth'}
+        primaryLabel={isAbout ? 'Explore NEXORA SalonOS' : isMarketplace ? 'Open B2B Marketplace' : isJobPortal ? 'Open Salon Job Portal' : isGrowthPartnerNetwork ? 'Explore Partner Programme' : 'Explore Salon Growth'}
+        primaryHref={isAbout ? '/salon-os' : isMarketplace ? NEXORA_B2B_MARKETPLACE_URL : isJobPortal ? NEXORA_SALON_JOB_PORTAL_URL : isGrowthPartnerNetwork ? NEXORA_GROWTH_PARTNER_NETWORK_URL : '#growth'}
         tagNumber={isAbout ? '01' : '02'}
       />
       </AnimatedContent>
@@ -138,6 +158,12 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
               <a className="mt-4 inline-block font-semibold text-[#65466a] underline" href="/nexora-directory-profile.json">View machine-readable directory profile</a>
             </section>
           </>
+        ) : isMarketplace ? (
+          <B2BMarketplaceContent />
+        ) : isJobPortal ? (
+          <SalonJobPortalContent />
+        ) : isGrowthPartnerNetwork ? (
+          <GrowthPartnerNetworkContent />
         ) : (
           <>
             <section id="growth" className="mx-auto max-w-6xl px-5 py-14">
@@ -160,6 +186,9 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
           <a href="/salon-onboarding">Salon Onboarding</a>
           <a href="/salon-growth">Salon Growth</a>
           <a href="/growth-partner-rewards">Growth Partner Rewards</a>
+          <a href="/b2b-beauty-marketplace">B2B Marketplace</a>
+          <a href="/salon-job-portal">Salon Job Portal</a>
+          <a href="/growth-partner-network">Growth Partner Network</a>
           <a href="/pricing">Pricing</a>
           <a href="/privacy">Privacy notice</a>
           <a href="/login">Owner Workspace</a>
@@ -219,3 +248,119 @@ function OnboardingLanding() {
 function InfoSection({ title, items }: { title: string; items: string[] }) {
   return <section className="border-t border-[#eee] bg-[#fcfafc] px-5 py-12"><div className="mx-auto max-w-6xl"><h2 className="text-3xl font-extrabold">{title}</h2><ul className="mt-6 grid gap-3 sm:grid-cols-2">{items.map((item) => <li key={item} className="rounded-xl bg-white p-5 leading-6 shadow-sm">{item}</li>)}</ul></div></section>;
 }
+
+function B2BMarketplaceContent() {
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-14" aria-labelledby="nexora-b2b-title">
+      <p className="text-sm font-bold uppercase tracking-[.16em] text-[#775481]">NEXORA BUSINESS-TO-BUSINESS</p>
+      <h2 id="nexora-b2b-title" className="mt-2 text-3xl font-extrabold text-[#312347]">A marketplace for beauty products and salon supplies.</h2>
+      <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">
+        Salon businesses and beauty buyers can explore the listings available in the NEXORA B2B Beauty Marketplace.
+        Open a listing to review the product information and use the enquiry or ordering options displayed there.
+      </p>
+      <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-6">
+          <h3 className="text-lg font-extrabold text-[#312347]">For buyers</h3>
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#665d6c]">
+            <li>Open the marketplace and browse available beauty products and business supplies.</li>
+            <li>Review the information shown for the selected listing.</li>
+            <li>Use the enquiry or ordering action presented by that listing.</li>
+            <li>Confirm price, payment, delivery, return and support terms with the seller or marketplace before committing.</li>
+          </ol>
+        </article>
+        <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-6">
+          <h3 className="text-lg font-extrabold text-[#312347]">For suppliers</h3>
+          <p className="mt-3 text-sm leading-6 text-[#665d6c]">
+            Supplier onboarding and listing eligibility must be checked through the marketplace's current seller or enquiry route.
+            This public page does not promise supplier verification, listing approval, nationwide delivery or a particular sales volume.
+          </p>
+        </article>
+      </div>
+      <p className="mt-6 rounded-xl border border-[#eadfed] bg-white p-4 text-sm leading-6 text-[#665d6c]">
+        The B2B Beauty Marketplace is a product and supplies discovery module. Marketplace Partner appointment bookings are a separate programme,
+        currently marked Coming Soon; their planned commission model does not apply to B2B product purchases.
+      </p>
+      <a href={NEXORA_B2B_MARKETPLACE_URL} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">
+        Open B2B Beauty Marketplace ↗
+      </a>
+      <p className="mt-3 text-xs leading-5 text-[#756b7b]">Payment, delivery, returns, dispute resolution and seller-support policies should be reviewed on the live marketplace listing or confirmed in writing before purchase.</p>
+    </section>
+  );
+}
+
+function SalonJobPortalContent() {
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-14" aria-labelledby="nexora-jobs-title">
+      <p className="text-sm font-bold uppercase tracking-[.16em] text-[#775481]">BEAUTY INDUSTRY OPPORTUNITIES</p>
+      <h2 id="nexora-jobs-title" className="mt-2 text-3xl font-extrabold text-[#312347]">A portal for salon employers and beauty professionals.</h2>
+      <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">
+        The NEXORA Salon Job Portal connects salon businesses looking for professionals with people exploring opportunities in the beauty and wellness industry.
+        Employer listing and candidate application steps are provided by the portal.
+      </p>
+      <div className="mt-8 grid gap-4 md:grid-cols-2">
+        <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-6">
+          <h3 className="text-lg font-extrabold text-[#312347]">For salon employers</h3>
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#665d6c]">
+            <li>Open the portal's employer area.</li>
+            <li>Review the available account, listing and eligibility instructions.</li>
+            <li>Submit the job information requested by the portal.</li>
+            <li>Review candidate information and use the contact method the portal provides.</li>
+          </ol>
+        </article>
+        <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-6">
+          <h3 className="text-lg font-extrabold text-[#312347]">For beauty professionals</h3>
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#665d6c]">
+            <li>Open the candidate or job-seeker area.</li>
+            <li>Review the opportunity and employer details shown.</li>
+            <li>Submit an application through the displayed portal workflow.</li>
+            <li>Follow the portal's instructions for employer contact and next steps.</li>
+          </ol>
+        </article>
+      </div>
+      <p className="mt-6 rounded-xl border border-[#eadfed] bg-white p-4 text-sm leading-6 text-[#665d6c]">
+        A job listing or application does not guarantee a hire, placement, interview or job outcome. Review the portal's privacy notice and terms before submitting a profile or application;
+        this page does not claim a particular applicant-data retention or verification process.
+      </p>
+      <a href={NEXORA_SALON_JOB_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">
+        Open Salon Job Portal ↗
+      </a>
+    </section>
+  );
+}
+
+function GrowthPartnerNetworkContent() {
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-14" aria-labelledby="nexora-growth-partner-title">
+      <p className="text-sm font-bold uppercase tracking-[.16em] text-[#775481]">REFERRAL & ELIGIBLE REWARD PROGRAMME</p>
+      <h2 id="nexora-growth-partner-title" className="mt-2 text-3xl font-extrabold text-[#312347]">Refer salons. Understand the qualifying conditions.</h2>
+      <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">
+        The NEXORA Growth Partner Network is a referral programme for people who introduce salon businesses to NEXORA.
+        Registration alone does not create an earning entitlement. Any reward depends on verified attribution, genuine settled collections,
+        refunds and reversals, and the programme terms that apply when a claim is reviewed.
+      </p>
+      <div className="mt-8 grid gap-4 md:grid-cols-3">
+        <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-5">
+          <h3 className="font-extrabold text-[#312347]">Verified referral</h3>
+          <p className="mt-2 text-sm leading-6 text-[#665d6c]">The referred salon and referral attribution must meet the current programme checks. A sign-up alone is not a reward event.</p>
+        </article>
+        <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-5">
+          <h3 className="font-extrabold text-[#312347]">Qualifying activity</h3>
+          <p className="mt-2 text-sm leading-6 text-[#665d6c]">Published programme material describes at least ₹1,000 in genuine settled QR collections after refunds and at least ₹100 in cleared NEXORA commission for each of 15 consecutive qualifying days.</p>
+        </article>
+        <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-5">
+          <h3 className="font-extrabold text-[#312347]">Review and claims</h3>
+          <p className="mt-2 text-sm leading-6 text-[#665d6c]">Refunds, reversals and verification affect eligibility. Claim timing, tax treatment and reward fulfilment must follow the current written programme terms.</p>
+        </article>
+      </div>
+      <p className="mt-6 text-sm leading-6 text-[#665d6c]">
+        No guaranteed income or payout is promised on this page. Confirm the programme's current availability, eligibility, claim process and complete terms in writing before joining.
+        Cash Growth Share is not enabled through the website according to the published programme material.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <a href={NEXORA_GROWTH_PARTNER_NETWORK_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">Open Growth Partner Network ↗</a>
+        <a href="/growth-partner-rewards" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d9cce1] px-6 py-3 font-bold text-[#312347]">Read Growth Partner reward details</a>
+      </div>
+    </section>
+  );
+}
+
