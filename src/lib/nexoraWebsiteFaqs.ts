@@ -10,6 +10,7 @@ import {
 } from "./nexoraPricing";
 import { NEXORA_PUBLIC_ORIGIN } from "./publicSeo";
 import { nexoraFaqPageSchema, type NexoraFaqEntry } from "./nexoraStructuredData";
+import { NEXORA_STAFF_SEAT_LIMITS } from "./nexoraComparisonMatrix";
 
 export const NEXORA_WEBSITE_FAQ_ROUTE = "/faq";
 
@@ -44,7 +45,6 @@ const directCommissionPercent = SUBSCRIPTION_COMMISSION_BPS / 100;
 const marketplaceCommissionPercent = MARKETPLACE_COMMISSION_MODEL.commissionBps / 100;
 const marketplaceSalonPercent = 100 - marketplaceCommissionPercent;
 const freePlan = ENTRY_PLANS[0];
-const branchPlans = planNames("branches");
 const inventoryPlans = planNames("inventory");
 const whatsappApiPlans = planNames("whatsapp-api");
 
@@ -67,12 +67,12 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "free-vs-trial",
         question: "What is the difference between Free Forever and the 14-Day Standard Trial?",
-        answer: "Free Forever is the ongoing ₹0 entry option. The Standard Trial gives eligible workspaces time-limited Standard access for " + TRIAL_POLICY.days + " days, subject to usage limits. The free salon website is a separate offer again.",
+        answer: "Free Forever is the ongoing ₹0 entry option. The Standard Trial gives eligible, approved workspaces Standard-plan access for " + TRIAL_POLICY.days + " days. Standard plan limits apply, including up to " + NEXORA_STAFF_SEAT_LIMITS.standard + " active seats with the salon owner counted. The free salon website is a separate offer again.",
       },
       {
         id: "trial-included",
         question: "What is included in the 14-Day Standard Trial?",
-        answer: "The trial is configured for " + TRIAL_POLICY.days + " days on the Standard tier. Standard access is subject to the trial's usage limits and the capabilities enabled for the workspace. Check the plan comparison for included features; a trial does not remove provider setup or third-party charges.",
+        answer: "The trial provides " + TRIAL_POLICY.days + " days of Standard-plan access for an eligible workspace. The published Standard team limit is up to " + NEXORA_STAFF_SEAT_LIMITS.standard + " active seats including the owner; other feature inclusions follow the Standard column in the plan comparison. WhatsApp/provider setup and third-party usage charges may still apply.",
       },
       {
         id: "trial-card",
@@ -198,7 +198,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "custom-domain",
         question: "Which plan supports a custom domain?",
-        answer: "Custom-domain eligibility and setup charges must be confirmed against the current approved plan and domain policy before purchase. A free template preview does not mean that a custom domain, DNS setup or domain registration is included. Ask NEXORA to confirm the exact plan and any separate charges in writing.",
+        answer: "Custom Domain Connection is included from Grow onward in the published comparison. Domain registration, renewal, DNS configuration and external setup/provider charges are separate; confirm the full cost before connecting a domain. A free template preview does not mean a domain itself is included.",
       },
       {
         id: "template-publish",
@@ -215,7 +215,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "plan-features",
         question: "What is included in Lite, Grow, Standard and Premium?",
-        answer: "The four paid tiers are Lite, Grow, Standard and Premium. Their approved feature-by-plan entitlements are shown in the Pricing comparison table. Lite is positioned for independent professionals, Grow for small salons, Standard for connected operations and Premium for established or larger businesses. Do not infer an entitlement merely because a feature exists somewhere in the product.",
+        answer: "The four paid tiers are Lite, Grow, Standard and Premium. Their approved feature-by-plan entitlements are shown in the Pricing comparison table, including AI Offer Creator and AI Poster Creator (limited in Grow; included in Standard and Premium) and AI Business Assistant (included in Standard; advanced in Premium). AI Voice Booking has no approved plan-by-plan entitlement row; confirm its availability for your workspace. Do not infer access merely because a feature exists somewhere in the product.",
       },
       {
         id: "gst",
@@ -230,7 +230,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "staff-seats",
         question: "How many staff seats are included in each plan?",
-        answer: "The approved feature matrix describes which plans include staff-management capabilities, but it does not provide a reliable published seat count or say whether the owner uses a seat. Confirm the exact staff limit and owner-seat rule with NEXORA in writing before choosing a plan.",
+        answer: "The approved team limits include the salon owner as one seat: Free Forever " + NEXORA_STAFF_SEAT_LIMITS.free + ", Lite " + NEXORA_STAFF_SEAT_LIMITS.lite + ", Grow " + NEXORA_STAFF_SEAT_LIMITS.grow + ", Standard " + NEXORA_STAFF_SEAT_LIMITS.standard + " and Premium " + NEXORA_STAFF_SEAT_LIMITS.premium + ". Additional-seat add-on pricing is not configured.",
       },
       {
         id: "inventory-plans",
@@ -250,12 +250,12 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "direct-commission",
         question: "Does NEXORA charge commission on direct bookings?",
-        answer: "No. Direct bookings under paid SalonOS subscription plans carry " + directCommissionPercent + "% NEXORA booking commission, subject to the current subscription terms. This is separate from the Marketplace Partner booking model.",
+        answer: "No. Direct bookings under paid SalonOS subscription plans carry " + directCommissionPercent + "% NEXORA booking commission, subject to the current subscription terms. The planned " + marketplaceCommissionPercent + "% NEXORA / " + marketplaceSalonPercent + "% salon split applies only to eligible Marketplace Partner bookings if that programme opens; it does not apply to every booking or B2B product orders.",
       },
       {
         id: "multiple-branches",
         question: "Can I manage multiple branches?",
-        answer: "The current entitlement matrix marks Multi-Branch Management in: " + branchPlans + ". The branch entitlement is also listed as a pending commercial clarification, so confirm the exact branch limit, setup and any add-on charges with NEXORA before relying on it.",
+        answer: "The approved feature matrix includes Multi-Branch Management with Premium. Standard add-on availability and exact branch limits are not configured, so do not assume Standard access or a purchasable branch add-on until NEXORA confirms the terms in writing.",
       },
       {
         id: "cancel-renew-refund",
