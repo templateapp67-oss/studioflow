@@ -129,7 +129,7 @@ export function NexoraWebsiteFaqPage() {
           </p>
 
           {visibleCategories.length ? visibleCategories.map((category) => (
-            <section className="nwf-category" key={category.id} aria-labelledby={"nwf-category-" + category.id}>
+            <section className="nwf-category" id={category.id} key={category.id} aria-labelledby={"nwf-category-" + category.id}>
               <div className="nwf-category__heading">
                 <div>
                   <p className="nwf-eyebrow">NEXORA KNOWLEDGE BASE</p>
