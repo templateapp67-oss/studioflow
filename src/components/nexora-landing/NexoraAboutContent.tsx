@@ -1,6 +1,4 @@
 import { ArrowDown, ArrowRight, CalendarDays, Globe, Layers3, MessageCircle, Package, Smartphone, Users, Building2, BrainCircuit, Bot, Code2, ShieldCheck, Target, Lightbulb, TrendingUp } from 'lucide-react';
-import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
-import { nexoraTemplateMeta, nexoraTemplatePagePath } from '../../lib/nexoraTemplateCatalogue';
 import { buildWhatsAppClickToChatUrl, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from '../../lib/whatsappContact';
 import { NEXORA_ABOUT_FAQS } from '../../lib/nexoraAboutFaqs';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_INTRO, ROGENTARA_COMPANY_NAME, ROGENTARA_FOUNDER_MESSAGE, ROGENTARA_FOUNDER_NAME, ROGENTARA_FOUNDER_TITLE, ROGENTARA_GLOBAL_POSITIONING, ROGENTARA_PRODUCTS, ROGENTARA_SHORT_DESCRIPTION } from '../../lib/companyIdentity';
@@ -15,7 +13,7 @@ const appSalesEmail = 'bestsinger11@gmail.com';
 const sections = [
   ['rogentara', 'About Rogentara'], ['who-we-serve', 'Who We Serve'], ['product-portfolio', 'Our Products'], ['capabilities', 'Our Capabilities'],
   ['approach', 'Our Approach'], ['mission-vision', 'Mission & Vision'], ['founder-message', 'Founder’s Message'],
-  ['salonos', 'NEXORA SalonOS'], ['free-salon-website-templates', 'Templates'], ['android-salon-booking-app', 'Android App'], ['about-faq', 'FAQs'],
+  ['salonos', 'NEXORA SalonOS'], ['android-salon-booking-app', 'Android App'], ['about-faq', 'FAQs'],
 ] as const;
 
 const rogentaraCapabilities = [
@@ -151,32 +149,6 @@ export function NexoraAboutContent() {
           <ul className="mt-3 flex flex-wrap gap-2">
             {audiences.map((item) => <li key={item} className="rounded-full bg-[#f6eef7] px-3.5 py-2 text-sm font-medium text-[#473053]">{item}</li>)}
           </ul>
-        </div>
-      </section>
-
-      <section id="free-salon-website-templates" aria-labelledby="about-templates-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-20">
-        <div className={pageWidth}>
-          <h2 id="about-templates-title" className="text-3xl font-extrabold tracking-tight sm:text-4xl">Free salon website template demos</h2>
-          <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">Preview all 16 beauty and hair salon website templates for free. Browse designs for beauty parlours, barbers, nail studios, spas, and more. Choose a layout, then personalise it in the NEXORA website builder.</p>
-          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {NEXORA_PUBLIC_TEMPLATES.map((template) => {
-              const meta = nexoraTemplateMeta(template.id);
-              const title = meta?.displayName ?? template.shortName;
-              return (
-                <article className="overflow-hidden rounded-2xl border border-[#e9dfea] bg-white" key={template.id}>
-                  <a className="group block h-full transition hover:bg-[#fcf9fd] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#6d4590]" href={nexoraTemplatePagePath(template.id)}>
-                    <img src={template.coverImageUrl} width={320} height={200} loading="lazy" decoding="async" className="aspect-[8/5] w-full object-cover" alt={title + ' website design preview'} />
-                    <div className="p-4">
-                      <p className="text-xs font-bold text-[#775481]">{meta?.categoryName}</p>
-                      <h3 className="mt-1 font-extrabold">{title}</h3>
-                      <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-[#57366a] group-hover:underline">View demo <ArrowRight size={15} aria-hidden="true" /></span>
-                    </div>
-                  </a>
-                </article>
-              );
-            })}
-          </div>
-          <a className={primaryButton + ' mt-8'} href="/salon-onboarding">See how to customise and publish <ArrowRight size={16} aria-hidden="true" /></a>
         </div>
       </section>
 
