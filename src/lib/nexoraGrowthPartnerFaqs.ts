@@ -38,7 +38,7 @@ export const GROWTH_PARTNER_FAQS = [
   },
   {
     question: 'What are the recurring Growth Share rates and the payout cycle?',
-    answer: `The advertised Growth Share is calculated on eligible Nexora commission (${growthShareSchedule}), not on the salon's total sales. Programme material describes a ${GROWTH_PARTNER_QUALIFICATION_RULES.describedPayoutCycleDays}-day payout cycle. Cash Growth Share is not enabled through this website. Tax/TDS handling, rates, start date, eligibility and payout terms must be confirmed in the current written offer before joining.`,
+    answer: `The advertised Growth Share is calculated on eligible Nexora commission (${growthShareSchedule}), not on the salon's total sales. Programme material describes a ${GROWTH_PARTNER_QUALIFICATION_RULES.describedPayoutCycleDays}-day payout cycle. ${GROWTH_PARTNER_QUALIFICATION_RULES.cashGrowthShareEnabledOnWebsite ? 'Cash Growth Share is available only under the current written offer and eligibility rules.' : 'Cash Growth Share is not enabled through this website.'} Tax/TDS handling, rates, start date, eligibility and payout terms must be confirmed in the current written offer before joining.`,
   },
   {
     question: 'Is the Growth Partner share 10% of the salon’s total sales?',
