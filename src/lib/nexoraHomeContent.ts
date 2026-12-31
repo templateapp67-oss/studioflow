@@ -70,11 +70,15 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'Staff profiles',
-    description: 'Staff-management tools are included from Grow. Lite is a single-operator workspace; exact paid-plan seat counts and owner-seat treatment must be confirmed.',
+    description: 'Total team seats include the salon owner: Free Forever 1, Lite 4, Grow 8, Standard 15 and Premium unlimited. Additional-seat add-on pricing is not configured.',
   },
   {
     title: 'Online appointment booking',
-    description: 'Let customers request appointments from your website and the customer app.',
+    description: 'Let customers request appointments from your website and the customer app. Normal online booking remains available without using voice.',
+  },
+  {
+    title: 'AI Voice Booking',
+    description: 'Where enabled, customers can speak to the NEXORA AI Voice Assistant for booking help. It uses the connected workflow and confirms only after the booking system successfully creates the appointment.',
   },
   {
     title: 'Customer records and recall',
