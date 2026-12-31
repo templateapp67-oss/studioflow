@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { NEXORA_CATEGORIES, NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from '../src/lib/nexoraTemplateCatalogue';
 import { NEXORA_PUBLIC_ORIGIN } from '../src/lib/publicSeo';
+import { NEXORA_WEBSITE_FAQ_SEO, NEXORA_WEBSITE_FAQ_ROUTE } from '../src/lib/nexoraWebsiteFaqs';
 import { NEXORA_ABOUT_ARTWORK } from '../src/lib/nexoraAboutArtwork';
 import { normalizeSeoDescription, normalizeSeoTitle } from '../src/lib/seoText';
 import { NEXORA_PUBLIC_TEMPLATES_BY_ID } from '../src/lib/nexoraPublicTemplates';
@@ -135,6 +136,7 @@ let renderedLanding: string;
 let renderedPricing: string;
 let renderedWhy: string;
 let renderedPrivacy: string;
+let renderedFaq: string;
 const renderedEcosystem: Record<string, string> = {};
 try {
   // The browser hydrates AppRouter, which appends the shared support disclosure
@@ -157,6 +159,8 @@ try {
   renderedWhy = renderToString(withPublicSupport(React.createElement(why.NexoraWhyPage)));
   const privacy = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPrivacyNoticePage.tsx');
   renderedPrivacy = renderToString(withPublicSupport(React.createElement(privacy.NexoraPrivacyNoticePage)));
+  const faq = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraWebsiteFaqPage.tsx');
+  renderedFaq = renderToString(withPublicSupport(React.createElement(faq.NexoraWebsiteFaqPage)));
   const ecosystem = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraEcosystemPage.tsx');
   const partnerRewards = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPartnerRewardsPage.tsx');
   for (const path of NEXORA_ECOSYSTEM_ROUTES) {
@@ -241,6 +245,7 @@ const routeStylesheets = (sourceFile: string): string => {
 const LANDING_CSS = routeStylesheets('src/components/nexora-landing/NexoraSalonLandingPage.tsx');
 const PRICING_CSS = routeStylesheets('src/components/nexora-landing/NexoraPricingLandingPage.tsx');
 const PRIVACY_CSS = routeStylesheets('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx');
+const FAQ_CSS = routeStylesheets('src/components/nexora-landing/NexoraWebsiteFaqPage.tsx');
 const ECOSYSTEM_CSS = routeStylesheets('src/components/nexora-landing/NexoraEcosystemPage.tsx');
 /**
  * Partner Rewards renders the shared ecosystem hero as well as its own stylesheet,
@@ -440,6 +445,51 @@ ${voiceScripts}
 </html>`;
 await mkdir(join(dist, 'privacy'), { recursive: true });
 await writeFile(join(dist, 'privacy', 'index.html'), privacyHtml);
+
+// The consolidated FAQ page is a separately prerendered public document.
+const faqCanonical = NEXORA_PUBLIC_ORIGIN + NEXORA_WEBSITE_FAQ_ROUTE;
+const faqTitle = NEXORA_WEBSITE_FAQ_SEO.title;
+const faqDescription = NEXORA_WEBSITE_FAQ_SEO.description;
+const faqHtml = [
+  '<!doctype html>',
+  '<html lang="en">',
+  '<head>',
+  '<meta charset="UTF-8" />',
+  '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+  '<title>' + escapeHtml(faqTitle) + '</title>',
+  '<meta name="description" content="' + escapeHtml(faqDescription) + '" />',
+  '<meta name="robots" content="index,follow" />',
+  '<link rel="canonical" href="' + escapeHtml(faqCanonical) + '" />',
+  '<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />',
+  '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />',
+  '<link rel="shortcut icon" href="/favicon.ico?v=2" />',
+  '<link rel="apple-touch-icon" href="/customer-icon-192.png" />',
+  '<meta name="theme-color" content="' + escapeHtml(NEXORA_WEBSITE_FAQ_SEO.themeColor) + '" />',
+  '<meta property="og:type" content="website" />',
+  '<meta property="og:site_name" content="NEXORA SALONOS" />',
+  '<meta property="og:title" content="' + escapeHtml(faqTitle) + '" />',
+  '<meta property="og:description" content="' + escapeHtml(faqDescription) + '" />',
+  '<meta property="og:url" content="' + escapeHtml(faqCanonical) + '" />',
+  '<meta property="og:image" content="' + escapeHtml(NEXORA_PUBLIC_ORIGIN + "/nexora-homepage-og.jpg") + '" />',
+  '<meta name="twitter:card" content="summary_large_image" />',
+  '<meta name="twitter:title" content="' + escapeHtml(faqTitle) + '" />',
+  '<meta name="twitter:description" content="' + escapeHtml(faqDescription) + '" />',
+  '<meta name="twitter:image" content="' + escapeHtml(NEXORA_PUBLIC_ORIGIN + "/nexora-homepage-og.jpg") + '" />',
+  clarityScript,
+  moduleScript,
+  stylesheet,
+  FAQ_CSS,
+  NO_SCRIPT_HEADER_FALLBACK,
+  '<meta name="nexora-route-module" content="' + escapeHtml(routeModule("src/components/nexora-landing/NexoraWebsiteFaqPage.tsx")) + '" />',
+  '</head>',
+  '<body>',
+  '<div id="root">' + renderedFaq + '</div>',
+  voiceScripts,
+  '</body>',
+  '</html>',
+].filter(Boolean).join('\n');
+await mkdir(join(dist, 'faq'), { recursive: true });
+await writeFile(join(dist, 'faq', 'index.html'), faqHtml);
 
 // The three NEXORA marketing routes (/salon-onboarding, /salon-growth and
 // /growth-partner-rewards) share one component but must not share a document:

@@ -1,4 +1,12 @@
 import { CalendarDays, CheckCircle2, MessageCircle, Scissors, Users } from 'lucide-react';
+import { PRICING_PLANS, SUBSCRIPTION_COMMISSION_BPS, TRIAL_POLICY } from '../../../lib/nexoraPricing';
+
+const directBookingCommissionPercent = SUBSCRIPTION_COMMISSION_BPS / 100;
+const PRODUCT_PROOF_METRICS = [
+  { value: String(PRICING_PLANS.length), label: 'paid subscription tiers' },
+  { value: `${TRIAL_POLICY.days} days`, label: 'Standard trial' },
+  { value: `${directBookingCommissionPercent}%`, label: 'direct booking commission on paid plans' },
+] as const;
 
 /** Product facts and workflow explanations shown before a buyer reaches pricing. */
 export function ProductProofStrip() {
@@ -6,11 +14,9 @@ export function ProductProofStrip() {
     <section className="nx-decision-proof nx-decision-proof--facts" aria-label="NEXORA product facts">
       <div className="sl-container">
         <div className="nx-decision-proof__metrics">
-          <article><strong>16</strong><span>salon website templates</span></article>
-          <article><strong>15</strong><span>salon and beauty categories</span></article>
-          <article><strong>79+</strong><span>service options to present in your catalogue</span></article>
+          {PRODUCT_PROOF_METRICS.map(({ value, label }) => <article key={label}><strong>{value}</strong><span>{label}</span></article>)}
         </div>
-        <p className="nx-decision-proof__note">Product and catalogue facts only. These are not customer counts, reviews or performance guarantees.</p>
+        <p className="nx-decision-proof__note">Plan and trial facts only. These are not customer counts, reviews or performance guarantees.</p>
       </div>
     </section>
   );
@@ -68,9 +74,7 @@ export function PricingDecisionProof() {
           <p>NEXORA product facts, followed by the actual billing and plan-selection conditions.</p>
         </div>
         <div className="nx-decision-proof__metrics">
-          <article><strong>16</strong><span>salon website templates</span></article>
-          <article><strong>15</strong><span>salon and beauty categories</span></article>
-          <article><strong>79+</strong><span>service options for salon catalogues</span></article>
+          {PRODUCT_PROOF_METRICS.map(({ value, label }) => <article key={label}><strong>{value}</strong><span>{label}</span></article>)}
         </div>
         <ul className="nx-decision-proof__pricing-notes">
           <li>Monthly and yearly prices include GST. Monthly plans are billed monthly; yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.</li>
@@ -78,7 +82,7 @@ export function PricingDecisionProof() {
           <li>Paid-subscription cancellation, renewal, expiry and refund terms are not published here. Obtain written terms before making any separate payment.</li>
           <li>Optional add-on, WhatsApp provider and third-party costs must be confirmed before purchase.</li>
         </ul>
-        <p className="nx-decision-proof__note">Product catalogue facts only. No customer-count, rating, revenue or booking-growth claim is implied.</p>
+        <p className="nx-decision-proof__note">Plan and subscription facts only. No customer-count, rating, revenue or booking-growth claim is implied.</p>
       </div>
     </section>
   );

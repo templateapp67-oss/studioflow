@@ -1,10 +1,11 @@
 import { ArrowDown, ArrowRight, CalendarDays, Globe, Layers3, MessageCircle, Package, Smartphone, Users, Building2, BrainCircuit, Bot, Code2, ShieldCheck, Target, Lightbulb, TrendingUp } from 'lucide-react';
-import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
-import { nexoraTemplateMeta, nexoraTemplatePagePath } from '../../lib/nexoraTemplateCatalogue';
 import { buildWhatsAppClickToChatUrl, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from '../../lib/whatsappContact';
 import { NEXORA_ABOUT_FAQS } from '../../lib/nexoraAboutFaqs';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_INTRO, ROGENTARA_COMPANY_NAME, ROGENTARA_FOUNDER_MESSAGE, ROGENTARA_FOUNDER_NAME, ROGENTARA_FOUNDER_TITLE, ROGENTARA_GLOBAL_POSITIONING, ROGENTARA_PRODUCTS, ROGENTARA_SHORT_DESCRIPTION } from '../../lib/companyIdentity';
 import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
+import { CUSTOMER_APP_AVAILABILITY, CUSTOMER_APP_PUBLIC_PATH } from '../../lib/customerApp';
+import { trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
+import { NEXORA_ANDROID_APP_OFFERS, NEXORA_ANDROID_APP_OFFER_DISCLOSURE } from '../../lib/nexoraAppOffers';
 
 const pageWidth = 'mx-auto max-w-7xl px-5 sm:px-8';
 const primaryButton = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#312347] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#53336d] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6d4590]';
@@ -12,9 +13,9 @@ const subtleButton = 'inline-flex min-h-12 items-center justify-center gap-2 rou
 const appSalesEmail = 'bestsinger11@gmail.com';
 
 const sections = [
-  ['rogentara', 'About Rogentara'], ['who-we-serve', 'Who We Serve'], ['product-portfolio', 'Our Products'], ['capabilities', 'Our Capabilities'],
+  ['rogentara', 'About Rogentara'], ['who-we-serve', 'Who We Serve'], ['nexora-ecosystem', 'NEXORA Ecosystem'], ['product-portfolio', 'Our Products'], ['capabilities', 'Our Capabilities'],
   ['approach', 'Our Approach'], ['mission-vision', 'Mission & Vision'], ['founder-message', 'Founder’s Message'],
-  ['salonos', 'NEXORA SalonOS'], ['free-salon-website-templates', 'Templates'], ['android-salon-booking-app', 'Android App'], ['about-faq', 'FAQs'],
+  ['salonos', 'NEXORA SalonOS'], ['android-salon-booking-app', 'Android App'], ['about-faq', 'FAQs'],
 ] as const;
 
 const rogentaraCapabilities = [
@@ -31,7 +32,7 @@ const rogentaraApproach = [
 ] as const;
 
 const capabilities = [
-  { icon: Globe, title: 'Salon website builder', text: 'Start with one of 16 designs. Add your logo, hours, photos, staff profiles, and a service menu with prices and durations.' },
+  { icon: Globe, title: 'Salon website builder', text: 'Create a branded salon website with your business details, services, staff profiles and contact information. Browse design previews and publishing conditions on the dedicated Salon Website Templates page.' },
   { icon: CalendarDays, title: 'Appointments and payments', text: 'Present available services and appointments on your published website. Booking and payments depend on your setup and enabled payment options.' },
   { icon: Users, title: 'Customer CRM and staff', text: 'Keep client records and appointment history together, organise staff schedules, and review staff commission tools.' },
   { icon: Package, title: 'POS billing and inventory', text: 'Review tools for bills, payment records, products, and stock as part of day-to-day salon operations.' },
@@ -41,22 +42,7 @@ const capabilities = [
 
 const audiences = ['Hair and unisex salons', 'Beauty parlours and studios', 'Barber shops', 'Spas and wellness centres', 'Makeup and bridal studios', 'Independent beauty professionals', 'Multi-location salon chains'];
 
-const appOffers = [
-  {
-    title: 'Ready-made Android app',
-    price: '₹25,000',
-    description: 'For salon owners who want a branded app with service categories, service information, and an appointment booking interface.',
-    action: 'Enquire about the Android app',
-    message: 'Hi Rogentara Technologies, I would like a demo and purchase details for the ₹25,000 Android Salon Booking App.',
-  },
-  {
-    title: 'Android Studio source code',
-    price: '₹20,000',
-    description: 'For developers, freelancers, and agencies who want an Android Studio project to adapt for a client or their own beauty business.',
-    action: 'Enquire about source code',
-    message: 'Hi Rogentara Technologies, I would like the scope and licensing details for the ₹20,000 Android Studio salon app source code.',
-  },
-];
+
 
 function appWhatsApp(prefilledMessage: string) {
   return buildWhatsAppClickToChatUrl({ phoneNumber: NEXORA_OFFICIAL_WHATSAPP_NUMBER, prefilledMessage });
@@ -87,17 +73,59 @@ export function NexoraAboutContent() {
       <section id="who-we-serve" aria-labelledby="rogentara-audience-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-16">
         <div className={pageWidth}><h2 id="rogentara-audience-title" className="text-3xl font-extrabold tracking-tight">Who We Serve</h2><p className="mt-4 max-w-4xl leading-7 text-[#665d6c]">We support organisations of every size, from fast-growing businesses to established enterprises, in markets ranging from retail and services to hospitality and beauty. Our portfolio includes NEXORA SalonOS, a purpose-built platform for the salon and wellness industry, with further products in development.</p></div>
       </section>
-            <section id="product-portfolio" aria-labelledby="rogentara-products-title" className="scroll-mt-20 bg-white py-14 sm:py-20">
+            <section id="nexora-ecosystem" aria-labelledby="nexora-modules-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-20">
+        <div className={pageWidth}>
+          <div className="max-w-3xl">
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#775481]">NEXORA · SALON & BEAUTY ECOSYSTEM</p>
+            <h2 id="nexora-modules-title" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">One ecosystem. Different experiences for different people.</h2>
+            <p className="mt-4 leading-7 text-[#665d6c]">SalonOS is the core salon-management product. The other links below open separate customer, website, marketplace, talent and partner experiences; they are not all subscription features or a single owner dashboard.</p>
+          </div>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
+              <h3 className="text-lg font-extrabold text-[#312347]">NEXORA SalonOS</h3>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">The salon owner's management workspace for plan-dependent operations such as appointments, customers, staff, billing and reporting.</p>
+              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/salon-os">Explore SalonOS <ArrowRight size={15} aria-hidden="true" /></a>
+            </article>
+            <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
+              <h3 className="text-lg font-extrabold text-[#312347]">Salon Website & 16 Templates</h3>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A public branded website for a salon. Preview the catalogue, then review the separate customisation and publishing conditions.</p>
+              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/salon-onboarding#templates">Explore website templates <ArrowRight size={15} aria-hidden="true" /></a>
+            </article>
+            <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
+              <h3 className="text-lg font-extrabold text-[#312347]">NEXORA Customer Web App</h3>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A shared customer-facing experience to discover published salons, view services and use the booking options provided by each salon. It is not the owner dashboard.</p>
+              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href={CUSTOMER_APP_PUBLIC_PATH} onClick={() => trackNexoraMarketingEvent('customer_app_open', { placement: 'about_ecosystem' })}>Open Customer Web App <ArrowRight size={15} aria-hidden="true" /></a>
+            </article>
+            <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
+              <h3 className="text-lg font-extrabold text-[#312347]">B2B Beauty Marketplace</h3>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A separate product and salon-supplies marketplace for buyer discovery and listing-specific enquiry or ordering options.</p>
+              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/b2b-beauty-marketplace">Explore B2B Marketplace <ArrowRight size={15} aria-hidden="true" /></a>
+            </article>
+            <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
+              <h3 className="text-lg font-extrabold text-[#312347]">Salon Job Portal</h3>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A separate employer and candidate experience for salon hiring and beauty-professional opportunities. A listing or application does not guarantee placement.</p>
+              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/salon-job-portal">Explore Job Portal <ArrowRight size={15} aria-hidden="true" /></a>
+            </article>
+            <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
+              <h3 className="text-lg font-extrabold text-[#312347]">Growth Partner Network</h3>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A separate referral and eligible-reward programme. Registration alone does not create an earning entitlement; verified settled activity and written terms apply.</p>
+              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/growth-partner-network">Explore Growth Partner Network <ArrowRight size={15} aria-hidden="true" /></a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="product-portfolio" aria-labelledby="rogentara-products-title" className="scroll-mt-20 bg-white py-14 sm:py-20">
         <div className={pageWidth}>
           <div className="max-w-3xl">
             <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#775481]">Products from Rogentara</p>
             <h2 id="rogentara-products-title" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Our Product Portfolio</h2>
-            <p className="mt-4 leading-7 text-[#665d6c]">Rogentara is building products across business software, marketplaces, mobility and digital services. The products below are presented as upcoming portfolio launches. Use each preview link to open the supplied product destination.</p>
+            <p className="mt-4 leading-7 text-[#665d6c]">These are additional Rogentara project links and product previews. They are separate from the NEXORA ecosystem modules listed above; availability, licensing, deployment, maintenance and support depend on the scope published for each project.</p>
           </div>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {ROGENTARA_PRODUCTS.map((product) => (
               <article key={product.name} className="flex h-full flex-col rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-5 sm:p-6">
-                <span className="inline-flex w-fit rounded-full bg-[#f3e7c9] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#654a20]">Coming Soon</span>
+                <span className="inline-flex w-fit rounded-full bg-[#f3e7c9] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#654a20]">Project preview</span>
                 <h3 className="mt-4 text-lg font-extrabold text-[#312347]">{product.name}</h3>
                 <p className="mt-2 flex-1 text-sm leading-6 text-[#665d6c]">{product.category}</p>
                 <a href={product.href} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#65466a] underline-offset-4 hover:underline">
@@ -153,46 +181,25 @@ export function NexoraAboutContent() {
         </div>
       </section>
 
-      <section id="free-salon-website-templates" aria-labelledby="about-templates-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-20">
-        <div className={pageWidth}>
-          <h2 id="about-templates-title" className="text-3xl font-extrabold tracking-tight sm:text-4xl">Free salon website template demos</h2>
-          <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">Preview all 16 beauty and hair salon website templates for free. Browse designs for beauty parlours, barbers, nail studios, spas, and more. Choose a layout, then personalise it in the NEXORA website builder.</p>
-          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {NEXORA_PUBLIC_TEMPLATES.map((template) => {
-              const meta = nexoraTemplateMeta(template.id);
-              const title = meta?.displayName ?? template.shortName;
-              return (
-                <article className="overflow-hidden rounded-2xl border border-[#e9dfea] bg-white" key={template.id}>
-                  <a className="group block h-full transition hover:bg-[#fcf9fd] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#6d4590]" href={nexoraTemplatePagePath(template.id)}>
-                    <img src={template.coverImageUrl} width={320} height={200} loading="lazy" decoding="async" className="aspect-[8/5] w-full object-cover" alt={title + ' website design preview'} />
-                    <div className="p-4">
-                      <p className="text-xs font-bold text-[#775481]">{meta?.categoryName}</p>
-                      <h3 className="mt-1 font-extrabold">{title}</h3>
-                      <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-[#57366a] group-hover:underline">View demo <ArrowRight size={15} aria-hidden="true" /></span>
-                    </div>
-                  </a>
-                </article>
-              );
-            })}
-          </div>
-          <a className={primaryButton + ' mt-8'} href="/salon-onboarding">See how to customise and publish <ArrowRight size={16} aria-hidden="true" /></a>
-        </div>
-      </section>
-
       <section id="android-salon-booking-app" aria-labelledby="about-app-title" className="scroll-mt-20 bg-[#241a32] py-14 text-white sm:py-20">
         <div className={pageWidth}>
           <p className="inline-flex items-center gap-2 text-sm font-bold text-[#f4d99d]"><Smartphone size={17} aria-hidden="true" /> Android development by Rogentara Technologies</p>
           <h2 id="about-app-title" className="mt-3 max-w-3xl text-3xl font-extrabold tracking-tight sm:text-4xl">Android Salon Booking App</h2>
-          <p className="mt-4 max-w-3xl leading-7 text-[#e7dbed]">Give customers a branded Android app to explore your salon or beauty parlour services and request appointments. Buy the ready-made app or enquire about the Android Studio source code for a client project.</p>
+          <p className="mt-4 max-w-3xl leading-7 text-[#e7dbed]">The NEXORA Customer Web App is a shared customer-facing discovery and booking experience. It is not a salon's public website and it is not the owner's SalonOS dashboard. A ready-made branded/white-label Android app is a separate product offer; the Android Studio source-code project is a different developer offer again. Neither is included in a SalonOS subscription by default.</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <a className={primaryButton} href={CUSTOMER_APP_PUBLIC_PATH} onClick={() => trackNexoraMarketingEvent('customer_app_open', { placement: 'about_android_offer' })}>Open the NEXORA Customer Web App <ArrowRight size={16} aria-hidden="true" /></a>
+            <a className={subtleButton} href="/salon-os#customer-app-experience">See how customer booking works</a>
+          </div>
+          <p className="mt-4 max-w-3xl text-sm leading-6 text-[#e7dbed]">{CUSTOMER_APP_AVAILABILITY}. This is the shared web app/PWA experience, not a salon-specific Play Store app or APK download.</p>
           <figure className="mt-8 max-w-3xl overflow-hidden rounded-2xl border border-[#674f77]">
             <img src="/nexora-about/android-salon-booking-app.webp" width={960} height={960} loading="lazy" decoding="async" className="aspect-[5/4] w-full object-cover object-top" alt="NEXORA Android salon booking app and beauty parlour website illustrated on a phone and laptop" />
             <figcaption className="px-4 py-3 text-sm text-[#e7dbed]">Illustrated app and website examples. Use the links below for demos, source code and customization.</figcaption>
           </figure>
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
-            {appOffers.map(({ title, price, description, action, message }) => (
-              <article key={title} className="flex flex-col rounded-2xl border border-[#674f77] bg-[#30213e] p-6 sm:p-8">
+            {NEXORA_ANDROID_APP_OFFERS.map(({ id, title, pricePaise, description, action, message }) => (
+              <article key={id} className="flex flex-col rounded-2xl border border-[#674f77] bg-[#30213e] p-6 sm:p-8">
                 <h3 className="text-xl font-extrabold">{title}</h3>
-                <p className="mt-2 text-4xl font-extrabold tracking-tight text-[#f4d99d]">{price}</p>
+                <p className="mt-2 text-4xl font-extrabold tracking-tight text-[#f4d99d]">{new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(pricePaise / 100)}</p>
                 <p className="mb-6 mt-3 flex-1 leading-6 text-[#e7dbed]">{description}</p>
                 <a href={appWhatsApp(message)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#f4d99d] px-4 py-3 text-center text-sm font-extrabold text-[#23192b] hover:bg-[#ffe7b4] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
                   <MessageCircle size={16} aria-hidden="true" />{action}
@@ -204,7 +211,7 @@ export function NexoraAboutContent() {
             <div><h3 className="font-extrabold">Make it your own</h3><p className="mt-2 leading-6 text-[#e7dbed]">Discuss the app name, logo, colours, service categories, business contact details, customer screens, and any additional booking workflows.</p></div>
             <div><h3 className="font-extrabold">Rogentara Technologies development services</h3><p className="mt-2 leading-6 text-[#e7dbed]">Android apps, Android Studio projects, existing app customisation, websites, admin panels, and ready-made business apps for client projects.</p></div>
           </div>
-          <p className="mt-6 max-w-3xl text-sm leading-6 text-[#e7dbed]">The app and source code are separate offers from SalonOS subscriptions. Confirm licensing, deployment, support and custom development scope before purchase.</p>
+          <p className="mt-6 max-w-3xl text-sm leading-6 text-[#e7dbed]">The ready-made Android app and Android Studio source code are separate offers from the NEXORA Customer Web App and SalonOS subscription plans. {NEXORA_ANDROID_APP_OFFER_DISCLOSURE}</p>
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-bold">
             <a className="text-[#f4d99d] underline underline-offset-4" href={appWhatsApp('Hi Rogentara Technologies, I would like to see a demo of the Android Salon Booking App.')}>Request a demo on WhatsApp · +91 78528 77721</a>
             <a className="text-white underline underline-offset-4" href={'mailto:' + appSalesEmail}>{appSalesEmail}</a>
@@ -220,6 +227,9 @@ export function NexoraAboutContent() {
             <a className={subtleButton} href="/salon-onboarding">Salon onboarding</a>
             <a className={subtleButton} href="/salon-growth">Salon growth and retention</a>
             <a className={subtleButton} href="/growth-partner-rewards">Growth partner rewards</a>
+            <a className={subtleButton} href="/growth-partner-network">Growth Partner Network</a>
+            <a className={subtleButton} href="/b2b-beauty-marketplace">B2B Beauty Marketplace</a>
+            <a className={subtleButton} href="/salon-job-portal">Salon Job Portal</a>
             <a className={subtleButton} href="/partner-rewards">Salon partner recognition</a>
           </div>
         </div>
@@ -227,7 +237,7 @@ export function NexoraAboutContent() {
 
       <section id="about-faq" aria-labelledby="about-faq-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-16">
         <div className={pageWidth}>
-          <h2 id="about-faq-title" className="text-3xl font-extrabold tracking-tight">Questions about templates, SalonOS and the Android app</h2>
+          <h2 id="about-faq-title" className="text-3xl font-extrabold tracking-tight">Questions about the NEXORA beauty-business ecosystem</h2>
           <div className="mt-6 max-w-4xl space-y-3">
             {NEXORA_ABOUT_FAQS.map(({ question, answer }) => (
               <details key={question} className="rounded-xl border border-[#eadfed] bg-white px-5">

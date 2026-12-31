@@ -12,11 +12,11 @@ import { build } from 'esbuild';
  * canonical shared by three pages, none of them in the sitemap.
  *
  * The suite asserts the emitted artefacts — not the source — so it fails if the
- * prerenderer, the deployment rewrites or the sitemap ever stop agreeing:
+ * prerenderer, the Cloudflare/Express document handlers or the sitemap ever stop agreeing:
  *   1. each route ships its own document with a unique head;
  *   2. the document contains that route's copy and no sibling's copy;
  *   3. the structured data describes the same URL as the canonical;
- *   4. Vercel rewrites the route to its document instead of the SPA shell;
+ *   4. the Cloudflare Worker/Express server routes each path to its prerendered document;
  *   5. the sitemap lists each route exactly once, next to the old ones.
  */
 
@@ -47,6 +47,41 @@ const seo = await loadModule({
   },
 });
 const { sitemapXml } = await loadModule({ entryPoints: ['server/sitemap.ts'] });
+const faqContract = await loadModule({
+  stdin: {
+    contents: "export * from './src/lib/nexoraWebsiteFaqs.ts';",
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+});
+const comparisonContract = await loadModule({
+  stdin: {
+    contents: "export { NEXORA_STAFF_SEAT_LIMITS } from './src/lib/nexoraComparisonMatrix.ts';",
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+});
+const templateCatalogueContract = await loadModule({
+  stdin: {
+    contents: "export { NEXORA_CATEGORIES, NEXORA_TEMPLATE_META } from './src/lib/nexoraTemplateCatalogue.ts';",
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+});
+const appOfferContract = await loadModule({
+  stdin: {
+    contents: "export { NEXORA_ANDROID_APP_OFFERS } from './src/lib/nexoraAppOffers.ts';",
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+});
+const growthPartnerContract = await loadModule({
+  stdin: {
+    contents: "export { GROWTH_PARTNER_QUALIFICATION_RULES, GROWTH_PARTNER_SHARE_RATES } from './src/lib/nexoraGrowthPartnerFaqs.ts';",
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+});
 
 const {
   NEXORA_ECOSYSTEM_ROUTES,
@@ -55,10 +90,15 @@ const {
   NEXORA_HOME_SEO,
   NEXORA_BREADCRUMB_TRAILS,
 } = seo;
+const { NEXORA_WEBSITE_FAQ_ROUTE, NEXORA_WEBSITE_FAQ_COUNT, NEXORA_WEBSITE_FAQ_CATEGORIES, NEXORA_WEBSITE_FAQ_ENTRIES, NEXORA_WEBSITE_FAQ_SEO } = faqContract;
+const { NEXORA_STAFF_SEAT_LIMITS } = comparisonContract;
+const { NEXORA_CATEGORIES, NEXORA_TEMPLATE_META } = templateCatalogueContract;
+const { NEXORA_ANDROID_APP_OFFERS } = appOfferContract;
+const { GROWTH_PARTNER_QUALIFICATION_RULES, GROWTH_PARTNER_SHARE_RATES } = growthPartnerContract;
 
 assert.deepEqual(
   [...NEXORA_ECOSYSTEM_ROUTES],
-  ['/about', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards'],
+  ['/about', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards', '/b2b-beauty-marketplace', '/salon-job-portal', '/growth-partner-network'],
   'All routed NEXORA marketing pages are covered by the metadata source',
 );
 assert.equal(new URL(NEXORA_HOME_SEO.canonicalUrl).origin, NEXORA_PUBLIC_ORIGIN);
@@ -73,6 +113,12 @@ const attribute = (html, name) =>
   decode(html.match(new RegExp(`<meta name="${name}" content="([^"]*)"`))?.[1]);
 const property = (html, name) =>
   decode(html.match(new RegExp(`<meta property="${name}" content="([^"]*)"`))?.[1]);
+const escapeRenderedText = (value) => value
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#x27;');
 const titleOf = (html) => decode(html.match(/<title>([^<]*)<\/title>/)?.[1]);
 const canonicalOf = (html) => decode(html.match(/<link rel="canonical" href="([^"]*)"/)?.[1]);
 const jsonLdOf = (html) =>
@@ -201,25 +247,19 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
   }
 }
 
-/* 4. Every marketing route is served before the final dynamic salon fallback. */
-const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
-const rewrites = vercel.rewrites.map((entry) => [entry.source, entry.destination]);
-const storefrontFallbackSource = '/:path((';
-const fallbackIndex = rewrites.findIndex(([source]) => source.startsWith(storefrontFallbackSource));
-assert.ok(fallbackIndex >= 0, 'The path-parameter storefront SSR fallback must exist');
-assert.equal(fallbackIndex, rewrites.length - 1, 'The storefront SSR fallback must stay the last rewrite');
-assert.ok(!rewrites.some(([source]) => source === '/(.*)'), 'A broad SPA catch-all must not shadow dynamic salon storefront URLs');
-for (const path of NEXORA_ECOSYSTEM_ROUTES) {
-  const index = rewrites.findIndex(([source]) => source === path);
-  assert.ok(index >= 0, `${path} must be served by its own rewrite`);
-  assert.equal(rewrites[index][1], `${path}/index.html`, `${path} rewrites to its document`);
-  assert.ok(index < fallbackIndex, `${path} must be resolved before the dynamic storefront fallback`);
+/* 4. Each public marketing route has an explicit document handler on the current server path. */
+const productionServerRoutes = readFileSync('server.ts', 'utf8');
+for (const path of [...NEXORA_ECOSYSTEM_ROUTES, NEXORA_WEBSITE_FAQ_ROUTE]) {
+  assert.ok(
+    productionServerRoutes.includes(path),
+    `${path} must have an explicit Cloudflare Worker/Express document handler`,
+  );
 }
 
 /* 5. The sitemap lists each route once, without dropping the existing ones. */
 const sitemap = sitemapXml(NEXORA_PUBLIC_ORIGIN, []);
 const locations = Array.from(sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)).map((match) => match[1]);
-for (const path of [...NEXORA_ECOSYSTEM_ROUTES, '/', '/salon-os', '/pricing', '/privacy']) {
+for (const path of [...NEXORA_ECOSYSTEM_ROUTES, '/', '/salon-os', '/pricing', '/privacy', NEXORA_WEBSITE_FAQ_ROUTE]) {
   const url = `${NEXORA_PUBLIC_ORIGIN}${path}`;
   assert.equal(locations.filter((entry) => entry === url).length, 1, `${path} is listed exactly once`);
 }
@@ -284,7 +324,6 @@ for (const content of [
   'Founder’s Message',
   'Technology should make business simpler, not more complicated.',
   'NEXORA SalonOS is a product brand of Rogentara Technologies Private Limited.',
-  'Free salon website template demos',
   'Android Salon Booking App',
   '₹25,000',
   '₹20,000',
@@ -293,15 +332,72 @@ for (const content of [
   'Rogentara Editorial Team',
 ]) assert.ok(aboutDocument.includes(content), `About prerenders ${content}`);
 assert.ok(aboutDocument.includes('src="/nexora-about/salon-operations.webp"') && existsSync('dist/nexora-about/salon-operations.webp'), 'About artwork ships with the site');
-const aboutCatalog = aboutDocument.match(/<section id="free-salon-website-templates"[\s\S]*?<\/section>/)?.[0] ?? '';
-const aboutTemplateUrls = new Set(Array.from(aboutCatalog.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
-assert.equal(aboutTemplateUrls.size, 16, 'About links directly to all public template demos');
-for (const url of aboutTemplateUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
+assert.ok(aboutDocument.includes('Add to Home screen') && aboutDocument.includes('Play Store'), 'About explains the Customer Web App PWA install path without promising a store download');
+assert.ok(aboutDocument.includes('NEXORA Ecosystem') && aboutDocument.includes('Growth Partner Network'), 'About links the separate NEXORA ecosystem destinations');
+
+const aboutSource = readFileSync('src/components/nexora-landing/NexoraAboutContent.tsx', 'utf8');
+assert.ok(!aboutSource.includes('NEXORA_PUBLIC_TEMPLATES'), 'About does not import or render the template catalogue');
+assert.ok(!aboutDocument.includes('free-salon-website-templates'), 'About does not expose a duplicate template-catalogue section');
+const aboutTemplateUrls = new Set(Array.from(aboutDocument.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
+assert.equal(aboutTemplateUrls.size, 0, 'About does not link directly to template demos');
 const portfolio = aboutDocument.match(/<section id="product-portfolio"[\s\S]*?<\/section>/)?.[0] ?? '';
-assert.equal((portfolio.match(/Coming Soon/g) ?? []).length, 14, 'About renders all 14 Rogentara products with a Coming Soon label');
-for (const id of ['rogentara', 'who-we-serve', 'product-portfolio', 'capabilities', 'approach', 'mission-vision', 'founder-message', 'salonos', 'free-salon-website-templates', 'android-salon-booking-app', 'about-faq']) {
+assert.equal((portfolio.match(/Project preview/g) ?? []).length, 14, 'About labels the 14 other Rogentara portfolio links as project previews, not as the live NEXORA modules');
+for (const id of ['rogentara', 'who-we-serve', 'nexora-ecosystem', 'product-portfolio', 'capabilities', 'approach', 'mission-vision', 'founder-message', 'salonos', 'android-salon-booking-app', 'about-faq']) {
   assert.ok(aboutDocument.includes(`href="#${id}"`) && aboutDocument.includes(`id="${id}"`), `About section navigation resolves to ${id}`);
 }
+
+
+const ecosystemPageSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
+const phase2HomepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
+const phase2TemplatesSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
+const phase2WebsiteFaqsSource = readFileSync('src/lib/nexoraWebsiteFaqs.ts', 'utf8');
+const phase2AboutFaqsSource = readFileSync('src/lib/nexoraAboutFaqs.ts', 'utf8');
+const websiteOfferSource = readFileSync('src/components/nexora/NexoraWebsiteOfferInfo.tsx', 'utf8');
+const customerAppSource = readFileSync('src/components/nexora-landing/sections/CustomerAppExperienceSection.tsx', 'utf8');
+const customerAppHelperSource = readFileSync('src/lib/customerApp.ts', 'utf8');
+const appOfferSource = readFileSync('src/lib/nexoraAppOffers.ts', 'utf8');
+const gpnRulesSource = readFileSync('src/lib/nexoraGrowthPartnerFaqs.ts', 'utf8');
+const ecosystemSeoSource = readFileSync('src/lib/nexoraEcosystemSeo.ts', 'utf8');
+const aboutModules = aboutDocument.match(/<section id="nexora-ecosystem"[\s\S]*?<\/section>/)?.[0] ?? '';
+assert.equal(NEXORA_CATEGORIES.length, 15, 'Template catalogue has exactly 15 categories');
+assert.equal(NEXORA_TEMPLATE_META.length, 16, 'Template metadata has exactly 16 website designs');
+assert.equal(NEXORA_TEMPLATE_META.filter((item) => item.categoryId === 'beauty-parlour').length, 2, 'Beauty Parlour has two template variations');
+for (const category of NEXORA_CATEGORIES) {
+  assert.ok(phase2TemplatesSource.includes('NEXORA_CATEGORIES.map') && phase2TemplatesSource.includes('category.categoryName'), 'Templates page renders category ' + category.categoryName + ' from the canonical catalogue');
+  assert.ok(phase2TemplatesSource.includes('category.categoryDescription'), 'Templates page uses catalogue category descriptions');
+}
+assert.ok(phase2TemplatesSource.includes('meta?.bestFor') && phase2TemplatesSource.includes('meta?.shortDescription'), 'Every template card can explain its intended salon type and design');
+assert.ok(websiteOfferSource.includes('separate from the Free Forever SalonOS software plan'), 'Free salon website offer is clearly separate from Free Forever');
+assert.ok(websiteOfferSource.includes('Custom Domain Connection from Grow') && websiteOfferSource.includes('not a source-code download'), 'Free website publishing, domain and source-code boundaries are explained');
+assert.ok(aboutModules.includes('NEXORA SalonOS') && aboutModules.includes('NEXORA Customer Web App') && aboutModules.includes('Growth Partner Network'), 'About exposes separate live ecosystem modules');
+assert.ok(aboutModules.includes('B2B Beauty Marketplace') && aboutModules.includes('Salon Job Portal') && aboutModules.includes('Salon Website & 16 Templates'), 'About ecosystem links all Section 07–11 module experiences');
+assert.equal(NEXORA_ANDROID_APP_OFFERS.length, 2, 'Ready-made Android app and Android Studio source code remain separate offers');
+assert.equal(NEXORA_ANDROID_APP_OFFERS[0].pricePaise, 2_500_000, 'Ready-made Android app enquiry price remains ₹25,000');
+assert.equal(NEXORA_ANDROID_APP_OFFERS[1].pricePaise, 2_000_000, 'Android Studio source-code enquiry price remains ₹20,000');
+assert.ok(appOfferSource.includes('not SalonOS subscription fees') && appOfferSource.includes('source-code licence'), 'Android offers disclose separate product pricing and written scope');
+assert.ok(aboutSource.includes('CUSTOMER_APP_AVAILABILITY') && aboutSource.includes('Android Studio source-code project'), 'About separates Customer Web App, branded Android app and source code');
+assert.ok(customerAppSource.includes('CUSTOMER_APP_AVAILABILITY') && customerAppSource.includes('different from a salon-specific branded Android app'), 'SalonOS Customer App section explains the shared PWA separately');
+assert.ok(customerAppHelperSource.includes('/customer-app') && customerAppHelperSource.includes('Add to Home screen') && customerAppHelperSource.includes('Play Store'), 'Customer Web App availability uses the existing PWA route and install instructions');
+assert.ok(phase2HomepageSource.includes("title: 'Customer Web App'") && phase2HomepageSource.includes("href: '/customer-app'"), 'Homepage Customer Web App card opens its dedicated route');
+assert.ok(phase2HomepageSource.includes("{ label: 'B2B Beauty Marketplace', href: '/b2b-beauty-marketplace' }") && phase2HomepageSource.includes("{ label: 'Salon Job Portal', href: '/salon-job-portal' }") && phase2HomepageSource.includes("{ label: 'Growth Partner Network', href: '/growth-partner-network' }"), 'Homepage navigation exposes the three ecosystem modules');
+assert.ok(ecosystemPageSource.includes('Buyer journey') && ecosystemPageSource.includes('Supplier journey'), 'B2B page separates buyer and supplier workflows');
+assert.ok(ecosystemPageSource.includes('Supplier verification') && ecosystemPageSource.includes('not promised'), 'B2B page avoids unsupported supplier and fulfilment promises');
+assert.ok(ecosystemPageSource.includes('does not apply to B2B product orders'), 'B2B product orders are separate from Marketplace Partner booking commission');
+assert.ok(ecosystemPageSource.includes('For salon employers') && ecosystemPageSource.includes('For beauty professionals'), 'Job Portal page separates employer and job-seeker journeys');
+assert.ok(ecosystemPageSource.includes('does not guarantee an interview, selection, hire or job placement'), 'Job Portal makes no hiring or placement guarantee');
+assert.ok(ecosystemPageSource.includes('portal\'s own privacy notice') && ecosystemPageSource.includes('external portal data flow'), 'Job Portal directs applicants to portal-specific privacy terms');
+assert.deepEqual(GROWTH_PARTNER_QUALIFICATION_RULES, { minDailySettledQrRupees: 1000, minDailyClearedNexoraCommissionRupees: 100, consecutiveQualifyingDays: 15, activationBonusPercent: 10, illustrativeExampleNexoraCommissionBps: 1000, claimReviewWindowStartDay: 16, claimReviewWindowEndDay: 30, describedPayoutCycleDays: 7, cashGrowthShareEnabledOnWebsite: false }, 'Growth Partner published qualifying rules are centralised in one source');
+assert.deepEqual(GROWTH_PARTNER_SHARE_RATES, [['Months 1–6','10%'],['Months 7–12','5%'],['After month 12','2%']], 'Growth Partner recurring share schedule matches the published programme material');
+assert.ok(ecosystemPageSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES') && ecosystemPageSource.includes('GROWTH_PARTNER_SHARE_RATES'), 'Growth Partner page derives thresholds and share schedule from shared constants');
+assert.ok(ecosystemPageSource.includes('claim-review window on days') && ecosystemPageSource.includes('not a guaranteed payout date'), 'Growth Partner distinguishes claim review from a guaranteed payout');
+assert.ok(ecosystemPageSource.includes('Who can apply?') && ecosystemPageSource.includes('does not confirm that enrolment is currently open'), 'Growth Partner explains applicant eligibility source and does not invent portal availability');
+assert.ok(phase2WebsiteFaqsSource.includes('does not confirm that sign-up is open'), 'Growth Partner FAQ does not claim external enrolment is open');
+assert.ok(ecosystemPageSource.includes('not the salon\'s total sales') && ecosystemPageSource.includes('tax/TDS rate') && ecosystemPageSource.includes('Cash Growth Share is not enabled through this website'), 'Growth Partner explains commission base, cash availability and unknown tax treatment');
+assert.ok(gpnRulesSource.includes('cash Growth Share is not enabled through this website') || gpnRulesSource.includes('Cash Growth Share is not enabled through this website'), 'Growth Partner FAQ retains the cash-payout availability caveat');
+assert.ok(phase2WebsiteFaqsSource.includes('CUSTOMER_APP_AVAILABILITY') && phase2WebsiteFaqsSource.includes('readyAndroidAppPrice') && phase2WebsiteFaqsSource.includes('growthShareSchedule'), 'FAQ source reuses the Customer App, app pricing and Growth Partner rule sources');
+assert.ok(phase2WebsiteFaqsSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowStartDay') && phase2WebsiteFaqsSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowEndDay'), 'FAQ derives Growth Partner claim review timing from shared programme constants');
+assert.ok(phase2AboutFaqsSource.includes('NEXORA_ANDROID_APP_OFFERS') && phase2AboutFaqsSource.includes('CUSTOMER_APP_AVAILABILITY'), 'About FAQ shares the same app offer and PWA details');
+assert.ok(ecosystemSeoSource.includes('buyer and supplier journeys') && ecosystemSeoSource.includes('employer and beauty-professional journeys') && ecosystemSeoSource.includes('15 consecutive qualifying days'), 'Ecosystem SEO descriptions explain Phase 2 workflows and qualification caveats');
 
 const page = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
 assert.ok(
@@ -314,6 +410,138 @@ assert.ok(
   'The client head reads the shared metadata source instead of duplicating route copy',
 );
 
+/* The consolidated /faq route has its own metadata, visible content, schema, server handler and sitemap entry. */
+const homepageDocument = readFileSync('dist/index.html', 'utf8');
+const templatesDocument = readFileSync('dist/salon-onboarding/index.html', 'utf8');
+for (const category of NEXORA_CATEGORIES) {
+  assert.ok(templatesDocument.includes(escapeRenderedText(category.categoryName)), 'Built templates page renders category ' + category.categoryName);
+}
+for (const template of NEXORA_TEMPLATE_META) {
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.displayName)), 'Built templates page renders template ' + template.displayName);
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.bestFor)), 'Built template card renders its intended salon type for ' + template.templateId);
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.shortDescription)), 'Built template card renders its description for ' + template.templateId);
+}
+for (const template of NEXORA_TEMPLATE_META) {
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.displayName)), 'Built templates page renders template ' + template.displayName);
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.bestFor)), 'Built template card renders its intended salon type for ' + template.templateId);
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.shortDescription)), 'Built template card renders its description for ' + template.templateId);
+}
+const homepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
+const templatesSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
+const templateCatalogueSource = readFileSync('src/lib/nexoraTemplateCatalogue.ts', 'utf8');
+const pricingSource = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
+const homepageSchemaSource = readFileSync('src/lib/nexoraHomeSchema.ts', 'utf8');
+const homepageContentSource = readFileSync('src/lib/nexoraHomeContent.ts', 'utf8');
+const aboutHeroSource = readFileSync('src/components/nexora-landing/ecosystem/NexoraEcosystemHero.tsx', 'utf8');
+const aboutFaqSource = readFileSync('src/lib/nexoraAboutFaqs.ts', 'utf8');
+const salonProofSource = readFileSync('src/components/nexora-landing/sections/NexoraDecisionProof.tsx', 'utf8');
+const entryPricingSource = readFileSync('src/components/nexora-landing/sections/EntryPricingSection.tsx', 'utf8');
+const authPageSource = readFileSync('src/components/AuthPage.tsx', 'utf8');
+const salonLandingContentSource = readFileSync('src/lib/nexoraLandingContent.ts', 'utf8');
+const comparisonMatrixSource = readFileSync('src/lib/nexoraComparisonMatrix.ts', 'utf8');
+const comparisonSectionSource = readFileSync('src/components/nexora-landing/sections/ComparisonSection.tsx', 'utf8');
+const featureSectionsSource = readFileSync('src/components/nexora-landing/sections/FeatureSections.tsx', 'utf8');
+const commissionSectionSource = readFileSync('src/components/nexora-landing/sections/QrCommissionSection.tsx', 'utf8');
+const websiteFaqsSource = readFileSync('src/lib/nexoraWebsiteFaqs.ts', 'utf8');
+const websiteFaqPageSource = readFileSync('src/components/nexora-landing/NexoraWebsiteFaqPage.tsx', 'utf8');
+assert.ok(!homepageSchemaSource.includes('NEXORA_TEMPLATE_META'), 'Homepage structured data does not enumerate the template catalogue');
+assert.ok(!homepageSchemaSource.includes("'@type': 'ItemList'"), 'Homepage structured data has no template ItemList');
+assert.ok(salonLandingContentSource.includes("{ label: 'Salon templates', href: '/salon-onboarding#templates', external: true }"), 'SalonOS landing footer opens the dedicated templates page');
+assert.ok(!salonLandingContentSource.includes("{ label: 'Salon templates', href: '/', external: true }"), 'SalonOS landing has no stale homepage template destination');
+assert.ok(!homepageContentSource.includes("question: 'How many salon website templates does NEXORA include?'"), 'Homepage FAQ does not duplicate template catalogue details');
+assert.ok(!homepageContentSource.includes("question: 'Can I preview a template before signing up?'"), 'Homepage FAQ leaves template previews to the dedicated page');
+assert.ok(!homepageContentSource.includes("title: '16 salon website templates'"), 'Homepage feature cards do not repeat the template catalogue');
+assert.ok(!aboutHeroSource.includes('16 free template previews'), 'About hero does not duplicate the template preview offer');
+assert.ok(aboutFaqSource.includes('dedicated Salon Website Templates page'), 'About FAQ directs preview visitors to the dedicated templates page');
+assert.ok(!aboutFaqSource.includes('All 16 salon website template demos'), 'About does not repeat the template count');
+assert.ok(!salonProofSource.includes('salon website templates'), 'SalonOS proof strips do not duplicate the template catalogue count');
+assert.ok(entryPricingSource.includes("form_type: 'trial_activation'"), 'Successful Standard trial activation is measured separately from the start click');
+assert.ok(entryPricingSource.includes("outcome: 'activated'"), 'Trial activation event fires only from the successful activation result');
+assert.match(entryPricingSource, /if \(plan === 'trial' && result\.data\?\.success === true\) \{\s*trackNexoraFunnel\('form_completion', \{\s*form_type: 'trial_activation'/, 'Trial activation completion is emitted only after the activation RPC succeeds');
+assert.ok(authPageSource.includes("form_type: 'account_signup'"), 'Successful account signup has a distinct form-completion event');
+
+assert.deepEqual(NEXORA_STAFF_SEAT_LIMITS, { free: 1, lite: 4, grow: 8, standard: 15, premium: 'Unlimited' }, 'Approved total staff seats include the owner');
+assert.ok(entryPricingSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard'), 'The trial card states the verified Standard team-seat limit');
+assert.ok(!entryPricingSource.includes('subject to usage limits'), 'Trial copy does not publish an unverified additional quota');
+assert.ok(comparisonSectionSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard') && comparisonSectionSource.includes('salon owner counts as one seat'), 'Pricing comparison shows exact staff seats and owner treatment');
+assert.ok(comparisonMatrixSource.includes("return 'Not confirmed'") && comparisonMatrixSource.includes("key === 'priority-support' || key === 'premium-support'"), 'Unconfigured branch add-on and support entitlements fail closed');
+assert.ok(featureSectionsSource.includes('AI Voice Booking') && featureSectionsSource.includes('AI Offer Creator and AI Poster Creator') && featureSectionsSource.includes('AI Business Assistant'), 'SalonOS overview describes AI capabilities and their approved plan status');
+assert.ok(homepageSource.includes("title: 'AI Voice Booking'") && homepageSource.includes("href: '/salon-os#ai-voice-booking'"), 'Homepage provides a tracked route to the AI Voice Booking section');
+assert.ok(commissionSectionSource.includes('{directBookingCommissionPercent}%') && commissionSectionSource.includes('{commissionPercent}%') && commissionSectionSource.includes('{salonPercent}%'), 'Commission section derives both booking models from approved constants');
+assert.ok(commissionSectionSource.includes('Marketplace Partner enrollment is Coming Soon') || commissionSectionSource.includes('enrollment is Coming Soon'), 'Marketplace Partner availability is labelled Coming Soon');
+assert.ok(commissionSectionSource.includes('B2B Beauty Marketplace') && commissionSectionSource.includes('not Marketplace Partner'), 'B2B product marketplace is separate from partner bookings');
+assert.ok(!commissionSectionSource.includes('dailyMinimum') && !commissionSectionSource.includes('15 consecutive days'), 'Growth Partner QR qualification is not conflated with booking commission');
+assert.equal(NEXORA_WEBSITE_FAQ_COUNT, 54, 'FAQ includes all 54 questions');
+assert.equal(NEXORA_WEBSITE_FAQ_CATEGORIES.length, 8, 'FAQ includes all eight categories');
+assert.ok(NEXORA_WEBSITE_FAQ_CATEGORIES.every((category) => Array.isArray(category.relatedLinks) && category.relatedLinks.length > 0), 'Every FAQ category includes relevant internal links');
+assert.ok(websiteFaqPageSource.includes('category.relatedLinks.map') && websiteFaqPageSource.includes('id={item.id}'), 'FAQ renders contextual links and stable question deep links');
+assert.ok(websiteFaqsSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard') && websiteFaqsSource.includes('include the salon owner as one seat'), 'FAQ pricing answers source staff limits from the approved comparison constants');
+assert.ok(websiteFaqsSource.includes('The approved feature matrix includes Multi-Branch Management with Premium') && websiteFaqsSource.includes('Standard add-on availability'), 'FAQ explains the confirmed Premium branch entitlement without promising an unconfigured Standard add-on');
+assert.ok(salonLandingContentSource.includes('Total team seats include the salon owner') && !salonLandingContentSource.includes('Numeric staff-seat limits for each paid plan'), 'SalonOS FAQ has no stale unknown-seat statement');
+assert.match(authPageSource, /if \(signup && result\.data\.session\) \{\s*trackNexoraFunnel\('form_completion', \{[\s\S]*?outcome: 'session_created'/, 'Account signup completion is emitted only after an authenticated session is created');
+assert.ok(pricingSource.includes("{ label: 'Website templates', href: '/salon-onboarding#templates' }"), 'Pricing navigation opens the dedicated templates page');
+assert.ok(!pricingSource.includes('/#nexora-template-library'), 'Pricing has no stale homepage template anchor');
+assert.ok(homepageDocument.includes('/salon-onboarding#templates'), 'Homepage hero links to the dedicated template catalogue');
+assert.match(homepageDocument, /<a(?=[^>]*href="\/salon-onboarding#templates")[^>]*>[\s\S]*?Explore All 16 Templates[\s\S]*?<\/a>/, 'Homepage renders the Explore All 16 Templates CTA');
+const homepageTemplateUrls = new Set(Array.from(homepageDocument.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
+assert.equal(homepageTemplateUrls.size, 0, 'Homepage does not expose individual template demos');
+assert.ok(!homepageDocument.includes('data-nexora-template-library'), 'Homepage does not render the template catalogue grid');
+assert.ok(!homepageSource.includes('<NexoraTemplateLibrary'), 'Homepage source does not mount the template library');
+assert.ok(!homepageSource.includes('TemplatePreviewModal'), 'Homepage has no template preview modal');
+assert.ok(templatesDocument.includes('id="templates"'), 'Dedicated templates page contains its catalogue anchor');
+assert.ok(templatesSource.includes('NEXORA_PUBLIC_TEMPLATES.map'), 'Dedicated templates page renders the catalogue cards');
+const templateCatalogueIds = templateCatalogueSource.match(/templateId:\s*['"][^'"]+['"]/g) ?? [];
+assert.equal(templateCatalogueIds.length, 16, 'The canonical template metadata defines exactly 16 website templates');
+const templatesDemoUrls = new Set(Array.from(templatesDocument.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
+assert.equal(templatesDemoUrls.size, 16, 'The dedicated templates page alone links to all 16 template demos');
+for (const url of templatesDemoUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
+assert.ok(templatesSource.includes('<NexoraWebsiteOfferInfo />'), 'Free website publishing information stays with the templates page');
+
+const faqDocument = readFileSync('dist/faq/index.html', 'utf8');
+const faqRootStart = faqDocument.indexOf('<div id="root">') + '<div id="root">'.length;
+const faqSchemaStart = faqDocument.indexOf('<script type="application/ld+json">', faqRootStart);
+assert.ok(faqRootStart >= '<div id="root">'.length && faqSchemaStart > faqRootStart, 'FAQ prerender separates visible content from its JSON-LD script');
+const faqVisibleMarkup = faqDocument.slice(faqRootStart, faqSchemaStart);
+assert.equal(titleOf(faqDocument), NEXORA_WEBSITE_FAQ_SEO.title, 'FAQ page has its own title');
+assert.equal(attribute(faqDocument, 'description'), NEXORA_WEBSITE_FAQ_SEO.description, 'FAQ page has its own meta description');
+assert.equal(attribute(faqDocument, 'robots'), 'index,follow', 'FAQ page is indexable');
+assert.equal(canonicalOf(faqDocument), NEXORA_PUBLIC_ORIGIN + NEXORA_WEBSITE_FAQ_ROUTE, 'FAQ canonical points to itself');
+const faqBlocks = jsonLdOf(faqDocument);
+assert.equal(faqBlocks.length, 1, 'FAQ page emits exactly one JSON-LD block');
+const faqSchema = JSON.parse(faqBlocks[0]);
+assert.equal(faqSchema['@type'], 'FAQPage', 'FAQ page declares FAQPage structured data');
+assert.equal(faqSchema.mainEntity.length, NEXORA_WEBSITE_FAQ_COUNT, 'FAQ structured data matches the complete visible question set');
+assert.equal(NEXORA_WEBSITE_FAQ_COUNT, 54, 'FAQ page contains all 54 questions in the PRD');
+assert.equal(NEXORA_WEBSITE_FAQ_CATEGORIES.length, 8, 'FAQ page contains all eight PRD categories');
+const faqIds = NEXORA_WEBSITE_FAQ_ENTRIES.map((item) => item.id);
+assert.equal(new Set(faqIds).size, faqIds.length, 'FAQ question IDs are unique');
+for (const category of NEXORA_WEBSITE_FAQ_CATEGORIES) {
+  assert.ok(faqVisibleMarkup.includes(escapeRenderedText(category.title)), 'FAQ page visibly renders category ' + category.title);
+  for (const item of category.questions) {
+    assert.ok(faqVisibleMarkup.includes(escapeRenderedText(item.question)), 'FAQ page visibly renders question ' + item.id);
+    assert.ok(faqVisibleMarkup.includes(escapeRenderedText(item.answer)), 'FAQ page visibly renders answer ' + item.id);
+    assert.ok(faqVisibleMarkup.includes('id="' + item.id + '"'), 'FAQ page exposes a direct anchor for question ' + item.id);
+  }
+  for (const link of category.relatedLinks ?? []) {
+    assert.ok(faqVisibleMarkup.includes('href="' + link.href + '"'), 'FAQ page renders related link ' + link.href);
+    assert.ok(faqVisibleMarkup.includes(escapeRenderedText(link.label)), 'FAQ page renders related link label ' + link.label);
+  }
+}
+assert.ok(readFileSync('src/AppRouter.tsx', 'utf8').includes("publicPath === '/faq'"), 'AppRouter serves the FAQ route');
+const publicRoutePolicy = readFileSync('src/lib/publicRoutePolicy.ts', 'utf8');
+assert.ok(publicRoutePolicy.includes("'/faq'"), 'FAQ is reserved as a public marketing route');
+for (const path of NEXORA_ECOSYSTEM_ROUTES) {
+  assert.ok(publicRoutePolicy.includes(`'${path}'`), path + ' is reserved as a public marketing route');
+}
+
+const faqStyles = Array.from(faqDocument.matchAll(/<link rel="stylesheet"[^>]*href="([^"]+\.css)"/g), (match) => 'dist/' + match[1].replace(/^\//, ''));
+assert.ok(faqStyles.length > 0, 'FAQ page links a route stylesheet');
+const faqCss = faqStyles.map((file) => readFileSync(file, 'utf8')).join('\n');
+assert.ok(faqCss.includes('.nwf-page'), 'FAQ route stylesheet includes its page styles');
+
 console.log(
-  `PASS: ${NEXORA_ECOSYSTEM_ROUTES.length} NEXORA marketing routes ship their own prerendered documents with unique titles, descriptions and canonicals, route-correct structured data, deployment rewrites ahead of the SPA fallback and single sitemap entries; the existing public routes are unchanged.`,
+  `PASS: The homepage has the templates CTA but no template catalogue or demo links; About has no duplicate catalogue; /salon-onboarding alone links to all 16 template demos and owns the publishing explainer.`,
+);
+console.log(
+  `PASS: ${NEXORA_ECOSYSTEM_ROUTES.length} NEXORA marketing routes ship their own prerendered documents with unique titles, descriptions and canonicals, route-correct structured data, explicit Cloudflare/Express document handlers and single sitemap entries; the existing public routes are unchanged.`,
 );

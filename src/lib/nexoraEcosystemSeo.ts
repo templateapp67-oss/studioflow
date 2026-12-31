@@ -15,7 +15,10 @@ export type NexoraEcosystemPath =
   | '/salon-onboarding'
   | '/salon-growth'
   | '/growth-partner-rewards'
-  | '/partner-rewards';
+  | '/partner-rewards'
+  | '/b2b-beauty-marketplace'
+  | '/salon-job-portal'
+  | '/growth-partner-network';
 
 export interface NexoraEcosystemSeo {
   path: NexoraEcosystemPath;
@@ -52,10 +55,10 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   },
   '/salon-onboarding': {
     path: '/salon-onboarding',
-    label: 'Salon Onboarding',
-    title: 'Salon Website & Onboarding in India | NEXORA SalonOS',
+    label: 'Salon Website Templates',
+    title: '16 Salon Website Templates in India | NEXORA SalonOS',
     description:
-      'Build a salon website with NEXORA SalonOS. Explore hair salon, barber and beauty parlour templates; add your brand and services, then preview and publish.',
+      'Explore 16 live salon website previews across 15 categories, customise salon details and understand publishing eligibility, custom-domain connection from Grow and separate domain costs.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA SalonOS salon website builder, salon templates and brand setup',
     themeColor: '#312347',
@@ -94,6 +97,36 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
     themeColor: '#24172d',
     contentMarker: 'Your Growth Deserves',
   },
+  '/b2b-beauty-marketplace': {
+    path: '/b2b-beauty-marketplace',
+    label: 'B2B Beauty Marketplace',
+    title: 'B2B Beauty Products & Salon Supplies Marketplace | NEXORA',
+    description: 'Explore beauty products and salon supplies in the NEXORA B2B Beauty Marketplace. Learn the buyer and supplier journeys, then use listing-specific enquiry or ordering options and review transaction terms.',
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'NEXORA beauty-business ecosystem and salon marketplace',
+    themeColor: '#312347',
+    contentMarker: 'Discover beauty products and salon business supplies through the NEXORA B2B Beauty Marketplace.',
+  },
+  '/salon-job-portal': {
+    path: '/salon-job-portal',
+    label: 'Salon Job Portal',
+    title: 'Salon Jobs & Beauty Professional Opportunities | NEXORA',
+    description: 'Explore separate employer and beauty-professional journeys in the NEXORA Salon Job Portal. Listing, candidate applications, contact and privacy terms depend on the portal's current workflow.',
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'NEXORA SalonOS connecting salon businesses and beauty professionals',
+    themeColor: '#312347',
+    contentMarker: 'Explore salon hiring and beauty professional opportunities through the NEXORA Salon Job Portal.',
+  },
+  '/growth-partner-network': {
+    path: '/growth-partner-network',
+    label: 'Growth Partner Network',
+    title: 'NEXORA Growth Partner Network | Referral Programme & Terms',
+    description: 'Understand verified referral attribution, 15 consecutive qualifying days, eligible commission-based reward models, days 16–30 claim review and programme limitations. Income and payouts are not guaranteed.',
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'NEXORA Growth Partner Network programme information',
+    themeColor: '#312347',
+    contentMarker: 'Explore the NEXORA Growth Partner Network and understand the conditions that apply before joining.',
+  },
 };
 
 export const NEXORA_ECOSYSTEM_ROUTES: readonly NexoraEcosystemPath[] = [
@@ -102,6 +135,9 @@ export const NEXORA_ECOSYSTEM_ROUTES: readonly NexoraEcosystemPath[] = [
   '/salon-growth',
   '/growth-partner-rewards',
   '/partner-rewards',
+  '/b2b-beauty-marketplace',
+  '/salon-job-portal',
+  '/growth-partner-network',
 ];
 
 export function nexoraEcosystemCanonicalUrl(path: NexoraEcosystemPath): string {

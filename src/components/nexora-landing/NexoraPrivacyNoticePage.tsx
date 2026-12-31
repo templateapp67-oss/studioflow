@@ -176,6 +176,16 @@ export function NexoraPrivacyNoticePage() {
                 relationship.
               </p>
 
+              <h2>Scope of this notice</h2>
+              <p>
+                This published notice currently describes the website demo-request form, website chat and WhatsApp support,
+                and NEXORA Partner Rewards competition entries. It is not a complete explanation of every data flow in
+                salon booking, customer accounts, owner workspaces, staff tools or third-party marketplace and job-portal
+                services. Do not assume the collection, storage or deletion periods described for demo requests apply to
+                those separate product workflows. Review the applicable in-product notices and the terms of the service
+                you are using, or contact NEXORA support for the relevant information before submitting additional data.
+              </p>
+
               <h2>Changes to this notice</h2>
               <p>
                 When this notice changes, its version number changes with it, and the version that applied to

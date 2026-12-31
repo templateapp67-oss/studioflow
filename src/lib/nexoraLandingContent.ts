@@ -1,5 +1,5 @@
-import { FEATURE_CATEGORIES, PRICING_PLANS, type FeatureItem } from './nexoraPricing';
-import { NEXORA_TEMPLATE_META } from './nexoraTemplateCatalogue';
+import { FEATURE_CATEGORIES, PRICING_PLANS, TRIAL_POLICY, type FeatureItem } from './nexoraPricing';
+import { NEXORA_STAFF_SEAT_LIMITS } from './nexoraComparisonMatrix';
 import { nexoraBreadcrumbListSchema, nexoraBreadcrumbsForPath } from './nexoraBreadcrumbs';
 import { nexoraOrganizationSchema } from './nexoraOrganization';
 import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData';
@@ -35,7 +35,10 @@ export const NEXORA_LANDING_NAV: LandingNavLink[] = [
   { label: 'Features', href: '#features' },
   { label: 'Solutions', href: '#solutions' },
   { label: 'Pricing', href: '#pricing' },
-  { label: 'Resources', href: '#faq' },
+  { label: 'FAQs', href: '/faq', external: true },
+  { label: 'B2B Marketplace', href: '/b2b-beauty-marketplace', external: true },
+  { label: 'Salon Job Portal', href: '/salon-job-portal', external: true },
+  { label: 'Growth Partner Network', href: '/growth-partner-network', external: true },
 ];
 
 export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
@@ -59,8 +62,11 @@ export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
     title: 'Resources',
     links: [
       { label: 'Business benefits', href: '#benefits' },
-      { label: 'FAQs', href: '#faq' },
-      { label: 'Salon templates', href: '/', external: true },
+      { label: 'FAQs', href: '/faq', external: true },
+      { label: 'Salon templates', href: '/salon-onboarding#templates', external: true },
+      { label: 'B2B Beauty Marketplace', href: '/b2b-beauty-marketplace', external: true },
+      { label: 'Salon Job Portal', href: '/salon-job-portal', external: true },
+      { label: 'Growth Partner Network', href: '/growth-partner-network', external: true },
     ],
   },
   {
@@ -81,17 +87,16 @@ export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
 
 /** Factual, repository-backed overview numbers; deliberately no ROI or testimonial claims. */
 export const NEXORA_OVERVIEW_FACTS = [
-  { value: String(NEXORA_TEMPLATE_META.length), label: 'salon website templates' },
-  { value: '15', label: 'salon and beauty categories' },
   { value: '79+', label: 'service options for salon catalogues' },
-  { value: '4', label: 'subscription plan tiers' },
+  { value: String(PRICING_PLANS.length), label: 'paid subscription tiers' },
+  { value: String(TRIAL_POLICY.days), label: 'days in the Standard trial' },
 ] as const;
 
 export const NEXORA_LANDING_COPY = {
   heroEyebrow: 'SALON MANAGEMENT SOFTWARE',
-  heroTitle: 'Salon management software for salons, spas and beauty studios',
+  heroTitle: 'The core salon-management product in the NEXORA beauty-business ecosystem',
   heroDescription:
-    'Nexora SalonOS connects your salon website, customer booking app and owner workspace. Manage appointments, customer records, staff schedules, POS billing and stock with the tools included in your plan.',
+    'NEXORA is a connected beauty-business ecosystem, with SalonOS as its core salon-management product. Manage supported appointments, customers, staff and billing, while customers use the separate booking experience and salons access website setup and additional ecosystem modules.',
   heroPrimary: 'Create My Salon Website',
   heroSecondary: 'Explore Features',
   heroNote: 'Illustrative interface preview — no live salon data is shown.',
@@ -103,7 +108,7 @@ export const NEXORA_LANDING_COPY = {
     'Most salons run on notebooks, spreadsheets and personal apps. Nexora SalonOS brings the everyday parts of the job into one connected workspace.',
   featuresTitle: 'Everything Your Salon Needs to Operate Better.',
   featuresDescription:
-    'Grouped by the work you do every day, using the tools that are already part of the Nexora SalonOS workspace.',
+    'Grouped by everyday salon tasks. Feature availability depends on the selected plan, approved entitlements and any required third-party setup.',
   howTitle: 'Get Started in Three Simple Steps.',
   howDescription: 'No parallel system to maintain. Start with the essentials and grow from there.',
   pricingTitle: 'Choose the Right Plan for Your Salon.',
@@ -433,7 +438,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'Which types of businesses can use it?',
     answer:
-      'Nexora SalonOS is designed for salons and beauty parlours, barbershops, spas and wellness centres, nail studios, tattoo studios, skin and beauty clinics, and multi-location salon businesses. You choose the business type and template when you set up your workspace.',
+      'Nexora SalonOS is designed for salons and beauty parlours, barbershops, spas and wellness centres, nail studios, tattoo studios, skin and beauty clinics, and multi-location salon businesses. Choose your business type and add your salon information in the owner workspace. Visit the dedicated Salon Website Templates page to review design options.',
   },
   {
     question: 'How can I get started?',
@@ -443,7 +448,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'What features are included in each plan?',
     answer:
-      'Only plan inclusions that have been explicitly confirmed are marked in the comparison table. Standard explicitly includes WhatsApp API, attendance and advanced salon management. Other feature-by-plan assignments are still under commercial review, and the table marks them as pending rather than guessing. Displayed monthly and yearly prices include GST.',
+      'The comparison table uses the approved feature-by-plan matrix. Grow adds staff-management tools and inventory; Standard adds WhatsApp Business API, attendance, advanced salon management and inventory reports; Premium includes the broader approved feature set. Check each row for the exact inclusion. Displayed monthly and yearly prices include GST.',
   },
   {
     question: 'How are NEXORA plans billed?',
@@ -463,22 +468,22 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'Can I manage multiple staff members?',
     answer:
-      'Yes. The workspace includes staff profiles, staff access, scheduling and staff management tools. The number of staff seats included in each subscription tier has not been configured, so confirm the limit that applies to you before you subscribe.',
+      'Staff profiles, access, scheduling and staff-management tools start with Grow under the approved matrix. Total team seats include the salon owner: Free Forever ' + NEXORA_STAFF_SEAT_LIMITS.free + ', Lite ' + NEXORA_STAFF_SEAT_LIMITS.lite + ', Grow ' + NEXORA_STAFF_SEAT_LIMITS.grow + ', Standard ' + NEXORA_STAFF_SEAT_LIMITS.standard + ' and Premium ' + NEXORA_STAFF_SEAT_LIMITS.premium + '. Additional-seat add-on pricing is not configured.',
   },
   {
     question: 'Does Nexora support online bookings?',
     answer:
-      'Customers can choose services and an available time, provide booking details and submit an appointment through a published salon website. The owner workspace manages the booking, and the status is confirmed only after the server-side booking/payment flow returns a confirmed result. Template previews do not create real bookings or payments.',
+      'Customers can choose services and an available time, provide booking details and submit an appointment through a published salon website. The owner workspace manages the booking, and the status is confirmed only after the server-side booking/payment flow returns a confirmed result. Website previews do not create real bookings or payments.',
   },
   {
     question: 'Can I manage products and billing?',
     answer:
-      'The application includes owner-side point-of-sale billing, service billing, payment tracking, invoices and expense records, plus a product catalogue with inventory tracking and stock alerts. Which of these are included in each plan is still being confirmed.',
+      'POS billing, service billing, payment tracking and invoices are included in the paid plans. Expense records and revenue reporting start from Grow. Inventory tracking and stock alerts start from Grow, while inventory reports start from Standard.',
   },
   {
     question: 'Does Nexora support salon marketing?',
     answer:
-      'Yes. The Marketing campaigns module builds promotion creatives from your services, offer, promo code and booking link, and exports them for the formats used on social channels. Customer communication, recall and loyalty tools are also part of the workspace. WhatsApp API is confirmed for the Standard plan only.',
+      'Yes. The Marketing campaigns module prepares promotion creatives from your services, offer, promo code and booking link. Customer communication, recall and loyalty tools are plan-dependent. WhatsApp Business API is included in Standard and Premium, subject to provider configuration and any applicable message or provider charges.',
   },
   {
     question: 'Can I use Nexora on mobile and desktop?',
@@ -503,12 +508,12 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'Are third-party integrations included?',
     answer:
-      'No third-party integration is included with a Nexora plan today. Add-on capabilities such as WhatsApp API, advanced marketing automation, extra staff seats, extra branches, advanced inventory, advanced analytics, premium website customisation and priority support exist as options, but their rates are not configured and are confirmed directly with Nexora.',
+      'WhatsApp Business API is an approved entitlement in Standard and Premium, subject to provider configuration and applicable provider or message charges. Other external integrations, setup services and optional add-ons may have separate costs. No Priority or Premium Support service level is currently configured.',
   },
   {
     question: 'How can I contact support?',
     answer:
-      'Use the support channel already provided inside your Nexora account. If you are still deciding, the Request a Product Walkthrough form sends an enquiry through the configured server-side demo integration. Nexora has not published a support phone number or support email on this page.',
+      'Use the official WhatsApp Support or Help Centre links published in the website footer. For product details or a walkthrough, use the Request a Product Walkthrough form. Never share your password, OTP or payment credentials through public chat.',
   },
 ];
 
@@ -530,7 +535,7 @@ export const NEXORA_LANDING_TESTIMONIALS: LandingTestimonial[] = [];
 
 export const NEXORA_LANDING_DISCLOSURES = [
   'No independently verified customer-count, revenue-uplift, ranking or review-rating claim is made on this page.',
-  'No free-trial, money-back or refund guarantee is offered on this page.',
+  'The 14-Day Standard Trial is a one-time ₹0 Standard-plan offer for eligible workspaces, with no card requirement or automatic paid charge. Standard-plan entitlements and limits apply, including up to ' + NEXORA_STAFF_SEAT_LIMITS.standard + ' active team seats with the salon owner counted. Final paid-subscription cancellation and refund terms must be confirmed in writing; no refund guarantee is stated here.',
   'Plan entitlements are shown only where they have been confirmed; everything else is marked as pending.',
   'Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission. Monthly equivalents shown for yearly plans are not standalone monthly rates.',
   'Selecting a plan opens Razorpay Checkout; no charge or subscription activation occurs until you authorize and complete payment. Cancellation, renewal, expiry and refund terms for a paid subscription are not published here; obtain written terms before paying.',
@@ -540,7 +545,7 @@ export const NEXORA_LANDING_DISCLOSURES = [
 export const NEXORA_LANDING_SEO = {
   title: 'Salon Management Software & POS for Salons | NEXORA',
   description:
-    'Manage salon appointments, CRM, staff, POS and inventory with Nexora SalonOS. See online booking and business tools for salons, spas and studios in India.',
+    'Explore NEXORA’s beauty-business ecosystem, with SalonOS at its core. Compare salon management software, online booking, customer-facing experiences and supported business modules for salons and beauty businesses in India.',
   canonicalPath: '/salon-os',
   ogImagePath: '/nexora-homepage-og.jpg',
   themeColor: '#FF2323',
