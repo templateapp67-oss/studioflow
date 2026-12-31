@@ -28,6 +28,22 @@ assert.ok(fieldId);
 assert.ok(live.parseLiveView(view));
 assert.equal(live.parseLiveView({...view,stage:'payment'}),null);
 assert.equal(live.parseLiveView({...view,stage:'booking'}),null);
+const overview={stage:'workspace',visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})};
+assert.ok(live.parseLiveView(overview));
+assert.equal(live.parseLiveView({...view,stage:'workspace'}),null,'never share overview DOM');
+assert.equal(live.parseLiveView({...overview,completion:{missing:[],busy:false}}),null,'never share overview status');
+assert.equal(live.parseLiveView({...overview,designFrame:'data:image/jpeg;base64,x'}),null,'never share overview images');
+const overviewAnswer=live.describeView(overview,'Ab kya karna hai?');
+assert.equal(overviewAnswer.section,'Business overview');
+assert.match(overviewAnswer.nextAction,/Start website editing · Step 1/);
+assert.equal(overviewAnswer.controls.length,0);
+assert.equal(overviewAnswer.completionKnown,false);
+assert.equal(guide.editorGuideStage(18),undefined,'overview is not an editor capture stage');
+assert.match(overviewAnswer.scope,/No business metrics/);
+const ownerSource=await read('src/components/OwnerWorkspace.tsx');
+assert.match(ownerSource,/active===OWNER_OVERVIEW_MODULE/);
+assert.match(ownerSource,/actorRole==='owner' && activeAllowed && \(currentStep\|\|isOverview\) && guideStage/);
+assert.match(ownerSource,/visualRoot=\{isOverview\?overviewRoot:visualRoot\}/);
 for(const stage of ['payment','booking']){
  const privateView={stage,visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})};
  assert.ok(live.parseLiveView(privateView));
@@ -216,6 +232,15 @@ await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),q
 assert.equal(output.status,'current');assert.equal(output.designStatus,'not_needed');
 assert.equal(output.targetField,'Upload public profile photo');assert.match(output.fieldAdvice,/khaali/);
 assert.match(output.instruction,/authoritative screen facts/);
+current=step(null,{kind:'write',owner:'owner-A',revision:1,view:overview},1000).next;
+live.registerKhushiLiveRoutes(app,()=>{},store,async()=>{throw new Error('overview never invokes vision');});
+await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What can you see on my screen?'}},response);
+assert.equal(output.status,'current');assert.equal(output.section,'Business overview');
+assert.equal(output.designSeen,false);assert.equal(output.designStatus,'not_needed');
+assert.match(output.instruction,/Start website editing/);
+assert.match(output.instruction,/Do not claim to see business metrics/);
+
+current=step(null,{kind:'write',owner:'owner-A',revision:1,view:imageView},1000).next;
 live.registerKhushiLiveRoutes(app,()=>{},store,async()=>{current=next;return {status:'seen',advice:color};});
 await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What color?'}},response);
 assert.equal(output.status,'unavailable');assert.equal(output.designAdvice,undefined);

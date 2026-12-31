@@ -186,7 +186,7 @@ export function LiveDograhBuilder(props:Options){
       if(!node){stopRef.current();return;}
       const id=session.current;const controller=new AbortController();inFlight.current=controller;
       try{
-        const restricted=current.stage==='booking'||current.stage==='payment';
+        const restricted=current.stage==='booking'||current.stage==='payment'||current.stage==='workspace';
         const capture=()=>{
           const snap=restricted?null:snapshotBuilder(node,focused.current);
           const visual=JSON.stringify(snap?.layout??[]);
