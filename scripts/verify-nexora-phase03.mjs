@@ -16,6 +16,7 @@ const sitemap = read('server/sitemap.ts');
 const robots = read('public/robots.txt');
 const publicSeo = read('src/lib/publicSeo.ts');
 const faqPage = read('src/components/nexora-landing/NexoraWebsiteFaqPage.tsx');
+const templatesPage = read('src/components/nexora-landing/NexoraEcosystemPage.tsx');
 
 assert.doesNotMatch(index, /<script[^>]+src=["']\/clarity\.js["']/i,
   'Clarity must not be loaded unconditionally by the document shell');
@@ -77,5 +78,6 @@ assert.ok((tracking.match(/if \(maySendAnalytics\(\)\)/g) ?? []).length >= 2,
 assert.match(tracking, /PRIVATE_ANALYTICS_KEY/);
 assert.match(faqPage, /faq_search/);
 assert.match(faqPage, /faq_question_expand/);
+assert.match(templatesPage, /template_preview_open/);
 
 console.log('PASS: Phase 3 source contracts — privacy consent, contact/support disclosures, SEO routes, robots/sitemap and analytics event safety.');
