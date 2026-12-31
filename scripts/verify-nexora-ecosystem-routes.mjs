@@ -54,6 +54,13 @@ const faqContract = await loadModule({
     loader: 'ts',
   },
 });
+const comparisonContract = await loadModule({
+  stdin: {
+    contents: "export { NEXORA_STAFF_SEAT_LIMITS } from './src/lib/nexoraComparisonMatrix.ts';",
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+});
 
 const {
   NEXORA_ECOSYSTEM_ROUTES,
@@ -63,6 +70,7 @@ const {
   NEXORA_BREADCRUMB_TRAILS,
 } = seo;
 const { NEXORA_WEBSITE_FAQ_ROUTE, NEXORA_WEBSITE_FAQ_COUNT, NEXORA_WEBSITE_FAQ_CATEGORIES, NEXORA_WEBSITE_FAQ_ENTRIES, NEXORA_WEBSITE_FAQ_SEO } = faqContract;
+const { NEXORA_STAFF_SEAT_LIMITS } = comparisonContract;
 
 assert.deepEqual(
   [...NEXORA_ECOSYSTEM_ROUTES],
@@ -337,6 +345,12 @@ const salonProofSource = readFileSync('src/components/nexora-landing/sections/Ne
 const entryPricingSource = readFileSync('src/components/nexora-landing/sections/EntryPricingSection.tsx', 'utf8');
 const authPageSource = readFileSync('src/components/AuthPage.tsx', 'utf8');
 const salonLandingContentSource = readFileSync('src/lib/nexoraLandingContent.ts', 'utf8');
+const comparisonMatrixSource = readFileSync('src/lib/nexoraComparisonMatrix.ts', 'utf8');
+const comparisonSectionSource = readFileSync('src/components/nexora-landing/sections/ComparisonSection.tsx', 'utf8');
+const featureSectionsSource = readFileSync('src/components/nexora-landing/sections/FeatureSections.tsx', 'utf8');
+const commissionSectionSource = readFileSync('src/components/nexora-landing/sections/QrCommissionSection.tsx', 'utf8');
+const websiteFaqsSource = readFileSync('src/lib/nexoraWebsiteFaqs.ts', 'utf8');
+const websiteFaqPageSource = readFileSync('src/components/nexora-landing/NexoraWebsiteFaqPage.tsx', 'utf8');
 assert.ok(!homepageSchemaSource.includes('NEXORA_TEMPLATE_META'), 'Homepage structured data does not enumerate the template catalogue');
 assert.ok(!homepageSchemaSource.includes("'@type': 'ItemList'"), 'Homepage structured data has no template ItemList');
 assert.ok(salonLandingContentSource.includes("{ label: 'Salon templates', href: '/salon-onboarding#templates', external: true }"), 'SalonOS landing footer opens the dedicated templates page');
@@ -352,6 +366,25 @@ assert.ok(entryPricingSource.includes("form_type: 'trial_activation'"), 'Success
 assert.ok(entryPricingSource.includes("outcome: 'activated'"), 'Trial activation event fires only from the successful activation result');
 assert.match(entryPricingSource, /if \(plan === 'trial' && result\.data\?\.success === true\) \{\s*trackNexoraFunnel\('form_completion', \{\s*form_type: 'trial_activation'/, 'Trial activation completion is emitted only after the activation RPC succeeds');
 assert.ok(authPageSource.includes("form_type: 'account_signup'"), 'Successful account signup has a distinct form-completion event');
+
+assert.deepEqual(NEXORA_STAFF_SEAT_LIMITS, { free: 1, lite: 4, grow: 8, standard: 15, premium: 'Unlimited' }, 'Approved total staff seats include the owner');
+assert.ok(entryPricingSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard'), 'The trial card states the verified Standard team-seat limit');
+assert.ok(!entryPricingSource.includes('subject to usage limits'), 'Trial copy does not publish an unverified additional quota');
+assert.ok(comparisonSectionSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard') && comparisonSectionSource.includes('salon owner counts as one seat'), 'Pricing comparison shows exact staff seats and owner treatment');
+assert.ok(comparisonMatrixSource.includes("return 'Not confirmed'") && comparisonMatrixSource.includes("key === 'priority-support' || key === 'premium-support'"), 'Unconfigured branch add-on and support entitlements fail closed');
+assert.ok(featureSectionsSource.includes('AI Voice Booking') && featureSectionsSource.includes('AI Offer Creator and AI Poster Creator') && featureSectionsSource.includes('AI Business Assistant'), 'SalonOS overview describes AI capabilities and their approved plan status');
+assert.ok(homepageSource.includes("title: 'AI Voice Booking'") && homepageSource.includes("href: '/salon-os#ai-voice-booking'"), 'Homepage provides a tracked route to the AI Voice Booking section');
+assert.ok(commissionSectionSource.includes('{directBookingCommissionPercent}%') && commissionSectionSource.includes('{commissionPercent}%') && commissionSectionSource.includes('{salonPercent}%'), 'Commission section derives both booking models from approved constants');
+assert.ok(commissionSectionSource.includes('Marketplace Partner enrollment is Coming Soon') || commissionSectionSource.includes('enrollment is Coming Soon'), 'Marketplace Partner availability is labelled Coming Soon');
+assert.ok(commissionSectionSource.includes('B2B Beauty Marketplace') && commissionSectionSource.includes('not Marketplace Partner'), 'B2B product marketplace is separate from partner bookings');
+assert.ok(!commissionSectionSource.includes('dailyMinimum') && !commissionSectionSource.includes('15 consecutive days'), 'Growth Partner QR qualification is not conflated with booking commission');
+assert.equal(NEXORA_WEBSITE_FAQ_COUNT, 54, 'FAQ includes all 54 questions');
+assert.equal(NEXORA_WEBSITE_FAQ_CATEGORIES.length, 8, 'FAQ includes all eight categories');
+assert.ok(NEXORA_WEBSITE_FAQ_CATEGORIES.every((category) => Array.isArray(category.relatedLinks) && category.relatedLinks.length > 0), 'Every FAQ category includes relevant internal links');
+assert.ok(websiteFaqPageSource.includes('category.relatedLinks.map') && websiteFaqPageSource.includes('id={item.id}'), 'FAQ renders contextual links and stable question deep links');
+assert.ok(websiteFaqsSource.includes('NEXORA_STAFF_SEAT_LIMITS') && websiteFaqsSource.includes('Standard team limit') === false, 'FAQ pricing answers source staff limits from the approved comparison constants');
+assert.ok(websiteFaqsSource.includes('The approved feature matrix includes Multi-Branch Management with Premium') && websiteFaqsSource.includes('Standard add-on availability'), 'FAQ explains the confirmed Premium branch entitlement without promising an unconfigured Standard add-on');
+assert.ok(salonLandingContentSource.includes('Total team seats include the salon owner') && !salonLandingContentSource.includes('Numeric staff-seat limits for each paid plan'), 'SalonOS FAQ has no stale unknown-seat statement');
 assert.match(authPageSource, /if \(signup && result\.data\.session\) \{\s*trackNexoraFunnel\('form_completion', \{[\s\S]*?outcome: 'session_created'/, 'Account signup completion is emitted only after an authenticated session is created');
 assert.ok(pricingSource.includes("{ label: 'Website templates', href: '/salon-onboarding#templates' }"), 'Pricing navigation opens the dedicated templates page');
 assert.ok(!pricingSource.includes('/#nexora-template-library'), 'Pricing has no stale homepage template anchor');
