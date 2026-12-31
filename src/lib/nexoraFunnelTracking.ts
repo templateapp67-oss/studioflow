@@ -1,3 +1,5 @@
+import { hasNexoraAnalyticsConsent } from './nexoraPrivacyConsent';
+
 export type NexoraFunnelEventName =
   | 'cta_click'
   | 'plan_selection'
@@ -19,6 +21,26 @@ type NexoraAnalyticsWindow = Window & {
   gtag?: (command: 'event', eventName: string, parameters: Record<string, unknown>) => void;
 };
 
+const PRIVATE_ANALYTICS_KEY = /(^|_)(?:name|full_name|first_name|last_name|email|phone|mobile|otp|password|secret|token|message|address|booking|appointment|payment|transaction|invoice|customer|user|slot|service|notes|reference|order|card|upi|dob|birth|credential)(_|$)/i;
+
+/** Remove properties that could contain private customer or transaction data. */
+function safeAnalyticsDetails(details: NexoraFunnelEventDetails): NexoraFunnelEventDetails {
+  return Object.fromEntries(
+    Object.entries(details).filter(([key, value]) =>
+      !PRIVATE_ANALYTICS_KEY.test(key) && value !== undefined &&
+      (typeof value !== 'string' || value.length <= 120),
+    ),
+  );
+}
+
+function maySendAnalytics(): boolean {
+  try {
+    return hasNexoraAnalyticsConsent();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Sends privacy-conscious, structured funnel events to whichever analytics
  * integration is configured. Never pass customer names, email addresses,
@@ -36,7 +58,7 @@ export function trackNexoraFunnel(
   if (typeof window === 'undefined' || typeof window.location?.pathname !== 'string') return;
 
   const payload: Record<string, unknown> = {
-    ...details,
+    ...safeAnalyticsDetails(details),
     event_name: eventName,
     event_version: 1,
     occurred_at: new Date().toISOString(),
@@ -46,10 +68,12 @@ export function trackNexoraFunnel(
   const integrationEventName = `nexora_${eventName}`;
 
   try {
-    if (typeof analyticsWindow.gtag === 'function') {
-      analyticsWindow.gtag('event', integrationEventName, payload);
-    } else if (Array.isArray(analyticsWindow.dataLayer)) {
-      analyticsWindow.dataLayer.push({ event: integrationEventName, ...payload });
+    if (maySendAnalytics()) {
+      if (typeof analyticsWindow.gtag === 'function') {
+        analyticsWindow.gtag('event', integrationEventName, payload);
+      } else if (Array.isArray(analyticsWindow.dataLayer)) {
+        analyticsWindow.dataLayer.push({ event: integrationEventName, ...payload });
+      }
     }
   } catch {
     // Analytics must never interrupt a booking, enquiry, signup, or payment flow.
@@ -99,10 +123,12 @@ export function trackNexoraMarketingEvent(
   const analyticsWindow = window as NexoraAnalyticsWindow;
 
   try {
-    if (typeof analyticsWindow.gtag === 'function') {
-      analyticsWindow.gtag('event', eventName, payload);
-    } else if (Array.isArray(analyticsWindow.dataLayer)) {
-      analyticsWindow.dataLayer.push({ event: eventName, ...payload });
+    if (maySendAnalytics()) {
+      if (typeof analyticsWindow.gtag === 'function') {
+        analyticsWindow.gtag('event', eventName, payload);
+      } else if (Array.isArray(analyticsWindow.dataLayer)) {
+        analyticsWindow.dataLayer.push({ event: eventName, ...payload });
+      }
     }
   } catch {
     // Analytics must never interrupt navigation, registration or checkout.
