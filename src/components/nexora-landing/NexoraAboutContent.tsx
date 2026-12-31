@@ -3,8 +3,7 @@ import { buildWhatsAppClickToChatUrl, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from '..
 import { NEXORA_ABOUT_FAQS } from '../../lib/nexoraAboutFaqs';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_INTRO, ROGENTARA_COMPANY_NAME, ROGENTARA_FOUNDER_MESSAGE, ROGENTARA_FOUNDER_NAME, ROGENTARA_FOUNDER_TITLE, ROGENTARA_GLOBAL_POSITIONING, ROGENTARA_PRODUCTS, ROGENTARA_SHORT_DESCRIPTION } from '../../lib/companyIdentity';
 import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
-import { CUSTOMER_APP_PUBLIC_PATH } from '../../lib/customerApp';
-import { CUSTOMER_APP_AVAILABILITY } from '../../lib/customerApp';
+import { CUSTOMER_APP_AVAILABILITY, CUSTOMER_APP_PUBLIC_PATH } from '../../lib/customerApp';
 import { trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
 import { NEXORA_ANDROID_APP_OFFERS, NEXORA_ANDROID_APP_OFFER_DISCLOSURE } from '../../lib/nexoraAppOffers';
 
