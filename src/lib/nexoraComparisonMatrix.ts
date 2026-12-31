@@ -9,7 +9,11 @@ const basic = 'Basic';
 const limited = 'Limited';
 const advanced = 'Advanced';
 
-/** Approved total active team seats, including the salon owner. */
+/**
+ * Approved total active team seats, including the salon owner.
+ * Mirrors the public commercial catalogue's active_staff.maximum + 1 rule
+ * (migration 20261204121000_nexora_plan_access.sql); Premium is unlimited.
+ */
 export const NEXORA_STAFF_SEAT_LIMITS = { free: 1, lite: 4, grow: 8, standard: 15, premium: 'Unlimited' } as const;
 
 const FEATURE_ROWS: readonly [key: string, ...row: ComparisonRow][] = [
