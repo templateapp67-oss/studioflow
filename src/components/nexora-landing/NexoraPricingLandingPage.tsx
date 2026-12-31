@@ -76,7 +76,7 @@ const PRICING_NAV: LandingNavLink[] = [
 
 const PRICING_EXPLORE_LINKS: LandingNavLink[] = [
   { label: 'Salon management software', href: '/salon-os' },
-  { label: 'Website templates', href: '/#nexora-template-library' },
+  { label: 'Website templates', href: '/salon-onboarding#templates' },
   { label: 'About Nexora', href: '/about' },
 ];
 
