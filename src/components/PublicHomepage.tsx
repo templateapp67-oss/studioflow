@@ -205,9 +205,9 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   <Smartphone size={17} aria-hidden="true" /> Open Customer App
                 </a>
               </div>
-              <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 nx-t-small font-semibold nx-body-ink" aria-label="What the homepage offers">
-                <li className="inline-flex items-center gap-1.5"><Check size={14} className="nx-success" aria-hidden="true" /> 16 ready-made designs</li>
-                <li className="inline-flex items-center gap-1.5"><Check size={14} className="nx-success" aria-hidden="true" /> Free preview, no signup</li>
+              <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 nx-t-small font-semibold nx-body-ink" aria-label="SalonOS benefits">
+                <li className="inline-flex items-center gap-1.5"><Check size={14} className="nx-success" aria-hidden="true" /> Online customer booking</li>
+                <li className="inline-flex items-center gap-1.5"><Check size={14} className="nx-success" aria-hidden="true" /> Salon owner workspace</li>
                 <li className="inline-flex items-center gap-1.5"><Check size={14} className="nx-success" aria-hidden="true" /> No coding required</li>
               </ul>
             </div>
@@ -441,7 +441,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             <p className="mt-4 nx-t-small">
               Salon websites and salon management software for Indian beauty and wellness businesses.
             </p>
-            <p className="mt-3 nx-t-small nx-gold-on-dark">16 templates · 15 salon categories</p>
             <p className="mt-4 nx-t-small font-bold">{ROGENTARA_COMPANY_NAME}</p>
             <p className="mt-1 nx-t-small">{ROGENTARA_SHORT_DESCRIPTION}</p>
             <p className="mt-2 nx-t-caption">{NEXORA_BRAND_RELATIONSHIP}</p>
