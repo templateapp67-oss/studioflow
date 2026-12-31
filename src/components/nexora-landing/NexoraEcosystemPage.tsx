@@ -404,7 +404,8 @@ function SalonJobPortalContent() {
 
 
 function GrowthPartnerNetworkContent() {
-  const bonusExampleCommission = 15000 * 0.1;
+  const exampleNexoraCommissionPercent = GROWTH_PARTNER_QUALIFICATION_RULES.illustrativeExampleNexoraCommissionBps / 100;
+  const bonusExampleCommission = 15000 * exampleNexoraCommissionPercent / 100;
   const bonusExampleReward = bonusExampleCommission * GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent / 100;
 
   return (
@@ -443,7 +444,7 @@ function GrowthPartnerNetworkContent() {
           <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
             <h4 className="font-extrabold text-[#312347]">One-time activation bonus</h4>
             <p className="mt-2 text-sm leading-6 text-[#665d6c]">The programme material advertises a {GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent}% bonus on eligible NEXORA commission earned during the qualifying {GROWTH_PARTNER_QUALIFICATION_RULES.consecutiveQualifyingDays}-day period, subject to attribution, audit and approval.</p>
-            <p className="mt-3 rounded-xl bg-[#fbf7fc] p-4 text-sm leading-6 text-[#49345e]"><strong>Illustrative example:</strong> ₹15,000 of qualifying settled QR collections at a 10% NEXORA rate gives ₹{bonusExampleCommission.toLocaleString('en-IN')} NEXORA commission. A {GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent}% bonus on that commission is ₹{bonusExampleReward.toLocaleString('en-IN')}, before adjustments and subject to approval.</p>
+            <p className="mt-3 rounded-xl bg-[#fbf7fc] p-4 text-sm leading-6 text-[#49345e]"><strong>Illustrative example:</strong> ₹15,000 of qualifying settled QR collections at a {exampleNexoraCommissionPercent}% NEXORA rate gives ₹{bonusExampleCommission.toLocaleString('en-IN')} NEXORA commission. A {GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent}% bonus on that commission is ₹{bonusExampleReward.toLocaleString('en-IN')}, before adjustments and subject to approval.</p>
           </article>
           <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
             <h4 className="font-extrabold text-[#312347]">Recurring Growth Share schedule</h4>
@@ -454,7 +455,7 @@ function GrowthPartnerNetworkContent() {
                 {GROWTH_PARTNER_SHARE_RATES.map(([period, rate]) => <tr key={period}><th className="border-b border-[#eee] py-2 pr-3 font-semibold">{period}</th><td className="border-b border-[#eee] py-2">{rate}</td></tr>)}
               </tbody>
             </table>
-            <p className="mt-3 text-sm leading-6 text-[#665d6c]">The share is calculated on eligible NEXORA commission, not the salon's total sales. Programme material describes a {GROWTH_PARTNER_QUALIFICATION_RULES.describedPayoutCycleDays}-day payout cycle. Cash Growth Share is not enabled through this website; confirm cash-payout eligibility and the applicable written offer separately.</p>
+            <p className="mt-3 text-sm leading-6 text-[#665d6c]">The share is calculated on eligible NEXORA commission, not the salon's total sales. Programme material describes a {GROWTH_PARTNER_QUALIFICATION_RULES.describedPayoutCycleDays}-day payout cycle. {GROWTH_PARTNER_QUALIFICATION_RULES.cashGrowthShareEnabledOnWebsite ? 'Cash Growth Share is available only under the current written offer and eligibility rules.' : 'Cash Growth Share is not enabled through this website.'} Confirm current payout eligibility and the applicable written offer separately.</p>
           </article>
         </div>
       </section>
