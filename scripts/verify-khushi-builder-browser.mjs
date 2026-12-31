@@ -83,7 +83,7 @@ export async function verifyKhushiLiveCharacterBrowser(browser) {
       await character.click();
       await frame.locator('#khushi-character[data-state="active"]').waitFor();
       await page.locator('#khushi').evaluate(el=>el.contentWindow.postMessage({type:'khushi-end',failed:true},'https://www.nexorasalon.online'));
-      await frame.locator('#khushi-character[data-state="failed"]:enabled').waitFor();
+      await frame.locator('#khushi-character[data-state="failed"][data-failure="view"]:enabled').waitFor();
       await character.click();
       await frame.locator('#khushi-character[data-state="active"]').waitFor();
       await page.waitForFunction(()=>window.__khushiFrameEvents.filter(x=>x==='khushi-start').length===3);
@@ -329,3 +329,4 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
   writeFileSync('test-results/qa/khushi-builder-browser.json',JSON.stringify({status:'PASS',evidence},null,2));
   console.log('PASS: Khushi real owner wizard on desktop and mobile; exact live field, empty/filled status, Next, speech transcript and spoken answer integration, no external backend write. Actual redacted artwork pixels were tested with a simulated provider. Hardware microphone and acoustic speech are not tested.');
 }
+
