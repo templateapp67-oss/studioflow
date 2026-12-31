@@ -30,7 +30,7 @@ const rogentaraApproach = [
 ] as const;
 
 const capabilities = [
-  { icon: Globe, title: 'Salon website builder', text: 'Start with one of 16 designs. Add your logo, hours, photos, staff profiles, and a service menu with prices and durations.' },
+  { icon: Globe, title: 'Salon website builder', text: 'Create a branded salon website with your business details, services, staff profiles and contact information. Browse design previews and publishing conditions on the dedicated Salon Website Templates page.' },
   { icon: CalendarDays, title: 'Appointments and payments', text: 'Present available services and appointments on your published website. Booking and payments depend on your setup and enabled payment options.' },
   { icon: Users, title: 'Customer CRM and staff', text: 'Keep client records and appointment history together, organise staff schedules, and review staff commission tools.' },
   { icon: Package, title: 'POS billing and inventory', text: 'Review tools for bills, payment records, products, and stock as part of day-to-day salon operations.' },
@@ -207,7 +207,7 @@ export function NexoraAboutContent() {
 
       <section id="about-faq" aria-labelledby="about-faq-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-16">
         <div className={pageWidth}>
-          <h2 id="about-faq-title" className="text-3xl font-extrabold tracking-tight">Questions about templates, SalonOS and the Android app</h2>
+          <h2 id="about-faq-title" className="text-3xl font-extrabold tracking-tight">Questions about the NEXORA beauty-business ecosystem</h2>
           <div className="mt-6 max-w-4xl space-y-3">
             {NEXORA_ABOUT_FAQS.map(({ question, answer }) => (
               <details key={question} className="rounded-xl border border-[#eadfed] bg-white px-5">
