@@ -269,7 +269,7 @@ function OnboardingLanding() {
           const meta = NEXORA_TEMPLATE_META.find((item) => item.templateId === template.id);
           return (
             <article key={template.id} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#e9e4eb] bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
-              <a href={nexoraTemplatePagePath(template.id)} className="flex h-full flex-col">
+              <a href={nexoraTemplatePagePath(template.id)} onClick={() => trackNexoraMarketingEvent("template_preview_open", { placement: "salon_templates_catalogue", template_id: template.id })} className="flex h-full flex-col">
                 <div className="relative overflow-hidden">
                   <img className="h-56 w-full object-cover transition duration-500 group-hover:scale-105" src={template.coverImageUrl} alt={`${meta?.displayName ?? template.shortName} salon website template preview`} loading="lazy"/>
                   <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-[#49345e]">{meta?.categoryName ?? 'Salon Website'}</span>
