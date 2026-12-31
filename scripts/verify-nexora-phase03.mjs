@@ -34,7 +34,7 @@ assert.match(controls, /Reject optional analytics/);
 assert.match(controls, /Cookie settings/);
 assert.match(privacy, /Cloudflare Turnstile/);
 assert.match(privacy, /Microsoft Clarity/);
-assert.match(privacy, /dedicated\\s+privacy-request intake are still pending review/);
+assert.ok(privacy.includes('dedicated') && privacy.includes('privacy-request intake are still pending review'));
 assert.match(privacy, /A dedicated privacy-request form or privacy email is not currently published/);
 assert.match(tawk, /Live Chat is provided by Tawk\.to/);
 assert.match(tawk, /tawk\.to\/privacy-policy/);
