@@ -27,7 +27,8 @@ try{
     await page.getByTestId('auth-full-name').fill('New Customer');
     await page.getByTestId('auth-dob').fill('1995-01-01');
     await page.getByTestId('auth-whatsapp').fill('9876543210');
-    await page.getByTestId('auth-email').fill('new@example.test');
+    assert.equal(await page.getByTestId('auth-email').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Continue with Google'}).isDisabled(),true);
     await page.getByTestId('auth-password').fill('GoodFixturePass123!');
     await page.getByTestId('auth-submit').click();
     await page.getByText('Verify your WhatsApp number before creating your account.').waitFor();
@@ -41,7 +42,9 @@ try{
     await otp.getByLabel('Six-digit WhatsApp OTP').fill('123456');
     await otp.getByRole('button',{name:'Verify OTP'}).click();
     await page.getByText('WhatsApp number verified ✓').waitFor();
-    await page.getByTestId('auth-email').fill('changed@example.test');
+    assert.equal(await page.getByRole('button',{name:'Continue with Google'}).isDisabled(),false);
+    await page.getByTestId('auth-whatsapp').fill('9876543211');
+    assert.equal(await page.getByRole('button',{name:'Continue with Google'}).isDisabled(),true);
     await page.getByTestId('auth-submit').click();
     await page.getByText('Verify your WhatsApp number before creating your account.').waitFor();
     assert.equal(await page.evaluate(()=>window.__registrationFixture.signups.length),0);
@@ -51,11 +54,13 @@ try{
     await otp.getByRole('button',{name:'Verify OTP'}).click();
     await page.getByText('WhatsApp number verified ✓').waitFor();
     await page.getByTestId('auth-submit').click();
-    await page.getByText('Verify your email address',{exact:true}).waitFor();
-    const payload=await page.evaluate(()=>window.__registrationFixture.signups[0]);
-    assert.equal(payload.nexora_registration_proof,'a'.repeat(64));
-    assert.equal(payload.whatsapp_number,'+919876543210');
-    assert.equal(payload.role,'customer');
+    await page.getByText('Registration complete',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Verify your email address',{exact:true}).count(),0);
+    const {signup:payload,phone,requests}=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('fixture-registration-result')));
+    assert.equal(payload.proof,'a'.repeat(64));
+    assert.equal(payload.phone,'+919876543211');
+    assert.equal(payload.kind,'phone');assert.equal(payload.hasEmail,false);
+    assert.equal(phone,'+919876543211');assert.equal(requests.filter(action=>action==='register').length,1);
     // Google completion form follows the same verification boundary.
     await page.goto(origin+'/login?profile=1');
     await page.getByRole('button',{name:'Continue',exact:true}).click();

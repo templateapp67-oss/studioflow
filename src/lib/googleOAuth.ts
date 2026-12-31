@@ -9,6 +9,7 @@ export type GoogleOAuthIntent = {
   referralCode: string;
   welcomeWhatsApp: boolean;
   createdAt: number;
+  registrationProof?: {challengeId:string;proof:string;binding:string;expiresAt:number};
 };
 
 const STORAGE_KEY = 'nexora_google_oauth_intent_v1';
@@ -52,6 +53,7 @@ export function readGoogleOAuthIntent(): GoogleOAuthIntent | null {
       referralCode: typeof value.referralCode === 'string' ? value.referralCode : '',
       welcomeWhatsApp: value.welcomeWhatsApp === true,
       createdAt: value.createdAt,
+      registrationProof: value.registrationProof && typeof value.registrationProof.challengeId==='string' && /^[0-9a-f-]{36}$/i.test(value.registrationProof.challengeId) && typeof value.registrationProof.proof==='string' && /^[0-9a-f]{64}$/.test(value.registrationProof.proof) && typeof value.registrationProof.binding==='string' && typeof value.registrationProof.expiresAt==='number' && value.registrationProof.expiresAt>Date.now() ? value.registrationProof : undefined,
     };
   } catch {
     return null;

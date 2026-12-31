@@ -26,6 +26,10 @@ const googleSignupEnd = auth.indexOf('const resend = async', googleSignupStart);
 assert.ok(googleSignupStart >= 0 && googleSignupEnd > googleSignupStart, 'Google signup handler boundaries must be found');
 const googleSignupHandler = auth.slice(googleSignupStart, googleSignupEnd);
 assert.match(googleSignupHandler, /clearCustomerReferral\(\)/, 'Customer OAuth signup must clear stale referral attribution');
+assert.match(googleSignupHandler, /signup&&customer&&registrationUiEnabled&&!verifiedGoogleSignupProof/, 'Google customer signup rejects missing WhatsApp proof before OAuth');
+assert.match(auth, /disabled=\{busy\|\|\(customer&&registrationUiEnabled&&!matchingRegistrationProof\(registrationIntent,registrationProof\)\)\}/, 'Google signup control remains disabled until WhatsApp is verified');
+assert.match(app, /completeGoogleWithVerifiedEmail\(emailIntent,intent.registrationProof/, 'Google callback reuses pre-OAuth proof rather than requesting another code');
+
 assert.doesNotMatch(googleSignupHandler, /rememberCustomerReferral\(/, 'Customer OAuth signup must not expose referral code to the early referral bridge');
 assert.match(app, /studioflow_customer_update_details/, 'Google customer signup must save mandatory details through the existing customer RPC');
 assert.match(app, /isNewGoogleAccount\(intent,session\.user\.created_at\)/, 'Existing Google identities must not receive signup profile updates');

@@ -15,7 +15,7 @@ create schema extensions;create extension pgcrypto with schema extensions;
 create schema vault;create table vault.decrypted_secrets(name text primary key,decrypted_secret text);
 insert into vault.decrypted_secrets values('nexora_registration_hmac_key','${'1'.repeat(64)}');
 create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;
-create table auth.users(id uuid primary key,email text,created_at timestamptz,phone text,is_anonymous boolean default false,raw_user_meta_data jsonb default '{}');
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz,phone text,phone_confirmed_at timestamptz,is_anonymous boolean default false,raw_user_meta_data jsonb default '{}');
 create table auth.identities(user_id uuid,provider text);
 create table public.studioflow_android_profiles(customer_id uuid primary key,full_name text,phone text,whatsapp_number text,date_of_birth date);
 insert into auth.users(id,email,created_at) values ('${newUid}','new-google@example.test',now()),('${oldUid}','old-google@example.test',now()-interval '10 days'),('${activeUid}','active@example.test',now()),('${emailUid}','existing@example.test',now());
@@ -23,9 +23,11 @@ insert into auth.identities values ('${newUid}','google'),('${oldUid}','google')
 insert into public.studioflow_android_profiles(customer_id,whatsapp_number) values ('${activeUid}','+919876543299');
 create schema studioflow_android_private;
 create function studioflow_android_private.customer_contact_overlap(actor uuid,phone text,whatsapp text)
-returns integer language sql as $$select count(*)::integer from public.studioflow_android_profiles p where p.customer_id<>actor and p.whatsapp_number in (phone,whatsapp)$$;`);
+returns integer language sql as $$select count(*)::integer from public.studioflow_android_profiles p where p.customer_id<>actor and p.whatsapp_number in ($2,$3)$$;`);
 await db.exec(readFileSync('supabase/migrations/20261230154800_nexora_registration_challenge_store.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261230163855_nexora_registration_atomic_activation.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261231062100_nexora_registration_google_preverified.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261231062454_nexora_registration_google_phone.sql','utf8'));
 async function call(name,args){
   const keys=Object.keys(args);
   const text='select public.'+name+'('+keys.map((key,i)=>key+' => $'+(i+1)).join(',')+') as result';
@@ -54,7 +56,10 @@ const bundled=await build({entryPoints:['supabase/functions/nexora-registration-
   b.onResolve({filter:/^npm:@supabase\/supabase-js/},()=>({path:'supabase',namespace:'test'}));
   b.onLoad({filter:/.*/,namespace:'test'},()=>({contents:'export const createClient=()=>globalThis.__testRegistrationClient;',loader:'js'}));
 }}]});
-let handler,authMode='new',turnMode='ok',sends=0,verifies=0,botChecks=0;
+const preUid='00000000-0000-4000-8000-000000000005';
+const phoneGoogleUid='00000000-0000-4000-8000-000000000006';
+const phoneSignupUid='00000000-0000-4000-8000-000000000007';
+let handler,authMode='new',turnMode='ok',sends=0,verifies=0,botChecks=0,phoneEnabled=true,adminCreates=0;
 const environment={
   SUPABASE_ANON_KEY:'public-test-key',SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'service-test-key',
   NEXORA_REGISTRATION_ALLOWED_ORIGINS:'https://nexora.example.test',NEXORA_REGISTRATION_TURNSTILE_SECRET:'test-secret',
@@ -63,11 +68,21 @@ const environment={
 globalThis.Deno={env:{get:name=>environment[name]},serve:fn=>{handler=fn;}};
 globalThis.__testRegistrationClient={rpc:call,auth:{async getUser(token){
   if(token!=='valid-session'||authMode==='invalid')return {data:{user:null},error:{message:'secret auth diagnostic'}};
-  return {data:{user:{id:authMode==='old'?oldUid:newUid}},error:null};
-}}};
+  return {data:{user:{id:authMode==='old'?oldUid:authMode==='pre'?preUid:authMode==='phone-google'?phoneGoogleUid:newUid}},error:null};
+},admin:{async createUser(values){
+  adminCreates++;
+  assert.equal(values.phone_confirm,true);assert.equal(values.email,undefined);assert.equal(values.email_confirm,undefined);
+  await db.exec('reset role');
+  try{
+    await db.query('insert into auth.users(id,phone,phone_confirmed_at,created_at,raw_user_meta_data) values ($1,$2,now(),now(),$3)',[phoneSignupUid,values.phone,JSON.stringify(values.user_metadata)]);
+    return {data:{user:{id:phoneSignupUid}},error:null};
+  }catch(e){return {data:{user:null},error:{message:e.message}};}
+  finally{await db.exec('set role service_role');}
+}}}};
 const oldFetch=globalThis.fetch;
 globalThis.fetch=async (url,init)=>{
   const destination=String(url);
+  if(destination==='https://example.test/auth/v1/settings')return Response.json({external:{phone:phoneEnabled}});
   if(destination==='https://challenges.cloudflare.com/turnstile/v0/siteverify'){
     botChecks++;assert.equal(init.body.get('secret'),'test-secret');
     return Response.json({success:turnMode!=='fail',hostname:turnMode==='wrong-host'?'wrong.example.test':'nexora.example.test',action:turnMode==='wrong-action'?'another-action':'nexora-registration'});
@@ -123,6 +138,74 @@ try{
   await db.exec('reset role');
   assert.equal((await db.query('select whatsapp_number from public.studioflow_android_profiles where customer_id=$1',[newUid])).rows[0].whatsapp_number,'+919876543211');
   console.log('PASS actual Edge handler completes the authenticated Google profile transaction; replay denied');
+  // New signup sends exactly one WhatsApp OTP before OAuth. Use the freshly
+  // verified email/number pair, then authenticate with Google and consume it.
+  await db.exec('set role service_role');
+  const pre={...email,email:'before-google@example.test',phone:'9876543213'};
+  const prior=await req(pre);assert.equal(prior.status,200);
+  const priorId=(await prior.json()).challengeId;
+  const priorVerified=await req({action:'verify',kind:'email',email:pre.email,phone:pre.phone,challengeId:priorId,otp:'123456'});
+  assert.equal(priorVerified.status,200);const preProof=(await priorVerified.json()).proof;
+  await db.exec('reset role');
+  await db.query("insert into auth.users(id,email,email_confirmed_at,created_at) values ($1,'different@example.test',now(),now())",[preUid]);
+  await db.query("insert into auth.identities values ($1,'google')",[preUid]);
+  await db.exec('set role service_role');
+  authMode='pre';
+  const reuse={action:'complete',kind:'google',phone:pre.phone,challengeId:priorId,proof:preProof,name:'Preverified Google',birthDate:'1995-01-01',preverifiedEmail:true};
+  const sendsBefore=sends,verifiesBefore=verifies;
+  assert.equal((await req(reuse)).status,401);
+  assert.notEqual((await req(reuse,{authorization:'Bearer valid-session'})).status,200);
+  await db.exec('reset role');
+  await db.query("update auth.users set email='before-google@example.test' where id=$1",[preUid]);
+  await db.exec('set role service_role');
+  assert.notEqual((await req({...reuse,proof:'0'.repeat(64)},{authorization:'Bearer valid-session'})).status,200);
+  assert.equal((await req(reuse,{authorization:'Bearer valid-session'})).status,200);
+  assert.notEqual((await req(reuse,{authorization:'Bearer valid-session'})).status,200);
+  assert.equal(sends,sendsBefore);assert.equal(verifies,verifiesBefore);
+  await db.exec('reset role');
+  assert.equal((await db.query('select method from nexora_registration_private.activations where user_id=$1',[preUid])).rows[0].method,'google');
+  console.log('PASS pre-OAuth WhatsApp proof reused exactly once; wrong Google email, forged proof, unauthenticated and replay denied');
+  // One WhatsApp proof can complete direct phone signup OR Google, never both.
+  await db.exec('set role service_role');
+  const getPhoneProof=async number=>{
+    const payload={action:'send',kind:'phone',phone:number,consent:true,turnstileToken:'synthetic-token'};
+    const sent=await req(payload);assert.equal(sent.status,200);const id=(await sent.json()).challengeId;
+    const verified=await req({action:'verify',kind:'phone',phone:number,challengeId:id,otp:'123456'});
+    assert.equal(verified.status,200);return {challengeId:id,proof:(await verified.json()).proof};
+  };
+  const number='9876543214';const directProof=await getPhoneProof(number);
+  const direct={action:'register',kind:'phone',phone:number,...directProof,name:'Direct Customer',birthDate:'1995-01-01',password:'Test-Secure-Password',referral:''};
+  const counts=[sends,verifies];
+  phoneEnabled=false;assert.notEqual((await req(direct)).status,200);assert.equal(adminCreates,0);phoneEnabled=true;
+  assert.equal((await req({...direct,password:'short'})).status,400);
+  assert.equal((await req({...direct,birthDate:'2026-02-30'})).status,400);
+  assert.notEqual((await req({...direct,proof:'0'.repeat(64)})).status,200);
+  assert.equal((await req(direct)).status,200);
+  assert.notEqual((await req(direct)).status,200);
+  assert.deepEqual([sends,verifies],counts);
+  await db.exec('reset role');
+  const phoneAccount=(await db.query('select email,phone,phone_confirmed_at is not null as verified,raw_user_meta_data from auth.users where id=$1',[phoneSignupUid])).rows[0];
+  assert.equal(phoneAccount.email,null);assert.equal(phoneAccount.phone,'+919876543214');assert.equal(phoneAccount.verified,true);
+  assert.equal(phoneAccount.raw_user_meta_data.nexora_registration_proof,undefined);
+  assert.equal((await db.query('select method from nexora_registration_private.activations where user_id=$1',[phoneSignupUid])).rows[0].method,'phone');
+  await db.exec('set role service_role');
+  const googleNumber='9876543215';const phoneProof=await getPhoneProof(googleNumber);
+  await db.exec('reset role');
+  await db.query("insert into auth.users(id,email,email_confirmed_at,created_at) values ($1,'phone-google@example.test',now(),now())",[phoneGoogleUid]);
+  await db.query("insert into auth.identities values ($1,'google')",[phoneGoogleUid]);
+  await db.exec('set role service_role');authMode='phone-google';
+  const googleFromPhone={action:'complete',kind:'google',phone:googleNumber,...phoneProof,name:'Phone Google',birthDate:'1995-01-01',preverifiedPhone:true};
+  const beforeGoogle=[sends,verifies];
+  assert.equal((await req(googleFromPhone)).status,401);
+  assert.notEqual((await req({...googleFromPhone,proof:'f'.repeat(64)},{authorization:'Bearer valid-session'})).status,200);
+  assert.equal((await req(googleFromPhone,{authorization:'Bearer valid-session'})).status,200);
+  assert.notEqual((await req(googleFromPhone,{authorization:'Bearer valid-session'})).status,200);
+  assert.deepEqual([sends,verifies],beforeGoogle);
+  await db.exec('reset role');
+  assert.equal((await db.query('select method from nexora_registration_private.activations where user_id=$1',[phoneGoogleUid])).rows[0].method,'google');
+  console.log('PASS direct confirmed-phone account without email, disabled provider denies creation, Google reuses phone proof; no second OTP and replay denied');
+
+
   console.log('PASS real HTTP entrypoint binds email and authenticated Google uid, wrong OTP and replay denied');
 }finally{
   globalThis.fetch=oldFetch;delete globalThis.Deno;delete globalThis.__testRegistrationClient;await db.close();

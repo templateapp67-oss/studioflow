@@ -71,7 +71,7 @@ import { cleanGoogleSignupValues, googleSignupWhatsApp, missingGoogleSignupField
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, OwnerSignupNameConflict } from './lib/ownerSignupNames';
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import {CustomerRegistrationGuard} from './components/CustomerRegistrationGuard';
-import {completeRegistration,registrationPending,registrationUiEnabled} from './lib/customerRegistrationOtp';
+import {completeRegistration,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone,matchingRegistrationProof,registrationPending,registrationUiEnabled} from './lib/customerRegistrationOtp';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
 import { CUSTOMER_APP_PUBLIC_PATH, isCustomerAppPath } from './lib/customerApp';
 
@@ -310,6 +310,20 @@ function Application() {
    if(registrationUiEnabled&&intent.role==='customer'&&await registrationPending()){
     const values=cleanGoogleSignupValues({fullName:intent.fullName||String(session.user.user_metadata?.full_name||session.user.user_metadata?.name||''),dateOfBirth:intent.dateOfBirth,whatsappNumber:intent.whatsappNumber});
     clearOAuthIntent();
+    if(intent.registrationProof){
+     const phoneIntent={kind:'phone' as const,phone:googleSignupWhatsApp(values)};
+     if(matchingRegistrationProof(phoneIntent,intent.registrationProof)){
+      await completeGoogleWithVerifiedPhone(phoneIntent,intent.registrationProof,values.fullName,values.dateOfBirth);
+     }else{
+      const emailIntent={kind:'email' as const,email:session.user.email||'',phone:googleSignupWhatsApp(values)};
+      if(!matchingRegistrationProof(emailIntent,intent.registrationProof))throw new Error('WhatsApp verification expired or does not match. Sign out and try again.');
+      await completeGoogleWithVerifiedEmail(emailIntent,intent.registrationProof,values.fullName,values.dateOfBirth);
+     }
+     await applyGoogleSignupProfile(intent,values,session.user.id);
+     clearGoogleOAuthIntent();
+     if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');setRetry(n=>n+1);}
+     return;
+    }
     if(active){setGoogleProfileGate({intent,values,registration:true});setGoogleOAuthStatus('incomplete');setGoogleOAuthMessage('');}
     return;
    }

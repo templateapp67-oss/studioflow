@@ -10,16 +10,16 @@ let pending=false;
   functions:{async invoke(name:string,{body}:any){assert.equal(name,'nexora-registration-otp');requests.push(body);
     if(body.action==='send')return {data:{ok:true,challengeId:'00000000-0000-4000-8000-000000000001',expiresIn:300},error:null};
     if(body.action==='verify')return body.otp==='123456'?{data:{ok:true,proof:'a'.repeat(64)},error:null}:{data:null,error:{}};
-    if(body.action==='complete'){accepted=true;pending=false;return{data:{ok:true},error:null};}
+    if(body.action==='complete'||body.action==='register'){accepted=true;pending=false;return{data:{ok:true},error:null};}
     throw new Error('Unexpected request');
   }},
   rpc:async(name:string)=>{assert.equal(name,'nexora_registration_pending');return{data:pending,error:null};},
-  auth:{signOut:async()=>({error:null})}
+  auth:{signOut:async()=>({error:null}),signInWithPassword:async(values:any)=>({data:{session:{user:{id:'phone-user'}},user:{id:'phone-user'}},error:null,values})}
 };
 const {RegistrationOtpField}=await import('../src/components/RegistrationOtpField');
 const {ProfileCompletionGate}=await import('../src/components/ProfileCompletionGate');
 const {CustomerRegistrationGuard}=await import('../src/components/CustomerRegistrationGuard');
-const {registrationMetadata,matchingRegistrationProof,registrationBinding}=await import('../src/lib/customerRegistrationOtp');
+const {registrationMetadata,matchingRegistrationProof,registrationBinding,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone,registerWithVerifiedPhone}=await import('../src/lib/customerRegistrationOtp');
 const intent={kind:'email' as const,email:'new@example.test',phone:'+919876543210'};
 let captured:any=null;
 function Fixture({phone}:{phone:string}){
@@ -50,6 +50,31 @@ assert.equal(button('Send WhatsApp OTP').props.disabled,true);
 assert.throws(()=>registrationMetadata({...intent,phone:'+919876543211'},captured),/Verify your WhatsApp/);
 await act(async()=>{tree.unmount();});
 console.log('PASS signup OTP field consent, wrong code, verified binding, expiry, changed phone/email');
+const stored=new Map<string,string>();
+(globalThis as any).sessionStorage={getItem:(k:string)=>stored.get(k)??null,setItem:(k:string,v:string)=>stored.set(k,v),removeItem:(k:string)=>stored.delete(k)};
+const {saveGoogleOAuthIntent,readGoogleOAuthIntent,clearGoogleOAuthIntent}=await import('../src/lib/googleOAuth');
+const savedProof={challengeId:'00000000-0000-4000-8000-000000000001',proof:'a'.repeat(64),binding:registrationBinding(intent),expiresAt:Date.now()+60000};
+saveGoogleOAuthIntent({role:'customer',mode:'signup',fullName:'Test Customer',salonName:'',dateOfBirth:'1995-01-01',whatsappNumber:intent.phone,referralCode:'',welcomeWhatsApp:false,registrationProof:savedProof});
+assert.deepEqual(readGoogleOAuthIntent()?.registrationProof,savedProof);
+const before=requests.length;
+await assert.rejects(completeGoogleWithVerifiedEmail({...intent,email:'wrong@example.test'},savedProof,'Test Customer','1995-01-01'),/same|Select/);
+assert.equal(requests.length,before);
+await completeGoogleWithVerifiedEmail(intent,readGoogleOAuthIntent()?.registrationProof,'Test Customer','1995-01-01');
+assert.equal(requests.length,before+1);assert.equal(requests.at(-1)?.action,'complete');assert.equal(requests.at(-1)?.preverifiedEmail,true);
+clearGoogleOAuthIntent();assert.equal(readGoogleOAuthIntent(),null);
+console.log('PASS preverified Google proof survives redirect, rejects mismatched email and completes without another OTP');
+const phoneIntent={kind:'phone' as const,phone:intent.phone};
+const phoneProof={...savedProof,binding:registrationBinding(phoneIntent)};
+await assert.rejects(registerWithVerifiedPhone(phoneIntent,null,'Test Customer','1995-01-01','Test-password',''),/Verify your WhatsApp/);
+const previous=requests.length;
+const phoneAccount=await registerWithVerifiedPhone(phoneIntent,phoneProof,'Test Customer','1995-01-01','Test-password','');
+assert.equal(phoneAccount.data.session?.user.id,'phone-user');
+assert.equal(requests.length,previous+1);assert.equal(requests.at(-1)?.action,'register');assert.equal(requests.at(-1)?.kind,'phone');assert.equal(requests.at(-1)?.email,undefined);
+await completeGoogleWithVerifiedPhone(phoneIntent,phoneProof,'Test Customer','1995-01-01');
+assert.equal(requests.at(-1)?.preverifiedPhone,true);assert.equal(requests.length,previous+2);
+console.log('PASS new phone registration signs in without email; Google reuses phone proof');
+
+
 const values={fullName:'Test Customer',dateOfBirth:'1995-01-01',whatsappNumber:'9876543210'};
 let submissions=0;
 await act(async()=>{tree=create(<ProfileCompletionGate role="customer" registrationKind="google" initial={values} onSubmit={()=>{submissions++;}}/>);});

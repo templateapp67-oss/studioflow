@@ -503,9 +503,9 @@ console.log('PASS: customer receipt billing profile migration reruns; GSTIN proj
 // registration migration replay. Enabled transaction and cross-user tests
 // run independently in verify-openwa-registration-activation.mjs.
 await db.exec(`alter table auth.users add column if not exists created_at timestamptz default now(),
-  add column if not exists phone text;
+  add column if not exists phone text, add column if not exists email_confirmed_at timestamptz;
   create table if not exists auth.identities(user_id uuid,provider text);`);
-for (const file of ['20261230154800_nexora_registration_challenge_store.sql','20261230163855_nexora_registration_atomic_activation.sql']) {
+for (const file of ['20261230154800_nexora_registration_challenge_store.sql','20261230163855_nexora_registration_atomic_activation.sql','20261231062100_nexora_registration_google_preverified.sql','20261231062454_nexora_registration_google_phone.sql']) {
   const sql=readFileSync('supabase/migrations/'+file,'utf8');
   await db.exec(sql);
   await db.exec(sql);
@@ -516,10 +516,14 @@ const registrationPrivileges=(await db.query(`
     has_function_privilege('anon','public.nexora_registration_pending()','execute') as anon_pending,
     has_function_privilege('authenticated','public.nexora_registration_pending()','execute') as authenticated_pending,
     has_function_privilege('authenticated','public.nexora_registration_complete_account(uuid,text,text,uuid,text,text,date)','execute') as browser_complete,
-    has_function_privilege('service_role','public.nexora_registration_complete_account(uuid,text,text,uuid,text,text,date)','execute') as worker_complete
+    has_function_privilege('service_role','public.nexora_registration_complete_account(uuid,text,text,uuid,text,text,date)','execute') as worker_complete,
+    has_function_privilege('authenticated','public.nexora_registration_complete_google_preverified(uuid,text,uuid,text,text,date)','execute') as browser_google,
+    has_function_privilege('service_role','public.nexora_registration_complete_google_preverified(uuid,text,uuid,text,text,date)','execute') as worker_google,
+    has_function_privilege('authenticated','public.nexora_registration_complete_google_phone(uuid,text,uuid,text,text,date)','execute') as browser_google_phone,
+    has_function_privilege('service_role','public.nexora_registration_complete_google_phone(uuid,text,uuid,text,text,date)','execute') as worker_google_phone
 `)).rows[0];
-assert.deepEqual(registrationPrivileges,{enabled:false,pending:false,anon_pending:false,authenticated_pending:true,browser_complete:false,worker_complete:true});
-console.log('PASS: both registration migrations replay twice, remain disabled, and expose only their intended RPC privileges.');
+assert.deepEqual(registrationPrivileges,{enabled:false,pending:false,anon_pending:false,authenticated_pending:true,browser_complete:false,worker_complete:true,browser_google:false,worker_google:true,browser_google_phone:false,worker_google_phone:true});
+console.log('PASS: registration migrations replay twice, remain disabled, and expose only their intended RPC privileges.');
 
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
