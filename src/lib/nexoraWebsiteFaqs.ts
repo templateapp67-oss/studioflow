@@ -73,12 +73,12 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "free-vs-trial",
         question: "What is the difference between Free Forever and the 14-Day Standard Trial?",
-        answer: "Free Forever is the ongoing ₹0 entry option. The Standard Trial gives eligible, approved workspaces Standard-plan access for " + TRIAL_POLICY.days + " days. Standard plan limits apply, including up to " + NEXORA_STAFF_SEAT_LIMITS.standard + " active seats with the salon owner counted. The free salon website is a separate offer again.",
+        answer: "Free Forever is the ongoing ₹0 entry option. The one-time Standard Trial gives eligible, approved workspaces Standard-plan access for " + TRIAL_POLICY.days + " days. Standard plan limits apply, including up to " + NEXORA_STAFF_SEAT_LIMITS.standard + " active seats with the salon owner counted. The free salon website is a separate offer again.",
       },
       {
         id: "trial-included",
         question: "What is included in the 14-Day Standard Trial?",
-        answer: "The trial provides " + TRIAL_POLICY.days + " days of Standard-plan access for an eligible workspace. The published Standard team limit is up to " + NEXORA_STAFF_SEAT_LIMITS.standard + " active seats including the owner; other feature inclusions follow the Standard column in the plan comparison. WhatsApp/provider setup and third-party usage charges may still apply.",
+        answer: "The one-time trial provides " + TRIAL_POLICY.days + " days of Standard-plan access for an eligible workspace. The published Standard team limit is up to " + NEXORA_STAFF_SEAT_LIMITS.standard + " active seats including the owner; other feature inclusions follow the Standard column in the plan comparison. WhatsApp/provider setup and third-party usage charges may still apply.",
       },
       {
         id: "trial-card",
