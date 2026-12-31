@@ -203,14 +203,7 @@ export function NexoraEcosystemHero({
             </a>
           </div>
 
-          {!isAbout && <p
-            className="nxh-hero__footnote nxh-reveal"
-            style={{ '--nxh-reveal-delay': 180 } as CSSProperties}
-          >
-            16 ready-made salon templates
-            <span className="nxh-hero__footnote-dot" aria-hidden="true" />
-            Edit, preview and publish
-          </p>}
+
         </div>
 
         {isAbout ? (
