@@ -4,7 +4,7 @@ PRD: NEXORA_Website_Enhancement_PRD.md (1,292 lines; 17 sections)
 Repository: templateapp67-oss/studioflow
 Working branch: feat/nexora-website-enhancement-20261231
 Baseline: main at 723725b2ffe18dba09b29b09b58971cf84ba07e6
-Last recorded implementation commit: 79c90f83541e69d430770c2a8a8acc8140b327d0
+Last recorded implementation commit: 4af9e04c7e53364f618a609b3df95266763a546e
 Record date: 2026-12-31
 Execution boundary: website content, UX, public document routing, SEO, public analytics and preview-test coverage only. No production database, billing, payment, booking, OTP authentication, AI-agent, commission/reward calculation, secrets, or deployment changes.
 
@@ -106,7 +106,7 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Check | Result | Evidence / reason |
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
-| Branch freshness | BLOCKED | The feature branch is 53 commits ahead and 30 commits behind current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e`). It has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
+| Branch freshness | BLOCKED | The latest implementation commit `4af9e04c7e53364f618a609b3df95266763a546e` is 55 commits ahead and 30 commits behind current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e`). The branch has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
 | Source-level route review | PARTIAL | Inspected router render dispatch, metadata, sitemap, reserved slugs, prerender loop, Cloudflare/Express document routes and Worker preview smoke paths. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | 54 question entries and eight category definitions are present in the source. |
 | Website enhancement source contracts | PASS (source-level only) | 23 in-memory checks passed for homepage/template separation, balanced homepage JSX tag counts, exact 16-template metadata, route destinations, FAQ wiring, and signup/trial conversion-event wiring. This is not a TypeScript build, prerender, browser or runtime test. |
