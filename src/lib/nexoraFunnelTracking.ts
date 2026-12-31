@@ -114,7 +114,7 @@ export function trackNexoraMarketingEvent(
   if (typeof window === 'undefined' || typeof window.location?.pathname !== 'string') return;
 
   const payload: Record<string, unknown> = {
-    ...details,
+    ...safeAnalyticsDetails(details),
     event_name: eventName,
     event_version: 1,
     occurred_at: new Date().toISOString(),
