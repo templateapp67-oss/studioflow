@@ -30,11 +30,28 @@
     "NODE_ENV": "production",
     "TRUST_PROXY": "1",
     "STUDIOFLOW_RUNTIME_TARGET": "cloudflare",
+    "KHUSHI_DOGRAH_LIVE_ENABLED": "1",
     "SUPABASE_URL": "https://zilwgiuiygqqardzutxi.supabase.co",
     "VITE_SUPABASE_URL": "https://zilwgiuiygqqardzutxi.supabase.co"
   },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1
-  }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "KHUSHI_LIVE_SESSIONS",
+        "class_name": "KhushiLiveSession"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "khushi-live-v1",
+      "new_sqlite_classes": [
+        "KhushiLiveSession"
+      ]
+    }
+  ]
 }
