@@ -4,7 +4,7 @@ PRD: NEXORA_Website_Enhancement_PRD.md (1,292 lines; 17 sections)
 Repository: templateapp67-oss/studioflow
 Working branch: feat/nexora-website-enhancement-20261231
 Baseline: main at 723725b2ffe18dba09b29b09b58971cf84ba07e6
-Last recorded implementation commit: 3d3770f64b0e6e748f375de3a5ea5938deba63dc
+Last recorded implementation commit: 6865c60a800e467205e402fb7bc78db38eb6cd25
 Record date: 2026-12-31
 Execution boundary: website content, UX, public document routing, SEO, public analytics and preview-test coverage only. No production database, billing, payment, booking, OTP authentication, AI-agent, commission/reward calculation, secrets, or deployment changes.
 
@@ -110,10 +110,10 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Check | Result | Evidence / reason |
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
-| Branch freshness | BLOCKED | The latest Phase 1 implementation commit `3d3770f64b0e6e748f375de3a5ea5938deba63dc` is 76 commits ahead and 30 commits behind current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e6`). The branch has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
+| Branch freshness | BLOCKED | The latest Phase 1 implementation commit `6865c60a800e467205e402fb7bc78db38eb6cd25` is 79 commits ahead and 30 commits behind current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e6`). The branch has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
 | Source-level route review | PARTIAL | Inspected router render dispatch, metadata, sitemap, reserved slugs, prerender loop, Cloudflare/Express document routes and Worker preview smoke paths. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | Source defines 54 question entries across eight categories; the release verifier now checks unique question IDs, visible question/answer content, category links and question anchors. The script has not been executed against a built site. |
-| Website enhancement source contracts | PARTIAL (source review only) | Phase 1 source has been reviewed and the route verifier now contains assertions for trial eligibility/capacity copy, approved staff seats, AI feature eligibility, commission separation, Coming Soon state, all 54 FAQs, category links and question anchors. These added assertions have not been run; the earlier 23-check inspection predates these Phase 1 changes and is not evidence for this revision. |
+| Website enhancement source contracts | PASS (source-level only) | 28 current-branch source assertions passed across the requested Phase 1 sections: homepage/template separation, Free Forever and one-time Standard Trial, AI Voice/OTP guidance, feature eligibility, prices and owner-inclusive seats, commission separation, 54 FAQs/eight categories, contextual links and question anchors. The Node built-document release verifier has been extended but has not been executed; these checks are not a TypeScript build, prerender, browser test or CI run. |
 | Pricing source review | PARTIAL | Compared display copy with pricing and entitlement constants and read-only trial/Free subscription source. Runtime rendering/checkout was not tested. |
 | Desktop browser | NOT RUN | No live browser session or local site build available. |
 | Mobile browser | NOT RUN | No live browser session or local site build available. |
