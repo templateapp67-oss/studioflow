@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { NEXORA_PRIVACY_NOTICE_VERSION, submitLandingLead } from '../../lib/nexoraLandingData';
-import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
+import { trackNexoraFunnel, trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
 import {
   createLeadIdempotencyKey,
   isLeadSubmissionSuccess,
@@ -136,6 +136,7 @@ export function DemoProvider({ children, appearance }: { children: ReactNode; ap
         turnstile_token: turnstileToken || undefined,
       });
       trackNexoraFunnel('form_completion', { form_id: 'product_walkthrough', form_type: 'enquiry', completion_state: 'accepted' });
+      trackNexoraMarketingEvent('contact_form_submit', { form_id: 'product_walkthrough', completion_state: 'accepted' });
       setSubmitted(true);
       setMessage(successMessage);
     } catch (primaryError) {
@@ -164,6 +165,7 @@ export function DemoProvider({ children, appearance }: { children: ReactNode; ap
             : 'We could not send your request. No request was confirmed. Please try again later.');
         setMessage(reason);
       } else {
+        trackNexoraMarketingEvent('contact_form_submit', { form_id: 'product_walkthrough', completion_state: 'accepted', submission_route: 'same_origin_fallback' });
         setSubmitted(true);
         setMessage(successMessage);
       }

@@ -191,6 +191,9 @@ export function NexoraWebsiteFaqPage() {
           <a href="/salon-os">SalonOS</a>
           <a href="/customer-app">Customer App</a>
           <a href="/privacy">Privacy notice</a>
+          <a href="/b2b-beauty-marketplace">B2B Marketplace</a>
+          <a href="/salon-job-portal">Salon Job Portal</a>
+          <a href="/growth-partner-network">Growth Partner Network</a>
         </nav>
       </footer>
       <script type="application/ld+json" dangerouslySetInnerHTML={{

@@ -35,7 +35,10 @@ export const NEXORA_LANDING_NAV: LandingNavLink[] = [
   { label: 'Features', href: '#features' },
   { label: 'Solutions', href: '#solutions' },
   { label: 'Pricing', href: '#pricing' },
-  { label: 'Resources', href: '#faq' },
+  { label: 'FAQs', href: '/faq', external: true },
+  { label: 'B2B Marketplace', href: '/b2b-beauty-marketplace', external: true },
+  { label: 'Salon Job Portal', href: '/salon-job-portal', external: true },
+  { label: 'Growth Partner Network', href: '/growth-partner-network', external: true },
 ];
 
 export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
@@ -59,8 +62,11 @@ export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
     title: 'Resources',
     links: [
       { label: 'Business benefits', href: '#benefits' },
-      { label: 'FAQs', href: '#faq' },
+      { label: 'FAQs', href: '/faq', external: true },
       { label: 'Salon templates', href: '/', external: true },
+      { label: 'B2B Beauty Marketplace', href: '/b2b-beauty-marketplace', external: true },
+      { label: 'Salon Job Portal', href: '/salon-job-portal', external: true },
+      { label: 'Growth Partner Network', href: '/growth-partner-network', external: true },
     ],
   },
   {

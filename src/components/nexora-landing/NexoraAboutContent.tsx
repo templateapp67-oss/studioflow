@@ -5,6 +5,7 @@ import { buildWhatsAppClickToChatUrl, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from '..
 import { NEXORA_ABOUT_FAQS } from '../../lib/nexoraAboutFaqs';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_INTRO, ROGENTARA_COMPANY_NAME, ROGENTARA_FOUNDER_MESSAGE, ROGENTARA_FOUNDER_NAME, ROGENTARA_FOUNDER_TITLE, ROGENTARA_GLOBAL_POSITIONING, ROGENTARA_PRODUCTS, ROGENTARA_SHORT_DESCRIPTION } from '../../lib/companyIdentity';
 import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
+import { CUSTOMER_APP_PUBLIC_PATH } from '../../lib/customerApp';
 
 const pageWidth = 'mx-auto max-w-7xl px-5 sm:px-8';
 const primaryButton = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#312347] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#53336d] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6d4590]';
@@ -183,7 +184,11 @@ export function NexoraAboutContent() {
         <div className={pageWidth}>
           <p className="inline-flex items-center gap-2 text-sm font-bold text-[#f4d99d]"><Smartphone size={17} aria-hidden="true" /> Android development by Rogentara Technologies</p>
           <h2 id="about-app-title" className="mt-3 max-w-3xl text-3xl font-extrabold tracking-tight sm:text-4xl">Android Salon Booking App</h2>
-          <p className="mt-4 max-w-3xl leading-7 text-[#e7dbed]">Give customers a branded Android app to explore your salon or beauty parlour services and request appointments. Buy the ready-made app or enquire about the Android Studio source code for a client project.</p>
+          <p className="mt-4 max-w-3xl leading-7 text-[#e7dbed]">A salon-branded Android app is a separate offer for a salon that wants a branded mobile product. It is not the NEXORA Customer Web App and is not the salon owner's SalonOS dashboard. The shared Customer Web App lets customers explore published salons and continue into the booking flow without purchasing a separate branded Android app.</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <a className={primaryButton} href={CUSTOMER_APP_PUBLIC_PATH}>Open the NEXORA Customer Web App <ArrowRight size={16} aria-hidden="true" /></a>
+            <a className={subtleButton} href="/salon-os#customer-app-experience">See how customer booking works</a>
+          </div>
           <figure className="mt-8 max-w-3xl overflow-hidden rounded-2xl border border-[#674f77]">
             <img src="/nexora-about/android-salon-booking-app.webp" width={960} height={960} loading="lazy" decoding="async" className="aspect-[5/4] w-full object-cover object-top" alt="NEXORA Android salon booking app and beauty parlour website illustrated on a phone and laptop" />
             <figcaption className="px-4 py-3 text-sm text-[#e7dbed]">Illustrated app and website examples. Use the links below for demos, source code and customization.</figcaption>
@@ -204,7 +209,7 @@ export function NexoraAboutContent() {
             <div><h3 className="font-extrabold">Make it your own</h3><p className="mt-2 leading-6 text-[#e7dbed]">Discuss the app name, logo, colours, service categories, business contact details, customer screens, and any additional booking workflows.</p></div>
             <div><h3 className="font-extrabold">Rogentara Technologies development services</h3><p className="mt-2 leading-6 text-[#e7dbed]">Android apps, Android Studio projects, existing app customisation, websites, admin panels, and ready-made business apps for client projects.</p></div>
           </div>
-          <p className="mt-6 max-w-3xl text-sm leading-6 text-[#e7dbed]">The app and source code are separate offers from SalonOS subscriptions. Confirm licensing, deployment, support and custom development scope before purchase.</p>
+          <p className="mt-6 max-w-3xl text-sm leading-6 text-[#e7dbed]">The ready-made Android app and Android Studio source code are separate offers from the NEXORA Customer Web App and SalonOS subscription plans. The published enquiry prices are separate product-offer prices, not SalonOS monthly or yearly subscription prices. Confirm branding scope, source-code licence, app-store deployment responsibility, maintenance, updates, support and any additional development charges in the written offer before purchase.</p>
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-bold">
             <a className="text-[#f4d99d] underline underline-offset-4" href={appWhatsApp('Hi Rogentara Technologies, I would like to see a demo of the Android Salon Booking App.')}>Request a demo on WhatsApp · +91 78528 77721</a>
             <a className="text-white underline underline-offset-4" href={'mailto:' + appSalesEmail}>{appSalesEmail}</a>
@@ -220,6 +225,9 @@ export function NexoraAboutContent() {
             <a className={subtleButton} href="/salon-onboarding">Salon onboarding</a>
             <a className={subtleButton} href="/salon-growth">Salon growth and retention</a>
             <a className={subtleButton} href="/growth-partner-rewards">Growth partner rewards</a>
+            <a className={subtleButton} href="/growth-partner-network">Growth Partner Network</a>
+            <a className={subtleButton} href="/b2b-beauty-marketplace">B2B Beauty Marketplace</a>
+            <a className={subtleButton} href="/salon-job-portal">Salon Job Portal</a>
             <a className={subtleButton} href="/partner-rewards">Salon partner recognition</a>
           </div>
         </div>
