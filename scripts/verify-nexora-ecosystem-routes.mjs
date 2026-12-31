@@ -332,6 +332,9 @@ for (const content of [
   'Rogentara Editorial Team',
 ]) assert.ok(aboutDocument.includes(content), `About prerenders ${content}`);
 assert.ok(aboutDocument.includes('src="/nexora-about/salon-operations.webp"') && existsSync('dist/nexora-about/salon-operations.webp'), 'About artwork ships with the site');
+assert.ok(aboutDocument.includes('Add to Home screen') && aboutDocument.includes('Play Store'), 'About explains the Customer Web App PWA install path without promising a store download');
+assert.ok(aboutDocument.includes('NEXORA Ecosystem') && aboutDocument.includes('Growth Partner Network'), 'About links the separate NEXORA ecosystem destinations');
+
 const aboutSource = readFileSync('src/components/nexora-landing/NexoraAboutContent.tsx', 'utf8');
 assert.ok(!aboutSource.includes('NEXORA_PUBLIC_TEMPLATES'), 'About does not import or render the template catalogue');
 assert.ok(!aboutDocument.includes('free-salon-website-templates'), 'About does not expose a duplicate template-catalogue section');
@@ -410,6 +413,11 @@ const homepageDocument = readFileSync('dist/index.html', 'utf8');
 const templatesDocument = readFileSync('dist/salon-onboarding/index.html', 'utf8');
 for (const category of NEXORA_CATEGORIES) {
   assert.ok(templatesDocument.includes(escapeRenderedText(category.categoryName)), 'Built templates page renders category ' + category.categoryName);
+}
+for (const template of NEXORA_TEMPLATE_META) {
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.displayName)), 'Built templates page renders template ' + template.displayName);
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.bestFor)), 'Built template card renders its intended salon type for ' + template.templateId);
+  assert.ok(templatesDocument.includes(escapeRenderedText(template.shortDescription)), 'Built template card renders its description for ' + template.templateId);
 }
 for (const template of NEXORA_TEMPLATE_META) {
   assert.ok(templatesDocument.includes(escapeRenderedText(template.displayName)), 'Built templates page renders template ' + template.displayName);
