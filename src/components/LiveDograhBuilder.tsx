@@ -4,14 +4,14 @@ import {snapshotBuilder} from '../lib/captureBuilder';
 import {parseStepCompletion,type StepCompletion} from '../lib/builderFieldGuide';
 import {captureBuilderDesign} from '../lib/builderVision';
 import {isDesignGuideStage} from '../lib/designGuideProtocol.js';
-import type {GuideStage} from '../lib/websiteGuide';
+import type {GuideStage,GuideStatus} from '../lib/websiteGuide';
 
 const FRAME_ORIGIN='https://www.nexorasalon.online';
 const ENDPOINT='/api/khushi-live-view';
 function randomSession(){
   return Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 }
-type Options={stage:GuideStage;visualRoot?:RefObject<HTMLDivElement|null>;designMedia?:readonly string[]};
+type Options={stage:GuideStage;status?:GuideStatus;visualRoot?:RefObject<HTMLDivElement|null>;designMedia?:readonly string[]};
 /** Actual one-click Dograh call lives in isolated cross-origin document. Parent
  * uploads only approved redacted context while the user has explicitly started it. */
 export function LiveDograhBuilder(props:Options){
@@ -38,12 +38,12 @@ export function LiveDograhBuilder(props:Options){
   const focused=useRef<HTMLElement|null>(null);
   const tickRef=useRef<()=>void>(()=>{});
   const sendSession=()=>frame.current?.contentWindow?.postMessage({type:'khushi-session',session:session.current},FRAME_ORIGIN);
-  const stop=()=>{
+  const stop=(failed=false)=>{
     const old=session.current;const wasActive=active.current;
     active.current=false;setCalling(false);inFlight.current?.abort();inFlight.current=null;
     if(wasActive&&old&&auth.current)void fetch(ENDPOINT,{method:'POST',cache:'no-store',keepalive:true,headers:{'content-type':'application/json',Authorization:'Bearer '+auth.current},body:JSON.stringify({session:old,close:true})}).catch(()=>{});
     session.current=randomSession();revision.current=0;last.current='';lastWriteAt.current=0;lastStage.current=null;focused.current=null;
-    frame.current?.contentWindow?.postMessage({type:'khushi-end'},FRAME_ORIGIN);
+    frame.current?.contentWindow?.postMessage({type:'khushi-end',failed},FRAME_ORIGIN);
     sendSession();
   };
   const stopRef=useRef(stop);stopRef.current=stop;
@@ -166,6 +166,7 @@ export function LiveDograhBuilder(props:Options){
   useEffect(()=>{
     if(!allowed||!available)return;
     let scheduled:ReturnType<typeof setTimeout>|undefined;
+    let viewEpoch=0;
     const root=visualRoot?.current;
     const upload=async()=>{
       if(!active.current||document.visibilityState!=='visible')return;
@@ -183,20 +184,27 @@ export function LiveDograhBuilder(props:Options){
       const id=session.current;const controller=new AbortController();inFlight.current=controller;
       try{
         const restricted=current.stage==='booking'||current.stage==='payment';
-        const snap=restricted?null:snapshotBuilder(node,focused.current);
-        const visual=JSON.stringify(snap?.layout??[]);
-        const context=JSON.stringify(snap?.layout.length?snap.context:{section:0,fields:[],focus:0});
-        const view:{stage:GuideStage;visual:string;context:string;designFrame?:string;completion?:StepCompletion}={stage:current.stage,visual,context};
-        // Off-screen completion is a model-derived allowlisted status only; no off-screen UI capture.
-        if(!restricted&&node.dataset.khushiCompletion){
-          const completion=parseStepCompletion(JSON.parse(node.dataset.khushiCompletion));
-          if(completion)view.completion=completion;
-        }
+        const capture=()=>{
+          const snap=restricted?null:snapshotBuilder(node,focused.current);
+          const visual=JSON.stringify(snap?.layout??[]);
+          const context=JSON.stringify(snap?.layout.length?snap.context:{section:0,fields:[],focus:0});
+          const view:{stage:GuideStage;visual:string;context:string;designFrame?:string;completion?:StepCompletion}={stage:current.stage,visual,context};
+          // Off-screen completion is a model-derived allowlisted status only; no off-screen UI capture.
+          if(!restricted&&node.dataset.khushiCompletion){
+            const completion=parseStepCompletion(JSON.parse(node.dataset.khushiCompletion));
+            if(completion)view.completion={...completion,busy:completion.busy||latest.current.status==='busy'||latest.current.status==='blocked'};
+          }
+          return {snap,view};
+        };
+        const initial=capture();
+        const epoch=viewEpoch;
+        const {snap}=initial;
+        let view=initial.view;
         const publish=async(candidate:typeof view)=>{
           if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return false;
           const serialized=JSON.stringify(candidate);
           if(serialized!==last.current){last.current=serialized;revision.current++;}
-          const response=await fetch(ENDPOINT,{method:'POST',cache:'no-store',signal:controller.signal,headers:{'content-type':'application/json',Authorization:'Bearer '+auth.current},body:JSON.stringify({session:id,revision:revision.current,view:candidate})});
+          const response=await fetch(ENDPOINT,{method:'POST',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]),headers:{'content-type':'application/json',Authorization:'Bearer '+auth.current},body:JSON.stringify({session:id,revision:revision.current,view:candidate})});
           if(!response.ok)throw new Error('live view unavailable');
           lastWriteAt.current=Date.now();lastStage.current=current.stage;return true;
         };
@@ -205,15 +213,23 @@ export function LiveDograhBuilder(props:Options){
         if(stageChanged && !(await publish(view)))return;
         if(snap&&isDesignGuideStage(current.stage)){
           const design=await captureBuilderDesign(node,snap,current.designMedia||[],controller.signal);
-          if(design)view.designFrame=design.jpeg;
-          else if(stageChanged)return;
+          if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return;
+          // Image loading can overlap a field edit, image replacement, inner scroll
+          // or a Save status change. Never pair old pixels with new field facts.
+          const fresh=capture();
+          if(epoch!==viewEpoch||JSON.stringify(fresh.view)!==JSON.stringify(initial.view)){
+            view=fresh.view;
+            if(stageChanged&&JSON.stringify(view)===JSON.stringify(initial.view))return;
+          }else if(design){
+            view={...fresh.view,designFrame:design.jpeg};
+          }else if(stageChanged)return;
         }else if(stageChanged)return;
         if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return;
         await publish(view);
-      }catch{if(!controller.signal.aborted&&id===session.current){setNotice('Live view unavailable. Tap Khushi to retry.');stopRef.current();}}
+      }catch{if(!controller.signal.aborted&&id===session.current){setNotice('Live view unavailable. Tap Khushi to retry.');stopRef.current(true);}}
       finally{if(inFlight.current===controller)inFlight.current=null;}
     };
-    const schedule=()=>{if(!active.current)return;if(scheduled)clearTimeout(scheduled);scheduled=setTimeout(()=>void upload(),350);};
+    const schedule=()=>{viewEpoch++;if(!active.current)return;if(scheduled)clearTimeout(scheduled);scheduled=setTimeout(()=>void upload(),350);};
     tickRef.current=()=>void upload();
     const focus=(e:Event)=>{if(e.target instanceof HTMLElement)focused.current=e.target;schedule();};
     const observer=new MutationObserver(schedule);if(root)observer.observe(root,{subtree:true,childList:true,attributes:true});

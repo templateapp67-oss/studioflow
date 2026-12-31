@@ -118,9 +118,10 @@ export function describeView(view: LiveView, question: string) {
   const nextAction=missingLabel
     ? `Abhi Continue mat karein. Yeh ${missing.length} fields poore ya sahi karne hain: ${missing.map(label=>"'"+label+"'").join(', ')}. Pehle '${missingLabel}' poora ya sahi karein. ${FIELDS[missingId!-1][2]} ${missingLocation}`
     : view.completion?.busy?'Abhi kaam/upload poora hone ka wait karein; Continue mat karein.'
+    : (stage==='booking'||stage==='payment')?'Khushi private booking ya payment fields nahi dekh sakti. Current page ke required inputs aur errors khud check karein; main completion confirm nahi kar sakti.'
     : next?fieldAnswer(ctx,next,WEBSITE_GUIDE[stage].title,'hi')
     : notReady?'Poore step ki completion confirm nahi hai. Current section ke fields check karein; abhi Continue recommend nahi kar sakti.'
-    : stage==='publish'?'Publishing checklist khud review karein. Publish sirf aapki marzi se hoga.':'Zaroori fields poore hain. Current page ke neeche scroll karke Next ya Continue button dekhein aur khud click karein.';
+    : stage==='publish'?'Publishing checklist aur saved status khud review karein. Nayi website ke liye Create My Website, ya maujooda website ke liye Publish latest changes sirf aap khud click karein.':'Zaroori fields poore hain. Current page ke neeche scroll karke Next ya Continue button dekhein aur khud click karein.';
   return {stage,stageAdvice:WEBSITE_GUIDE[stage].hi,section,focusedControl:ctx.focus||null,controls,
     emptyFields,filledFields,targetField:target?controls[target-1]?.label:null,nextField,
     fieldAdvice:target?fieldAnswer(ctx,target,WEBSITE_GUIDE[stage].title,'hi'):null,nextAction,
