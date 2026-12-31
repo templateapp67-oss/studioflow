@@ -80,9 +80,11 @@ export function trackNexoraFunnel(
   }
 
   try {
-    window.dispatchEvent(new CustomEvent('nexora:funnel', { detail: payload }));
+    if (maySendAnalytics()) {
+      window.dispatchEvent(new CustomEvent('nexora:funnel', { detail: payload }));
+    }
   } catch {
-    // CustomEvent may be unavailable in unusual embedded environments.
+    // Analytics event delivery must not interrupt a booking, enquiry, signup, or payment flow.
   }
 }
 /** Event names defined by the public NEXORA website enhancement PRD. */
@@ -135,8 +137,10 @@ export function trackNexoraMarketingEvent(
   }
 
   try {
-    window.dispatchEvent(new CustomEvent('nexora:marketing', { detail: payload }));
+    if (maySendAnalytics()) {
+      window.dispatchEvent(new CustomEvent('nexora:marketing', { detail: payload }));
+    }
   } catch {
-    // CustomEvent may be unavailable in unusual embedded environments.
+    // Analytics event delivery must not interrupt navigation, registration or checkout.
   }
 }
