@@ -21,7 +21,7 @@ export const NEXORA_HOME_ANSWERS: readonly { id: string; question: string; answe
     id: 'cost',
     question: 'How much does NEXORA SalonOS cost?',
     answer:
-      'NEXORA Free Forever currently covers a basic business profile and marketplace listing. It is separate from the free salon website offer and the 14-Day Standard Trial. Lite, Grow, Standard and Premium have GST-inclusive monthly and yearly prices; compare the approved plan features before paying.',
+      'NEXORA Free Forever includes a basic business profile and marketplace listing, a mini-website/storefront, core service information and online booking with availability and booking management. It does not include additional staff seats, CRM, POS or inventory. The separate 16-template free salon website offer and 14-Day Standard Trial have different conditions. Compare paid plans before paying.',
   },
   {
     id: 'start',
@@ -55,7 +55,7 @@ export const NEXORA_HOME_STEPS: readonly { number: string; title: string; descri
     number: '03',
     title: 'Publish and manage',
     description:
-      'Publish your website under the options included in your plan, then manage appointments, customers, billing and reminders according to your plan and configured integrations.',
+      'Publish your website under the options included in your plan, then manage appointments and booking details. Customer CRM, billing and reminders depend on the selected plan and configured integrations.',
   },
 ];
 
@@ -87,7 +87,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'Billing and inventory',
-    description: 'Record salon bills and payments; product stock and inventory tools depend on your selected plan.',
+    description: 'Paid plans provide billing and payments; product stock and inventory tools depend on your selected plan.',
   },
   {
     title: 'WhatsApp updates',
@@ -99,7 +99,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
 export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What can I use for free?',
-    answer: 'Preview all 16 website templates across 15 business categories without signing in. Free Forever currently covers a basic business profile and marketplace listing. The free salon website and the 14-Day Standard Trial are separate offers. Check Pricing for publishing and paid management features.',
+    answer: 'Preview all 16 website templates across 15 business categories without signing in. Free Forever includes a basic business profile and marketplace listing, a mini-website/storefront, service details and online booking with availability and booking management. It does not include additional staff seats, CRM, POS or inventory. The separate free salon website offer and 14-Day Standard Trial have different conditions. Check Pricing for the 16-template website and paid management features.',
   },
   {
     question: 'How many salon website templates does NEXORA include?',
@@ -124,7 +124,7 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What can I manage after my salon website is live?',
     answer:
-      'Your owner workspace brings together appointments and availability, customer records, staff profiles, services and prices, and billing. Inventory, reporting, staff-management tools and WhatsApp Business API depend on your selected plan and required provider setup. Website content and business records are managed through the workspace.',
+      'Your workspace brings together appointments, availability, service details and booking management. Customer CRM/history, staff-management tools, billing/POS, inventory, reports and WhatsApp Business API depend on your selected plan and any required provider setup. Free Forever includes core storefront and booking tools, not the paid operations suite.',
   },
   {
     question: 'How is NEXORA SalonOS priced?',

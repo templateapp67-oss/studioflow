@@ -76,10 +76,12 @@ export function EntryPricingSection() {
             <p className="sl-entry-pricing__price">₹{free.fixedPricePaise / 100}</p>
             <p>A separate ongoing ₹0 software entry option.</p>
             <ul>
-              <li>Basic business profile</li>
-              <li>Marketplace listing</li>
+              <li>Basic business profile and marketplace listing</li>
+              <li>Mini-website/storefront with services, prices, gallery and contact information</li>
+              <li>Online booking, availability and booking management</li>
+              <li>No additional staff seats, CRM, POS, invoices or inventory</li>
             </ul>
-            <p className="sl-entry-pricing__note">Other software capabilities are included only where they appear in the approved Free plan configuration. The free salon website offer is separate.</p>
+            <p className="sl-entry-pricing__note">The approved Free plan also includes core storefront and booking tools. It does not include additional staff, CRM, POS or inventory. The separate 16-template free salon website offer has its own publishing conditions.</p>
             {action('free', 'Continue with Free Forever')}
           </article>
           <article className="sl-entry-pricing__card" id="entry-marketplace_partner" tabIndex={-1}>

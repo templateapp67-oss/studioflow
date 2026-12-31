@@ -61,7 +61,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "free-features",
         question: "What features are included in Free Forever?",
-        answer: "The current Free Forever offer identifies a basic business profile and marketplace listing. Do not assume that paid SalonOS features, extra booking tools, customer reviews or staff-management tools are included unless they are explicitly shown in the current approved Free plan configuration.",
+        answer: "The approved Free Forever entitlement includes a basic business profile and marketplace listing, a mini-website/storefront, services and pricing, gallery, location and social sharing, plus online booking, availability and booking management. It does not include additional staff seats, customer CRM/history, POS, invoices, inventory or paid-plan reporting. This mini-website is not the separate 16-template free salon website offer.",
       },
       {
         id: "free-vs-trial",
@@ -86,12 +86,12 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "trial-ends",
         question: "What happens when my trial ends?",
-        answer: "When the 14-day trial ends, review the plan status shown in your NEXORA workspace. The stated options are to continue with Free Forever or select a paid plan. Do not assume paid access continues after the trial unless the account shows an active paid subscription.",
+        answer: "The Standard trial term ends after 14 days. When there is no active paid or trial term, the current entitlement resolver falls back to Free Forever. You can keep using the Free Forever entitlements or separately select a paid plan and complete its checkout. No paid subscription is created or charged automatically when the trial expires.",
       },
       {
         id: "trial-free-after",
         question: "Can I continue with Free Forever after the trial?",
-        answer: "Yes. Free Forever is a separate ongoing option. The account must follow the available plan transition shown in the workspace; starting a trial does not by itself create a paid subscription.",
+        answer: "Yes. The current subscription policy resolves an owner with no active paid or trial term to Free Forever. After the Standard trial expires, Free entitlements apply unless you separately choose and pay for a paid subscription.",
       },
       {
         id: "website-not-free-plan",
