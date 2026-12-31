@@ -226,7 +226,7 @@ export function NexoraEcosystemHero({
                 alt="NEXORA SalonOS illustration of a salon owner with an Android booking app and a salon website"
               />
             </picture>
-            <figcaption>16 free template previews. Website publishing follows SalonOS plan terms.</figcaption>
+            <figcaption>Illustrated salon website and Android booking app concepts. Explore live website designs on the dedicated Salon Website Templates page.</figcaption>
           </figure>
         ) : (
           <div className="nxh-hero__visual nxh-reveal" style={{ '--nxh-reveal-delay': 270 } as CSSProperties}>
