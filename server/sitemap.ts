@@ -1,5 +1,6 @@
 import { NEXORA_PUBLIC_ORIGIN } from "../src/lib/publicSeo.js";
 import { NEXORA_ECOSYSTEM_ROUTES } from "../src/lib/nexoraEcosystemSeo.js";
+import { NEXORA_WEBSITE_FAQ_ROUTE } from "../src/lib/nexoraWebsiteFaqs.js";
 import { NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from "../src/lib/nexoraTemplateCatalogue.js";
 import { CANONICAL_ALIAS_HOSTS } from "./canonicalHost.js";
 import { robotsTagForRequest } from "./robotsHeaders.js";
@@ -21,6 +22,7 @@ const RESERVED_SITEMAP_SLUGS = new Set([
   "pricing",
   "why-nexora",
   "privacy",
+  "faq",
   "salon-os",
   "partner-rewards",
   "salon-onboarding",
@@ -83,6 +85,7 @@ export function sitemapXml(rawOrigin: string, slugs: string[]) {
     origin + "/pricing",
     origin + "/why-nexora",
     origin + "/privacy",
+    origin + NEXORA_WEBSITE_FAQ_ROUTE,
     ...NEXORA_ECOSYSTEM_ROUTES.map((path) => origin + path),
     ...NEXORA_TEMPLATE_META.map((meta) => origin + nexoraTemplatePagePath(meta.templateId)),
     ...new Set(

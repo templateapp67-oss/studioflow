@@ -20,6 +20,7 @@ const PUBLIC_MARKETING_ROUTES = new Set([
   '/salon-os',
   '/pricing',
   '/privacy',
+  '/faq',
   '/salon-onboarding',
   '/salon-growth',
   '/growth-partner-rewards',

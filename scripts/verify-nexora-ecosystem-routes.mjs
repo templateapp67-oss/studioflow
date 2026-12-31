@@ -47,6 +47,13 @@ const seo = await loadModule({
   },
 });
 const { sitemapXml } = await loadModule({ entryPoints: ['server/sitemap.ts'] });
+const faqContract = await loadModule({
+  stdin: {
+    contents: "export * from './src/lib/nexoraWebsiteFaqs.ts';",
+    resolveDir: process.cwd(),
+    loader: 'ts',
+  },
+});
 
 const {
   NEXORA_ECOSYSTEM_ROUTES,
@@ -55,6 +62,7 @@ const {
   NEXORA_HOME_SEO,
   NEXORA_BREADCRUMB_TRAILS,
 } = seo;
+const { NEXORA_WEBSITE_FAQ_ROUTE, NEXORA_WEBSITE_FAQ_COUNT, NEXORA_WEBSITE_FAQ_CATEGORIES, NEXORA_WEBSITE_FAQ_ENTRIES, NEXORA_WEBSITE_FAQ_SEO } = faqContract;
 
 assert.deepEqual(
   [...NEXORA_ECOSYSTEM_ROUTES],
@@ -219,7 +227,7 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
 /* 5. The sitemap lists each route once, without dropping the existing ones. */
 const sitemap = sitemapXml(NEXORA_PUBLIC_ORIGIN, []);
 const locations = Array.from(sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)).map((match) => match[1]);
-for (const path of [...NEXORA_ECOSYSTEM_ROUTES, '/', '/salon-os', '/pricing', '/privacy']) {
+for (const path of [...NEXORA_ECOSYSTEM_ROUTES, '/', '/salon-os', '/pricing', '/privacy', NEXORA_WEBSITE_FAQ_ROUTE]) {
   const url = `${NEXORA_PUBLIC_ORIGIN}${path}`;
   assert.equal(locations.filter((entry) => entry === url).length, 1, `${path} is listed exactly once`);
 }
@@ -313,6 +321,37 @@ assert.ok(
   head.includes('NEXORA_ECOSYSTEM_SEO[path]') && !/title:\s*['"]/.test(head),
   'The client head reads the shared metadata source instead of duplicating route copy',
 );
+
+/* The consolidated /faq route has its own metadata, visible content, schema, rewrite and sitemap entry. */
+const faqDocument = readFileSync('dist/faq/index.html', 'utf8');
+assert.equal(titleOf(faqDocument), NEXORA_WEBSITE_FAQ_SEO.title, 'FAQ page has its own title');
+assert.equal(attribute(faqDocument, 'description'), NEXORA_WEBSITE_FAQ_SEO.description, 'FAQ page has its own meta description');
+assert.equal(attribute(faqDocument, 'robots'), 'index,follow', 'FAQ page is indexable');
+assert.equal(canonicalOf(faqDocument), NEXORA_PUBLIC_ORIGIN + NEXORA_WEBSITE_FAQ_ROUTE, 'FAQ canonical points to itself');
+const faqBlocks = jsonLdOf(faqDocument);
+assert.equal(faqBlocks.length, 1, 'FAQ page emits exactly one JSON-LD block');
+const faqSchema = JSON.parse(faqBlocks[0]);
+assert.equal(faqSchema['@type'], 'FAQPage', 'FAQ page declares FAQPage structured data');
+assert.equal(faqSchema.mainEntity.length, NEXORA_WEBSITE_FAQ_COUNT, 'FAQ structured data matches the complete visible question set');
+assert.equal(NEXORA_WEBSITE_FAQ_COUNT, 54, 'FAQ page contains all 54 questions in the PRD');
+assert.equal(NEXORA_WEBSITE_FAQ_CATEGORIES.length, 8, 'FAQ page contains all eight PRD categories');
+for (const category of NEXORA_WEBSITE_FAQ_CATEGORIES) {
+  assert.ok(faqDocument.includes(category.title), 'FAQ page renders category ' + category.title);
+  for (const item of category.questions) {
+    assert.ok(faqDocument.includes(item.question), 'FAQ page renders question ' + item.id);
+    assert.ok(faqDocument.includes(item.answer), 'FAQ page renders answer ' + item.id);
+  }
+}
+const faqRouteIndex = rewrites.findIndex(([source]) => source === NEXORA_WEBSITE_FAQ_ROUTE);
+assert.ok(faqRouteIndex >= 0, 'FAQ has an explicit static-document rewrite');
+assert.equal(rewrites[faqRouteIndex][1], '/faq/index.html', 'FAQ rewrite points to the prerendered document');
+assert.ok(faqRouteIndex < fallbackIndex, 'FAQ rewrite appears before the dynamic salon storefront fallback');
+assert.ok(readFileSync('src/AppRouter.tsx', 'utf8').includes("publicPath === '/faq'"), 'AppRouter serves the FAQ route');
+assert.ok(readFileSync('src/lib/publicRoutePolicy.ts', 'utf8').includes("'/faq'"), 'FAQ is reserved as a public marketing route');
+const faqStyles = Array.from(faqDocument.matchAll(/<link rel="stylesheet"[^>]*href="([^"]+\.css)"/g), (match) => 'dist/' + match[1].replace(/^\//, ''));
+assert.ok(faqStyles.length > 0, 'FAQ page links a route stylesheet');
+const faqCss = faqStyles.map((file) => readFileSync(file, 'utf8')).join('\n');
+assert.ok(faqCss.includes('.nwf-page'), 'FAQ route stylesheet includes its page styles');
 
 console.log(
   `PASS: ${NEXORA_ECOSYSTEM_ROUTES.length} NEXORA marketing routes ship their own prerendered documents with unique titles, descriptions and canonicals, route-correct structured data, deployment rewrites ahead of the SPA fallback and single sitemap entries; the existing public routes are unchanged.`,
