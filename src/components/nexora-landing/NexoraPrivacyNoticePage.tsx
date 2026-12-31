@@ -8,6 +8,8 @@ import {
 import { NEXORA_PRIVACY_NOTICE_VERSION } from '../../lib/nexoraPrivacyNotice';
 import { SiteHeader } from './sections/SiteHeader';
 import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
+import { NEXORA_KNOWLEDGE_BASE_URL } from '../../lib/nexoraSupport';
+import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../../lib/whatsappContact';
 import './nexoraLanding.css';
 
 // Kept identical to the prerendered document so hydration cannot replace a
@@ -118,6 +120,27 @@ export function NexoraPrivacyNoticePage() {
                 and <a href="https://www.whatsapp.com/legal/" target="_blank" rel="noopener noreferrer">WhatsApp Legal Resources</a>
                 for information about those services.
               </p>
+              <h2>Optional website analytics</h2>
+              <p>
+                Optional Microsoft Clarity analytics is not loaded until you choose
+                “Accept optional analytics” in the Cookie settings control. If you accept, the Clarity service
+                may process page and interaction information to provide website analytics. If you reject, the
+                Clarity loader is not added on future visits; if you withdraw a previous choice during the same
+                visit, NEXORA sends a consent-revocation signal to Clarity. You can reopen Cookie settings at
+                any time from the floating control. Your choice is stored in this browser and is not linked by
+                this control to a customer, salon, booking or owner account.
+              </p>
+              <p>
+                The demo request form may also display Cloudflare Turnstile human verification when it is
+                configured. In that case, the verification script is loaded from Cloudflare for the form
+                challenge. See the <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare Privacy Policy</a>.
+              </p>
+              <p>
+                Learn more about Clarity's consent handling in the
+                <a href="https://learn.microsoft.com/en-us/clarity/setup-and-installation/clarity-consent-api-v2" target="_blank" rel="noopener noreferrer"> Microsoft Clarity consent documentation</a>
+                and review the <a href="https://privacy.microsoft.com/en-us/privacystatement" target="_blank" rel="noopener noreferrer">Microsoft Privacy Statement</a>.
+              </p>
+
               <h2>Partner Rewards competition entries</h2>
               <p>
                 Entering the NEXORA Partner Rewards competition is separate from a demo request. The official
@@ -163,27 +186,33 @@ export function NexoraPrivacyNoticePage() {
 
               <h2>Spam protection</h2>
               <p>
-                The submission service limits how many requests one connection may send in a short period. For
-                that purpose it stores a salted hash of the connection address for ten minutes. The address
-                itself is never written to the lead register.
+                When Cloudflare Turnstile is configured, the demo form loads its human-verification challenge
+                from Cloudflare. The submission service also limits how many requests one connection may send
+                in a short period. For that purpose it stores a salted hash of the connection address for ten
+                minutes. The address itself is not written to the lead register by that rate-limit record.
               </p>
 
               <h2>Your choices</h2>
               <p>
-                You can ask for a copy of the details we hold, ask for them to be corrected, or ask for them to
-                be deleted. Use the demo request form on this site and describe your request; an authorised
-                manager of the lead register handles it. Nothing on this page is used to open a marketing
-                relationship.
+                You can change your optional analytics decision at any time through Cookie settings. For a copy,
+                correction or deletion request relating to a demo enquiry or Partner Rewards entry, contact
+                NEXORA through the published support options below and ask for the privacy-request instructions.
+                A dedicated privacy-request form or privacy email is not currently published, so do not use the
+                demo-enquiry form as a substitute for a privacy request. Share only the minimum reference needed
+                to identify the record; never send passwords, OTPs, UPI PINs or payment credentials.
               </p>
 
               <h2>Scope of this notice</h2>
               <p>
-                This published notice currently describes the website demo-request form, website chat and WhatsApp support,
-                and NEXORA Partner Rewards competition entries. It is not a complete explanation of every data flow in
-                salon booking, customer accounts, owner workspaces, staff tools or third-party marketplace and job-portal
-                services. Do not assume the collection, storage or deletion periods described for demo requests apply to
-                those separate product workflows. Review the applicable in-product notices and the terms of the service
-                you are using, or contact NEXORA support for the relevant information before submitting additional data.
+                This published notice describes demo requests, user-initiated website chat and WhatsApp support,
+                the optional analytics choice on this website, and NEXORA Partner Rewards competition entries. It is
+                not a complete explanation of every data flow in salon booking, customer accounts, owner workspaces,
+                staff tools, AI features or third-party marketplace and job-portal services. Do not assume the
+                collection, storage or deletion periods described for demo requests apply to those separate product
+                workflows. A consolidated platform privacy notice, complete provider/data-flow schedule and dedicated
+                privacy-request intake are still pending review and publication. Review the applicable in-product
+                notices and ask NEXORA support for current product-specific information before submitting additional
+                personal or sensitive data.
               </p>
 
               <h2>Changes to this notice</h2>
@@ -208,6 +237,8 @@ export function NexoraPrivacyNoticePage() {
           <nav className="sl-footer__nav" aria-label="Footer">
             <a href="/pricing">Pricing</a>
             <a href="/salon-os">Product</a>
+            <a href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">Help Centre</a>
+            <a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp Support</a>
             <a href="/login">Sign in</a>
             <a href="/">Home</a>
           </nav>
