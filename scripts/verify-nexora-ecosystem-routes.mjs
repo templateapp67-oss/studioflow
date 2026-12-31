@@ -332,6 +332,8 @@ const pricingSource = readFileSync('src/components/nexora-landing/NexoraPricingL
 const homepageSchemaSource = readFileSync('src/lib/nexoraHomeSchema.ts', 'utf8');
 const homepageContentSource = readFileSync('src/lib/nexoraHomeContent.ts', 'utf8');
 const aboutHeroSource = readFileSync('src/components/nexora-landing/ecosystem/NexoraEcosystemHero.tsx', 'utf8');
+const aboutFaqSource = readFileSync('src/lib/nexoraAboutFaqs.ts', 'utf8');
+const salonProofSource = readFileSync('src/components/nexora-landing/sections/NexoraDecisionProof.tsx', 'utf8');
 const entryPricingSource = readFileSync('src/components/nexora-landing/sections/EntryPricingSection.tsx', 'utf8');
 const authPageSource = readFileSync('src/components/AuthPage.tsx', 'utf8');
 const salonLandingContentSource = readFileSync('src/lib/nexoraLandingContent.ts', 'utf8');
@@ -343,6 +345,9 @@ assert.ok(!homepageContentSource.includes("question: 'How many salon website tem
 assert.ok(!homepageContentSource.includes("question: 'Can I preview a template before signing up?'"), 'Homepage FAQ leaves template previews to the dedicated page');
 assert.ok(!homepageContentSource.includes("title: '16 salon website templates'"), 'Homepage feature cards do not repeat the template catalogue');
 assert.ok(!aboutHeroSource.includes('16 free template previews'), 'About hero does not duplicate the template preview offer');
+assert.ok(aboutFaqSource.includes('dedicated Salon Website Templates page'), 'About FAQ directs preview visitors to the dedicated templates page');
+assert.ok(!aboutFaqSource.includes('All 16 salon website template demos'), 'About does not repeat the template count');
+assert.ok(!salonProofSource.includes('salon website templates'), 'SalonOS proof strips do not duplicate the template catalogue count');
 assert.ok(entryPricingSource.includes("form_type: 'trial_activation'"), 'Successful Standard trial activation is measured separately from the start click');
 assert.ok(entryPricingSource.includes("outcome: 'activated'"), 'Trial activation event fires only from the successful activation result');
 assert.ok(authPageSource.includes("form_type: 'account_signup'"), 'Successful account signup has a distinct form-completion event');
