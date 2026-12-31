@@ -109,6 +109,13 @@ assert.match(live.describeView(belowFold,'Next').nextAction,/Upload public profi
 assert.match(live.describeView({...belowFold,completion:{missing:[],busy:false},visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})},'Next').nextAction,/scroll/);
 assert.deepEqual(Array.from(live.describeView(belowFold,'Next').missingRequiredFields),['Upload public profile photo','City']);
 assert.equal(live.describeView({...footerOnly,completion:{missing:[],busy:false}},'Next').nextField,'Continue / Preview');
+const completedWithNonRequiredBlank={...footerOnly,completion:{missing:[],busy:false},visual:JSON.stringify([[1,0,0,20,20,0],[0,30,0,20,20,0]]),context:JSON.stringify({section:1,fields:[[fieldId,1,0],[fields.fieldId('Continue / Preview'),0,0]],focus:1})};
+assert.equal(live.describeView(completedWithNonRequiredBlank,'Next').nextField,'Continue / Preview','completion wins over a blank non-required control');
+const publishPreview={stage:'publish',visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0}),completion:{missing:[],busy:false}};
+assert.match(live.describeView(publishPreview,'Next').nextAction,/Create My Website/);
+assert.match(live.describeView({...publishPreview,completion:{missing:[fieldId],busy:false}},'Next').nextAction,/Continue mat karein/);
+assert.match(live.describeView({...publishPreview,completion:{missing:[],busy:true}},'Next').nextAction,/wait/);
+assert.match(live.describeView({stage:'payment',visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})},'Next').nextAction,/private/);
 assert.equal(live.describeView({...footerOnly,completion:{missing:[],busy:true}},'Next').stepReady,false);
 assert.equal(live.parseLiveView({...footerOnly,completion:{missing:[],busy:false,secret:'invalid'}}),null);
 assert.equal(live.parseLiveView({...footerOnly,stage:'payment',visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0}),completion:{missing:[],busy:false}}),null);
@@ -248,7 +255,108 @@ assert.match(frameSource,/api\.start\(\)/);
 assert.match(frameSource,/api\?\.end\(\)/);
 assert.match(ui,/captureBuilderDesign/);
 assert.match(ui,/snapshotBuilder/);
-assert.match(ui,/if\(!data\|\|\(authOwner\.current&&authOwner\.current!==nextOwner\)\)stopRef\.current\(\);\s*auth\.current=data\?\.access_token/);
+assert.match(ui,/if\(!data\|\|\(authOwner\.current&&ownerChanged\)\)stopRef\.current\(\);[\s\S]*?auth\.current=nextToken/);
+assert.match(ui,/if\(!voiceReady\.current\|\|!session\.current/);
+// Run the actual first React effect in isolation with controlled auth, network,
+// and scheduler. No provider, real account, microphone or DB requests.
+async function readinessFixture(){
+ const start=ui.indexOf('  useEffect(()=>{');
+ const end=ui.indexOf('  useEffect(()=>{',start+1);
+ assert.ok(start>=0&&end>start);
+ const effect=stripTypeScriptTypes(ui.slice(start,end),{mode:'strip'});
+ const ref=current=>({current});
+ const auth=ref(''),authOwner=ref(''),session=ref(''),voiceReady=ref(false),retryVoice=ref(()=>{});
+ const timers=new Map(),requests=[],revoked=[],states=[];
+ let initialResolve,authCallback,cleanup,nextId=0,sessionIds=0,unsubscribed=false;
+ const initial=new Promise(resolve=>{initialResolve=resolve;});
+ const ctx={allowed:true,auth,authOwner,session,voiceReady,retryVoice,
+   useEffect(fn){cleanup=fn();},
+   supabase:{auth:{getSession:()=>initial,onAuthStateChange(fn){authCallback=fn;return {data:{subscription:{unsubscribe(){unsubscribed=true;}}}};}}},
+   ENDPOINT:'/api/khushi-live-view',AbortController,AbortSignal,
+   setTimeout(fn,delay){const id=++nextId;timers.set(id,{fn,delay});return id;},
+   clearTimeout(id){timers.delete(id);},
+   fetch(url,options){return new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}));},
+   randomSession:()=>String(++sessionIds),setAvailable(v){states.push(v);},setNotice(){},
+   stopRef:ref(()=>revoked.push(auth.current))};
+ vm.runInNewContext(effect,ctx);
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ const run=(delay)=>{const item=[...timers].find(([,t])=>t.delay===delay);assert.ok(item,'expected readiness timer '+delay);timers.delete(item[0]);item[1].fn();};
+ const respond=(request,available,ok=true)=>request.resolve({ok,json:async()=>({available})});
+ const login=(id,token)=>authCallback('SIGNED_IN',{user:{id},access_token:token});
+ // A session delivered after launch must activate the character; an older
+ // getSession result must not overwrite a newer auth event.
+ login('owner-A','token-A');
+ initialResolve({data:{session:null}});await flush();
+ run(0);assert.equal(requests[0].options.headers.Authorization,'Bearer token-A');
+ respond(requests[0],false,false);await flush();
+ assert.equal(voiceReady.current,false);
+ run(1000);respond(requests[1],true);await flush();
+ assert.equal(voiceReady.current,true);assert.equal(states.at(-1),true);
+ const liveSession=session.current;
+ login('owner-A','token-A-refresh');await flush();
+ assert.equal(session.current,liveSession,'token refresh must not rotate an active call');
+ assert.equal(timers.size,0);
+ login('owner-B','token-B');assert.equal(revoked.at(-1),'token-A-refresh');assert.equal(voiceReady.current,false);
+ run(0);
+ // A stale response from a previous owner cannot enable the iframe.
+ login('owner-C','token-C');assert.equal(requests[2].options.signal.aborted,true);
+ respond(requests[2],true);await flush();assert.equal(voiceReady.current,false);
+ run(0);requests[3].reject(new Error('temporary outage'));await flush();
+ retryVoice.current();run(0);respond(requests[4],true);await flush();
+ assert.equal(voiceReady.current,true);
+ authCallback('SIGNED_OUT',null);
+ assert.equal(revoked.at(-1),'token-C');assert.equal(voiceReady.current,false);
+ cleanup();assert.equal(unsubscribed,true);assert.equal(timers.size,0);
+}
+await readinessFixture();
+// Exercise the actual upload effect while asynchronous image capture overlaps
+// a change. Old image/field state must never be sent as the current view.
+async function uploadFreshnessFixture(){
+ const first=ui.indexOf('  useEffect(()=>{');
+ const second=ui.indexOf('  useEffect(()=>{',first+1);
+ const third=ui.indexOf('  useEffect(()=>{',second+1);
+ const end=ui.indexOf('  if(!allowed)return null;',third);
+ assert.ok(third>second&&end>third);
+ const effect=stripTypeScriptTypes(ui.slice(third,end),{mode:'strip'});
+ const ref=current=>({current}),timers=new Map(),writes=[],failed=[];
+ const root={dataset:{khushiCompletion:JSON.stringify({missing:[fieldId],busy:false})},addEventListener(){},removeEventListener(){}};
+ const visualRoot=ref(root),latest=ref({stage:'brand',status:'ready',visualRoot,designMedia:[]});
+ let mutation,cleanup,resolveDesign,state=1,clock=10_000,timerId=0,failWrite=false;
+ const inFlight=ref(null);
+ const ctx={allowed:true,available:true,stage:'brand',visualRoot,latest,
+   useEffect(fn){cleanup=fn();},active:ref(true),session:ref('a'.repeat(64)),revision:ref(0),last:ref(''),
+   inFlight,lastWriteAt:ref(0),lastStage:ref('brand'),focused:ref(null),tickRef:ref(()=>{}),auth:ref('fixture-auth'),
+   window:{addEventListener(){},removeEventListener(){}},document:{visibilityState:'visible'},
+   HTMLElement:class {},MutationObserver:class{constructor(fn){mutation=fn;}observe(){}disconnect(){}},
+   AbortController,AbortSignal,Date:{now:()=>clock},ENDPOINT:'/api/khushi-live-view',
+   setTimeout(fn,delay){timers.set(++timerId,{fn,delay});return timerId;},clearTimeout(id){timers.delete(id);},
+   setInterval(){return 1;},clearInterval(){},
+   snapshotBuilder:()=>({layout:[[1,0,0,30,30,0]],context:{section:0,fields:[[fieldId,state,0]],focus:0}}),
+   parseStepCompletion:fields.parseStepCompletion,isDesignGuideStage:()=>true,
+   captureBuilderDesign:()=>new Promise(resolve=>{resolveDesign=resolve;}),
+   fetch(_url,options){writes.push(JSON.parse(options.body));return failWrite?Promise.reject(new Error('fixture timeout')):Promise.resolve({ok:true});},
+   setNotice(){},stopRef:ref(failure=>failed.push(failure))};
+ vm.runInNewContext(effect,ctx);
+ assert.ok(resolveDesign,'active design capture started');
+ state=2;latest.current.status='busy';root.dataset.khushiCompletion=JSON.stringify({missing:[],busy:false});mutation();
+ resolveDesign({jpeg:'old-pixels'});await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].view.designFrame,undefined);
+ assert.equal(JSON.parse(writes[0].view.context).fields[0][1],2);
+ assert.equal(writes[0].view.completion.busy,true);
+ clock+=2000;latest.current.status='ready';
+ const pending=[...timers.entries()][0];assert.ok(pending);timers.delete(pending[0]);pending[1].fn();
+ resolveDesign({jpeg:'new-pixels'});await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(writes[1].view.designFrame,'new-pixels');assert.equal(writes[1].view.completion.busy,false);
+ clock+=2000;failWrite=true;ctx.tickRef.current();resolveDesign({jpeg:'current-pixels'});
+ await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(failed,[true]);assert.equal(inFlight.current,null);
+ cleanup();
+}
+await uploadFreshnessFixture();
+const appSource=await read('src/App.tsx');
+assert.match(appSource,/ref=\{previewGuideRoot\}[^>]*data-khushi-completion=\{JSON\.stringify\(stepCompletion\(builderStepMissing\(previewGuideMode\.current/);
+assert.match(appSource,/previewGuideMode\.current='wizard';setCurrentView\('preview'\)/);
+assert.match(appSource,/previewGuideMode\.current='editor';setCurrentView\('preview'\)/);
 assert.match(ui,/window\.addEventListener\('resize',clampPosition\)/);
 assert.match(ui,/else if\(stageChanged\)return;/);
 assert.match(ui,/e\.origin!==FRAME_ORIGIN\|\|e\.source!==frame\.current/);
@@ -270,20 +378,20 @@ assert.match(builderResponse.headers.get('Content-Security-Policy'),/frame-ances
  // Execute the exact iframe script with the documented Dograh headless interface.
  // This catches asynchronous start rejection, stop/retry and failed script load,
  // without sending provider traffic or weakening origin/session verification.
-function frameHarness({failLoad=false, rejectStart=false}={}){
+function frameHarness({failLoad=false, hangLoad=false, rejectStart=false}={}){
  const events=[],listeners={},parent={},timers=new Map();let timerId=0,reloads=0,provider;
  const element=()=>({dataset:{},disabled:true,handlers:{},addEventListener(n,fn){this.handlers[n]=fn;},setAttribute(n,v){this[n]=v;},setPointerCapture(){}});
  const button=element();
  let statusCb,endCb,calls=0,ends=0;
  const api={setContext(ctx){events.push({type:'context',session:ctx.builder_session});},start(){calls++;return rejectStart?Promise.reject(new Error('fixture failed')):undefined;},end(){ends++;},onStatusChange(fn){statusCb=fn;},onCallEnd(fn){endCb=fn;},onError(){}};
  const win={parent:{...parent,postMessage(msg){events.push(msg);}},DograhWidget:api,location:{reload(){reloads++;}},addEventListener(n,fn){listeners[n]=fn;}};
- const doc={getElementById(){return button;},createElement(){provider=element();return provider;},head:{appendChild(el){el.handlers[failLoad?'error':'load']();}}};
+ const doc={getElementById(){return button;},createElement(){provider=element();return provider;},head:{appendChild(el){if(!hangLoad)el.handlers[failLoad?'error':'load']();}}};
  const context={window:win,document:doc,Promise,Math,JSON,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);}};
  const code=builderHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
  vm.runInNewContext(code,context);
  const assign=(session='a'.repeat(64))=>listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-session',session}});
  assign();
- return {button,events,assign,click(){button.handlers.click();},status(s){statusCb(s);},callEnd(){endCb();},timeout(){for(const fn of [...timers.values()])fn();},counts(){return {calls,ends,reloads};}};
+ return {button,events,assign,failView(){listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-end',failed:true}});},click(){button.handlers.click();},status(s){statusCb(s);},callEnd(){endCb();},timeout(){for(const fn of [...timers.values()])fn();},counts(){return {calls,ends,reloads};}};
 }
 const normal=frameHarness();
 normal.click();
@@ -304,6 +412,10 @@ failure.assign('b'.repeat(64));assert.equal(failure.button.disabled,false);
 const hung=frameHarness();hung.click();hung.timeout();
 assert.equal(hung.button.dataset.state,'failed');
 assert.equal(hung.counts().ends,1);
+const loading=frameHarness({hangLoad:true});assert.equal(loading.button.disabled,true);
+loading.timeout();assert.equal(loading.button.disabled,false);assert.equal(loading.button.dataset.state,'failed');loading.click();assert.equal(loading.counts().reloads,1);
+const viewFailed=frameHarness();viewFailed.click();viewFailed.status('connected');viewFailed.failView();
+assert.equal(viewFailed.button.dataset.state,'failed');viewFailed.assign('b'.repeat(64));assert.equal(viewFailed.button.disabled,false);
 const offline=frameHarness({failLoad:true});
 assert.equal(offline.button.disabled,false);
 offline.click();assert.equal(offline.counts().reloads,1);
@@ -322,6 +434,8 @@ const security=moduleInVM(headers);
 assert.equal(security.isBuilderVoiceFrameRequest('/?token=secret','nexorasalon.online'),false);
 assert.equal(security.isBuilderVoiceFrameRequest('/?site=salon','nexorasalon.online'),false);
 assert.equal(security.isBuilderVoiceFrameRequest('/?panel=website','nexorasalon.online'),true);
+assert.equal(security.isBuilderVoiceFrameRequest('/login?module=2','nexorasalon.online'),true);
+assert.equal(security.isBuilderVoiceFrameRequest('/login?module=2&token=secret','nexorasalon.online'),false);
 const policy=security.securityHeaders({allowBuilderVoiceFrame:true});
 assert.ok(policy['Permissions-Policy'].includes('microphone=(self "https://www.nexorasalon.online" "https://app.dograh.com")'));
 assert.match(policy['Content-Security-Policy'],/frame-src[^;]+https:\/\/www\.nexorasalon\.online/);
