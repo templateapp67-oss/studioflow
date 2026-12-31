@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ArrowRight, Check, Globe2, LayoutGrid, MessageCircle, Smartphone } from 'lucide-react';
+import { ArrowRight, Check, Globe2, LayoutGrid, MessageCircle, Mic2, Smartphone } from 'lucide-react';
 import { applyPublicSeoMetadata, NEXORA_HOME_SEO } from '../lib/publicSeo';
 import {
   NEXORA_HOME_ANSWERS,
@@ -89,6 +89,14 @@ const platformLinks = [
     description: 'Manage appointments, customer records, staff and service prices. Compare plans for POS billing, inventory, WhatsApp and multi-branch features.',
     href: '/salon-os#platform',
     action: 'Explore management tools',
+  },
+  {
+    icon: Mic2,
+    title: 'AI Voice Booking',
+    description: 'Customers can speak to the AI Voice Assistant for booking help where the connected workflow supports it. Booking confirmation follows a successful appointment creation.',
+    href: '/salon-os#ai-voice-booking',
+    action: 'Explore AI Voice Booking',
+    onClick: () => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_ai_voice_booking', placement: 'homepage_platform', destination: '/salon-os#ai-voice-booking' }),
   },
   {
     icon: Smartphone,
@@ -259,13 +267,13 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               smoothScroll={false}
               useWindowScroll
             >
-              {platformLinks.map(({ icon: Icon, title, description, href, action }) => (
+              {platformLinks.map(({ icon: Icon, title, description, href, action, onClick }) => (
                 <ScrollStackItem key={title} itemClassName="nexora-platform-scroll__item">
                   <article className="nx-home-platform__card nexora-platform-scroll__content">
                     <Icon size={24} aria-hidden="true" />
                     <h3 className="nx-t-lead font-bold">{title}</h3>
                     <p className="nx-t-body nx-body-ink">{description}</p>
-                    <a href={href} className="nx-home-platform__link">
+                    <a href={href} onClick={onClick} className="nx-home-platform__link">
                       {action} <ArrowRight size={16} aria-hidden="true" />
                     </a>
                   </article>
