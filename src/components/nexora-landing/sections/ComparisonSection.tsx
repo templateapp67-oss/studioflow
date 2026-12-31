@@ -1,5 +1,6 @@
 import { FeatureComparisonTable } from '../../nexora-pricing/table/FeatureComparisonTable';
 import type { BillingInterval } from '../../../lib/nexoraPricing';
+import { NEXORA_STAFF_SEAT_LIMITS } from '../../../lib/nexoraComparisonMatrix';
 import { usePublicCommercialCatalog } from '../../../lib/usePublicCommercialCatalog';
 import '../../nexora-pricing/table/comparisonTable.css';
 
@@ -10,7 +11,7 @@ export function ComparisonSection({ id = 'comparison', interval }: { id?: string
     <section className="sl-section sl-section--soft" id={id} aria-labelledby={`${id}-title`}>
       <div className="sl-container">
         <h2 id={`${id}-title`}>Compare all six Nexora options</h2>
-        <p>See which tools each option includes. Staff-management features depend on the selected plan; numeric seat limits and the owner-seat rule must be confirmed separately. Paid subscriptions have 0% NEXORA booking commission on direct bookings.</p>
+        <p>Compare the included tools and team capacity for each option. Staff-seat limits include the salon owner. Paid SalonOS subscriptions have 0% NEXORA booking commission on direct bookings; the planned Marketplace Partner split is separate.</p>
         <p><a href="#entry-marketplace_partner">Marketplace Partner</a> requires approval. <a href="#entry-trial">The 14-day trial</a> gives eligible workspaces Standard access.</p>
         {status === 'unavailable' && <p role="status">Showing the published plan details. <button type="button" className="sl-btn sl-btn--secondary" onClick={retry}>Refresh live features</button></p>}
         <FeatureComparisonTable idPrefix="sl-comparison" commercial={{ catalog, interval }} />
@@ -18,20 +19,20 @@ export function ComparisonSection({ id = 'comparison', interval }: { id?: string
           <h3 id="sl-plan-conditions-title" className="text-lg font-extrabold text-[#312347]">Plan limits and setup conditions to confirm</h3>
           <dl className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
-              <dt className="font-bold text-[#312347]">Staff seats</dt>
-              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Staff-management tools are plan-dependent. Numeric seat limits for each plan and whether the owner counts as a seat are not published in the approved entitlement configuration. Confirm the exact limit before subscribing.</dd>
+              <dt className="font-bold text-[#312347]">Staff seats (owner included)</dt>
+              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Free Forever: {NEXORA_STAFF_SEAT_LIMITS.free}; Lite: {NEXORA_STAFF_SEAT_LIMITS.lite}; Grow: {NEXORA_STAFF_SEAT_LIMITS.grow}; Standard: {NEXORA_STAFF_SEAT_LIMITS.standard}; Premium: {NEXORA_STAFF_SEAT_LIMITS.premium}. The salon owner counts as one seat. Additional-seat add-on pricing is not configured.</dd>
             </div>
             <div>
               <dt className="font-bold text-[#312347]">Custom domain</dt>
-              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Template preview, website publishing, domain registration and custom-domain connection are separate. Confirm current plan eligibility, DNS setup and any domain or setup charges with NEXORA.</dd>
+              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Custom Domain Connection is included from Grow onward in the published comparison. Domain registration, renewal, DNS configuration and any external provider/setup charges are separate; confirm the total cost before connecting a domain.</dd>
             </div>
             <div>
               <dt className="font-bold text-[#312347]">AI tools and AI Voice Booking</dt>
-              <dd className="mt-1 text-sm leading-6 text-[#685f70]">These are existing product capabilities, but they do not have a published plan-by-plan entitlement row in the approved comparison matrix. Confirm access and any setup conditions for your workspace.</dd>
+              <dd className="mt-1 text-sm leading-6 text-[#685f70]">The comparison marks AI Offer Creator and AI Poster Creator as limited in Grow and included in Standard/Premium; AI Business Assistant is included in Standard and advanced in Premium. AI Voice Booking has no approved plan-by-plan row, so confirm availability and setup for your workspace.</dd>
             </div>
             <div>
               <dt className="font-bold text-[#312347]">Multi-branch management</dt>
-              <dd className="mt-1 text-sm leading-6 text-[#685f70]">The current matrix marks this capability for Premium, while the commercial decision about branch limits and add-on requirements remains open. Confirm the exact limit and setup before relying on it.</dd>
+              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Premium includes the approved multi-branch entitlement. Standard add-on availability and exact branch limits are not configured, so the comparison marks Standard as Not confirmed rather than promising a purchasable add-on.</dd>
             </div>
             <div>
               <dt className="font-bold text-[#312347]">WhatsApp Business API</dt>
@@ -39,7 +40,7 @@ export function ComparisonSection({ id = 'comparison', interval }: { id?: string
             </div>
             <div>
               <dt className="font-bold text-[#312347]">Support and onboarding</dt>
-              <dd className="mt-1 text-sm leading-6 text-[#685f70]">No Priority or Premium Support response-time commitment is configured in the current plan source. Ask NEXORA to confirm any separate onboarding or support arrangement in writing.</dd>
+              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Priority Support and Premium Support service levels are not configured or included in the approved plan source. Use the published support channels; do not assume a response-time or onboarding commitment.</dd>
             </div>
           </dl>
           <p className="mt-4 text-xs leading-5 text-[#756b7b]">Prices and standard feature inclusions remain sourced from the current approved pricing and entitlement configuration. These notes do not change the plan, checkout or billing rules.</p>
