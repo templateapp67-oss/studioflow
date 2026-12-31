@@ -11,12 +11,12 @@ export const NEXORA_ABOUT_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'Can I browse free salon website templates?',
     answer:
-      'Yes. All 16 salon website template demos can be previewed for free without signing in. You can explore the layouts from this page and review publishing options on the SalonOS Pricing page.',
+      'Yes. All 16 salon website template demos can be previewed for free on the dedicated Salon Website Templates page. Review website publishing conditions there and on the SalonOS Pricing page.',
   },
   {
     question: 'Can I download the templates for free?',
     answer:
-      'These are live demos for the NEXORA website builder. Check the Pricing page for access and publishing terms, or ask App Creator about the separate Android Studio source code offer.',
+      'These are live website demos, not downloadable template packs. Visit the dedicated Salon Website Templates page to open each demo and review website publishing conditions. The Android Studio source code is a separate offer.',
   },
   {
     question: 'What does the Android salon app include?',
