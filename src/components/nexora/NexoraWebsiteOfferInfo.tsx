@@ -11,7 +11,13 @@ export function NexoraWebsiteOfferInfo() {
             NEXORA offers a free salon website option with 16 templates across 15 categories. You can preview the designs, then customise your salon name, branding, services, prices, images and contact details using the fields available in the selected template.
           </p>
           <p className="mt-3 nx-t-body nx-body-ink">
-            A preview is not a published website. Publishing eligibility, custom-domain setup and any separate domain charges depend on the approved plan and current setup conditions. Confirm those details before relying on a custom domain or treating a preview as a live site.
+            A preview is not a published website. The free salon website offer is separate from the Free Forever SalonOS software plan; choosing Free Forever does not by itself prove that a website has been published. Publishing eligibility and restrictions must be checked against the offer terms and your workspace setup.
+          </p>
+          <p className="mt-3 nx-t-body nx-body-ink">
+            The published pricing comparison lists Custom Domain Connection from Grow onward. Buying or renewing a domain name, DNS changes and third-party setup/provider costs may be separate. Confirm the complete scope and charge before connecting a domain.
+          </p>
+          <p className="mt-3 nx-t-body nx-body-ink">
+            Template preview is not a source-code download or a transfer of template ownership. The public catalogue contains live website demos, not downloadable template packs.
           </p>
           <a className="mt-5 inline-flex items-center gap-2 font-bold nx-accent-strong hover:underline" href="/pricing#comparison">
             Compare website options and plans <ArrowRight size={16} aria-hidden="true" />
@@ -23,7 +29,7 @@ export function NexoraWebsiteOfferInfo() {
             <li><strong>Preview:</strong> inspect the layout using sample content.</li>
             <li><strong>Customise:</strong> add your own approved salon content in the editor.</li>
             <li><strong>Publish:</strong> make the configured website available to customers under the applicable plan and setup conditions.</li>
-            <li><strong>Domain:</strong> connect or use a custom domain only where eligibility and setup terms permit.</li>
+            <li><strong>Domain:</strong> the pricing comparison lists custom-domain connection from Grow; domain purchase, renewal and provider/setup charges are separate.</li>
           </ol>
         </div>
       </div>
