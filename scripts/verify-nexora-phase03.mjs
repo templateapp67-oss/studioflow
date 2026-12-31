@@ -15,7 +15,7 @@ const ecosystemSeo = read('src/lib/nexoraEcosystemSeo.ts');
 const sitemap = read('server/sitemap.ts');
 const robots = read('public/robots.txt');
 const publicSeo = read('src/lib/publicSeo.ts');
-const faq = read('src/lib/nexoraWebsiteFaqs.ts');
+const faqPage = read('src/components/nexora-landing/NexoraWebsiteFaqPage.tsx');
 
 assert.doesNotMatch(index, /<script[^>]+src=["']\/clarity\.js["']/i,
   'Clarity must not be loaded unconditionally by the document shell');
@@ -34,7 +34,7 @@ assert.match(controls, /Reject optional analytics/);
 assert.match(controls, /Cookie settings/);
 assert.match(privacy, /Cloudflare Turnstile/);
 assert.match(privacy, /Microsoft Clarity/);
-assert.match(privacy, /dedicated privacy-request intake are still pending review/);
+assert.match(privacy, /dedicated\\s+privacy-request intake are still pending review/);
 assert.match(privacy, /A dedicated privacy-request form or privacy email is not currently published/);
 assert.match(tawk, /Live Chat is provided by Tawk\.to/);
 assert.match(tawk, /tawk\.to\/privacy-policy/);
@@ -75,7 +75,7 @@ assert.ok((tracking.match(/safeAnalyticsDetails\(details\)/g) ?? []).length >= 2
 assert.ok((tracking.match(/if \(maySendAnalytics\(\)\)/g) ?? []).length >= 2,
   'both funnel and marketing events are gated by explicit consent');
 assert.match(tracking, /PRIVATE_ANALYTICS_KEY/);
-assert.match(faq, /faq_search/);
-assert.match(faq, /faq_question_expand/);
+assert.match(faqPage, /faq_search/);
+assert.match(faqPage, /faq_question_expand/);
 
 console.log('PASS: Phase 3 source contracts — privacy consent, contact/support disclosures, SEO routes, robots/sitemap and analytics event safety.');
