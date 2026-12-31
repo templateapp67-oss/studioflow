@@ -60,6 +60,39 @@ export const PRICING_VERSION = '2026-12-01';
 export const TRIAL_POLICY = { days: 14, planId: 'standard', planIds: ['standard'] as const, requiresCard: false, autoCharge: false, activationConfigured: true } as const;
 export const SUBSCRIPTION_COMMISSION_BPS = 0 as const;
 export const ENTRY_PLANS = [{ id: 'free', name: 'Free Forever', fixedPricePaise: 0 }] as const;
+
+/**
+ * Public-copy mirror of the approved Free Forever contract in
+ * supabase/migrations/20261203111354_studioflow_free_forever_plan_fallback.sql.
+ * Keep aligned with scripts/verify-subscription-free-plan.mjs when the plan
+ * contract is intentionally changed. It does not drive backend access.
+ */
+export const FREE_FOREVER_FEATURES = [
+  { id: 'business-profile', label: 'Basic business profile and marketplace listing' },
+  { id: 'mini-website', label: 'Mini-website/storefront' },
+  { id: 'services', label: 'Service catalogue' },
+  { id: 'service-pricing', label: 'Service pricing' },
+  { id: 'gallery', label: 'Photo gallery' },
+  { id: 'location', label: 'Business location' },
+  { id: 'social', label: 'Social profile details' },
+  { id: 'sharing', label: 'Shareable business presence' },
+  { id: 'online-booking', label: 'Online booking' },
+  { id: 'availability', label: 'Availability' },
+  { id: 'booking-management', label: 'Booking management' },
+] as const;
+
+export const FREE_FOREVER_LIMITATIONS = [
+  'Additional staff seats',
+  'Customer CRM or booking-history tools',
+  'POS, invoices or paid billing tools',
+  'Inventory, stock alerts or inventory reports',
+] as const;
+
+export const FREE_FOREVER_SUMMARY =
+  'Free Forever includes a basic business profile and marketplace listing, a mini-website/storefront, services and pricing, gallery, location and social sharing, online booking, availability and booking management.';
+
+export const FREE_FOREVER_LIMITATIONS_SUMMARY =
+  'Free Forever does not include additional staff seats, customer CRM or booking-history tools, POS, invoices, inventory or paid-plan reporting. The mini-website is not the separate 16-template free salon website offer.';
 // Separate commercial model; never include this record in subscription selection or checkout.
 export const MARKETPLACE_COMMISSION_MODEL = { id: 'marketplace_partner', name: 'Marketplace Partner', fixedPricePaise: 0, commissionBps: 1000, enrollmentConfigured: false } as const;
 export const PLAN_PRICE_PAISE = { lite: { monthly: 83229, annual: 799000, discount: 20 }, grow: { monthly: 166556, annual: 1499000, discount: 25 }, standard: { monthly: 297500, annual: 2499000, discount: 30 }, premium: { monthly: 694306, annual: 4999000, discount: 40 } } as const;
@@ -223,7 +256,7 @@ export const PRICING_ADD_ONS: AddOn[] = [
 export const PRICING_FAQS = [
   [GROWTH_PARTNER_FAQS[0].question, GROWTH_PARTNER_FAQS[0].answer],
   ['What is Nexora SalonOS?', 'NEXORA is a beauty-business ecosystem. NEXORA SalonOS is its core salon-management product for supported salon workflows such as services, staff, appointments, customer records and billing. Customer-facing and partner modules are separate experiences.'],
-  ['What is included in Free Forever?', 'The approved Free Forever configuration includes a basic business profile and marketplace listing, a mini-website/storefront, services and pricing, gallery, location and social sharing, online booking, availability and booking management. It does not include additional staff seats, customer CRM/history, POS, invoices, inventory or paid-plan reporting. This mini-website is not the separate 16-template free salon website offer.'],
+  ['What is included in Free Forever?', FREE_FOREVER_SUMMARY + ' ' + FREE_FOREVER_LIMITATIONS_SUMMARY],
   ['What is the difference between Free Forever and the 14-Day Standard Trial?', 'Free Forever is an ongoing ₹0 entry option. The Standard Trial provides 14 days of Standard access, subject to usage limits. The free salon website is a separate offer.'],
   ['Do I need a credit card for the 14-Day Standard Trial?', 'No. The current trial configuration does not require a credit or debit card and is not configured to make an automatic paid charge when the trial ends.'],
   ['What happens when the Standard Trial ends?', 'The Standard trial ends after 14 days. When no active paid or trial term remains, the current entitlement resolver falls back to Free Forever. You may keep using those Free entitlements or separately choose a paid plan and complete checkout. No paid subscription or automatic charge is created by trial expiry.'],

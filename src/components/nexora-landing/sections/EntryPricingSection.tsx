@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ENTRY_PLANS, MARKETPLACE_COMMISSION_MODEL, TRIAL_POLICY, entryPlanAuthPath, type EntryPlanId } from '../../../lib/nexoraPricing';
 import { trackNexoraMarketingEvent } from '../../../lib/nexoraFunnelTracking';
+import { FREE_FOREVER_FEATURES, FREE_FOREVER_LIMITATIONS } from '../../../lib/nexoraPricing';
 import { supabase } from '../../../lib/supabase';
 import { MarketplacePartnerAgreement } from './MarketplacePartnerAgreement';
 
@@ -76,12 +77,10 @@ export function EntryPricingSection() {
             <p className="sl-entry-pricing__price">₹{free.fixedPricePaise / 100}</p>
             <p>A separate ongoing ₹0 software entry option.</p>
             <ul>
-              <li>Basic business profile and marketplace listing</li>
-              <li>Mini-website/storefront with services, prices, gallery and contact information</li>
-              <li>Online booking, availability and booking management</li>
-              <li>No additional staff seats, CRM, POS, invoices or inventory</li>
+              {FREE_FOREVER_FEATURES.map((feature) => <li key={feature.id}>{feature.label}</li>)}
+              {FREE_FOREVER_LIMITATIONS.map((limitation) => <li key={limitation}>Not included: {limitation.toLowerCase()}</li>)}
             </ul>
-            <p className="sl-entry-pricing__note">The approved Free plan also includes core storefront and booking tools. It does not include additional staff, CRM, POS or inventory. The separate 16-template free salon website offer has its own publishing conditions.</p>
+            <p className="sl-entry-pricing__note">The Free Forever list above follows the approved Free plan contract. The separate 16-template free salon website offer has its own publishing conditions.</p>
             {action('free', 'Continue with Free Forever')}
           </article>
           <article className="sl-entry-pricing__card" id="entry-marketplace_partner" tabIndex={-1}>

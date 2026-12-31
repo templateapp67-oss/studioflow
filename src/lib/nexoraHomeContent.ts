@@ -1,4 +1,5 @@
 import { NEXORA_PRODUCT_DESCRIPTION } from './nexoraProductPositioning.js';
+import { FREE_FOREVER_SUMMARY, FREE_FOREVER_LIMITATIONS_SUMMARY } from './nexoraPricing.js';
 import type { NexoraFaqEntry } from './nexoraStructuredData.js';
 
 /**
@@ -21,7 +22,7 @@ export const NEXORA_HOME_ANSWERS: readonly { id: string; question: string; answe
     id: 'cost',
     question: 'How much does NEXORA SalonOS cost?',
     answer:
-      'NEXORA Free Forever includes a basic business profile and marketplace listing, a mini-website/storefront, core service information and online booking with availability and booking management. It does not include additional staff seats, CRM, POS or inventory. The separate 16-template free salon website offer and 14-Day Standard Trial have different conditions. Compare paid plans before paying.',
+      FREE_FOREVER_SUMMARY + ' ' + FREE_FOREVER_LIMITATIONS_SUMMARY + ' The separate 14-Day Standard Trial has different conditions. Compare paid plans before paying.',
   },
   {
     id: 'start',
@@ -99,7 +100,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
 export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What can I use for free?',
-    answer: 'Preview all 16 website templates across 15 business categories without signing in. Free Forever includes a basic business profile and marketplace listing, a mini-website/storefront, service details and online booking with availability and booking management. It does not include additional staff seats, CRM, POS or inventory. The separate free salon website offer and 14-Day Standard Trial have different conditions. Check Pricing for the 16-template website and paid management features.',
+    answer: 'Preview all 16 website templates across 15 business categories without signing in. ' + FREE_FOREVER_SUMMARY + ' ' + FREE_FOREVER_LIMITATIONS_SUMMARY + ' The free salon website offer and 14-Day Standard Trial have different conditions. Check Pricing for the 16-template website and paid management features.',
   },
   {
     question: 'How many salon website templates does NEXORA include?',

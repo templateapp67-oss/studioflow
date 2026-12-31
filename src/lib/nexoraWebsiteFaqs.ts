@@ -1,5 +1,7 @@
 import {
   ENTRY_PLANS,
+  FREE_FOREVER_SUMMARY,
+  FREE_FOREVER_LIMITATIONS_SUMMARY,
   FEATURE_PLAN_ENTITLEMENTS,
   MARKETPLACE_COMMISSION_MODEL,
   PRICING_PLANS,
@@ -61,7 +63,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "free-features",
         question: "What features are included in Free Forever?",
-        answer: "The approved Free Forever entitlement includes a basic business profile and marketplace listing, a mini-website/storefront, services and pricing, gallery, location and social sharing, plus online booking, availability and booking management. It does not include additional staff seats, customer CRM/history, POS, invoices, inventory or paid-plan reporting. This mini-website is not the separate 16-template free salon website offer.",
+        answer: FREE_FOREVER_SUMMARY + " " + FREE_FOREVER_LIMITATIONS_SUMMARY,
       },
       {
         id: "free-vs-trial",
