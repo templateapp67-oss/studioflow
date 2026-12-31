@@ -105,11 +105,64 @@ assert.equal(live.describeView(belowFold,'Next').stepReady,false);
 assert.equal(live.describeView(belowFold,'Next').nextField,'Upload public profile photo');
 assert.match(live.describeView(belowFold,'Next').nextAction,/Continue mat karein/);
 assert.match(live.describeView(belowFold,'Next').nextAction,/scroll/);
+assert.match(live.describeView(belowFold,'Next').nextAction,/Upload public profile photo.*City/);
+assert.match(live.describeView({...belowFold,completion:{missing:[],busy:false},visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})},'Next').nextAction,/scroll/);
 assert.deepEqual(Array.from(live.describeView(belowFold,'Next').missingRequiredFields),['Upload public profile photo','City']);
 assert.equal(live.describeView({...footerOnly,completion:{missing:[],busy:false}},'Next').nextField,'Continue / Preview');
 assert.equal(live.describeView({...footerOnly,completion:{missing:[],busy:true}},'Next').stepReady,false);
 assert.equal(live.parseLiveView({...footerOnly,completion:{missing:[],busy:false,secret:'invalid'}}),null);
 assert.equal(live.parseLiveView({...footerOnly,stage:'payment',visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0}),completion:{missing:[],busy:false}}),null);
+// Exercise actual editor completion and live guidance together for all 18 steps.
+const navigation=moduleInVM(await read('src/lib/ownerNavigation.ts'));
+const publishing=moduleInVM(await read('src/lib/publishing.ts'));
+const completion=moduleInVM(await read('src/lib/builderStepCompletion.ts'),{...fields,...publishing});
+const goodProfile={businessName:'Example Salon',ownerName:'Example Owner',subdomain:'example-salon',phone:'9876543210',whatsapp:'9876543210',email:'',tagline:'Example',about:'Example',ownerPhotoUrl:'/photo.jpg',logoUrl:'/logo.jpg',coverImageUrl:'/hero.jpg',serviceCatalogueInitialized:true,photoGallery:[{url:'/gallery.jpg'}],city:'Jaipur',address:'Example street',workingHoursMonFri:'10-18',workingHoursTue:'Closed',workingHoursSun:'Closed'};
+const good={profile:goodProfile,services:[{name:'Haircut',category:'Hair',durationMinutes:30,price:200}],stylists:[{id:'staff-qa',name:'Example Staff',role:'Stylist',isTemplateSeed:false}]};
+const blanksByStep={
+ 2:{profile:{...goodProfile,subdomain:'',businessName:'',ownerName:'',phone:'',tagline:''}},
+ 9:{profile:{...goodProfile,serviceCatalogueInitialized:false}},
+ 10:{profile:{...goodProfile,logoUrl:'',coverImageUrl:''}},
+ 27:{profile:{...goodProfile,about:'',ownerPhotoUrl:''}},
+ 3:{services:[{name:'',category:'',durationMinutes:0,price:-1}]},
+ 4:{stylists:[]},5:{profile:{...goodProfile,photoGallery:[]}},
+ 7:{profile:{...goodProfile,city:'',address:'',workingHoursTue:'',workingHoursMonFri:'',workingHoursSun:''}},
+ 8:{profile:{...goodProfile,whatsapp:''}}
+};
+assert.equal(navigation.WEBSITE_EDIT_STEPS.length,18);
+for(const [i,stepInfo] of navigation.WEBSITE_EDIT_STEPS.entries()){
+ const stage=guide.editorGuideStage(stepInfo.id);
+ const following=navigation.WEBSITE_EDIT_STEPS[i+1];
+ const nextLabel=following?'Next: '+following.label:'Publish';
+ const nextId=fields.fieldId(nextLabel);
+ assert.ok(nextId,nextLabel);
+ const valid=completion.builderStepMissing('editor',stepInfo.id,good);
+ assert.equal(valid.length,0,stepInfo.label);
+ const base={stage,visual:JSON.stringify([[1,0,0,30,30,0]]),context:JSON.stringify({section:0,fields:[[nextId,0,0]],focus:0})};
+ if(stage==='booking'){
+  // Booking is intentionally stage-only; no booking DOM or private values leave the browser.
+  const privateStage={stage,visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})};
+  assert.ok(live.parseLiveView(privateStage));assert.equal(live.describeView(privateStage,'Next').stepReady,false);
+  assert.ok(completion.builderStepMissing('editor',stepInfo.id,{...good,...blanksByStep[stepInfo.id]}).length>0);
+  continue;
+ }
+ const status=completion.stepCompletion(valid);
+ const ready=live.describeView({...base,completion:status},'Next');
+ assert.equal(ready.stepReady,true,stepInfo.label);
+ if(following)assert.equal(ready.nextField,nextLabel,stepInfo.label);
+ if(blanksByStep[stepInfo.id]){
+  const missing=completion.builderStepMissing('editor',stepInfo.id,{...good,...blanksByStep[stepInfo.id]});
+  assert.ok(missing.length,stepInfo.label);
+  const state=completion.stepCompletion(missing);
+  assert.equal(state.busy,false,stepInfo.label);
+  const blocked=live.describeView({...base,completion:state},'Next');
+  assert.equal(blocked.stepReady,false,stepInfo.label);
+  assert.deepEqual(Array.from(blocked.missingRequiredFields),Array.from(missing));
+  for(const label of missing)assert.ok(blocked.nextAction.includes(label),stepInfo.label+': '+label);
+  assert.match(blocked.nextAction,/Continue mat karein/);
+ }
+}
+console.log('PASS: all 18 editor step contracts; required field list and next transition, optional fields, restricted booking scope (offline).');
+
 // Vision-only provider failure must not change the live voice model or leak data.
 const models=['gemini-3.1-flash-lite','gemini-3.8-flash'];
 const color='Large red rectangle, white background. Logo ko clear rakhein.';

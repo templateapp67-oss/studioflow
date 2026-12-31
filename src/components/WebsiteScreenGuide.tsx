@@ -79,9 +79,11 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
  function completionAdvice(){
    const c=readCompletion();
    if(stepReady(c))return '';
-   const label=c?.missing[0]?FIELDS[c.missing[0]-1][0]:null;
-   if(language==='hi')return label?`Abhi Continue mat karein. '${label}' poora ya sahi karein.`:c?.busy?'Abhi upload ya save poora hone ka wait karein.':'Poore step ki completion confirm nahi hai. Pehle fields check karein.';
-   return label?`Do not Continue yet. Complete or correct '${label}'.`:c?.busy?'Wait for the upload or save to finish.':'Review the entire step before continuing.';
+   const labels=c?.missing.map(id=>FIELDS[id-1][0])??[];
+   const label=labels[0];
+   const list=labels.map(name=>"'"+name+"'").join(', ');
+   if(language==='hi')return label?`Abhi Continue mat karein. Yeh fields poore ya sahi karein: ${list}. Pehle '${label}' par kaam karein.`:c?.busy?'Abhi upload ya save poora hone ka wait karein.':'Poore step ki completion confirm nahi hai. Pehle fields check karein.';
+   return label?`Do not Continue yet. Complete or correct these fields: ${list}. Start with '${label}'.`:c?.busy?'Wait for the upload or save to finish.':'Review the entire step before continuing.';
  }
  const onward=nextStepLabel&&stepReady(readCompletion())?(language==='hi'?` Sab zaroori details check karke agle step '${nextStepLabel}' par jaayein.`:` After reviewing the required details, go to the next step: '${nextStepLabel}'.`):'';
  function clearVisual(){setDesignSeen(false);visualElements.current=[];highlighted.current=null;focused.current=null;}
