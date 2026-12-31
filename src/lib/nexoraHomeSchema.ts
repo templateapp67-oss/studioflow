@@ -87,7 +87,7 @@ export function nexoraHomeSchema(origin: string) {
     '@type': 'HowTo',
     '@id': `${url}#how-to-publish`,
     name: 'How to publish a salon website with NEXORA SalonOS',
-    description: 'Choose a template, add your salon details, then publish and manage the website from one workspace.',
+    description: 'Review website options, add your salon details, then publish and manage the website from one workspace.',
     inLanguage: 'en-IN',
     step: NEXORA_HOME_STEPS.map((step, index) => ({
       '@type': 'HowToStep',
