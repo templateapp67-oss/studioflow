@@ -54,6 +54,10 @@ Executed in the requested sequence: Sections 07 → 08 → 09 → 10 → 11. Exi
 - Multi-branch capability is included in Premium; Standard branch add-on availability is not configured and is displayed as Not confirmed. Exact branch limits/setup remain an open commercial decision. Priority and Premium Support are not included in the approved matrix and no service levels are configured.
 - Paid-subscription direct-booking commission is 0%. Marketplace Partner appointment-booking model is configured at 10% commission / 90% salon share, with enrollment disabled (Coming Soon); it is not the B2B product marketplace.
 - The existing catalogue contains 16 website templates across 15 categories.
+- The Customer Web App uses the existing `/customer-app` PWA route; Android users can add it to the home screen in Chrome. This is not a Play Store or APK offer.
+- Separate Android app enquiry offers are listed as ₹25,000 for the ready-made branded app and ₹20,000 for Android Studio source code. These are not SalonOS subscription fees; scope, licence, publishing, maintenance and support remain subject to written confirmation.
+- The B2B Marketplace, Salon Job Portal and Growth Partner Network open separate external services. Their listing/order, candidate data and current programme/payout terms were not independently accessed in this implementation pass.
+- Growth Partner programme figures in the published material: ₹1,000 minimum daily settled QR collections after refunds, ₹100 cleared NEXORA commission each day for 15 consecutive days, days 16–30 claim-review window, 10% activation bonus on eligible NEXORA commission, recurring shares of 10% / 5% / 2%, and a described 7-day payout cycle. These are conditional programme terms, not guaranteed income or payout commitments.
 - Unknown custom-domain, cancellation/refund, white-label licensing and third-party portal terms are described as requiring confirmation rather than definite product promises.
 
 ## Changed files
@@ -117,7 +121,7 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Check | Result | Evidence / reason |
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
-| Branch freshness | BLOCKED | Current feature branch remains divergent from `main` and is 30 commits behind the recorded main base (`05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e6`). The branch has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
+| Branch freshness | BLOCKED | Current feature branch `36dbcabe0b745b0d51222a86611546a1dc6a241d` is divergent: 110 commits ahead and 35 commits behind current `main` (`1e3407b241031195685aee77c7cfbe3df2971d93`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e6`). The branch has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
 | Source-level route review | PARTIAL | Inspected router render dispatch, metadata, sitemap, reserved slugs, prerender loop, Cloudflare/Express document routes and Worker preview smoke paths. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | Source defines 54 question entries across eight categories; the release verifier now checks unique question IDs, visible question/answer content, category links and question anchors. The script has not been executed against a built site. |
 | Website enhancement source contracts | PASS (source-level only) | Phase 1: 28/28 fetched-source assertions passed. Phase 2: 35/35 fetched-source assertions passed for canonical template metadata, Customer Web App/PWA vs Android offers, B2B buyer/supplier routes, Job Portal employer/candidate privacy/placement caveats, Growth Partner rules and 54-question FAQ/SEO alignment. The Node built-document release verifier includes assertions for these behaviours but has not been executed; source checks are not a TypeScript build, prerender, browser test or CI run. |
@@ -131,10 +135,10 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Full automated test suite | NOT RUN | Not executed. |
 | Login/signup regression | NOT RUN | Not executed. |
 | Customer App/booking/payment regression | NOT RUN | Not executed; protected backend flows were not changed. |
-| External Marketplace/Job/Partner URLs | NOT VERIFIED | Destinations are from the PRD; the verification browser could not access these three external endpoints. This does not prove the services are offline. |
+| External Marketplace/Job/Partner URLs | NOT VERIFIED | The PRD-supplied B2B Marketplace, Salon Job Portal and Growth Partner Network destinations are linked from the pages, but the external hosts did not respond to the verification lookup. This does not establish that the services are offline; live transaction, privacy and programme terms still need review on those services. |
 | Pull request / preview | NOT CREATED | No PR or preview deployment exists for this feature branch; no merge or production release was performed. |
-| GitHub Actions | NO RUNS / NO CHECKS | Latest implementation commit `19c75fa5c6397fb50c249c839726bc0c664469bf` has no associated push or pull-request workflow runs. No workflow dispatch was performed. |
-| Production | NOT DEPLOYED | No deployment action was taken. The live homepage still shows the old template gallery and featured-template preview; branch changes are not visible at `nexorasalon.online`. |
+| GitHub Actions | NO RUNS / NO CHECKS | The latest Phase 2 code commit `ca376a455705e6d98fe1ffa126f0e1623f381ab7` has no associated push or pull-request workflow runs. No workflow dispatch was performed. |
+| Production | NOT DEPLOYED | No deployment action was taken. Phase 1 and Phase 2 branch changes are not live at `nexorasalon.online`; no production configuration, DNS, Cloudflare Worker, database, booking, payment or auth state was changed. |
 
 ## Execution limitation
 
