@@ -382,7 +382,7 @@ assert.equal(NEXORA_WEBSITE_FAQ_COUNT, 54, 'FAQ includes all 54 questions');
 assert.equal(NEXORA_WEBSITE_FAQ_CATEGORIES.length, 8, 'FAQ includes all eight categories');
 assert.ok(NEXORA_WEBSITE_FAQ_CATEGORIES.every((category) => Array.isArray(category.relatedLinks) && category.relatedLinks.length > 0), 'Every FAQ category includes relevant internal links');
 assert.ok(websiteFaqPageSource.includes('category.relatedLinks.map') && websiteFaqPageSource.includes('id={item.id}'), 'FAQ renders contextual links and stable question deep links');
-assert.ok(websiteFaqsSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard') && websiteFaqsSource.includes('owner counted'), 'FAQ pricing answers source staff limits from the approved comparison constants');
+assert.ok(websiteFaqsSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard') && websiteFaqsSource.includes('include the salon owner as one seat'), 'FAQ pricing answers source staff limits from the approved comparison constants');
 assert.ok(websiteFaqsSource.includes('The approved feature matrix includes Multi-Branch Management with Premium') && websiteFaqsSource.includes('Standard add-on availability'), 'FAQ explains the confirmed Premium branch entitlement without promising an unconfigured Standard add-on');
 assert.ok(salonLandingContentSource.includes('Total team seats include the salon owner') && !salonLandingContentSource.includes('Numeric staff-seat limits for each paid plan'), 'SalonOS FAQ has no stale unknown-seat statement');
 assert.match(authPageSource, /if \(signup && result\.data\.session\) \{\s*trackNexoraFunnel\('form_completion', \{[\s\S]*?outcome: 'session_created'/, 'Account signup completion is emitted only after an authenticated session is created');
