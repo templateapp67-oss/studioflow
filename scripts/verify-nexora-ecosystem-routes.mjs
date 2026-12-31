@@ -427,6 +427,11 @@ for (const category of NEXORA_WEBSITE_FAQ_CATEGORIES) {
   for (const item of category.questions) {
     assert.ok(faqVisibleMarkup.includes(escapeRenderedText(item.question)), 'FAQ page visibly renders question ' + item.id);
     assert.ok(faqVisibleMarkup.includes(escapeRenderedText(item.answer)), 'FAQ page visibly renders answer ' + item.id);
+    assert.ok(faqVisibleMarkup.includes('id="' + item.id + '"'), 'FAQ page exposes a direct anchor for question ' + item.id);
+  }
+  for (const link of category.relatedLinks ?? []) {
+    assert.ok(faqVisibleMarkup.includes('href="' + link.href + '"'), 'FAQ page renders related link ' + link.href);
+    assert.ok(faqVisibleMarkup.includes(escapeRenderedText(link.label)), 'FAQ page renders related link label ' + link.label);
   }
 }
 assert.ok(readFileSync('src/AppRouter.tsx', 'utf8').includes("publicPath === '/faq'"), 'AppRouter serves the FAQ route');
