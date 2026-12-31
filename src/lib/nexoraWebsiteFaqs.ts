@@ -63,7 +63,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "free-forever",
         question: "What is NEXORA Free Forever?",
-        answer: "NEXORA Free Forever is an ongoing ₹" + (freePlan.fixedPricePaise / 100) + " plan. " + FREE_FOREVER_SUMMARY + " " + FREE_FOREVER_LIMITATIONS_SUMMARY + " It is separate from the 14-day Standard Trial and the 16-template free salon website offer.",
+        answer: "NEXORA Free Forever is an ongoing ₹" + (freePlan.fixedPricePaise / 100) + " plan. " + FREE_FOREVER_SUMMARY + " " + FREE_FOREVER_LIMITATIONS_SUMMARY + " It is separate from the one-time 14-day Standard Trial and the 16-template free salon website offer.",
       },
       {
         id: "free-features",
