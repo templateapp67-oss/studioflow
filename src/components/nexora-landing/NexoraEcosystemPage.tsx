@@ -1,6 +1,6 @@
 import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
 import { NexoraWebsiteOfferInfo } from '../nexora/NexoraWebsiteOfferInfo';
-import { nexoraTemplatePagePath, NEXORA_TEMPLATE_META } from '../../lib/nexoraTemplateCatalogue';
+import { nexoraTemplatePagePath, NEXORA_CATEGORIES, NEXORA_TEMPLATE_META } from '../../lib/nexoraTemplateCatalogue';
 import { NexoraEcosystemSeoHead } from './NexoraEcosystemSeoHead';
 import { NexoraEcosystemHeader, NexoraEcosystemHero } from './ecosystem/NexoraEcosystemHero';
 import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
@@ -75,6 +75,9 @@ const onboardingFaqs = [
   ['Can I add my own salon photos and logo?', 'Yes. Add your own brand details and suitable photos while setting up your salon website. Use images you own or have permission to publish.'],
   ['Will customers be able to book appointments online?', 'Booking options depend on your account setup, staff schedules, services and enabled features. Review the booking flow before publishing your website.'],
   ['Can I preview my website before it goes live?', 'Yes. Review your website design and content, check the desktop and mobile layouts, and make changes before you publish and share it.'],
+  ['Is the free salon website the same as Free Forever?', 'No. The free salon website offer and the Free Forever SalonOS software plan are separate offers. A free template preview does not mean your website has been published. Check the current publishing conditions before registering.'],
+  ['Can I download the template or its source code?', 'The catalogue provides live website previews, not a downloadable template pack or source-code ownership. Android Studio source code is a separate app-development offer with its own scope and licence.'],
+  ['Which plan supports a custom domain?', 'The published pricing comparison lists Custom Domain Connection from Grow onward. Domain name purchase and renewal, DNS changes and any external provider or setup charges are separate; confirm the current written terms before connecting a domain.'],
 ];
 
 export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
@@ -231,9 +234,52 @@ function OnboardingLanding() {
 
     <section className="border-b border-[#eee7ed] bg-[#fbf9fc] px-5 py-8"><div className="mx-auto grid max-w-7xl gap-5 text-center sm:grid-cols-3"><div><p className="text-sm font-extrabold text-[#49345e]">16 Website Templates</p><p className="mt-1 text-sm text-[#756b7b]">Across 15 salon and beauty categories</p></div><div><p className="text-sm font-extrabold text-[#49345e]">Free Preview</p><p className="mt-1 text-sm text-[#756b7b]">Explore designs before signing up</p></div><div><p className="text-sm font-extrabold text-[#49345e]">Guided Customisation</p><p className="mt-1 text-sm text-[#756b7b]">Add your salon brand and business details</p></div></div></section>
 
+    <section aria-labelledby="nxe-template-categories-title" className="mx-auto max-w-7xl px-5 pb-6 pt-10">
+      <div className="max-w-3xl">
+        <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#805875]">Browse by business type</p>
+        <h2 id="nxe-template-categories-title" className="mt-2 text-2xl font-black text-[#312347]">15 salon and beauty categories</h2>
+        <p className="mt-3 leading-7 text-[#716777]">Choose a category to understand which salon style each design is made for. Beauty Parlour has two template variations, giving you 16 designs in total.</p>
+      </div>
+      <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {NEXORA_CATEGORIES.map((category) => {
+          const count = NEXORA_TEMPLATE_META.filter((item) => item.categoryId === category.categoryId).length;
+          return (
+            <li key={category.categoryId} className="rounded-xl border border-[#e9e4eb] bg-white p-4">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="font-extrabold text-[#312347]">{category.categoryName}</h3>
+                <span className="shrink-0 rounded-full bg-[#f5f0f7] px-2.5 py-1 text-xs font-bold text-[#49345e]">{count} {count === 1 ? 'template' : 'templates'}</span>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-[#716777]">{category.categoryDescription}</p>
+              <a href="#templates" className="mt-3 inline-flex min-h-9 items-center text-xs font-bold text-[#65466a] underline underline-offset-2">View website designs</a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+
     <section id="templates" className="mx-auto max-w-7xl px-5 py-16 sm:py-20">
       <div className="flex flex-wrap items-end justify-between gap-5"><div className="max-w-2xl"><p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#805875]">Find your salon look</p><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">A Website Style That Feels Like Your Brand</h2><p className="mt-4 leading-7 text-[#716777]">Explore NEXORA salon website templates for hair salons, barber shops, beauty parlours, nail studios and more. Choose a look that matches your services and your customers.</p></div><a href="#templates" className="font-bold text-[#65466a] hover:underline">Browse all 16 templates ↑</a></div>
-      <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{NEXORA_PUBLIC_TEMPLATES.map((template) => { const meta = NEXORA_TEMPLATE_META.find((item) => item.templateId === template.id); return <article key={template.id} className="group overflow-hidden rounded-2xl border border-[#e9e4eb] bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl"><a href={nexoraTemplatePagePath(template.id)}><div className="relative overflow-hidden"><img className="h-56 w-full object-cover transition duration-500 group-hover:scale-105" src={template.coverImageUrl} alt={`${meta?.displayName ?? template.shortName} salon website template preview`} loading="lazy"/><span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-[#49345e]">{meta?.categoryName ?? 'Salon Website'}</span></div><div className="p-5"><h3 className="text-lg font-extrabold">{meta?.displayName ?? template.shortName}</h3><span className="mt-4 inline-flex text-sm font-bold text-[#65466a]">View live demo <span aria-hidden="true" className="ml-1">→</span></span></div></a></article>; })}</div>
+      <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {NEXORA_PUBLIC_TEMPLATES.map((template) => {
+          const meta = NEXORA_TEMPLATE_META.find((item) => item.templateId === template.id);
+          return (
+            <article key={template.id} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[#e9e4eb] bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
+              <a href={nexoraTemplatePagePath(template.id)} className="flex h-full flex-col">
+                <div className="relative overflow-hidden">
+                  <img className="h-56 w-full object-cover transition duration-500 group-hover:scale-105" src={template.coverImageUrl} alt={`${meta?.displayName ?? template.shortName} salon website template preview`} loading="lazy"/>
+                  <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold text-[#49345e]">{meta?.categoryName ?? 'Salon Website'}</span>
+                </div>
+                <div className="flex flex-1 flex-col p-5">
+                  <h3 className="text-lg font-extrabold">{meta?.displayName ?? template.shortName}</h3>
+                  {meta?.shortDescription ? <p className="mt-2 text-sm leading-6 text-[#716777]">{meta.shortDescription}</p> : null}
+                  {meta?.bestFor ? <p className="mt-3 text-xs font-semibold text-[#49345e]">Best for: {meta.bestFor}</p> : null}
+                  <span className="mt-auto pt-4 inline-flex text-sm font-bold text-[#65466a]">View live demo <span aria-hidden="true" className="ml-1">→</span></span>
+                </div>
+              </a>
+            </article>
+          );
+        })}
+      </div>
     </section>
     <NexoraWebsiteOfferInfo />
 
