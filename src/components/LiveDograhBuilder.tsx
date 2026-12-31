@@ -23,6 +23,8 @@ export function LiveDograhBuilder(props:Options){
   const authOwner=useRef('');
   const session=useRef('');
   const active=useRef(false);
+  const voiceReady=useRef(false);
+  const retryVoice=useRef<()=>void>(()=>{});
   const revision=useRef(0);
   const last=useRef('');
   const inFlight=useRef<AbortController|null>(null);
@@ -48,24 +50,89 @@ export function LiveDograhBuilder(props:Options){
   useEffect(()=>{
     if(!allowed)return;
     let cancelled=false;
-    void supabase.auth.getSession().then(async({data})=>{
-      const token=data.session?.access_token;
-      if(!token||cancelled)return;
-      auth.current=token;authOwner.current=data.session?.user.id||'';
-      const r=await fetch(ENDPOINT+'/status',{cache:'no-store',headers:{Authorization:'Bearer '+token}});
-      const data2=await r.json();
+    let ready=false;
+    let authEvents=0;
+    let generation=0;
+    let failures=0;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    let pending:AbortController|undefined;
+    const cancelCheck=()=>{
+      generation++;
+      if(timer!==undefined)clearTimeout(timer);
+      timer=undefined;
+      pending?.abort();pending=undefined;
+    };
+    const schedule=(delay=0)=>{
+      if(cancelled||ready||!auth.current||pending||timer!==undefined)return;
+      timer=setTimeout(()=>{timer=undefined;void check();},delay);
+    };
+    const check=async()=>{
+      if(cancelled||ready||!auth.current||pending)return;
+      const token=auth.current;
+      const owner=authOwner.current;
+      const currentGeneration=generation;
+      const controller=new AbortController();pending=controller;
+      try{
+        const r=await fetch(ENDPOINT+'/status',{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)]),headers:{Authorization:'Bearer '+token}});
+        const data=await r.json();
+        if(cancelled||generation!==currentGeneration||auth.current!==token||authOwner.current!==owner)return;
+        if(r.ok&&data.available===true){
+          session.current=randomSession();ready=true;voiceReady.current=true;failures=0;setAvailable(true);setNotice('');
+        }else{
+          setNotice('Khushi voice not available yet. Tap to retry.');
+        }
+      }catch{
+        if(!cancelled&&generation===currentGeneration)setNotice('Khushi voice temporarily unavailable. Tap to retry.');
+      }finally{
+        if(pending===controller){
+          pending=undefined;
+          if(!cancelled&&!ready&&generation===currentGeneration&&failures<3){
+            schedule([1000,3000,8000][failures++]);
+          }
+        }
+      }
+    };
+    const syncAuth=(data:{access_token:string;user:{id:string}}|null)=>{
       if(cancelled)return;
-      if(r.ok&&data2.available===true){session.current=randomSession();setAvailable(true);setNotice('');}
-      else setNotice('Khushi voice not available yet');
-    }).catch(()=>{if(!cancelled)setNotice('Khushi voice temporarily unavailable');});
-    const subscription=supabase.auth.onAuthStateChange((_event,data)=>{
       const nextOwner=data?.user.id||'';
-      // Revoke the previous owner's sharing before discarding their access token.
-      if(!data||(authOwner.current&&authOwner.current!==nextOwner))stopRef.current();
-      auth.current=data?.access_token||'';authOwner.current=nextOwner;
-      if(!data)setAvailable(false);
+      const nextToken=data?.access_token||'';
+      const ownerChanged=authOwner.current!==nextOwner;
+      const tokenChanged=auth.current!==nextToken;
+      // Revoke with the previous owner's token before discarding it.
+      if(!data||(authOwner.current&&ownerChanged))stopRef.current();
+      if(ownerChanged||!nextToken){
+        ready=false;voiceReady.current=false;setAvailable(false);
+      }
+      if(ownerChanged||(!ready&&tokenChanged)){cancelCheck();failures=0;}
+      auth.current=nextToken;authOwner.current=nextOwner;
+      if(!nextToken||!nextOwner){
+        cancelCheck();setNotice('Sign in to use Khushi.');return;
+      }
+      if(!ready){setNotice('Loading Khushi');schedule();}
+    };
+    const readSession=()=>{
+      const observedEvents=authEvents;
+      void supabase.auth.getSession().then(({data})=>{
+        if(!cancelled&&authEvents===observedEvents)syncAuth(data.session);
+      }).catch(()=>{
+        if(!cancelled&&authEvents===observedEvents&&!auth.current)setNotice('Khushi voice temporarily unavailable. Tap to retry.');
+      });
+    };
+    const subscription=supabase.auth.onAuthStateChange((_event,data)=>{
+      authEvents++;
+      // Schedule the network check outside the Supabase auth callback.
+      syncAuth(data);
     });
-    return()=>{cancelled=true;subscription.data.subscription.unsubscribe();stopRef.current();setAvailable(false);};
+    retryVoice.current=()=>{
+      if(cancelled||ready)return;
+      cancelCheck();failures=0;setNotice('Loading Khushi');
+      if(auth.current&&authOwner.current)schedule();else readSession();
+    };
+    readSession();
+    return()=>{
+      cancelled=true;cancelCheck();voiceReady.current=false;retryVoice.current=()=>{};
+      subscription.data.subscription.unsubscribe();stopRef.current();setAvailable(false);
+    };
   },[allowed]);
   useEffect(()=>{
     if(!available||!allowed)return;
@@ -75,7 +142,7 @@ export function LiveDograhBuilder(props:Options){
       if(type==='khushi-ready'){sendSession();return;}
       if(type==='khushi-unavailable'){setNotice('Voice temporarily unavailable');return;}
       if(type==='khushi-start'){
-        if(!session.current||!auth.current||document.visibilityState!=='visible'){stopRef.current();return;}
+        if(!voiceReady.current||!session.current||!auth.current||document.visibilityState!=='visible'){stopRef.current();return;}
         active.current=true;setCalling(true);setNotice('');tickRef.current();return;
       }
       if(type==='khushi-stop'){if(active.current)stopRef.current();return;}
@@ -159,7 +226,7 @@ export function LiveDograhBuilder(props:Options){
   if(!allowed)return null;
   const placement=pos?{left:pos.left,top:pos.top}:{right:12,bottom:16};
   return <section data-testid="khushi-dograh-live" aria-label="Khushi" data-voice-state={calling?'active':'idle'} className="fixed z-50" style={placement}>
-    {available?<iframe ref={frame} title="Talk to Khushi — one click shares only approved NEXORA Builder view and starts voice" src={FRAME_ORIGIN+'/_nexora/builder-voice-frame'} sandbox="allow-scripts allow-same-origin" allow={'microphone '+FRAME_ORIGIN+' https://app.dograh.com; autoplay '+FRAME_ORIGIN+' https://app.dograh.com'} referrerPolicy="no-referrer" className="block h-16 w-16 border-0 bg-transparent" onLoad={sendSession}/>:<button type="button" disabled title={notice} aria-label={notice} className="h-14 w-14 rounded-full bg-slate-500 text-white">●</button>}
+    {available?<iframe ref={frame} title="Talk to Khushi — one click shares only approved NEXORA Builder view and starts voice" src={FRAME_ORIGIN+'/_nexora/builder-voice-frame'} sandbox="allow-scripts allow-same-origin" allow={'microphone '+FRAME_ORIGIN+' https://app.dograh.com; autoplay '+FRAME_ORIGIN+' https://app.dograh.com'} referrerPolicy="no-referrer" className="block h-16 w-16 border-0 bg-transparent" onLoad={sendSession}/>:<button type="button" onClick={()=>retryVoice.current()} title={notice} aria-label="Retry Khushi voice" className="h-14 w-14 rounded-full bg-slate-500 text-white">●</button>}
     {notice&&<span className="sr-only" role="status">{notice}</span>}
   </section>;
 }
