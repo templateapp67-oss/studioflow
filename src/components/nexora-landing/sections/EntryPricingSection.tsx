@@ -109,6 +109,7 @@ export function EntryPricingSection() {
             <ul>
               <li>No credit card required</li>
               <li>No automatic charge</li>
+              <li>One-time trial for eligible salon workspaces</li>
               <li>{TRIAL_POLICY.days} days of Standard-plan access for eligible workspaces</li>
               <li>Up to {NEXORA_STAFF_SEAT_LIMITS.standard} active team seats, including the salon owner</li>
               <li>Other feature access follows the Standard plan comparison; provider and third-party usage charges may still apply</li>
