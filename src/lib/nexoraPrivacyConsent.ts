@@ -89,8 +89,6 @@ export function applyNexoraAnalyticsConsent(choice: Exclude<NexoraAnalyticsConse
       ad_Storage: 'denied',
       analytics_Storage: 'denied',
     });
-    // Clarity's revocation command clears cookies from an already active session.
-    current.clarity('consent', false);
   }
 }
 
