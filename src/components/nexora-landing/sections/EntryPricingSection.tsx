@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ENTRY_PLANS, FREE_FOREVER_FEATURES, FREE_FOREVER_LIMITATIONS, MARKETPLACE_COMMISSION_MODEL, TRIAL_POLICY, entryPlanAuthPath, type EntryPlanId } from '../../../lib/nexoraPricing';
-import { trackNexoraMarketingEvent } from '../../../lib/nexoraFunnelTracking';
+import { trackNexoraFunnel, trackNexoraMarketingEvent } from '../../../lib/nexoraFunnelTracking';
 import { supabase } from '../../../lib/supabase';
 import { MarketplacePartnerAgreement } from './MarketplacePartnerAgreement';
 
@@ -37,8 +37,13 @@ export function EntryPricingSection() {
 
       if (result.error) throw result.error;
       if (plan === 'trial' && result.data?.success === true) {
+        trackNexoraFunnel('form_completion', {
+          form_type: 'trial_activation',
+          plan_id: TRIAL_POLICY.planId,
+          trial_days: TRIAL_POLICY.days,
+          outcome: 'activated',
+        });
         setFeedback({ plan, message: 'Your 14-day Standard trial is active. No automatic charge applies.' });
-
       } else {
         throw new Error('Unexpected plan response');
       }
