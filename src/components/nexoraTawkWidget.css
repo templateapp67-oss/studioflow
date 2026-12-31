@@ -152,3 +152,16 @@
     transition: none;
   }
 }
+
+.nexora-support__privacy {
+  margin: 0 0 .75rem;
+  color: #665d6c;
+  font-size: .72rem;
+  line-height: 1.45;
+}
+.nexora-support__privacy a {
+  color: #49345e;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
