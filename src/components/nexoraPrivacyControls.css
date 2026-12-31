@@ -2,7 +2,7 @@
   position: fixed;
   right: 1rem;
   bottom: 1rem;
-  z-index: 2147482000;
+  z-index: 2147483001;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem;
@@ -112,5 +112,13 @@
   .nexora-privacy-controls__settings {
     right: .75rem;
     bottom: .75rem;
+  }
+}
+
+/* The bottom support launcher must never cover an undecided privacy choice.
+   On narrow screens the two fixed surfaces otherwise occupy the same area. */
+@media (max-width: 768px) {
+  body:has(.nexora-privacy-controls) .nexora-support {
+    visibility: hidden;
   }
 }

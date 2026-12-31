@@ -5,27 +5,28 @@ import { commercialComparisonRows, PRICING_COMPARISON_ROWS } from '../src/lib/ne
 import { FeatureComparisonTable } from '../src/components/nexora-pricing/table/FeatureComparisonTable.tsx';
 
 const labels = PRICING_COMPARISON_ROWS.map(([label]) => label);
-assert.equal(labels.length, 27);
+assert.equal(labels.length, 28);
 assert.equal(new Set(labels).size, labels.length);
 assert.ok(PRICING_COMPARISON_ROWS.every((row) => row.length === 6));
 const matrix = Object.fromEntries(PRICING_COMPARISON_ROWS.map(([feature, ...plans]) => [feature, plans]));
 assert.deepEqual(matrix['Staff Limit'], [1, 4, 8, 15, 'Unlimited']);
 assert.deepEqual(matrix['Customer CRM'], ['Basic', 'Basic', 'Included', 'Advanced', 'Advanced']);
-assert.deepEqual(matrix['Multi-Branch Management'], [null, null, null, 'Add-on', 'Included']);
-assert.deepEqual(matrix['Priority Support'], [null, null, null, 'Included', 'Included']);
+assert.deepEqual(matrix['Multi-Branch Management'], [null, null, null, 'Not confirmed', 'Included']);
+assert.deepEqual(matrix['Priority Support'], [null, null, null, null, null]);
+assert.deepEqual(matrix['Premium Support'], [null, null, null, null, null]);
 
 const html = renderToStaticMarkup(React.createElement(FeatureComparisonTable, { idPrefix: 'verification' }));
-assert.match(html, /<table class="nx-compare" data-feature-count="27"/);
+assert.match(html, /<table class="nx-compare" data-feature-count="28"/);
 assert.deepEqual(
   [...html.matchAll(/id="verification-([^"]+)"/g)].map((match) => match[1]),
   ['free', 'lite', 'grow', 'standard', 'premium'],
 );
 assert.equal((html.match(/class="nx-compare__cell is-recommended"/g) || []).length, labels.length);
-for (const label of ['Free Forever', 'Basic', 'Limited', 'Advanced', 'Add-on', 'Unlimited']) {
+for (const label of ['Free Forever', 'Basic', 'Limited', 'Advanced', 'Not confirmed', 'Unlimited']) {
   assert.ok(html.includes(label), `Missing comparison label: ${label}`);
 }
 assert.doesNotMatch(html, /Additional Staff Seats|Advanced Inventory Management/);
-console.log('PASS: 27 plan features, five plan columns, staff limits, access levels and Standard highlighting.');
+console.log('PASS: 28 plan features, five plan columns, staff limits, access levels and Standard highlighting.');
 
 const publishedOptions = {
   idPrefix: 'public-verification',
@@ -36,7 +37,7 @@ assert.deepEqual(
   [...publicHtml.matchAll(/id="public-verification-([^"]+)"/g)].map((match) => match[1]),
   ['free', 'marketplace_partner', 'lite', 'grow', 'standard', 'premium'],
 );
-assert.match(publicHtml, /10% on eligible bookings/);
+assert.match(publicHtml, /Coming Soon · planned 10% on eligible bookings/);
 assert.match(publicHtml, /Recommended/);
 assert.doesNotMatch(publicHtml, /month equivalent/);
 const option = { pricePaise: 0, commissionBps: 0, staffSeats: 1, features: {} };

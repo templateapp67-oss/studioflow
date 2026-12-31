@@ -13,8 +13,8 @@ export const NEXORA_PRICING_SEO = {
   description:
     'Compare SalonOS subscription plans, Free Forever and the Standard Trial. Paid direct bookings have 0% commission; Marketplace Partner is Coming Soon.',
   canonicalPath: '/pricing',
-  ogImagePath: '/nexora-pricing-qr-commission-og.jpg',
-  ogImageAlt: 'Nexora SalonOS partner QR payments: 10% Nexora, 90% salon and a ₹1,000 daily QR benchmark.',
+  ogImagePath: '/nexora-salon-software-og.jpg',
+  ogImageAlt: 'NEXORA SalonOS salon management software',
   ogImageWidth: 1200,
   ogImageHeight: 630,
   themeColor: '#0B0A1F',

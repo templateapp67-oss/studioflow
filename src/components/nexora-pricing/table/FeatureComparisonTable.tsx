@@ -44,7 +44,7 @@ export function FeatureComparisonTable({
               {commercial && <th scope="col" className="nx-planhead" id={`${idPrefix}-${partner.id}`}>
                 <span className="nx-planhead__name">{partner.name}</span>
                 <span className="nx-planhead__price">₹{(livePartner?.pricePaise ?? partner.fixedPricePaise) / 100} fixed</span>
-                <span className="nx-planhead__equivalent">{partnerRate}% on eligible bookings</span>
+                <span className="nx-planhead__equivalent">{partner.enrollmentConfigured ? `${partnerRate}% on eligible bookings` : `Coming Soon · planned ${partnerRate}% on eligible bookings`}</span>
               </th>}
               {PRICING_PLANS.map((plan) => <PlanColumnHeader key={plan.id} plan={plan} idPrefix={idPrefix} showPrice={!commercial} />)}
             </tr>

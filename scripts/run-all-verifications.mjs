@@ -174,7 +174,7 @@ function runSuite(suite) {
     if (process.env.STUDIOFLOW_LOCAL_AUDIT === '1' && !['verify-supabase.mjs','verify-production-schema-parity.mjs'].includes(suite)) {
       env.NODE_OPTIONS = ((env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(process.cwd() + '/scripts/offline-browser.cjs')).trim();
     }
-    const child = spawn(process.execPath, ['scripts/' + suite], {
+    const child = spawn(process.execPath, [...(suite === 'verify-nexora-privacy-consent.mjs' ? ['--import', 'tsx'] : []), 'scripts/' + suite], {
       stdio: ['ignore', 'pipe', 'pipe'],
       env,
     });

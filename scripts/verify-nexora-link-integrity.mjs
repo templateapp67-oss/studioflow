@@ -13,7 +13,7 @@ const CUSTOMER_APP_PUBLIC_PATH = customerAppPublicPath;
  * every same-page anchor must resolve to a rendered element id.
  */
 
-const ROUTES = new Set(['/', '/about', '/pricing', '/why-nexora', '/salon-os', '/privacy', '/admin/demo-leads', CUSTOMER_APP_PUBLIC_PATH, '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
+const ROUTES = new Set(['/', '/about', '/faq', '/b2b-beauty-marketplace', '/salon-job-portal', '/growth-partner-network', '/pricing', '/why-nexora', '/salon-os', '/privacy', '/admin/demo-leads', CUSTOMER_APP_PUBLIC_PATH, '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
 
 assert.ok(existsSync('dist/customer-app/index.html'), 'Customer App entry document must exist');
 const DOCUMENTS = [
@@ -27,6 +27,7 @@ const DOCUMENTS = [
   { path: '/growth-partner-rewards', file: 'dist/growth-partner-rewards/index.html' },
   { path: '/partner-rewards', file: 'dist/partner-rewards/index.html' },
   { path: '/about', file: 'dist/about/index.html' },
+  ...['/faq', '/b2b-beauty-marketplace', '/salon-job-portal', '/growth-partner-network'].map(path => ({ path, file: 'dist' + path + '/index.html' })),
   ...readdirSync('dist/template-pages').filter((name) => name.endsWith('.html')).map((name) => ({ path: '/template-pages/' + name, file: 'dist/template-pages/' + name })),
 ];
 

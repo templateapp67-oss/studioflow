@@ -4,6 +4,20 @@ const net = require('node:net');
 const { createRequire } = require('node:module');
 const { resolve } = require('node:path');
 const local = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
+// Check the logical fetch destination too: a localhost HTTP proxy can
+// otherwise tunnel external requests without an external TCP peer.
+if (typeof globalThis.fetch === 'function') {
+  const originalFetch = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = function (input, init) {
+    const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && !local.has(url.hostname)) {
+      return Promise.reject(new TypeError('Offline preview: external fetch denied', {
+        cause: Object.assign(new Error('Offline preview: external TCP denied'), { code: 'ENETUNREACH' })
+      }));
+    }
+    return originalFetch(input, init);
+  };
+}
 const connect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...args) {
   const o = Array.isArray(args[0]) ? args[0][0] : args[0];

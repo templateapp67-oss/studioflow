@@ -529,7 +529,7 @@ const MARKUP = String.raw`
         </div>
         <div class="win">
           <div class="win-bar"><span class="crumb">NEXORA <s>/</s> SalonOS <s>/</s> <b>website workspace</b></span><span class="env"><span class="dot"></span>CORE PRODUCT</span></div>
-          <div class="win-body" style="min-height:300px;padding:24px;display:grid;align-content:center;gap:16px">
+          <div class="win-body" style="min-height:300px;padding:24px;display:grid;align-content:center;gap:16px;background-color:#14152c">
             <div>
               <span style="display:inline-block;font-size:10px;font-weight:800;letter-spacing:.16em;color:#caa66e">SALON WEBSITE WORKSPACE</span>
               <h3 style="margin-top:8px;font-size:22px;line-height:1.25;font-weight:800;color:#f7f4ff">Your salon information, ready to share.</h3>
