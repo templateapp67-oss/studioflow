@@ -126,7 +126,10 @@ const blanksByStep={
  3:{services:[{name:'',category:'',durationMinutes:0,price:-1}]},
  4:{stylists:[]},5:{profile:{...goodProfile,photoGallery:[]}},
  7:{profile:{...goodProfile,city:'',address:'',workingHoursTue:'',workingHoursMonFri:'',workingHoursSun:''}},
- 8:{profile:{...goodProfile,whatsapp:''}}
+ 8:{profile:{...goodProfile,whatsapp:''}},
+ 11:{profile:{...goodProfile,ownerPhotoUrl:'',logoUrl:''}},
+ 12:{profile:{...goodProfile,about:'',heroImageUrl:'',coverImageUrl:''}},
+ 13:{services:[],stylists:[]}
 };
 assert.equal(navigation.WEBSITE_EDIT_STEPS.length,18);
 for(const [i,stepInfo] of navigation.WEBSITE_EDIT_STEPS.entries()){
@@ -159,6 +162,7 @@ for(const [i,stepInfo] of navigation.WEBSITE_EDIT_STEPS.entries()){
   assert.deepEqual(Array.from(blocked.missingRequiredFields),Array.from(missing));
   for(const label of missing)assert.ok(blocked.nextAction.includes(label),stepInfo.label+': '+label);
   assert.match(blocked.nextAction,/Continue mat karein/);
+  if(['review','preview','publish'].includes(stage))assert.match(blocked.nextAction,/pichhle Builder section/);
  }
 }
 console.log('PASS: all 18 editor step contracts; required field list and next transition, optional fields, restricted booking scope (offline).');

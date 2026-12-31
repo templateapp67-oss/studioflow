@@ -72,6 +72,11 @@ export function builderStepMissing(mode:'wizard'|'editor',step:number,{profile:p
    case 5:galleryCheck();break;
    case 7:check('City',present(p.city));check('Studio Address',present(p.address));hoursCheck();break;
    case 8:check('Your salon WhatsApp number (customers contact you here)',phone(p.whatsapp));break;
+   case 11: case 12: case 13:
+    // Direct sidebar navigation and restored drafts must not make final review
+    // look complete when an earlier required editor field is still missing.
+    for(const id of [2,9,10,27,3,4,5,7,8])for(const label of builderStepMissing('editor',id,{profile:p,services,stylists,gallery}))check(label,false);
+    break;
   }
  }
  return missing;

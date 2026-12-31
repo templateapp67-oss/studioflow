@@ -114,8 +114,9 @@ export function describeView(view: LiveView, question: string) {
   const missingLabel=missingId?FIELDS[missingId-1][0]:null;
   const visibleMissing=missingId?ctx.fields.findIndex(([id],i)=>id===missingId&&validVisualTarget(visual,i)):-1;
   const nextField=missingLabel??(next?controls[next-1]?.label:null);
+  const missingLocation=visibleMissing<0?(['review','preview','publish'].includes(stage)?'Is field ke liye sambandhit pichhle Builder section mein wapas jaayein. ':'Is field ko dhoondhne ke liye current page par scroll karein. '):'';
   const nextAction=missingLabel
-    ? `Abhi Continue mat karein. Yeh ${missing.length} fields poore ya sahi karne hain: ${missing.map(label=>"'"+label+"'").join(', ')}. Pehle '${missingLabel}' poora ya sahi karein. ${FIELDS[missingId!-1][2]} ${visibleMissing<0?'Is field ko dhoondhne ke liye current page par scroll karein. ':''}`
+    ? `Abhi Continue mat karein. Yeh ${missing.length} fields poore ya sahi karne hain: ${missing.map(label=>"'"+label+"'").join(', ')}. Pehle '${missingLabel}' poora ya sahi karein. ${FIELDS[missingId!-1][2]} ${missingLocation}`
     : view.completion?.busy?'Abhi kaam/upload poora hone ka wait karein; Continue mat karein.'
     : next?fieldAnswer(ctx,next,WEBSITE_GUIDE[stage].title,'hi')
     : notReady?'Poore step ki completion confirm nahi hai. Current section ke fields check karein; abhi Continue recommend nahi kar sakti.'
