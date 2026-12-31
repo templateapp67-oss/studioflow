@@ -1,6 +1,6 @@
 import { LandingIcon } from '../icons';
 import { SectionHeading } from '../ui';
-import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, type FeatureItem } from '../../../lib/nexoraPricing';
+import { FEATURE_CATEGORIES, FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, type FeatureItem } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
 
 const FEATURE_AUDIENCES: Record<string, string> = {
@@ -11,7 +11,16 @@ const FEATURE_AUDIENCES: Record<string, string> = {
   inventory: 'Owners and stock handlers',
   marketing: 'Owners and customer-care teams',
   analytics: 'Owners and branch managers',
+  business: 'Owners and multi-location managers',
 };
+
+const BUSINESS_FEATURE_IDS = new Set([
+  'advanced-salon-management',
+  'multiple-staff',
+  'branches',
+  'advanced-permissions',
+  'performance-dashboard',
+]);
 
 function featureEligibility(featureId: string): string {
   const entitlements = FEATURE_PLAN_ENTITLEMENTS[featureId];
@@ -22,6 +31,7 @@ function featureEligibility(featureId: string): string {
 
 export function FeatureSections({ id = 'features', aliasId }: { id?: string; aliasId?: string }) {
   const { copy, featureGroups, featureItems } = useLandingModel();
+  const businessItems = FEATURE_CATEGORIES.flatMap((category) => category.items).filter((item) => BUSINESS_FEATURE_IDS.has(item.id));
 
   return (
     <section className="sl-section sl-section--soft" id={id} aria-labelledby="sl-features-title">
@@ -56,9 +66,42 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
                     </li>
                   ))}
                 </ul>
+                <a href="/pricing#comparison" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">See plan eligibility</a>
               </article>
             );
           })}
+        </div>
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          <article className="sl-feature-card">
+            <span className="sl-feature-card__icon"><LandingIcon name="building" size={21} /></span>
+            <h3>Business management and branches</h3>
+            <p className="sl-feature-card__benefit">For salon owners and managers planning team and location operations.</p>
+            <ul className="sl-feature-card__list">
+              {businessItems.map((item) => (
+                <li key={item.id}>
+                  <span>{item.label}</span>
+                  <span className="mt-1 block text-xs leading-5 text-[#766d7e]">{item.description}</span>
+                  <span className="mt-1 block text-xs font-semibold text-[#5e4269]">{featureEligibility(item.id)}</span>
+                </li>
+              ))}
+            </ul>
+            <a href="/pricing#comparison" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">See plan eligibility</a>
+          </article>
+          <article className="sl-feature-card">
+            <span className="sl-feature-card__icon"><LandingIcon name="sparkles" size={21} /></span>
+            <h3>AI tools and voice booking</h3>
+            <p className="sl-feature-card__benefit">For salon owners and customers using the AI capabilities already available in supported NEXORA workflows.</p>
+            <ul className="sl-feature-card__list">
+              <li><span>AI Voice Booking</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Voice assistance through the connected appointment-booking workflow; confirmation follows successful appointment creation.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">Plan-specific entitlement is not published in the approved matrix; confirm current access and setup.</span></li>
+              <li><span>AI Offer Creator, AI Poster Creator and AI Business Assistant</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Existing AI tools for promotion and business workflows. Their outputs and available actions depend on each tool's current implementation.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">Confirm the available tools and plan eligibility before subscribing.</span></li>
+            </ul>
+            <a href="/faq#ai-voice-booking" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">Read AI Voice Booking FAQs</a>
+          </article>
+        </div>
+        <div className="mt-5 rounded-2xl border border-[#e9e0eb] bg-white p-5">
+          <h3 className="font-bold text-[#312347]">Features that depend on configuration</h3>
+          <p className="mt-2 text-sm leading-6 text-[#685f70]">Walk-in queue management is not listed in the approved plan-entitlement matrix, so confirm whether it is enabled for your workspace before relying on it. Razorpay advance deposits are available only where the salon's booking and payment setup supports them; they are not a blanket plan entitlement. Multi-branch eligibility and setup should also be confirmed for the selected plan.</p>
+          <a href="/faq" className="mt-3 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">Read configuration and payment FAQs</a>
         </div>
         <p className="mt-6 max-w-4xl text-sm leading-6 text-[#685f70]">
           Feature availability depends on the selected plan and approved entitlement matrix. Compare the current inclusions before subscribing. WhatsApp Business API, payment providers, custom domains and other external services may require separate setup or usage charges.
