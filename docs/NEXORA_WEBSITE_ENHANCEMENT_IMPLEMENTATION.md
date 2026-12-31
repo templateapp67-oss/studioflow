@@ -103,7 +103,7 @@ Existing homepage, pricing, SalonOS, About, Customer App, Privacy, template prev
 | Check | Result | Evidence / reason |
 |---|---|---|
 | PRD read | PASS | Complete 1,292-line uploaded PRD inspected before implementation. |
-| Branch freshness | BLOCKED | The feature branch is 30 commits ahead and 30 commits behind current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e6`). It has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
+| Branch freshness | BLOCKED | The feature branch has diverged from current `main` (main HEAD `05215321b05ed47aa46dd6a5a5e053ee02c6a07f`; merge base `723725b2ffe18dba09b29b09b58971cf84ba07e`). It has not been reconciled with newer main changes; review/reconciliation is required before a PR or preview. |
 | Source-level route review | PARTIAL | Inspected router render dispatch, metadata, sitemap, reserved slugs, prerender loop, Cloudflare/Express document routes and Worker preview smoke paths. Not a runtime route test. |
 | FAQ source count | PASS (source inspection only) | 54 question entries and eight category definitions are present in the source. |
 | Pricing source review | PARTIAL | Compared display copy with pricing and entitlement constants and read-only trial/Free subscription source. Runtime rendering/checkout was not tested. |
