@@ -1,0 +1,201 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { ArrowRight, Search, MessageCircle, ExternalLink } from "lucide-react";
+import {
+  NEXORA_WEBSITE_FAQ_CATEGORIES,
+  NEXORA_WEBSITE_FAQ_COUNT,
+  NEXORA_WEBSITE_FAQ_SCHEMA,
+  NEXORA_WEBSITE_FAQ_SEO,
+} from "../../lib/nexoraWebsiteFaqs";
+import { NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from "../../lib/publicSeo";
+import { NEXORA_KNOWLEDGE_BASE_URL } from "../../lib/nexoraSupport";
+import { NEXORA_OFFICIAL_WHATSAPP_URL } from "../../lib/whatsappContact";
+import { trackNexoraMarketingEvent } from "../../lib/nexoraFunnelTracking";
+import "./nexoraWebsiteFaq.css";
+
+export function NexoraWebsiteFaqPage() {
+  const [searchInput, setSearchInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [activeCategory, setActiveCategory] = useState("all");
+
+  useEffect(() => {
+    document.title = NEXORA_WEBSITE_FAQ_SEO.title;
+    const upsertMeta = (attribute: "name" | "property", key: string, content: string) => {
+      let node = document.head.querySelector<HTMLMetaElement>("meta[" + attribute + "='" + key + "']");
+      if (!node) {
+        node = document.createElement("meta");
+        node.setAttribute(attribute, key);
+        document.head.appendChild(node);
+      }
+      node.setAttribute("content", content);
+    };
+    upsertMeta("name", "description", NEXORA_WEBSITE_FAQ_SEO.description);
+    upsertMeta("property", "og:type", "website");
+    upsertMeta("property", "og:site_name", "NEXORA SALONOS");
+    upsertMeta("property", "og:title", NEXORA_WEBSITE_FAQ_SEO.title);
+    upsertMeta("property", "og:description", NEXORA_WEBSITE_FAQ_SEO.description);
+    upsertMeta("property", "og:url", NEXORA_PUBLIC_ORIGIN + NEXORA_WEBSITE_FAQ_SEO.canonicalPath);
+    setCanonicalLink(NEXORA_PUBLIC_ORIGIN + NEXORA_WEBSITE_FAQ_SEO.canonicalPath);
+    setRobotsMeta("index,follow");
+  }, []);
+
+  const visibleCategories = useMemo(() => {
+    const normalised = query.trim().toLocaleLowerCase();
+    return NEXORA_WEBSITE_FAQ_CATEGORIES
+      .filter((category) => activeCategory === "all" || category.id === activeCategory)
+      .map((category) => ({
+        ...category,
+        questions: category.questions.filter((item) =>
+          !normalised ||
+          item.question.toLocaleLowerCase().includes(normalised) ||
+          item.answer.toLocaleLowerCase().includes(normalised),
+        ),
+      }))
+      .filter((category) => category.questions.length > 0);
+  }, [activeCategory, query]);
+
+  const visibleCount = visibleCategories.reduce((total, category) => total + category.questions.length, 0);
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setQuery(searchInput);
+    trackNexoraMarketingEvent("faq_search", {
+      query_length: searchInput.trim().length,
+      category: activeCategory,
+    });
+  }
+
+  return (
+    <div className="nwf-page">
+      <a className="nwf-skip" href="#nwf-main">Skip to FAQ content</a>
+      <header className="nwf-header">
+        <a className="nwf-brand" href="/" aria-label="NEXORA SalonOS home">
+          <span className="nwf-brand__mark" aria-hidden="true">N</span>
+          <span><strong>NEXORA</strong><small>SALONOS</small></span>
+        </a>
+        <nav className="nwf-nav" aria-label="Primary navigation">
+          <a href="/salon-os">SalonOS</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/customer-app">Customer App</a>
+          <a href="/" className="nwf-nav__home">Home</a>
+        </nav>
+        <a className="nwf-button nwf-button--primary" href="/login?auth=signup">Start Free <ArrowRight size={16} aria-hidden="true" /></a>
+      </header>
+
+      <main id="nwf-main">
+        <section className="nwf-hero" aria-labelledby="nwf-title">
+          <p className="nwf-eyebrow">NEXORA HELP & PRODUCT INFORMATION</p>
+          <h1 id="nwf-title">Frequently Asked Questions</h1>
+          <p>Clear answers about Free Forever, the 14-day Standard Trial, SalonOS plans, booking, verification and the wider NEXORA beauty-business ecosystem.</p>
+          <div className="nwf-hero__meta">
+            <span>{NEXORA_WEBSITE_FAQ_COUNT} questions</span>
+            <span>{NEXORA_WEBSITE_FAQ_CATEGORIES.length} categories</span>
+            <span>Updated with current product and plan configuration</span>
+          </div>
+        </section>
+
+        <section className="nwf-content" aria-label="Search and browse FAQs">
+          <form className="nwf-search" role="search" onSubmit={submitSearch}>
+            <label htmlFor="nwf-search-input">Search NEXORA questions</label>
+            <div className="nwf-search__control">
+              <Search size={19} aria-hidden="true" />
+              <input
+                id="nwf-search-input"
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Search plans, OTP, AI Voice Booking, websites..."
+              />
+              <button type="submit">Search</button>
+            </div>
+          </form>
+
+          <nav className="nwf-categories" aria-label="FAQ categories">
+            <button type="button" aria-pressed={activeCategory === "all"} onClick={() => setActiveCategory("all")}>All topics <span>{NEXORA_WEBSITE_FAQ_COUNT}</span></button>
+            {NEXORA_WEBSITE_FAQ_CATEGORIES.map((category) => (
+              <button
+                type="button"
+                key={category.id}
+                aria-pressed={activeCategory === category.id}
+                onClick={() => setActiveCategory(category.id)}
+              >
+                {category.title}
+                <span>{category.questions.length}</span>
+              </button>
+            ))}
+          </nav>
+
+          <p className="nwf-result-count" role="status" aria-live="polite">
+            Showing {visibleCount} of {NEXORA_WEBSITE_FAQ_COUNT} questions
+          </p>
+
+          {visibleCategories.length ? visibleCategories.map((category) => (
+            <section className="nwf-category" key={category.id} aria-labelledby={"nwf-category-" + category.id}>
+              <div className="nwf-category__heading">
+                <div>
+                  <p className="nwf-eyebrow">NEXORA KNOWLEDGE BASE</p>
+                  <h2 id={"nwf-category-" + category.id}>{category.title}</h2>
+                  <p>{category.description}</p>
+                </div>
+                <span>{category.questions.length} questions</span>
+              </div>
+              <div className="nwf-questions">
+                {category.questions.map((item) => (
+                  <details
+                    className="nwf-question"
+                    key={item.id}
+                    onToggle={(event) => {
+                      if (event.currentTarget.open) {
+                        trackNexoraMarketingEvent("faq_question_expand", {
+                          faq_id: item.id,
+                          category: category.id,
+                        });
+                      }
+                    }}
+                  >
+                    <summary>{item.question}<span className="nwf-question__icon" aria-hidden="true">+</span></summary>
+                    <div className="nwf-question__answer"><p>{item.answer}</p></div>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )) : (
+            <div className="nwf-empty" role="status">
+              <strong>No matching questions</strong>
+              <p>Try a different keyword or choose All topics.</p>
+              <button type="button" onClick={() => { setSearchInput(""); setQuery(""); setActiveCategory("all"); }}>Clear search and filters</button>
+            </div>
+          )}
+        </section>
+
+        <section className="nwf-contact" aria-labelledby="nwf-contact-title">
+          <div>
+            <p className="nwf-eyebrow">NEED MORE HELP?</p>
+            <h2 id="nwf-contact-title">Talk to NEXORA</h2>
+            <p>For plan, setup or policy details that are not published here, ask the NEXORA team before making a purchase or sharing sensitive information.</p>
+          </div>
+          <div className="nwf-contact__actions">
+            <a className="nwf-button nwf-button--primary" href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("contact_form_submit", { channel: "whatsapp_support" })}>
+              <MessageCircle size={17} aria-hidden="true" /> WhatsApp Support
+            </a>
+            <a className="nwf-button nwf-button--secondary" href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">
+              Help Centre <ExternalLink size={15} aria-hidden="true" />
+            </a>
+          </div>
+        </section>
+      </main>
+
+      <footer className="nwf-footer">
+        <a href="/">NEXORA SalonOS</a>
+        <nav aria-label="Footer navigation">
+          <a href="/pricing">Pricing</a>
+          <a href="/salon-os">SalonOS</a>
+          <a href="/customer-app">Customer App</a>
+          <a href="/privacy">Privacy notice</a>
+        </nav>
+      </footer>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{
+        __html: JSON.stringify(NEXORA_WEBSITE_FAQ_SCHEMA).replace(/</g, "\\u003c"),
+      }} />
+    </div>
+  );
+}

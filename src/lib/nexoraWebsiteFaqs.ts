@@ -1,0 +1,392 @@
+import {
+  ENTRY_PLANS,
+  FEATURE_PLAN_ENTITLEMENTS,
+  MARKETPLACE_COMMISSION_MODEL,
+  PENDING_COMMERCIAL_DECISIONS,
+  PRICING_PLANS,
+  SUBSCRIPTION_COMMISSION_BPS,
+  TRIAL_POLICY,
+} from "./nexoraPricing";
+import { NEXORA_PUBLIC_ORIGIN } from "./publicSeo";
+import { nexoraFaqPageSchema, type NexoraFaqEntry } from "./nexoraStructuredData";
+
+export const NEXORA_WEBSITE_FAQ_ROUTE = "/faq";
+
+export const NEXORA_WEBSITE_FAQ_SEO = {
+  title: "NEXORA FAQs | Free Plan, Pricing, Booking & Beauty Business Modules",
+  description:
+    "Answers about NEXORA Free Forever, the 14-day Standard Trial, SalonOS pricing, AI Voice Booking, WhatsApp OTP, salon websites, customer apps and partner programmes.",
+  canonicalPath: NEXORA_WEBSITE_FAQ_ROUTE,
+  themeColor: "#312347",
+} as const;
+
+export interface NexoraWebsiteFaqItem extends NexoraFaqEntry {
+  id: string;
+}
+
+export interface NexoraWebsiteFaqCategory {
+  id: string;
+  title: string;
+  description: string;
+  questions: NexoraWebsiteFaqItem[];
+}
+
+const includedPlans = (featureId: string): string[] =>
+  PRICING_PLANS
+    .filter((plan) => FEATURE_PLAN_ENTITLEMENTS[featureId]?.[plan.id] === "included")
+    .map((plan) => plan.name);
+
+const planNames = (featureId: string): string =>
+  includedPlans(featureId).join(", ") || "No paid plan is currently marked as including this feature";
+
+const directCommissionPercent = SUBSCRIPTION_COMMISSION_BPS / 100;
+const marketplaceCommissionPercent = MARKETPLACE_COMMISSION_MODEL.commissionBps / 100;
+const marketplaceSalonPercent = 100 - marketplaceCommissionPercent;
+const freePlan = ENTRY_PLANS[0];
+const branchTermsPending = PENDING_COMMERCIAL_DECISIONS.some((item) => item.featureId === "branches");
+const branchPlans = planNames("branches");
+const inventoryPlans = planNames("inventory");
+const inventoryReportPlans = planNames("inventory-reports");
+const whatsappApiPlans = planNames("whatsapp-api");
+
+export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
+  {
+    id: "free-forever-trial",
+    title: "Free Forever and Trial",
+    description: "Understand the permanent free option, the time-limited Standard Trial and the separate salon website offer.",
+    questions: [
+      {
+        id: "free-forever",
+        question: "What is NEXORA Free Forever?",
+        answer: "NEXORA Free Forever is a separate ₹" + (freePlan.fixedPricePaise / 100) + " entry option for a salon business profile and marketplace listing. It is not the 14-day Standard Trial and it is not the free salon website offer.",
+      },
+      {
+        id: "free-features",
+        question: "What features are included in Free Forever?",
+        answer: "The current Free Forever offer identifies a basic business profile and marketplace listing. Do not assume that paid SalonOS features, extra booking tools, customer reviews or staff-management tools are included unless they are explicitly shown in the current approved Free plan configuration.",
+      },
+      {
+        id: "free-vs-trial",
+        question: "What is the difference between Free Forever and the 14-Day Standard Trial?",
+        answer: "Free Forever is the ongoing ₹0 entry option. The Standard Trial gives eligible workspaces time-limited Standard access for " + TRIAL_POLICY.days + " days, subject to usage limits. The free salon website is a separate offer again.",
+      },
+      {
+        id: "trial-included",
+        question: "What is included in the 14-Day Standard Trial?",
+        answer: "The trial is configured for " + TRIAL_POLICY.days + " days on the Standard tier. Standard access is subject to the trial's usage limits and the capabilities enabled for the workspace. Check the plan comparison for included features; a trial does not remove provider setup or third-party charges.",
+      },
+      {
+        id: "trial-card",
+        question: "Do I need a credit card to start the trial?",
+        answer: TRIAL_POLICY.requiresCard ? "The current trial configuration requires a payment method. Review the displayed terms before continuing." : "No. The current trial policy is configured without a credit or debit card requirement.",
+      },
+      {
+        id: "trial-auto-charge",
+        question: "Will NEXORA automatically charge me after the trial?",
+        answer: TRIAL_POLICY.autoCharge ? "The current trial configuration allows an automatic paid charge where the displayed terms apply. Read the terms carefully before activating the trial." : "No automatic paid charge is configured for the current 14-day Standard Trial. You can continue with Free Forever or choose a paid plan through the normal plan-selection and payment flow.",
+      },
+      {
+        id: "trial-ends",
+        question: "What happens when my trial ends?",
+        answer: "When the 14-day trial ends, review the plan status shown in your NEXORA workspace. The stated options are to continue with Free Forever or select a paid plan. Do not assume paid access continues after the trial unless the account shows an active paid subscription.",
+      },
+      {
+        id: "trial-free-after",
+        question: "Can I continue with Free Forever after the trial?",
+        answer: "Yes. Free Forever is a separate ongoing option. The account must follow the available plan transition shown in the workspace; starting a trial does not by itself create a paid subscription.",
+      },
+      {
+        id: "website-not-free-plan",
+        question: "Is the free salon website the same as the Free Forever software plan?",
+        answer: "No. The free salon website offer concerns a salon website and its publishing conditions. Free Forever concerns the software entry plan. Previewing a template is not the same as publishing a website, and neither offer should be treated as proof that a custom domain or every SalonOS feature is included.",
+      },
+    ],
+  },
+  {
+    id: "ai-voice-booking",
+    title: "AI Voice Booking",
+    description: "How voice assistance fits into the normal appointment workflow.",
+    questions: [
+      {
+        id: "voice-book",
+        question: "Can customers book appointments using their voice?",
+        answer: "Yes. NEXORA provides an AI Voice Assistant that can help customers through the connected appointment-booking workflow. Customers can also use the normal online booking experience.",
+      },
+      {
+        id: "voice-how",
+        question: "How does AI Voice Booking work?",
+        answer: "The assistant guides the customer through the supported steps and collects the salon, service and appointment details required by the connected workflow. It can check booking options where that connected workflow supports availability checks. Required verification must be completed before a booking can be confirmed.",
+      },
+      {
+        id: "voice-slots",
+        question: "Can the AI assistant check available appointment slots?",
+        answer: "It can check available options where the connected booking workflow provides that information. The assistant must not invent a slot, price, service duration or opening hour. Use the normal booking screen when you need to review the options directly.",
+      },
+      {
+        id: "voice-confirm",
+        question: "When is a booking officially confirmed?",
+        answer: "A booking is confirmed only after the connected booking system successfully creates the appointment and returns its result. A voice conversation, a submitted request or a pending payment is not by itself proof that an appointment has been confirmed.",
+      },
+      {
+        id: "voice-fails",
+        question: "What happens if a booking request fails?",
+        answer: "The assistant should state clearly that the booking was not confirmed and should not invent an alternative slot. The customer can try the normal online booking route or contact the salon using its published contact details.",
+      },
+      {
+        id: "voice-normal",
+        question: "Can customers book without using the AI assistant?",
+        answer: "Yes. Customers can use the normal online booking route through a published salon website or the NEXORA Customer Web App. Voice booking is an additional supported route, not a requirement.",
+      },
+    ],
+  },
+  {
+    id: "whatsapp-otp-security",
+    title: "WhatsApp OTP and Security",
+    description: "Where to enter the code and how to protect it.",
+    questions: [
+      {
+        id: "otp-meaning",
+        question: "What is WhatsApp OTP verification?",
+        answer: "WhatsApp OTP verification is a customer-verification step used in the booking journey where that workflow is enabled. The customer receives a one-time code through the configured official WhatsApp verification flow.",
+      },
+      {
+        id: "otp-where",
+        question: "Where should customers enter their OTP?",
+        answer: "Enter the OTP only in the official NEXORA verification interface shown during the customer journey. Do not enter it into a public chat, a message to a salon employee or an unrelated form.",
+      },
+      {
+        id: "otp-voice",
+        question: "Should customers tell their OTP to the AI assistant?",
+        answer: "No. Never speak or send your OTP to the AI Voice Assistant, a salon employee or another person. Keep the code private and enter it only on the official verification screen.",
+      },
+      {
+        id: "otp-not-received",
+        question: "What happens if an OTP is not received?",
+        answer: "Use only the resend or fallback instructions actually displayed by the official verification screen. Delivery timing, expiry, retry limits and fallback availability depend on the configured workflow and are not stated here. If the screen provides no working option, contact NEXORA support.",
+      },
+      {
+        id: "otp-required",
+        question: "Can a booking be confirmed without successful required verification?",
+        answer: "No. When the booking flow requires OTP verification, the customer must complete that step before the booking can be treated as confirmed. An incomplete verification step must not be represented as a successful booking.",
+      },
+    ],
+  },
+  {
+    id: "salon-website-templates",
+    title: "Salon Website and Templates",
+    description: "Template preview, customisation, publishing and domain conditions.",
+    questions: [
+      {
+        id: "templates-preview",
+        question: "Are all 16 templates available to preview?",
+        answer: "Yes. The public template library presents all 16 NEXORA salon website templates for preview. Visitors can explore the designs before creating an account.",
+      },
+      {
+        id: "templates-categories",
+        question: "How are 16 templates organised across 15 categories?",
+        answer: "The 15 categories are Haircut Studio, Barber Shop, Beauty Parlour, Nail Studio, Unisex Salon, Men’s Hair Studio, Hair Spa & Hair Care, Skin & Aesthetic Clinic, Makeup Studio, Bridal Makeup, Hair Colour Studio, Massage & Wellness, Tattoo & Body Art, Lash & Brow, and Ayurvedic Wellness. Beauty Parlour has two template variants, making 16 templates in total.",
+      },
+      {
+        id: "templates-coding",
+        question: "Do I need coding skills to create my salon website?",
+        answer: "No coding is required for the supported template customisation flow. Choose a template and use the owner workspace's available fields to add your salon information. Review the result before publishing.",
+      },
+      {
+        id: "templates-branding",
+        question: "Can I customise my salon branding?",
+        answer: "The website editor supports salon-specific content such as the business name, branding, services, prices, images and contact information where the relevant fields are available. The exact controls depend on the selected template and editor version.",
+      },
+      {
+        id: "custom-domain",
+        question: "Which plan supports a custom domain?",
+        answer: "Custom-domain eligibility and setup charges must be confirmed against the current approved plan and domain policy before purchase. A free template preview does not mean that a custom domain, DNS setup or domain registration is included. Ask NEXORA to confirm the exact plan and any separate charges in writing.",
+      },
+      {
+        id: "template-publish",
+        question: "Is template preview the same as website publishing?",
+        answer: "No. Preview lets you inspect a design. Customisation changes your salon content. Publishing makes the configured salon website available to visitors. Domain setup and source-code ownership are separate questions and should not be inferred from a preview.",
+      },
+    ],
+  },
+  {
+    id: "salonos-pricing",
+    title: "SalonOS and Pricing",
+    description: "Compare plans, billing labels and plan-dependent features.",
+    questions: [
+      {
+        id: "plan-features",
+        question: "What is included in Lite, Grow, Standard and Premium?",
+        answer: "The four paid tiers are Lite, Grow, Standard and Premium. Their approved feature-by-plan entitlements are shown in the Pricing comparison table. Lite is positioned for independent professionals, Grow for small salons, Standard for connected operations and Premium for established or larger businesses. Do not infer an entitlement merely because a feature exists somewhere in the product.",
+      },
+      {
+        id: "gst",
+        question: "Are prices inclusive of GST?",
+        answer: "The published NEXORA monthly and yearly subscription prices are displayed as GST-inclusive amounts. Check the selected billing interval and the total shown at checkout before authorising payment.",
+      },
+      {
+        id: "monthly-yearly",
+        question: "What is the difference between monthly and yearly billing?",
+        answer: "Monthly billing is charged at the displayed monthly price. Yearly billing is a single annual payment. The monthly equivalent shown for an annual plan is the annual total divided by 12; it is not a monthly instalment.",
+      },
+      {
+        id: "staff-seats",
+        question: "How many staff seats are included in each plan?",
+        answer: "The approved feature matrix describes which plans include staff-management capabilities, but it does not provide a reliable published seat count or say whether the owner uses a seat. Confirm the exact staff limit and owner-seat rule with NEXORA in writing before choosing a plan.",
+      },
+      {
+        id: "inventory-plans",
+        question: "Which plans support inventory management?",
+        answer: "The current approved entitlement matrix marks Inventory Tracking as included in: " + inventoryPlans + ". Review the Pricing comparison for the exact inventory tools available in each tier.",
+      },
+      {
+        id: "whatsapp-api-plans",
+        question: "Which plans support WhatsApp Business API?",
+        answer: "The current approved entitlement matrix marks WhatsApp Business API as included in: " + whatsappApiPlans + ". This is plan eligibility, not a promise that provider setup, message charges or every automation workflow is free.",
+      },
+      {
+        id: "whatsapp-charges",
+        question: "Are WhatsApp provider and message charges included?",
+        answer: "No blanket promise is made that provider onboarding, message templates, Meta charges or message usage are free. WhatsApp Business API access is subject to provider configuration and any applicable provider or message charges. Confirm the complete cost for your use case before setup.",
+      },
+      {
+        id: "direct-commission",
+        question: "Does NEXORA charge commission on direct bookings?",
+        answer: "No. Direct bookings under paid SalonOS subscription plans carry " + directCommissionPercent + "% NEXORA booking commission, subject to the current subscription terms. This is separate from the Marketplace Partner booking model.",
+      },
+      {
+        id: "multiple-branches",
+        question: "Can I manage multiple branches?",
+        answer: "The current entitlement matrix marks Multi-Branch Management in: " + branchPlans + ". The branch entitlement is also listed as a pending commercial clarification, so confirm the exact branch limit, setup and any add-on charges with NEXORA before relying on it.",
+      },
+      {
+        id: "cancel-renew-refund",
+        question: "How do cancellation, renewal and refund terms work?",
+        answer: "Final paid-subscription cancellation, renewal and refund terms are not published in the current public policy set. Ask NEXORA for the applicable written terms before paying. Do not assume a refund, renewal date or cancellation method that is not shown in your account or agreement.",
+      },
+    ],
+  },
+  {
+    id: "customer-web-app-white-label",
+    title: "Customer App and White-Label Apps",
+    description: "The customer booking experience is different from a salon website, owner dashboard and branded Android app.",
+    questions: [
+      {
+        id: "customer-web-app",
+        question: "What is the NEXORA Customer Web App?",
+        answer: "The NEXORA Customer Web App is a customer-facing experience for discovering published salons, viewing salon services and using the available appointment-booking flow. It is separate from the salon owner's management dashboard.",
+      },
+      {
+        id: "customer-discover-book",
+        question: "Can customers discover salons and book appointments?",
+        answer: "Yes. Customers can discover salons that are published and available in the Customer Web App, view their services and submit an appointment through the booking options enabled by the salon. Availability depends on the salon's setup and booking configuration.",
+      },
+      {
+        id: "android-included",
+        question: "Is a branded Android app included in SalonOS?",
+        answer: "A salon-branded Android app is a separate offer. It is not the same thing as the NEXORA Customer Web App and should not be assumed to be included in a SalonOS subscription.",
+      },
+      {
+        id: "web-vs-white-label",
+        question: "What is the difference between the Customer Web App and a white-label Android app?",
+        answer: "The Customer Web App is NEXORA's shared customer-facing web experience. A white-label Android app is a separately scoped branded product for a salon. App ownership, store publishing, licensing, maintenance and support depend on the written offer.",
+      },
+      {
+        id: "custom-app-branding",
+        question: "Can I customise my app branding?",
+        answer: "Branding and customisation are part of the separate app offer. Confirm the exact screens, logo and colour changes, app-store publishing responsibilities, licensing, maintenance and support deliverables with NEXORA in writing before purchasing.",
+      },
+    ],
+  },
+  {
+    id: "business-ecosystem",
+    title: "Business Ecosystem",
+    description: "Explore the B2B Beauty Marketplace, Salon Job Portal and Growth Partner Network as separate modules.",
+    questions: [
+      {
+        id: "b2b-marketplace",
+        question: "What is the NEXORA B2B Beauty Marketplace?",
+        answer: "The NEXORA B2B Beauty Marketplace is a separate business-to-business module for discovering beauty products and business supplies. It is not the same programme as Marketplace Partner appointment bookings or their commission terms.",
+      },
+      {
+        id: "b2b-how",
+        question: "How can a salon use the B2B Marketplace?",
+        answer: "Open the B2B Marketplace and follow the product discovery, enquiry or ordering actions actually displayed for the selected listing. Payment, delivery, returns and dispute conditions can differ by listing and are not promised here unless the marketplace publishes them.",
+      },
+      {
+        id: "job-portal",
+        question: "What is the NEXORA Salon Job Portal?",
+        answer: "The NEXORA Salon Job Portal is a separate module connecting salon employers with beauty and wellness professionals exploring work opportunities. It is not a recruitment guarantee.",
+      },
+      {
+        id: "job-find-talent",
+        question: "Can salon owners find beauty professionals through the Job Portal?",
+        answer: "Salon owners can use the employer options presented by the portal to explore its supported job-listing and candidate-contact workflow. Professionals should use the candidate options shown there to review opportunities and apply. A listing or application does not guarantee a hire or job placement.",
+      },
+      {
+        id: "growth-partner-network",
+        question: "What is the Growth Partner Network?",
+        answer: "The NEXORA Growth Partner Network is a referral and eligible reward programme. Rewards depend on attribution, verified salon status, genuine settled collections and the current programme conditions. It is separate from the B2B Beauty Marketplace and from the Marketplace Partner appointment-booking programme.",
+      },
+      {
+        id: "growth-partner-register",
+        question: "Does a partner earn money just for registering a salon?",
+        answer: "No. Registering a salon alone does not create an earning entitlement. Eligible rewards relate to genuine, verified and settled collections that are correctly attributed to a referred salon, after applicable refunds and reversals.",
+      },
+      {
+        id: "growth-partner-qualify",
+        question: "What are the qualifying conditions for partner rewards?",
+        answer: "The current programme material describes a qualifying salon as verified, KYC-approved and QR-active, with at least ₹1,000 in genuine settled QR collections after refunds and at least ₹100 in cleared NEXORA commission on each of 15 consecutive qualifying days. Claim review and any reward remain subject to the current written programme terms, eligibility checks and approval. Confirm the latest conditions before participating.",
+      },
+      {
+        id: "marketplace-partner-open",
+        question: "Is the Marketplace Partner commission programme open?",
+        answer: MARKETPLACE_COMMISSION_MODEL.enrollmentConfigured
+          ? "Marketplace Partner enrollment is currently shown as available only through its published eligibility and signup flow. Read the current terms before joining."
+          : "No. Marketplace Partner enrollment is currently marked Coming Soon. The planned model is " + marketplaceCommissionPercent + "% NEXORA commission and " + marketplaceSalonPercent + "% salon share on eligible Marketplace Partner bookings, before applicable fees, taxes and adjustments. This does not apply to every salon booking, and it does not mean the separate B2B Beauty Marketplace is closed.",
+      },
+    ],
+  },
+  {
+    id: "payments-privacy-support",
+    title: "Payments, Privacy and Support",
+    description: "Payment status, personal information and ways to contact NEXORA.",
+    questions: [
+      {
+        id: "razorpay-deposits",
+        question: "How do Razorpay advance deposits work?",
+        answer: "An advance deposit may be requested when the salon's booking and payment configuration requires it. Review the amount and payment instructions shown in the official booking checkout. A salon booking deposit is separate from payment for a NEXORA SalonOS subscription.",
+      },
+      {
+        id: "payment-pending",
+        question: "What happens if a payment is pending or fails?",
+        answer: "A pending or failed payment is not a successful payment. Check the status returned by the booking or payment flow and follow the instructions shown there. Do not treat a pending request as a paid appointment or assume a booking is confirmed before the booking system returns a successful result.",
+      },
+      {
+        id: "customer-information",
+        question: "How does NEXORA handle customer information?",
+        answer: "The published Privacy Notice explains the details collected for demo requests and Partner Rewards entries, plus the stated purposes and retention for those records. It does not describe every customer booking and workspace data flow in detail. Read the notice and contact NEXORA support if you need specific information about booking records, access, retention or deletion.",
+      },
+      {
+        id: "contact-support",
+        question: "How can I contact NEXORA support?",
+        answer: "Use the NEXORA Help Centre or the official WhatsApp support link published in the website footer. Do not send passwords, OTPs, payment credentials or other sensitive information through public chat.",
+      },
+      {
+        id: "cancellation-refund-policy",
+        question: "Where can I find cancellation, renewal and refund terms?",
+        answer: "The current website marks paid-subscription cancellation, renewal and refund terms as not yet published. Ask NEXORA for the applicable written policy before purchasing. Do not rely on an assumed refund or cancellation promise.",
+      },
+    ],
+  },
+];
+
+export const NEXORA_WEBSITE_FAQ_ENTRIES: NexoraWebsiteFaqItem[] =
+  NEXORA_WEBSITE_FAQ_CATEGORIES.flatMap((category) => category.questions);
+
+export const NEXORA_WEBSITE_FAQ_COUNT = NEXORA_WEBSITE_FAQ_ENTRIES.length;
+
+export const NEXORA_WEBSITE_FAQ_SCHEMA = nexoraFaqPageSchema(
+  NEXORA_PUBLIC_ORIGIN,
+  NEXORA_WEBSITE_FAQ_ROUTE,
+  NEXORA_WEBSITE_FAQ_ENTRIES,
+);
