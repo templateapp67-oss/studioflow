@@ -36,7 +36,7 @@ export function QrCommissionSection() {
           </div>
           <img
             src="/nexora-partner-desk-qr.webp"
-            alt="A salon customer reviewing a QR payment at the reception desk"
+            alt="" aria-hidden="true"
             width={1000}
             height={563}
             loading="lazy"
