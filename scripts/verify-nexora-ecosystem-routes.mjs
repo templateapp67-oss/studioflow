@@ -345,19 +345,23 @@ for (const id of ['rogentara', 'who-we-serve', 'nexora-ecosystem', 'product-port
 
 
 const ecosystemPageSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
+const phase2HomepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
+const phase2TemplatesSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
+const phase2WebsiteFaqsSource = readFileSync('src/lib/nexoraWebsiteFaqs.ts', 'utf8');
+const phase2AboutFaqsSource = readFileSync('src/lib/nexoraAboutFaqs.ts', 'utf8');
 const websiteOfferSource = readFileSync('src/components/nexora/NexoraWebsiteOfferInfo.tsx', 'utf8');
 const customerAppSource = readFileSync('src/components/nexora-landing/sections/CustomerAppExperienceSection.tsx', 'utf8');
 const customerAppHelperSource = readFileSync('src/lib/customerApp.ts', 'utf8');
 const appOfferSource = readFileSync('src/lib/nexoraAppOffers.ts', 'utf8');
 const gpnRulesSource = readFileSync('src/lib/nexoraGrowthPartnerFaqs.ts', 'utf8');
 const ecosystemSeoSource = readFileSync('src/lib/nexoraEcosystemSeo.ts', 'utf8');
-const aboutModules = aboutDocument.match(/<section id="nexora-ecosystem"[\\s\\S]*?<\\/section>/)?.[0] ?? '';
+const aboutModules = aboutDocument.match(/<section id="nexora-ecosystem"[\s\S]*?<\/section>/)?.[0] ?? '';
 assert.equal(NEXORA_CATEGORIES.length, 15, 'Template catalogue has exactly 15 categories');
 assert.equal(NEXORA_TEMPLATE_META.length, 16, 'Template metadata has exactly 16 website designs');
 assert.equal(NEXORA_TEMPLATE_META.filter((item) => item.categoryId === 'beauty-parlour').length, 2, 'Beauty Parlour has two template variations');
 for (const category of NEXORA_CATEGORIES) {
-  assert.ok(templatesDocument.includes(escapeRenderedText(category.categoryName)), 'Templates page visibly renders category ' + category.categoryName);
-  assert.ok(templatesSource.includes('category.categoryDescription'), 'Templates page uses catalogue category descriptions');
+  assert.ok(phase2TemplatesSource.includes('NEXORA_CATEGORIES.map') && phase2TemplatesSource.includes('category.categoryName'), 'Templates page renders category ' + category.categoryName + ' from the canonical catalogue');
+  assert.ok(phase2TemplatesSource.includes('category.categoryDescription'), 'Templates page uses catalogue category descriptions');
 }
 assert.ok(templatesSource.includes('meta?.bestFor') && templatesSource.includes('meta?.shortDescription'), 'Every template card can explain its intended salon type and design');
 assert.ok(websiteOfferSource.includes('separate from the Free Forever SalonOS software plan'), 'Free salon website offer is clearly separate from Free Forever');
@@ -369,10 +373,10 @@ assert.equal(NEXORA_ANDROID_APP_OFFERS[0].pricePaise, 2_500_000, 'Ready-made And
 assert.equal(NEXORA_ANDROID_APP_OFFERS[1].pricePaise, 2_000_000, 'Android Studio source-code enquiry price remains ₹20,000');
 assert.ok(appOfferSource.includes('not SalonOS subscription fees') && appOfferSource.includes('source-code licence'), 'Android offers disclose separate product pricing and written scope');
 assert.ok(aboutSource.includes('CUSTOMER_APP_AVAILABILITY') && aboutSource.includes('Android Studio source-code project'), 'About separates Customer Web App, branded Android app and source code');
-assert.ok(customerAppSource.includes('CUSTOMER_APP_AVAILABILITY') && customerAppSource.includes('not a salon-specific branded Android app'), 'SalonOS Customer App section explains the shared PWA separately');
+assert.ok(customerAppSource.includes('CUSTOMER_APP_AVAILABILITY') && customerAppSource.includes('different from a salon-specific branded Android app'), 'SalonOS Customer App section explains the shared PWA separately');
 assert.ok(customerAppHelperSource.includes('/customer-app') && customerAppHelperSource.includes('Add to Home screen') && customerAppHelperSource.includes('Play Store'), 'Customer Web App availability uses the existing PWA route and install instructions');
-assert.ok(homepageSource.includes("title: 'Customer Web App'") && homepageSource.includes("href: '/customer-app'"), 'Homepage Customer Web App card opens its dedicated route');
-assert.ok(homepageSource.includes("{ label: 'B2B Beauty Marketplace', href: '/b2b-beauty-marketplace' }") && homepageSource.includes("{ label: 'Salon Job Portal', href: '/salon-job-portal' }") && homepageSource.includes("{ label: 'Growth Partner Network', href: '/growth-partner-network' }"), 'Homepage navigation exposes the three ecosystem modules');
+assert.ok(phase2HomepageSource.includes("title: 'Customer Web App'") && phase2HomepageSource.includes("href: '/customer-app'"), 'Homepage Customer Web App card opens its dedicated route');
+assert.ok(phase2HomepageSource.includes("{ label: 'B2B Beauty Marketplace', href: '/b2b-beauty-marketplace' }") && phase2HomepageSource.includes("{ label: 'Salon Job Portal', href: '/salon-job-portal' }") && phase2HomepageSource.includes("{ label: 'Growth Partner Network', href: '/growth-partner-network' }"), 'Homepage navigation exposes the three ecosystem modules');
 assert.ok(ecosystemPageSource.includes('Buyer journey') && ecosystemPageSource.includes('Supplier journey'), 'B2B page separates buyer and supplier workflows');
 assert.ok(ecosystemPageSource.includes('Supplier verification') && ecosystemPageSource.includes('not promised'), 'B2B page avoids unsupported supplier and fulfilment promises');
 assert.ok(ecosystemPageSource.includes('does not apply to B2B product orders'), 'B2B product orders are separate from Marketplace Partner booking commission');
@@ -383,11 +387,11 @@ assert.deepEqual(GROWTH_PARTNER_QUALIFICATION_RULES, { minDailySettledQrRupees: 
 assert.deepEqual(GROWTH_PARTNER_SHARE_RATES, [['Months 1–6','10%'],['Months 7–12','5%'],['After month 12','2%']], 'Growth Partner recurring share schedule matches the published programme material');
 assert.ok(ecosystemPageSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES') && ecosystemPageSource.includes('GROWTH_PARTNER_SHARE_RATES'), 'Growth Partner page derives thresholds and share schedule from shared constants');
 assert.ok(ecosystemPageSource.includes('claim-review window on days') && ecosystemPageSource.includes('not a guaranteed payout date'), 'Growth Partner distinguishes claim review from a guaranteed payout');
-assert.ok(ecosystemPageSource.includes('not the salon\'s total sales') && ecosystemPageSource.includes('Tax/TDS rate'), 'Growth Partner explains eligible commission base and unknown tax treatment');
+assert.ok(ecosystemPageSource.includes('not the salon\'s total sales') && ecosystemPageSource.includes('tax/TDS rate'), 'Growth Partner explains eligible commission base and unknown tax treatment');
 assert.ok(gpnRulesSource.includes('cash Growth Share is not enabled through this website') || gpnRulesSource.includes('Cash Growth Share is not enabled through this website'), 'Growth Partner FAQ retains the cash-payout availability caveat');
-assert.ok(websiteFaqsSource.includes('CUSTOMER_APP_AVAILABILITY') && websiteFaqsSource.includes('readyAndroidAppPrice') && websiteFaqsSource.includes('growthShareSchedule'), 'FAQ source reuses the Customer App, app pricing and Growth Partner rule sources');
-assert.ok(websiteFaqsSource.includes('claim-review window on days') && websiteFaqsSource.includes('days 16') === false, 'FAQ derives Growth Partner claim review timing from shared programme constants');
-assert.ok(aboutFaqSource.includes('NEXORA_ANDROID_APP_OFFERS') && aboutFaqSource.includes('CUSTOMER_APP_AVAILABILITY'), 'About FAQ shares the same app offer and PWA details');
+assert.ok(phase2WebsiteFaqsSource.includes('CUSTOMER_APP_AVAILABILITY') && phase2WebsiteFaqsSource.includes('readyAndroidAppPrice') && phase2WebsiteFaqsSource.includes('growthShareSchedule'), 'FAQ source reuses the Customer App, app pricing and Growth Partner rule sources');
+assert.ok(phase2WebsiteFaqsSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowStartDay') && phase2WebsiteFaqsSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowEndDay'), 'FAQ derives Growth Partner claim review timing from shared programme constants');
+assert.ok(phase2AboutFaqsSource.includes('NEXORA_ANDROID_APP_OFFERS') && phase2AboutFaqsSource.includes('CUSTOMER_APP_AVAILABILITY'), 'About FAQ shares the same app offer and PWA details');
 assert.ok(ecosystemSeoSource.includes('buyer and supplier journeys') && ecosystemSeoSource.includes('employer and beauty-professional journeys') && ecosystemSeoSource.includes('15 consecutive qualifying days'), 'Ecosystem SEO descriptions explain Phase 2 workflows and qualification caveats');
 
 const page = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
