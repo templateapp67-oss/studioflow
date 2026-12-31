@@ -17,7 +17,7 @@ assert.match(auth, /const customerAppReturn=loginParams\.has\('app'\)/, 'Custome
 assert.match(auth, /const redirectTo = location\.origin \+ \(invitationMode \? `\$\{CUSTOMER_APP_PATH\}\?tab=rewards` : authReturnPath\)/, 'Customer invitation OAuth must return to the dedicated app Rewards tab');
 assert.match(customer, /<CustomerEmailSignIn initialAccountForm=\{accountForm\}/, 'The Customer App modal delegates to its email sign-in component');
 assert.match(emailSignIn, /<AuthPage\b[^>]*\bcompact\b[^>]*\bcustomerMode\b/, 'The delegated account form must use customer-mode authentication');
-assert.match(app, /if\(customerApp\)return <CustomerApp session=\{session\}\/?>/, 'The app=1 OAuth callback must render the Customer App, not the owner website');
+assert.match(app, /if\(customerApp\)return <CustomerRegistrationGuard session=\{session\}><CustomerApp session=\{session\}\/><\/CustomerRegistrationGuard>/, 'The app=1 OAuth callback must render the Customer App, not the owner website');
 assert.match(auth, /const authReturnPath = pricingReturnPath \|\| \(selectedTemplate \? redirectPath : preserveOwnerAuthEntry/, 'Google signup must resume selected pricing/template journeys before preserving a generic auth entry');
 
 assert.match(auth, /studioflow_customer_validate_ref/, 'Customer and owner signup referral codes must be validated');
@@ -26,6 +26,10 @@ const googleSignupEnd = auth.indexOf('const resend = async', googleSignupStart);
 assert.ok(googleSignupStart >= 0 && googleSignupEnd > googleSignupStart, 'Google signup handler boundaries must be found');
 const googleSignupHandler = auth.slice(googleSignupStart, googleSignupEnd);
 assert.match(googleSignupHandler, /clearCustomerReferral\(\)/, 'Customer OAuth signup must clear stale referral attribution');
+assert.match(googleSignupHandler, /signup&&customer&&registrationUiEnabled&&!verifiedGoogleSignupProof/, 'Google customer signup rejects missing WhatsApp proof before OAuth');
+assert.match(auth, /disabled=\{busy\|\|\(customer&&registrationUiEnabled&&!matchingRegistrationProof\(registrationIntent,registrationProof\)\)\}/, 'Google signup control remains disabled until WhatsApp is verified');
+assert.match(app, /completeGoogleWithVerifiedEmail\(emailIntent,intent.registrationProof/, 'Google callback reuses pre-OAuth proof rather than requesting another code');
+
 assert.doesNotMatch(googleSignupHandler, /rememberCustomerReferral\(/, 'Customer OAuth signup must not expose referral code to the early referral bridge');
 assert.match(app, /studioflow_customer_update_details/, 'Google customer signup must save mandatory details through the existing customer RPC');
 assert.match(app, /isNewGoogleAccount\(intent,session\.user\.created_at\)/, 'Existing Google identities must not receive signup profile updates');

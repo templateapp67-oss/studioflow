@@ -26,6 +26,8 @@ import { supabase, captureReferral } from '../lib/supabase';
 import { passwordMinimum, ownerSignupPasswordError } from '../lib/ownerSignupPassword';
 import { PasswordGuidance } from './PasswordGuidance';
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, type OwnerSignupNameIssues } from '../lib/ownerSignupNames';
+import {RegistrationOtpField} from './RegistrationOtpField';
+import {registrationUiEnabled,registrationMetadata,matchingRegistrationProof,type RegistrationProof} from '../lib/customerRegistrationOtp';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 
 const RESEND_DELAY_SECONDS = 60;
@@ -133,6 +135,9 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const [name, setName] = useState(''); const [salon, setSalon] = useState('');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const normalizedEmail = email.trim().toLowerCase();
+  const [registrationProof,setRegistrationProof]=useState<RegistrationProof|null>(null);
+  const phoneRegistration=signup&&customer&&registrationUiEnabled&&!recovery;
+  const registrationIntent=phoneRegistration?{kind:'phone' as const,phone:customerWhatsApp(whatsapp)||''}:{kind:'email' as const,email:normalizedEmail,phone:customerWhatsApp(whatsapp)||''};
   const [confirm, setConfirm] = useState(''); const [visible, setVisible] = useState(false);
   const [ref, setRef] = useState(()=>customer?captureCustomerReferral():captureReferral()); const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
@@ -291,6 +296,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
+    if(phoneRegistration){await signInWithGoogle();return;}
     trackNexoraFunnel('form_submission', {
       form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
       auth_method: 'email',
@@ -336,6 +342,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       }
       if(signup&&customer&&(!whatsapp||!validCustomerWhatsApp(whatsapp)))throw new Error('Enter a valid 10-digit WhatsApp number. +91 is already added.');
       if(signup&&customer&&(!birthDate||!validCustomerBirthDate(birthDate)))throw new Error('Enter a valid date of birth from 1900 through today.');
+      const registrationFields=signup&&customer&&registrationUiEnabled&&!phoneRegistration?registrationMetadata(registrationIntent,registrationProof):{};
       if (signup && normalizedRef) {
         const { data, error } = await supabase.rpc(customer?'studioflow_customer_validate_ref':'studioflow_validate_ref', { p_code: normalizedRef });
         if (error) throw new Error(error.message); if (!data) throw new Error('Referral code is invalid or inactive. Check it or leave it empty.');
@@ -350,7 +357,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if(invitationMode&&signup){const current=await supabase.auth.getSession();if(current.error)throw new Error(current.error.message);if(current.data.session){const out=await supabase.auth.signOut({scope:'local'});if(out.error)throw new Error(out.error.message);}}
       clearGoogleOAuthIntent();
       clearOAuthIntent();
-      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: fullName, ...(ownerSignup ? { salon_name: salonName } : {}), ...roleMetadata(role), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: fullName, ...(ownerSignup ? { salon_name: salonName } : {}), ...roleMetadata(role), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp,...registrationFields}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (signup && customer && /phone number is already associated with an existing customer account/i.test(result.error?.message || '')) {
         closeVerification();
         setEmail('');
@@ -361,7 +368,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'email', error_code: 'customer_phone_already_associated' });
         return;
       }
-      if (signup && (
+      if (signup && !phoneRegistration && (
         result.error?.code === 'user_already_exists' ||
         result.error?.code === 'email_exists' ||
         (!result.error && !result.data.session && result.data.user?.identities?.length === 0)
@@ -376,7 +383,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'email', error_code: 'email_already_registered' });
         return;
       }
-      if (signup && authEmailDeliveryFailure(result.error)) {
+      if (signup && !phoneRegistration && authEmailDeliveryFailure(result.error)) {
         // Auth may have created the unconfirmed user before the email provider
         // failed. Keep the address on screen and offer the signup OTP resend
         // path instead of sending the customer back to a blank registration.
@@ -520,6 +527,8 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           if (out.error) throw new Error(out.error.message);
         }
       }
+      const verifiedGoogleSignupProof=signup&&customer&&registrationUiEnabled?matchingRegistrationProof(registrationIntent,registrationProof):null;
+      if(signup&&customer&&registrationUiEnabled&&!verifiedGoogleSignupProof)throw new Error('Verify your WhatsApp number before continuing with Google.');
       saveGoogleOAuthIntent({
         role: customer ? 'customer' : 'owner',
         mode: signup ? 'signup' : 'signin',
@@ -529,6 +538,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         whatsappNumber: signup && customer ? customerWhatsApp(whatsapp) || '' : '',
         referralCode: signup && customer ? normalizedRef : '',
         welcomeWhatsApp: false,
+        ...(verifiedGoogleSignupProof?{registrationProof:verifiedGoogleSignupProof}:{}),
       });
       const targetPath = invitationMode ? `${CUSTOMER_APP_PATH}?tab=rewards` : authReturnPath;
       saveOAuthIntent({
@@ -716,8 +726,8 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         </>}
         {signup&&customer&&!recovery&&<label className="block">Date of Birth<input data-testid="auth-dob" className="workspace-input" type="date" required autoComplete="bday" min="1900-01-01" max={customerToday()} value={birthDate} onChange={e=>setBirthDate(e.target.value)}/><small>Your date of birth stays private and is not shared with your inviter.</small></label>}
         {signup&&customer&&!recovery&&<label className="block">WhatsApp number<div className="flex items-center gap-2"><span aria-label="India country code" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 font-semibold">+91</span><input data-testid="auth-whatsapp" className="workspace-input flex-1 min-w-0" type="tel" required minLength={10} pattern="[1-9][0-9]{9}" inputMode="numeric" autoComplete="tel-national" placeholder="10-digit WhatsApp number" aria-label="WhatsApp number" maxLength={16} value={whatsapp} onChange={e=>setWhatsapp(whatsappNational(e.target.value))}/></div><small>Your number stays private and is not shared with your inviter.</small></label>}
-        {!recovery && <label className="block">Email<input data-testid="auth-email" className="workspace-input" type="email" autoComplete="email" required value={email} onChange={e => { setEmail(e.target.value); setResetSent(false); setResendAvailableAt(0); setResendSeconds(0); setMessage(''); }} /></label>}
-        {(recovery || mode !== 'forgot') && <div>
+        {!recovery && !phoneRegistration && <label className="block">Email<input data-testid="auth-email" className="workspace-input" type="email" autoComplete="email" required value={email} onChange={e => { setEmail(e.target.value); setResetSent(false); setResendAvailableAt(0); setResendSeconds(0); setMessage(''); }} /></label>}
+        {!phoneRegistration&&(recovery || mode !== 'forgot') && <div>
           <div className="flex items-center justify-between gap-3"><label htmlFor={passwordId}>{recovery ? 'New password' : 'Password'}</label>{!recovery && mode === 'signin' && <button type="button" disabled={busy} className="text-sm font-semibold text-violet-700 underline underline-offset-4 py-2" onClick={() => { setMode('forgot'); setMessage(''); setResetSent(false); }}>Forgot password?</button>}</div>
           <div className="relative"><input data-testid="auth-password" id={passwordId} className="workspace-input" style={{paddingRight:52}} type={visible ? 'text' : 'password'} minLength={signup || recovery ? passwordMinimum : undefined} aria-describedby={signup || recovery ? passwordId + '-guide' + (showOwnerPasswordError ? ' ' + passwordId + '-error' : '') : undefined} aria-invalid={ownerSignup ? showOwnerPasswordError : undefined} autoComplete={signup || recovery ? 'new-password' : 'current-password'} required value={password} onChange={e => setPassword(e.target.value)} /><button type="button" aria-label={visible ? 'Hide password' : 'Show password'} aria-pressed={visible} aria-controls={passwordId} title={visible ? 'Hide password' : 'Show password'} className="absolute right-1 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:text-violet-700 focus-visible:outline-2 focus-visible:outline-violet-600" onClick={() => setVisible(v => !v)}>{visible ? <EyeOff size={20} aria-hidden="true"/> : <Eye size={20} aria-hidden="true"/>}</button></div>
           {(signup || recovery) && <div id={passwordId + '-guide'}><PasswordGuidance passwordLength={passwordLength} /></div>}
@@ -725,16 +735,17 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         </div>}
         {recovery && <div><label htmlFor={confirmId}>Confirm new password</label><div className="relative"><input id={confirmId} className="workspace-input" style={{paddingRight:52}} type={confirmVisible ? 'text' : 'password'} minLength={passwordMinimum} autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)} /><button type="button" aria-label={confirmVisible ? 'Hide confirm password' : 'Show confirm password'} aria-pressed={confirmVisible} aria-controls={confirmId} title={confirmVisible ? 'Hide confirm password' : 'Show confirm password'} className="absolute right-1 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:text-violet-700 focus-visible:outline-2 focus-visible:outline-violet-600" onClick={() => setConfirmVisible(v => !v)}>{confirmVisible ? <EyeOff size={20} aria-hidden="true"/> : <Eye size={20} aria-hidden="true"/>}</button></div></div>}
         {signup && !recovery && (!customer || Boolean(ref.trim())) && <label className="block">Referral code <span className="text-gray-400">(optional)</span><input className="workspace-input" maxLength={32} value={ref} onChange={e => setRef(e.target.value.toUpperCase())} /><small>{customer?'This inviter code stays attached to your account after you sign in.':'Referral attribution is saved after you sign in.'}</small></label>}
-        {signup&&customer&&!recovery&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={welcomeWhatsApp} onChange={e=>setWelcomeWhatsApp(e.target.checked)} className="mt-1"/><span>Request my Nexora welcome message on WhatsApp after email confirmation, with my User ID, login link and referral link. My password will not be sent.</span></label>}
+        {registrationUiEnabled&&signup&&customer&&!recovery&&!otpPending&&<RegistrationOtpField intent={registrationIntent} proof={registrationProof} onProof={setRegistrationProof}/>}
+        {signup&&customer&&!recovery&&!phoneRegistration&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={welcomeWhatsApp} onChange={e=>setWelcomeWhatsApp(e.target.checked)} className="mt-1"/><span>Request my Nexora welcome message on WhatsApp after email confirmation, with my User ID, login link and referral link. My password will not be sent.</span></label>}
       {!recovery && mode !== 'forgot' && signup && <>
-        <button type="button" disabled={busy} onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
+        <button type="button" disabled={busy||(customer&&registrationUiEnabled&&!matchingRegistrationProof(registrationIntent,registrationProof))} onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
           <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.9c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.38 38.05 46.98 31.95 46.98 24.55Z"/><path fill="#FBBC05" d="M10.54 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.98-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
           Continue with Google
         </button>
-        <p className="text-center text-xs text-slate-500 mb-4">or use email</p>
+        {!phoneRegistration&&<p className="text-center text-xs text-slate-500 mb-4">or use email</p>}
       </>}
         {message && <p data-testid="auth-message" role="status" className="text-sm p-3 rounded-lg bg-amber-50 text-amber-900">{message}</p>}
-        <button data-testid="auth-submit" disabled={busy || (mode === 'forgot' && (resetSent || resendSeconds > 0))} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested' : resendSeconds > 0 ? `Try again in ${resendSeconds}s` : 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>
+        {!phoneRegistration&&<button data-testid="auth-submit" disabled={busy || (mode === 'forgot' && (resetSent || resendSeconds > 0))} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested' : resendSeconds > 0 ? `Try again in ${resendSeconds}s` : 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>}
         {!recovery && mode === 'forgot' && !resetSent && resendSeconds > 0 && <p role="status" className="text-center text-sm text-slate-600">Email requests are temporarily limited. You can try again in {resendSeconds} seconds.</p>}
         {!recovery && mode === 'forgot' && resetSent && <div className="text-center text-sm text-slate-600">
           <p className="mb-2">Didn’t receive the email? Check Spam or Promotions, then resend after the timer. Use only the newest reset link.</p>

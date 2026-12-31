@@ -24,6 +24,7 @@ const OPTIONAL_ENV = new Map([
   ['verify-live-seo-http.mjs', ['LIVE_SEO_URL']],
   ['verify-nexora-responsive-browser.mjs', ['BROWSER_TOOLS_ROOT', 'PREVIEW_URL']],
   ['verify-preview-browser-e2e.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
+  ['verify-openwa-registration-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT']],
   ['verify-qa-cross-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-nexora-interaction-responsiveness.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-nexora-subscription-browser-e2e.mjs', ['NEXORA_BROWSER_E2E', 'PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
@@ -47,6 +48,7 @@ const SERIAL_SUITES = new Set([
   'verify-nexora-responsive-browser.mjs',
   'verify-nexora-subscription-browser-e2e.mjs',
   'verify-preview-browser-e2e.mjs',
+  'verify-openwa-registration-browser.mjs',
   'verify-booking-preview-browser.mjs',
   // Phase 03 browser suites: serial so engines do not compete for memory.
   'verify-qa-cross-browser.mjs',
@@ -64,6 +66,7 @@ const REQUIRED_LOCAL_AUDITS = new Set([
   'verify-nexora-interaction-responsiveness.mjs',
   'verify-nexora-responsive-browser.mjs',
   'verify-preview-browser-e2e.mjs',
+  'verify-openwa-registration-browser.mjs',
   'verify-booking-preview-browser.mjs',
   'verify-qa-cross-browser.mjs',
   'verify-provider-webhook-concurrency.mjs',

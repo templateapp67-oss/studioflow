@@ -176,7 +176,8 @@ const validationSource = readFileSync(VALIDATION_PATH, 'utf8');
 // 4a. The widget only renders with a configured site key, and reports tokens.
 assert.match(widgetSource, /VITE_TURNSTILE_SITE_KEY/, 'the widget reads the Vercel build-time site key');
 assert.match(widgetSource, /turnstileConfigured/, 'the widget exposes a configured flag so callers can gate submission');
-assert.match(widgetSource, /if \(!turnstileConfigured\) return null/, 'the widget renders nothing without a site key');
+assert.match(widgetSource, /if \(!siteKey\) return null/, 'the widget renders nothing without the selected site key');
+assert.match(widgetSource, /action === 'nexora-registration' \? REGISTRATION_SITE_KEY : SITE_KEY/, 'only registration selects the dedicated site key; existing lead widgets retain their original key');
 assert.match(widgetSource, /callback: \(token: string\) => callback\.current\(token\)/, 'the widget reports the solved token to the caller');
 assert.match(widgetSource, /challenges\.cloudflare\.com\/turnstile/, 'the widget loads the Cloudflare Turnstile script');
 

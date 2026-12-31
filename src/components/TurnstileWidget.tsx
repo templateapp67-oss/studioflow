@@ -13,20 +13,25 @@ declare global {
 
 const SITE_KEY = (import.meta.env?.VITE_TURNSTILE_SITE_KEY as string | undefined) || '';
 export const turnstileConfigured = SITE_KEY.length > 0;
+// A separate registration widget must not change existing lead/booking CAPTCHA.
+const REGISTRATION_SITE_KEY = (import.meta.env?.VITE_NEXORA_REGISTRATION_TURNSTILE_SITE_KEY as string | undefined) || SITE_KEY;
+export const registrationTurnstileConfigured = REGISTRATION_SITE_KEY.length > 0;
 
-export function TurnstileWidget({ onToken }: { onToken: (token: string) => void }) {
+export function TurnstileWidget({ onToken, action }: { onToken: (token: string) => void; action?: string }) {
+  const siteKey = action === 'nexora-registration' ? REGISTRATION_SITE_KEY : SITE_KEY;
   const ref = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | undefined>(undefined);
   const callback = useRef(onToken);
   callback.current = onToken;
 
   useEffect(() => {
-    if (!turnstileConfigured || !ref.current) return;
+    if (!siteKey || !ref.current) return;
     let cancelled = false;
     const render = () => {
       if (cancelled || !window.turnstile || !ref.current) return;
       widgetId.current = window.turnstile.render(ref.current, {
-        sitekey: SITE_KEY,
+        sitekey: siteKey,
+        ...(action ? { action } : {}),
         callback: (token: string) => callback.current(token),
         'expired-callback': () => callback.current(''),
         'error-callback': () => callback.current(''),
@@ -45,8 +50,8 @@ export function TurnstileWidget({ onToken }: { onToken: (token: string) => void 
     script.addEventListener('load', render);
     document.head.appendChild(script);
     return () => { cancelled = true; script.removeEventListener('load', render); window.removeEventListener('nexora-turnstile-reset', onReset); };
-  }, []);
+  }, [action, siteKey]);
 
-  if (!turnstileConfigured) return null;
+  if (!siteKey) return null;
   return <div ref={ref} className="np-turnstile" aria-label="Human verification" />;
 }
