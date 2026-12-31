@@ -1,5 +1,5 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
-import {TurnstileWidget,turnstileConfigured} from './TurnstileWidget';
+import {TurnstileWidget,registrationTurnstileConfigured} from './TurnstileWidget';
 import {matchingRegistrationProof,registrationBinding,sendRegistrationOtp,validRegistrationIntent,verifyRegistrationOtp,type RegistrationIntent,type RegistrationProof} from '../lib/customerRegistrationOtp';
 
 export function RegistrationOtpField({intent,proof,onProof}:{intent:RegistrationIntent;proof:RegistrationProof|null;onProof:(proof:RegistrationProof|null)=>void}){
@@ -51,11 +51,11 @@ function OtpField({intent,proof,onProof}:{intent:RegistrationIntent;proof:Regist
   if(verified)return <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">WhatsApp number verified ✓</p>;
   return <section className="space-y-2 rounded-xl border border-slate-200 p-3" aria-label="WhatsApp registration verification">
     <p className="text-sm font-semibold">Verify WhatsApp number</p>
-    {!turnstileConfigured&&<p role="alert" className="text-sm text-amber-800">Verification is temporarily unavailable. Please try again later.</p>}
+    {!registrationTurnstileConfigured&&<p role="alert" className="text-sm text-amber-800">Verification is temporarily unavailable. Please try again later.</p>}
     {!resendRemaining&&<>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/><span>I agree to receive a one-time WhatsApp code to verify this new account.</span></label>
       <TurnstileWidget action="nexora-registration" onToken={setToken}/>
-      <button type="button" className="secondary-action w-full justify-center disabled:opacity-60" disabled={busy||!validRegistrationIntent(intent)||!token||!consent||!turnstileConfigured} onClick={()=>void send()}>{busy?'Sending…':challenge?'Request new WhatsApp OTP':'Send WhatsApp OTP'}</button>
+      <button type="button" className="secondary-action w-full justify-center disabled:opacity-60" disabled={busy||!validRegistrationIntent(intent)||!token||!consent||!registrationTurnstileConfigured} onClick={()=>void send()}>{busy?'Sending…':challenge?'Request new WhatsApp OTP':'Send WhatsApp OTP'}</button>
     </>}
     {remaining>0&&<>
       <label htmlFor={id} className="block text-sm">Six-digit WhatsApp OTP<input id={id} className="workspace-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))} disabled={busy}/></label>

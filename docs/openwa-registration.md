@@ -57,8 +57,10 @@ Local repeatable tests (no real messages, no hosted DB writes):
 
 ## Production readiness and rollout (explicit approval required)
 
-The feature is disabled by default in the client, Edge Function and private
-database rollout table. The generic production deployment intentionally
+The owner authorized the protected production release of #410 on 31 December;
+the four canonical migrations remain unapplied until the protected workflow
+completes after independent review. The feature is disabled by default in the
+client, Edge Function and private database rollout table. The generic production deployment intentionally
 excludes the registration Edge Function. Merging alone must not enable it.
 
 Before a separate authorized release:
@@ -73,7 +75,8 @@ Before a separate authorized release:
    Verify health, ready sender, admin denial, unauthenticated OTP denial,
    and consented real send/verify/replay rejection. Capacity must fit the
    expected registration demand; keep the current limits unless reviewed.
-3. Configure the dedicated registration Edge Function in Production:
+3. Use production hostname `https://otp.nexorasalon.online` exclusively for the
+   durable, restricted gateway. Configure the dedicated registration Edge Function in Production:
    - `NEXORA_REGISTRATION_OTP_ENABLED=false` initially
    - `NEXORA_REGISTRATION_ALLOWED_ORIGINS` (exact deployed HTTPS origins)
    - `NEXORA_REGISTRATION_TURNSTILE_SECRET` (matching public site key and
@@ -87,10 +90,15 @@ Before a separate authorized release:
    Deploy the dedicated Edge Function only when authorized.
 4. Verify the production Google OAuth provider and exact callback allowlist
    without changing existing sign-in or exposing Preview credentials.
-   Build the intended client with the matching public Turnstile key and
-   `VITE_NEXORA_REGISTRATION_OTP_ENABLED=true` only as part of a coordinated
-   approved rollout. Verify client/Edge/DB configuration together; never
-   expose a feature-enabled signup while its server or DB is unavailable.
+   For the protected GitHub `production` environment, set the exact production
+   `VITE_SUPABASE_URL` and public `VITE_SUPABASE_ANON_KEY`; use a dedicated
+   `VITE_NEXORA_REGISTRATION_TURNSTILE_SITE_KEY` matching the registration Edge
+   secret, and `NEXORA_REGISTRATION_PRODUCTION_GATEWAY_ORIGIN=https://otp.nexorasalon.online`.
+   Leave `VITE_NEXORA_REGISTRATION_OTP_ENABLED=false` for disabled staging.
+   Only set it true in the coordinated approved rollout. The protected build
+   preflight checks the gateway and paired sender, database RPC and dedicated
+   Edge route with no OTP send; it fails closed for a Preview origin or
+   unavailable production service. No lead/booking Turnstile key is changed.
 5. Establish the private rollout cutoff at the approved activation time,
    preserving pre-cutover users. Enable Edge and database rollout in the
    controlled release window with the client. Confirm new-account OTP first,

@@ -7,7 +7,7 @@ const pwRoot=process.env.PLAYWRIGHT_PACKAGE_ROOT;
 assert.ok(pwRoot,'Set PLAYWRIGHT_PACKAGE_ROOT to an isolated pinned Playwright installation');
 const {chromium}=createRequire(join(pwRoot,'package.json'))('playwright');
 const built=await build({entryPoints:['scripts/verify-openwa-registration-browser.tsx'],bundle:true,platform:'browser',format:'iife',write:false,jsx:'automatic',
-  define:{'import.meta.env':'{"VITE_NEXORA_REGISTRATION_OTP_ENABLED":"true","VITE_TURNSTILE_SITE_KEY":"fixture-site-key"}','process.env.NODE_ENV':'"test"'},
+  define:{'import.meta.env':'{"VITE_NEXORA_REGISTRATION_OTP_ENABLED":"true","VITE_NEXORA_REGISTRATION_TURNSTILE_SITE_KEY":"fixture-registration-site-key"}','process.env.NODE_ENV':'"test"'},
   loader:{'.css':'empty','.png':'dataurl','.jpg':'dataurl','.jpeg':'dataurl','.webp':'dataurl','.svg':'dataurl'}});
 const js=built.outputFiles[0].text;
 const server=createServer((request,response)=>{

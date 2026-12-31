@@ -19,44 +19,48 @@
       "file": "20261230154800_nexora_registration_challenge_store.sql",
       "name": "nexora_registration_challenge_store",
       "purpose": "Add private HMAC-bound WhatsApp registration challenge and reservation state, limits, and one-time proof consumption for the first-time Nexora customer registration flow only. No account activation or public endpoint is enabled.",
-      "reason": "Unapplied candidate in draft PR #410. Requires independent review, integrated registration enforcement, exact-chain preview and consented real-provider acceptance. No owner approval or production apply is recorded.",
+      "reason": "Owner authorized #410 production release on 2026-12-31. Apply the unchanged migration only through the protected production workflow after exact-SHA independent approval, CI and remote dry-run. Registration rollout stays disabled until the dedicated production gateway and all release prerequisites are verified.",
       "sha256": "4aa048386c3daf7fb1d48beb39b69a562bd9d1076646a35585b1b590fa289286",
       "git_blob_sha": "9cad9c019226783b325bb4ab18c03505612fba98",
-      "status": "pending_owner_review",
-      "owner_review": "pending"
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-31"
     },
     {
       "version": "20261230163855",
       "file": "20261230163855_nexora_registration_atomic_activation.sql",
       "name": "nexora_registration_atomic_activation",
       "purpose": "Require one-time verified WhatsApp proof in the first-time Nexora customer Auth or customer-profile activation transaction; preserve legacy and unrelated Auth accounts while rollout is disabled.",
-      "reason": "Unapplied draft #410 migration. No production approval; requires independent review, direct API and browser tests, exact-chain preview, approved dedicated sender and live delivery before activation.",
-      "status": "pending_owner_review",
-      "owner_review": "pending",
+      "reason": "Owner authorized #410 production release on 2026-12-31. Apply the unchanged migration only through the protected production workflow after exact-SHA independent approval, CI and remote dry-run. Registration rollout stays disabled until the dedicated production gateway and all release prerequisites are verified.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
       "sha256": "57f2d27b834933deea4a209b657e56d56ed51f589b2d0ed188caf0b3078b7af5",
-      "git_blob_sha": "98d2fd8f715619e0cd6d326418a6b4d5c54e7d70"
+      "git_blob_sha": "98d2fd8f715619e0cd6d326418a6b4d5c54e7d70",
+      "approved_at": "2026-12-31"
     },
     {
       "version": "20261231062100",
       "file": "20261231062100_nexora_registration_google_preverified.sql",
       "name": "nexora_registration_google_preverified",
       "purpose": "Allow an authenticated Google identity to atomically consume the same pre-OAuth verified email and WhatsApp challenge.",
-      "reason": "Applied only to dedicated isolated StudioFlow Preview for #410; not applied or approved for Production. Independent review and protected release authorization remain required.",
+      "reason": "Owner authorized #410 production release on 2026-12-31. Apply the unchanged migration only through the protected production workflow after exact-SHA independent approval, CI and remote dry-run. Registration rollout stays disabled until the dedicated production gateway and all release prerequisites are verified.",
       "sha256": "bf28b975d19a4a29157cc2194da412ebea9983aa90ee71eecba9c25bc45651b0",
       "git_blob_sha": "e764362c05d8f6aa93d5f9632a844ba5f9b10c11",
-      "status": "pending_owner_review",
-      "owner_review": "pending"
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-31"
     },
     {
       "version": "20261231062454",
       "file": "20261231062454_nexora_registration_google_phone.sql",
       "name": "nexora_registration_google_phone",
       "purpose": "Allow first-time Google signup to consume a verified phone-bound proof, and fail closed if proof is presented after rollout is disabled.",
-      "reason": "Applied only to dedicated isolated StudioFlow Preview for #410; not applied or approved for Production. Independent review and protected release authorization remain required.",
+      "reason": "Owner authorized #410 production release on 2026-12-31. Apply the unchanged migration only through the protected production workflow after exact-SHA independent approval, CI and remote dry-run. Registration rollout stays disabled until the dedicated production gateway and all release prerequisites are verified.",
       "sha256": "935b0311dbb6ffe71bc22c62e948a002196aa1307bd2ca33792639910f308296",
       "git_blob_sha": "7f59319a5ceb35e98162ccfebe09aaea78e7c128",
-      "status": "pending_owner_review",
-      "owner_review": "pending"
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-31"
     }
   ],
   "deferred_owner_review": [

@@ -32,7 +32,7 @@ Object.defineProperty(supabase,'functions',{value:{invoke:async(name:string,{bod
   throw new Error('Unexpected fixture action');
 }}});
 // Test fixture only: no real Turnstile challenge or third-party calls.
-(window as any).turnstile={render(_el:any,opts:any){if(opts.action==='nexora-registration')opts.callback('local-test-human-token');return 'fixture-widget';},reset(){}};
+(window as any).turnstile={render(_el:any,opts:any){if(opts.action==='nexora-registration'){if(opts.sitekey!=='fixture-registration-site-key')throw Error('Wrong registration site key');opts.callback('local-test-human-token');}return 'fixture-widget';},reset(){}};
 const root=createRoot(document.getElementById('root')!);
 if(new URLSearchParams(location.search).has('profile')){
   root.render(<ProfileCompletionGate role="customer" registrationKind="google" initial={{fullName:'Test Customer',dateOfBirth:'1995-01-01',whatsappNumber:'9876543210'}} onSubmit={async(values,proof)=>{
