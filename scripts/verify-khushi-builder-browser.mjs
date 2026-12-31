@@ -326,13 +326,17 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       revision++;
       await page.goto(origin+'/login',{waitUntil:'domcontentloaded'});
       await page.getByRole('heading',{name:'Business overview',exact:true}).waitFor({timeout:30000});
-      await guide.waitFor();
+      // The section wraps a fixed-position character and has zero layout height.
+      // Require the actual interactive character to be visible, not its wrapper.
+      await guide.getByTestId('khushi-launcher').waitFor({state:'visible'});
       assert.equal(await guide.count(),1,'plain login overview has one assistant');
+      assert.equal(await guide.getByTestId('khushi-launcher').count(),1,'exactly one visible character on plain login');
       assert.equal(await page.locator('[data-khushi-builder="true"]').count(),1,'only approved overview navigation boundary');
       assert.equal(await page.locator('[data-khushi-builder="true"]').getByText('Revenue collected',{exact:true}).count(),0,'overview metrics are outside the approved root');
       await page.getByRole('button',{name:'Start website editing · Step 1',exact:true}).click();
       await page.getByRole('heading',{name:'Business details',exact:true}).first().waitFor();
       assert.equal(new URL(page.url()).searchParams.get('module'),'2');
+      await guide.getByTestId('khushi-launcher').waitFor({state:'visible'});
       assert.equal(await guide.count(),1,'the same single assistant is available on Builder module 2');
       await page.goto(origin+'/login?module=1',{waitUntil:'domcontentloaded'});
       await page.getByRole('heading',{name:'Account & login',exact:true}).first().waitFor({timeout:30000});
