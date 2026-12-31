@@ -6,6 +6,8 @@ import pg from 'pg';
 import { discoverSupabaseSessionPoolerUri } from './supabaseProductionConnection.mjs';
 import { validateSupabaseDatabaseTarget } from './supabaseDatabaseTarget.mjs';
 import { supabaseDatabaseTlsOptions } from './supabaseDatabaseTls.mjs';
+import { previewReplayTransaction } from './previewReplayTransaction.mjs';
+import { readFileSync } from 'node:fs';
 
 const TARGET='jocmdjrqdhesvbmrlnko';
 export async function openRegistrationPreviewWriter(env, versions, {
@@ -38,22 +40,18 @@ export async function openRegistrationPreviewWriter(env, versions, {
   try{
     await client.connect();
     await preflight();
+    const lock=await client.query('select pg_try_advisory_lock(410,4179) as locked');
+    assert.equal(lock.rows[0]?.locked,true,'Another Preview replay is running');
   }catch(error){
     await client.end().catch(()=>{});
     throw error;
   }
+  const replay=previewReplayTransaction(client,readFileSync(new URL('../preview-registration-isolation.sql',import.meta.url),'utf8'));
   return {
-    // Both reviewed batches include an explicit transaction. Roll back and
-    // surface any database error; never force a read-only connection writable.
-    async writeBatch(sql){
-      assert.ok(/^\s*(?:--[^\n]*\n\s*)*begin;[\s\S]*commit;\s*$/i.test(sql),'Expected one explicit Preview SQL transaction');
-      await preflight();
-      try{await client.query(sql);}
-      catch(error){
-        await client.query('rollback').catch(()=>{});
-        throw error;
-      }
-    },
+    async initialize(){await preflight();await replay.initialize();},
+    async prerequisite(sql,label){await preflight();await replay.prerequisite(sql,label);},
+    async apply(file,sql,previous){await preflight();await replay.apply(file,sql,previous);},
+    async verify(){await preflight();await replay.verify();},
     close:()=>client.end(),
   };
 }

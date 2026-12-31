@@ -30,6 +30,7 @@ function fixture({state=healthy,history=ledger,failWrite=false,project=ref}={}){
         query:async sql=>{
           if(sql.startsWith('select current_database')){trace.push('write preflight');return {rows:[state]};}
           if(sql.startsWith('select version')){trace.push('ledger');return {rows:history};}
+          if(sql.startsWith('select pg_try_advisory_lock')){trace.push('lock');return {rows:[{locked:true}]};}
           if(sql==='rollback'){trace.push('rollback');return {rows:[]};}
           assert.equal(sql,isolation);trace.push('reviewed isolation transaction');
           if(failWrite)throw Error('simulated SQL error');
@@ -56,15 +57,7 @@ for(const opts of [{state:{...healthy,read_only:'on'}},{state:{...healthy,users:
 const wrong=fixture({project:'zilwgiuiygqqardzutxi'});
 await assert.rejects(openRegistrationPreviewWriter(env,versions,wrong.impl));
 assert.deepEqual(wrong.trace,['discover']);
-const good=fixture();
-const db=await openRegistrationPreviewWriter(env,versions,good.impl);
-await assert.rejects(db.writeBatch('select 1;'));
-await db.writeBatch(isolation);
+const good=fixture();const db=await openRegistrationPreviewWriter(env,versions,good.impl);
 await db.close();
-assert.deepEqual(good.trace,['discover','client','connect','write preflight','ledger','write preflight','ledger','reviewed isolation transaction','close']);
-const failed=fixture({failWrite:true});
-const failingDb=await openRegistrationPreviewWriter(env,versions,failed.impl);
-await assert.rejects(failingDb.writeBatch(isolation),/simulated SQL error/);
-await failingDb.close();
-assert.deepEqual(failed.trace.slice(-3),['reviewed isolation transaction','rollback','close']);
-console.log('PASS: explicit Preview PostgreSQL writer verifies certificate, project, empty Auth and exact ledger; rejects read-only session, wrong target, malformed batch and failed writes.');
+assert.deepEqual(good.trace,['discover','client','connect','write preflight','ledger','lock','close']);
+console.log('PASS: verified Preview writer rejects read-only, wrong project and noncanonical/occupied database; obtains exclusive replay lock.');

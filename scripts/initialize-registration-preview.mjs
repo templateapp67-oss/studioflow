@@ -7,12 +7,12 @@
  * egress blocked before applying any more history.
  */
 import assert from 'node:assert/strict';
-import {readFileSync, readdirSync, mkdirSync, mkdtempSync, copyFileSync, writeFileSync, rmSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {openRegistrationPreviewWriter} from './lib/registrationPreviewWriter.mjs';
+import {preparePreviewMigration} from './lib/previewMigrationStatements.mjs';
 
 const ROOT=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const TARGET='jocmdjrqdhesvbmrlnko';
@@ -68,6 +68,9 @@ const phases=[
 for(const phase of phases) assert.ok(versions.includes(phase.before));
 assert.ok(phases.every((p,i)=>i===0||p.before>phases[i-1].before));
 assert.ok(AUTH_MIGRATIONS.every(v=>versions.includes(v)));
+const sources=new Map(files.filter(f=>f.slice(0,14)>BASELINE).map(f=>[f,readFileSync(join(ROOT,'supabase/migrations',f),'utf8')]));
+for(const [f,sql] of sources)preparePreviewMigration(sql,f);
+for(const phase of phases)preparePreviewMigration(phase.sql.join('\n'),'prerequisite '+phase.before);
 if(process.argv.includes('--plan')){
   console.log('PASS: '+phases.length+' historical prerequisite boundaries, '+versions.length+' exact tracked migrations; real reconciled owner RPC, no stub.');
   process.exit(0);
@@ -102,54 +105,30 @@ function emptyAuth(){
   const rows=query('select count(*)::integer as n from auth.users');
   assert.equal(rows[0]?.n,0,'Preview Auth is not empty');
 }
-const temp=mkdtempSync(join(tmpdir(),'studioflow-preview-replay-'));
 let writer;
 try{
   emptyAuth();
   let got=applied();
   assert.ok(got.includes(BASELINE),'Run only after the known historical baseline prefix is installed');
-  // Explicitly test isolation before any schema replay; failure stops the run.
+  // Supported pg_cron API and transaction-local queue checks, no managed-table
+  // DDL. Each original migration and its true ledger entry commit atomically.
   writer=await openRegistrationPreviewWriter(env,versions);
-  await writer.writeBatch(readFileSync(join(ROOT,'scripts/preview-registration-isolation.sql'),'utf8'));
-  function verifyIsolation(){
-    const rows=query(`select
-      (select count(*)::integer from cron.job where active) active_jobs,
-      (select count(*)::integer from net.http_request_queue) queued_http,
-      (select count(*)::integer from pg_trigger where not tgisinternal and tgenabled<>'D' and ((tgname='studioflow_preview_disable_cron' and tgrelid='cron.job'::regclass) or (tgname='studioflow_preview_block_http' and tgrelid='net.http_request_queue'::regclass))) guards`);
-    assert.equal(rows[0]?.active_jobs,0);
-    assert.equal(rows[0]?.queued_http,0);
-    assert.equal(rows[0]?.guards,2);
-    emptyAuth();
-  }
-  verifyIsolation();
-  const mdir=join(temp,'supabase/migrations');
-  mkdirSync(mdir,{recursive:true});
-  copyFileSync(join(ROOT,'supabase/config.toml'),join(temp,'supabase/config.toml'));
-  function pushPrefix(before){
-    const selected=files.filter(x=>!before||x.slice(0,14)<before);
-    for(const file of selected) copyFileSync(join(ROOT,'supabase/migrations',file),join(mdir,file));
-    // Already-applied files are retained in each increasing prefix; no
-    // remote-only migration, history repair or --include-all exception.
-    if(got.length<selected.length){
-      verifyIsolation();
-      cli(['db','push',remote,'--password',env.SUPABASE_DB_PASSWORD,'--skip-vault','--yes'],{cwd:temp});
-      got=applied();
-      assert.equal(got.length,selected.length,'not all selected canonical migrations applied');
+  await writer.initialize();
+  for(const file of files.slice(got.length)){
+    const v=file.slice(0,14);
+    const phase=phases.find(p=>p.before===v);
+    if(phase){
+      await writer.prerequisite(phase.sql.join('\n'),'prerequisite '+v);
+      console.log('Preview prerequisites installed before '+v);
     }
-    verifyIsolation();
+    const sql=sources.get(file);
+    assert.ok(sql!==undefined,'Unexpected migration outside the plan');
+    await writer.apply(file,sql,got);
+    got=[...got,v];
+    console.log('Applied canonical Preview migration '+v);
   }
-  for(const [i,phase] of phases.entries()){
-    if(got.includes(phase.before)) continue;
-    pushPrefix(phase.before);
-    const sqlFile=join(temp,'phase-'+i+'.sql');
-    // Each batch has its own transaction and the archived definitions are
-    // never registered in the application migration ledger as fake versions.
-    writeFileSync(sqlFile,'begin;\n'+phase.sql.join('\n')+'\ncommit;\n',{mode:0o600});
-    await writer.writeBatch(readFileSync(sqlFile,'utf8'));
-    console.log('Preview prerequisites installed before '+phase.before);
-  }
-  pushPrefix();
-  assert.deepEqual(got,versions);
+  assert.deepEqual(applied(),versions);
+  await writer.verify();
   const result=query(`select
     to_regprocedure('public.nexora_registration_required()') is not null as registration_rpc,
     to_regclass('nexora_registration_private.challenges') is not null as challenges,
@@ -157,10 +136,7 @@ try{
     (select count(*)::integer from nexora_registration_private.rollout where enabled) as enabled,
     position('studioflow_private.normalized_editor_assignment_id' in pg_get_functiondef('public.nexora_save_owner_workspace(jsonb)'::regprocedure))>0 as real_owner_rpc`)[0];
   assert.deepEqual(result,{registration_rpc:true,challenges:true,activations:true,enabled:0,real_owner_rpc:true});
-  verifyIsolation();
-  cli(['db','push','--dry-run',remote,'--password',env.SUPABASE_DB_PASSWORD],{cwd:temp});
-  console.log('PASS: exact Preview migration ledger, real owner function, disabled registration rollout, no active cron or outgoing HTTP.');
-}finally{
-  try{if(writer) await writer.close();}
-  finally{rmSync(temp,{recursive:true,force:true});}
-}
+  emptyAuth();
+  cli(['db','push','--dry-run',remote,'--password',env.SUPABASE_DB_PASSWORD]);
+  console.log('PASS: exact Preview ledger, real owner function, disabled registration rollout, no active cron or outgoing HTTP.');
+}finally{if(writer)await writer.close();}
