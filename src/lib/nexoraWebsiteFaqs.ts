@@ -11,6 +11,9 @@ import {
 import { NEXORA_PUBLIC_ORIGIN } from "./publicSeo";
 import { nexoraFaqPageSchema, type NexoraFaqEntry } from "./nexoraStructuredData";
 import { NEXORA_STAFF_SEAT_LIMITS } from "./nexoraComparisonMatrix";
+import { NEXORA_ANDROID_APP_OFFERS, NEXORA_ANDROID_APP_OFFER_DISCLOSURE } from "./nexoraAppOffers";
+import { CUSTOMER_APP_AVAILABILITY } from "./customerApp";
+import { GROWTH_PARTNER_QUALIFICATION_RULES, GROWTH_PARTNER_SHARE_RATES } from "./nexoraGrowthPartnerFaqs";
 
 export const NEXORA_WEBSITE_FAQ_ROUTE = "/faq";
 
@@ -48,6 +51,10 @@ const marketplaceSalonPercent = 100 - marketplaceCommissionPercent;
 const freePlan = ENTRY_PLANS[0];
 const inventoryPlans = planNames("inventory");
 const whatsappApiPlans = planNames("whatsapp-api");
+const androidAppPrice = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const readyAndroidAppPrice = androidAppPrice.format(NEXORA_ANDROID_APP_OFFERS[0].pricePaise / 100);
+const androidSourceCodePrice = androidAppPrice.format(NEXORA_ANDROID_APP_OFFERS[1].pricePaise / 100);
+const growthShareSchedule = GROWTH_PARTNER_SHARE_RATES.map(([period, rate]) => period + ": " + rate).join(", ");
 
 export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
   {
@@ -196,7 +203,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "templates-preview",
         question: "Are all 16 templates available to preview?",
-        answer: "Yes. The public template library presents all 16 NEXORA salon website templates for preview. Visitors can explore the designs before creating an account.",
+        answer: "Yes. The dedicated Salon Website Templates page presents all 16 NEXORA website templates across 15 categories for free preview. Visitors can open the live demos before creating an account; previewing a design does not publish a salon website.",
       },
       {
         id: "templates-categories",
@@ -221,7 +228,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "template-publish",
         question: "Is template preview the same as website publishing?",
-        answer: "No. Preview lets you inspect a design. Customisation changes your salon content. Publishing makes the configured salon website available to visitors. Domain setup and source-code ownership are separate questions and should not be inferred from a preview.",
+        answer: "No. Preview lets you inspect a live demo; customisation adds your salon name, branding, services, prices, images and contact details in the supported editor; publishing makes your configured website available to visitors under the offer's eligibility and publishing conditions. Template previews are not downloadable source-code packs and do not transfer source-code ownership. Custom-domain connection is listed from Grow onward; domain registration, renewal, DNS and external setup charges are separate.",
       },
     ],
   },
@@ -298,7 +305,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "customer-web-app",
         question: "What is the NEXORA Customer Web App?",
-        answer: "The NEXORA Customer Web App is a customer-facing experience for discovering published salons, viewing salon services and using the available appointment-booking flow. It is separate from the salon owner's management dashboard.",
+        answer: "The NEXORA Customer Web App is a shared customer-facing web experience for discovering published salons, viewing salon services and using each salon's available appointment-booking flow. It is separate from a salon's public branded website and the salon owner's management dashboard. " + CUSTOMER_APP_AVAILABILITY + ". The app is not described as a Play Store download or APK offer.",
       },
       {
         id: "customer-discover-book",
@@ -308,17 +315,17 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "android-included",
         question: "Is a branded Android app included in SalonOS?",
-        answer: "A salon-branded Android app is a separate offer. It is not the same thing as the NEXORA Customer Web App and should not be assumed to be included in a SalonOS subscription.",
+        answer: "A salon-branded Android app is a separate offer and is not included in a SalonOS subscription by default. The current About page lists the ready-made Android app enquiry price as " + readyAndroidAppPrice + "; confirm the deliverables, branding, licensing, app-store deployment, maintenance and support in the written offer.",
       },
       {
         id: "web-vs-white-label",
         question: "What is the difference between the Customer Web App and a white-label Android app?",
-        answer: "The Customer Web App is NEXORA's shared customer-facing web experience. A white-label Android app is a separately scoped branded product for a salon. App ownership, store publishing, licensing, maintenance and support depend on the written offer.",
+        answer: "The Customer Web App is NEXORA's shared web/PWA experience for customers. A white-label Android app is a separately scoped branded product for a salon. The Android Studio source-code enquiry offer is listed separately at " + androidSourceCodePrice + " and is a developer project, not the shared Customer Web App. App ownership, source-code licence, store publishing, maintenance and support depend on the written offer.",
       },
       {
         id: "custom-app-branding",
         question: "Can I customise my app branding?",
-        answer: "Branding and customisation are part of the separate app offer. Confirm the exact screens, logo and colour changes, app-store publishing responsibilities, licensing, maintenance and support deliverables with NEXORA in writing before purchasing.",
+        answer: "Branding and customisation are part of the separate app offer. Discuss the app name, logo, colours, screens, service categories and any additional workflows. " + NEXORA_ANDROID_APP_OFFER_DISCLOSURE,
       },
     ],
   },
@@ -330,6 +337,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       { label: "B2B Beauty Marketplace", href: "/b2b-beauty-marketplace" },
       { label: "Salon Job Portal", href: "/salon-job-portal" },
       { label: "Growth Partner Network", href: "/growth-partner-network" },
+      { label: "Growth Partner reward journey", href: "/growth-partner-rewards#partner-earnings" },
     ],
     questions: [
       {
@@ -365,7 +373,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "growth-partner-qualify",
         question: "What are the qualifying conditions for partner rewards?",
-        answer: "The current programme material describes a qualifying salon as verified, KYC-approved and QR-active, with at least ₹1,000 in genuine settled QR collections after refunds and at least ₹100 in cleared NEXORA commission on each of 15 consecutive qualifying days. Claim review and any reward remain subject to the current written programme terms, eligibility checks and approval. Confirm the latest conditions before participating.",
+        answer: "The published programme material describes a qualifying salon as verified, KYC-approved and QR-active, with at least ₹" + GROWTH_PARTNER_QUALIFICATION_RULES.minDailySettledQrRupees.toLocaleString("en-IN") + " in genuine settled QR collections after refunds and at least ₹" + GROWTH_PARTNER_QUALIFICATION_RULES.minDailyClearedNexoraCommissionRupees + " in cleared NEXORA commission on each of " + GROWTH_PARTNER_QUALIFICATION_RULES.consecutiveQualifyingDays + " consecutive qualifying days. Programme material describes a claim-review window on days " + GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowStartDay + "–" + GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowEndDay + "; that is not a guaranteed payout date. " + GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent + "% activation bonus and Growth Share (" + growthShareSchedule + ") are based on eligible NEXORA commission, not salon sales. The programme material describes a " + GROWTH_PARTNER_QUALIFICATION_RULES.describedPayoutCycleDays + "-day payout cycle; cash Growth Share is not enabled through this website. Tax/TDS and final claims require current written terms and approval.",
       },
       {
         id: "marketplace-partner-open",
