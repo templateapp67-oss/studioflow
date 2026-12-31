@@ -179,7 +179,7 @@ assert.equal(metadataRole({ role: 'reseller' }), null, 'an unknown stored role i
 assert.equal(metadataRole(undefined), null, 'accounts without a role are recognised');
 assert.deepEqual(roleMetadata('owner'), { role: 'owner' });
 
-for (const renderHostname of ['nexora-studioflow-preview.onrender.com', 'studioflow-6mhh.onrender.com']) {
+for (const renderHostname of ['nexora-studioflow-preview.onrender.com', 'studioflow-6mhh.onrender.com', 'signup-preview.nexorasalon.online']) {
   const renderPreviewLocation = {
     hostname: renderHostname,
     origin: `https://${renderHostname}`,
@@ -189,7 +189,9 @@ for (const renderHostname of ['nexora-studioflow-preview.onrender.com', 'studiof
   };
   assert.equal(resolveSiteSlug(renderPreviewLocation), null, 'Render preview root is not parsed as a salon subdomain');
   assert.equal(isStorefrontRootHost(renderPreviewLocation), false, 'Render preview root is not a salon storefront');
-  assert.equal(isPlatformRootHost(renderPreviewLocation), true, 'Render preview root is a platform host so successful sign-in can route to the app');
+  assert.equal(isPlatformRootHost(renderPreviewLocation), true, 'Preview root is a platform host so successful sign-in can route to the app');
+  assert.equal(resolveSiteSlug({...renderPreviewLocation, search: '?customer=1'}), null, 'Google customer callback is not parsed as a salon subdomain');
+  assert.equal(resolveSiteSlug({...renderPreviewLocation, search: '?site=demo-salon'}), 'demo-salon', 'Explicit storefront URLs still work');
 }
 
 assert.equal(roleEntrySearch('', 'customer'), '?role=customer');
