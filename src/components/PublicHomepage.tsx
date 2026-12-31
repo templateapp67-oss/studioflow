@@ -195,7 +195,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 <a href="/pricing#entry-free" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('free_forever_click', { placement: 'homepage_offer_labels' })}>Free Forever</a>
                 <a href="/pricing#entry-trial" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('trial_start_click', { placement: 'homepage_offer_labels' })}>14-Day Standard Trial</a>
               </div>
-              <p className="mt-3 nx-t-small nx-muted">Free Forever is separate from the 14-day Standard Trial and the free salon website offer. The trial does not require a credit card and is not configured to create an automatic paid charge.</p>
+              <p className="mt-3 nx-t-small nx-muted">Free Forever is separate from the one-time 14-day Standard Trial and the free salon website offer. Eligible workspaces get Standard-plan access without a credit card or automatic paid charge.</p>
               <a
                 data-nexora-whatsapp-cta="hero"
                 href={NEXORA_OFFICIAL_WHATSAPP_URL}
