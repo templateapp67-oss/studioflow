@@ -470,6 +470,7 @@ function GrowthPartnerNetworkContent() {
         <a href={NEXORA_GROWTH_PARTNER_NETWORK_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("growth_partner_open", { placement: "growth_partner_page_cta" })} className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">Open Growth Partner Network ↗</a>
         <a href={GROWTH_PARTNER_EARNINGS_PATH} className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d9cce1] px-6 py-3 font-bold text-[#312347]">See milestone rewards and verification</a>
         <a href="/faq#growth-partner-qualify" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d9cce1] px-6 py-3 font-bold text-[#312347]">Read Growth Partner FAQs</a>
+        <a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#d9cce1] px-6 py-3 font-bold text-[#312347]">Contact NEXORA support</a>
       </div>
       <p className="mt-4 text-xs leading-5 text-[#756b7b]">No guaranteed income, qualified salon, reward, cash payout or payout date is promised. Programme terms are updated by the programme owner and the partner's current written offer controls.</p>
     </section>
