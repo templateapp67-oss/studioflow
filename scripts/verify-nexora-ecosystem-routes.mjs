@@ -328,6 +328,12 @@ const templatesDocument = readFileSync('dist/salon-onboarding/index.html', 'utf8
 const homepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
 const templatesSource = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
 const pricingSource = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
+const homepageSchemaSource = readFileSync('src/lib/nexoraHomeSchema.ts', 'utf8');
+const salonLandingContentSource = readFileSync('src/lib/nexoraLandingContent.ts', 'utf8');
+assert.ok(!homepageSchemaSource.includes('NEXORA_TEMPLATE_META'), 'Homepage structured data does not enumerate the template catalogue');
+assert.ok(!homepageSchemaSource.includes("'@type': 'ItemList'"), 'Homepage structured data has no template ItemList');
+assert.ok(salonLandingContentSource.includes("{ label: 'Salon templates', href: '/salon-onboarding#templates', external: true }"), 'SalonOS landing footer opens the dedicated templates page');
+assert.ok(!salonLandingContentSource.includes("{ label: 'Salon templates', href: '/', external: true }"), 'SalonOS landing has no stale homepage template destination');
 assert.ok(pricingSource.includes("{ label: 'Website templates', href: '/salon-onboarding#templates' }"), 'Pricing navigation opens the dedicated templates page');
 assert.ok(!pricingSource.includes('/#nexora-template-library'), 'Pricing has no stale homepage template anchor');
 assert.ok(homepageDocument.includes('/salon-onboarding#templates'), 'Homepage hero links to the dedicated template catalogue');
