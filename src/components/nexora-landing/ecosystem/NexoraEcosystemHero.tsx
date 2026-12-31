@@ -25,7 +25,8 @@ import './nexoraEcosystemHero.css';
 
 const NAV_LINKS = [
   { label: 'About Rogentara', href: '/about' },
-  { label: 'Salon Onboarding', href: '/salon-onboarding' },
+  { label: 'Website Templates', href: '/salon-onboarding#templates' },
+  { label: 'Customer App', href: '/customer-app' },
   { label: 'Salon Growth', href: '/salon-growth' },
   { label: 'Growth Partner Rewards', href: '/growth-partner-rewards' },
   { label: 'B2B Marketplace', href: '/b2b-beauty-marketplace' },
