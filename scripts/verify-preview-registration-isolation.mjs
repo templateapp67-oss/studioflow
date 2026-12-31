@@ -205,8 +205,49 @@ assert.equal((await db.query("select count(*)::int n from pg_class where relname
 assert.equal((await db.query("select has_table_privilege('anon','public.staff_payroll_records','select') anon,has_table_privilege('authenticated','public.staff_payroll_records','update') auth_write")).rows[0].anon,false);
 assert.equal((await db.query("select has_table_privilege('authenticated','public.staff_payroll_records','update') auth_write")).rows[0].auth_write,false);
 await replay.apply(payroll,payrollSource,payrollBefore);
+// #3029: restore catalog-derived private outbox prerequisites without
+// activating the unrecorded external push dispatcher. The actual migration
+// installs owner preference and booking queue logic, not a stub.
+await db.exec(`
+create table public.notification_preferences(owner_id uuid primary key,booking_enabled boolean not null default true);
+alter table public.bookings add column owner_id uuid, add column user_id uuid;
+create table public.growth_partner_reward_claims(id uuid primary key,partner_user_id uuid,status text);
+create table public.growth_partner_commissions(id uuid primary key,partner_user_id uuid,status text);
+alter table public.studioflow_bookings add column slot_revision integer not null default 1;
+`);
+const push='20261204150300_push_pipeline_preference_gate.sql';
+const pushSource=readFileSync('supabase/migrations/'+push,'utf8');
+const pushBefore=[...payrollBefore,'20261203184000'];
+await assert.rejects(replay.apply(push,pushSource,pushBefore),e=>e.code==='3F000'&&/nexora_push_private/.test(e.message));
+const pushPrereq=readFileSync('scripts/preview-push-legacy-prerequisites.sql','utf8');
+await replay.prerequisite(pushPrereq,'prerequisite 20261204150300');
+await replay.prerequisite(pushPrereq,'prerequisite 20261204150300');
+assert.deepEqual((await db.query('select version from supabase_migrations.schema_migrations order by version')).rows.map(r=>r.version),pushBefore);
+assert.deepEqual((await db.query(`select (select relrowsecurity from pg_class where oid='nexora_push_private.outbox'::regclass) rls,
+has_schema_privilege('anon','nexora_push_private','usage') anon_schema,
+has_schema_privilege('authenticated','nexora_push_private','usage') authenticated_schema,
+has_table_privilege('service_role','nexora_push_private.outbox','select') service_read,
+to_regprocedure('nexora_push_private.kick()') is null no_dispatcher,
+nexora_push_private.legacy_booking_state('{"status":"confirmed","advance_paise":2500}'::jsonb) legacy_state`)).rows[0],
+{rls:true,anon_schema:false,authenticated_schema:false,service_read:false,no_dispatcher:true,legacy_state:'pending_payment'});
+await replay.apply(push,pushSource,pushBefore);
+const lifecycle='20261210120100_studioflow_booking_lifecycle_push.sql';
+await replay.apply(lifecycle,readFileSync('supabase/migrations/'+lifecycle,'utf8'),[...pushBefore,'20261204150300']);
+await db.exec('begin');
+try{
+  await db.exec(`insert into auth.users values('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+    insert into public.notification_preferences values('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',false);
+    insert into public.studioflow_bookings(owner_id,customer_id,status) values('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','confirmed');`);
+  assert.deepEqual((await db.query('select kind from nexora_push_private.outbox')).rows,[{kind:'booking_confirmed'}]);
+  await db.exec("update public.notification_preferences set booking_enabled=true; update public.studioflow_bookings set slot_revision=2");
+  assert.deepEqual((await db.query("select kind,nexora_push_private.event_current(o) current from nexora_push_private.outbox o order by event_key")).rows,
+    [{kind:'booking_confirmed',current:false},{kind:'booking_confirmed',current:true},{kind:'booking_created',current:true}]);
+}finally{await db.exec('rollback');}
+await replay.verify();
+assert.equal((await db.query("select count(*)::int n from nexora_push_private.outbox")).rows[0].n,0);
+console.log('PASS: #3029 missing private schema reproduced; real outbox and legacy function restored, actual preference and lifecycle SQL apply with queued owner consent and revision checks; no dispatcher or outbound delivery.');
 const privacyStaff='20261217110000_staff_public_projection_and_owner_payroll.sql';
-await replay.apply(privacyStaff,readFileSync('supabase/migrations/'+privacyStaff,'utf8'),[...payrollBefore,'20261203184000']);
+await replay.apply(privacyStaff,readFileSync('supabase/migrations/'+privacyStaff,'utf8'),[...pushBefore,'20261204150300','20261210120100']);
 assert.deepEqual((await db.query(`select has_column_privilege('anon','public.staff','commission_percent','select') anon_commission,
 has_column_privilege('authenticated','public.staff','base_salary','select') auth_salary,
 has_column_privilege('anon','public.staff','name','select') anon_name,

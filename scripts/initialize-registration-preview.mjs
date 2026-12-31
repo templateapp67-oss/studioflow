@@ -69,6 +69,7 @@ const phases=[
    record('20261202111526','staging_bootstrap_salon_services_status'),
  ]},
  {before:'20261203184000',sql:[readFileSync(join(ROOT,'scripts/preview-payroll-legacy-prerequisites.sql'),'utf8')]},
+ {before:'20261204150300',sql:[readFileSync(join(ROOT,'scripts/preview-push-legacy-prerequisites.sql'),'utf8')]},
 ];
 for(const phase of phases) assert.ok(versions.includes(phase.before));
 assert.ok(phases.every((p,i)=>i===0||p.before>phases[i-1].before));
