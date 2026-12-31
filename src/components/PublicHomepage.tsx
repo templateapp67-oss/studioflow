@@ -48,6 +48,10 @@ const navigation = [
 
 const moreLinks = [
   { label: 'About', href: '/about' },
+  { label: 'Customer Web App', href: '/customer-app' },
+  { label: 'B2B Beauty Marketplace', href: '/b2b-beauty-marketplace' },
+  { label: 'Salon Job Portal', href: '/salon-job-portal' },
+  { label: 'Growth Partner Network', href: '/growth-partner-network' },
   { label: 'FAQs', href: '/faq' },
   { label: 'How It Works', href: '#how-it-works' },
   { label: 'Templates', href: '/salon-onboarding#templates' },
@@ -102,10 +106,10 @@ const platformLinks = [
   },
   {
     icon: Smartphone,
-    title: 'Customer Booking App',
-    description: 'Customers can find published salons, see services and book available slots in the web app. Branded Android apps are offered separately.',
-    href: '/salon-os#customer-app-experience',
-    action: 'See the app and booking flow',
+    title: 'Customer Web App',
+    description: 'A shared customer-facing web app to discover published salons, view services and continue into each salon’s configured booking flow. It is not the salon owner dashboard.',
+    href: '/customer-app',
+    action: 'Open Customer Web App',
     onClick: undefined,
   },
 ];
