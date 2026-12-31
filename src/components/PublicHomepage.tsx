@@ -172,12 +172,12 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   </StarBorderWrap>
                 )}
                 <StarBorderWrap radius={12}>
-                  <a href="/salon-os" onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_nexora', placement: 'homepage_hero', destination: '/salon-os' })} className="nx-home-btn nx-home-btn--secondary">
-                    Explore NEXORA <ArrowRight size={16} aria-hidden="true" />
+                  <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--secondary">
+                    Explore All 16 Templates <ArrowRight size={16} aria-hidden="true" />
                   </a>
                 </StarBorderWrap>
-                <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--quiet">
-                  Explore All 16 Templates <ArrowRight size={16} aria-hidden="true" />
+                <a href="/salon-os" onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_nexora', placement: 'homepage_hero', destination: '/salon-os' })} className="nx-home-btn nx-home-btn--quiet">
+                  Explore NEXORA <ArrowRight size={16} aria-hidden="true" />
                 </a>
               </div>
               <div className="mt-4 flex flex-wrap gap-2" aria-label="NEXORA starting options">
