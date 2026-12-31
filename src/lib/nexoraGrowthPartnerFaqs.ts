@@ -16,6 +16,7 @@ export const GROWTH_PARTNER_QUALIFICATION_RULES = {
   minDailyClearedNexoraCommissionRupees: 100,
   consecutiveQualifyingDays: 15,
   activationBonusPercent: 10,
+  illustrativeExampleNexoraCommissionBps: 1000,
   claimReviewWindowStartDay: 16,
   claimReviewWindowEndDay: 30,
   describedPayoutCycleDays: 7,
