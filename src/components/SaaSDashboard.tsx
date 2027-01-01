@@ -369,7 +369,9 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             {/* KPI Cards */}
             {bookingsLoading
               ? (skeletonBookingsLoading ? <SkeletonGrid count={4} variant="metric" label="Loading dashboard summary metrics" /> : <p className="sr-only" role="status">Loading dashboard summary</p>)
-              : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              : bookingsError
+                ? <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{bookingsError} <button type="button" className="font-semibold underline" onClick={()=>void onRefreshBookings?.()}>Retry bookings</button></p>
+                : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white border border-gray-200 p-5 rounded-2xl shadow-xs">
                 <div className="flex justify-between items-center text-gray-500 mb-2">
                   <span className="text-xs font-bold font-mono-caps">Total Revenue (₹)</span>
