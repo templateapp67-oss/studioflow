@@ -439,7 +439,7 @@ function GrowthPartnerNetworkContent() {
         </article>
         <article className="rounded-xl border border-[#eadfed] bg-[#fbf7fc] p-5">
           <h3 className="font-extrabold text-[#312347]">Programme and enrolment status</h3>
-          <p className="mt-2 text-sm leading-6 text-[#665d6c]">The separate network portal controls current partner onboarding and claim submission. Check its live registration route and the written offer before joining. This information page does not confirm that enrolment is currently open or validate a partner account.</p>
+          <p className="mt-2 text-sm leading-6 text-[#665d6c]">The NEXORA Growth Partner Network portal is a live destination for partner registration and onboarding information. Open the portal to review its current registration route, provide the requested details and follow the verification steps. Portal access does not itself approve an account or create an earning entitlement; the current written offer, referral attribution, salon eligibility and qualifying settled activity still apply.</p>
         </article>
       </div>
 
