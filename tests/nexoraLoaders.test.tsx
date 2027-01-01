@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { act, create } from "react-test-renderer";
+import { CustomerAppointments } from "../src/components/customer/Appointments";
 import {
   SmartSpinner, SmartSkeleton, SmartProgressBar, SmartPulsing, SmartButtonLoader,
   SmartFullScreenLoader, SmartPullToRefresh, SmartInfiniteScroll,
@@ -60,4 +62,91 @@ test("the full skeleton handoff component set renders stable accessible layouts"
     "table skeleton preserves its requested column geometry");
   assert.ok(html.includes('aspect-ratio:280 / 176'),
     "image skeleton reserves its final aspect ratio");
+});
+
+
+test("customer appointments hand off loading, failure, retry, empty and successful states", async () => {
+  const common = {
+    bookings: [] as any[],
+    salons: [] as any[],
+    rebook: () => undefined,
+    pay: () => undefined,
+    signIn: () => undefined,
+    signedIn: true,
+  };
+  const loadingHtml = renderToStaticMarkup(
+    <CustomerAppointments {...common} loading error="" refresh={() => undefined} />,
+  );
+  assert.ok(loadingHtml.includes("Loading your appointments"));
+  assert.ok(loadingHtml.includes('aria-busy="true"'));
+  assert.ok(!loadingHtml.includes("No Upcoming appointments to show"));
+
+  const errorHtml = renderToStaticMarkup(
+    <CustomerAppointments
+      {...common}
+      loading={false}
+      error="Booking service unavailable"
+      refresh={() => undefined}
+    />,
+  );
+  assert.ok(errorHtml.includes("Booking service unavailable"));
+  assert.ok(errorHtml.includes("Retry bookings"));
+  assert.ok(!errorHtml.includes("No Upcoming appointments to show"),
+    "a failed response must not masquerade as an empty booking list");
+
+  const emptyHtml = renderToStaticMarkup(
+    <CustomerAppointments {...common} loading={false} error="" refresh={() => undefined} />,
+  );
+  assert.ok(emptyHtml.includes("No Upcoming appointments to show"),
+    "a successful empty response must preserve the real empty state");
+
+  const booking = {
+    id: "booking-12345678",
+    status: "confirmed",
+    starts_at: "2027-01-03T10:00:00+05:30",
+    hold_expires_at: null,
+    total_amount: 500,
+    paid_amount: 0,
+    remaining_amount: 500,
+    payment_status: "unpaid",
+    payload: {
+      serviceName: "Haircut",
+      servicePrice: 500,
+      date: "2027-01-03",
+      time: "10:00 AM",
+      stylistName: "Riya",
+      clientName: "Customer",
+      paymentStatus: "unpaid",
+    },
+  };
+  const successHtml = renderToStaticMarkup(
+    <CustomerAppointments
+      {...common}
+      bookings={[booking] as any}
+      loading={false}
+      error=""
+      refresh={() => undefined}
+    />,
+  );
+  assert.ok(successHtml.includes("Haircut"),
+    "a resolved booking replaces placeholders with the real appointment content");
+  assert.ok(!successHtml.includes("Loading your appointments"));
+
+  let retries = 0;
+  let renderer: ReturnType<typeof create>;
+  await act(async () => {
+    renderer = create(
+      <CustomerAppointments
+        {...common}
+        loading={false}
+        error="Temporary booking failure"
+        refresh={() => { retries += 1; }}
+      />,
+    );
+  });
+  const retry = renderer!.root.findAllByType("button").find(button => button.props.children === "Retry bookings");
+  assert.ok(retry, "failure state exposes a retry action");
+  await act(async () => { retry!.props.onClick(); });
+  assert.equal(retries, 1, "retry invokes the existing refresh callback without a duplicate fetch");
+  await act(async () => renderer!.unmount());
 });
