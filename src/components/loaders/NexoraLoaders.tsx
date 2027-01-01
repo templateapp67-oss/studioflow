@@ -120,3 +120,158 @@ export function SmartInfiniteScroll({ children, hasMore, loading, onLoadMore, la
     </button>}
   </div>;
 }
+
+/** Shared, layout-preserving skeleton primitives for real asynchronous content. */
+export type SkeletonSize = "sm" | "md" | "lg";
+export type SkeletonGridVariant = "card" | "profile" | "metric";
+
+export function SkeletonRegion({ label = "Loading content", children, className = "" }: {
+  label?: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return <div className={`nx-skeleton-region ${className}`.trim()} role="status" aria-live="polite" aria-busy="true">
+    <span className="sr-only">{label}</span>
+    {children}
+  </div>;
+}
+
+export function SkeletonText({ width = "100%", className = "" }: { width?: string; className?: string }) {
+  return <span aria-hidden="true" className={`nx-skeleton-shape nx-skeleton-text ${className}`.trim()} style={{ width }} />;
+}
+
+export function SkeletonTitle({ width = "58%", className = "" }: { width?: string; className?: string }) {
+  return <span aria-hidden="true" className={`nx-skeleton-shape nx-skeleton-title ${className}`.trim()} style={{ width }} />;
+}
+
+export function SkeletonAvatar({ size = "md", className = "" }: { size?: SkeletonSize; className?: string }) {
+  return <span aria-hidden="true" className={`nx-skeleton-shape nx-skeleton-avatar nx-skeleton-avatar--${size} ${className}`.trim()} />;
+}
+
+export function SkeletonImage({ aspectRatio = "16 / 9", className = "" }: { aspectRatio?: string; className?: string }) {
+  return <span aria-hidden="true" className={`nx-skeleton-shape nx-skeleton-image ${className}`.trim()} style={{ aspectRatio }} />;
+}
+
+export function SkeletonCard({ image = true, className = "", lines = 2 }: {
+  image?: boolean;
+  className?: string;
+  lines?: number;
+}) {
+  const lineCount = Math.max(1, Math.min(5, Math.floor(lines)));
+  return <div aria-hidden="true" className={`nx-skeleton-card ${className}`.trim()}>
+    {image && <SkeletonImage />}
+    <div className="nx-skeleton-card__body">
+      <SkeletonTitle />
+      {Array.from({ length: lineCount }, (_, index) => (
+        <SkeletonText key={index} width={index === lineCount - 1 ? "66%" : index === 1 ? "86%" : "100%"} />
+      ))}
+      <div className="nx-skeleton-card__actions"><SkeletonText width="36%" /><SkeletonText width="28%" /></div>
+    </div>
+  </div>;
+}
+
+export function SkeletonGrid({ count = 6, variant = "card", className = "", label = "Loading items" }: {
+  count?: number;
+  variant?: SkeletonGridVariant;
+  className?: string;
+  label?: string;
+}) {
+  const itemCount = Math.max(1, Math.min(12, Math.floor(count)));
+  return <SkeletonRegion label={label} className={`nx-skeleton-grid nx-skeleton-grid--${variant} ${className}`.trim()}>
+    {Array.from({ length: itemCount }, (_, index) => variant === "profile"
+      ? <SkeletonProfile key={index} compact />
+      : variant === "metric"
+        ? <div key={index} aria-hidden="true" className="nx-skeleton-metric"><SkeletonText width="46%" /><SkeletonTitle width="62%" /><SkeletonText width="72%" /></div>
+        : <SkeletonCard key={index} />)}
+  </SkeletonRegion>;
+}
+
+export function SkeletonProfile({ className = "", compact = false }: { className?: string; compact?: boolean }) {
+  return <div aria-hidden="true" className={`nx-skeleton-profile ${compact ? "nx-skeleton-profile--compact" : ""} ${className}`.trim()}>
+    <SkeletonAvatar size={compact ? "sm" : "lg"} />
+    <div className="nx-skeleton-profile__body">
+      <SkeletonTitle width="54%" />
+      <SkeletonText width="82%" />
+      {!compact && <SkeletonText width="64%" />}
+    </div>
+  </div>;
+}
+
+export function SkeletonTable({ rows = 5, columns = 5, className = "", label = "Loading table" }: {
+  rows?: number;
+  columns?: number;
+  className?: string;
+  label?: string;
+}) {
+  const rowCount = Math.max(1, Math.min(10, Math.floor(rows)));
+  const columnCount = Math.max(1, Math.min(8, Math.floor(columns)));
+  return <SkeletonRegion label={label} className={`nx-skeleton-table-wrap ${className}`.trim()}>
+    <div aria-hidden="true" className="nx-skeleton-table" style={{ "--nx-skeleton-columns": columnCount } as React.CSSProperties}>
+      <div className="nx-skeleton-table__row nx-skeleton-table__row--header">
+        {Array.from({ length: columnCount }, (_, index) => <SkeletonText key={index} width={index === 0 ? "72%" : "58%"} />)}
+      </div>
+      {Array.from({ length: rowCount }, (_, row) => (
+        <div className="nx-skeleton-table__row" key={row}>
+          {Array.from({ length: columnCount }, (_, column) => (
+            <SkeletonText key={column} width={column === 0 ? "84%" : column === columnCount - 1 ? "46%" : "68%"} />
+          ))}
+        </div>
+      ))}
+    </div>
+  </SkeletonRegion>;
+}
+
+export function SkeletonCalendar({ days = 7, rows = 4, className = "", label = "Loading available times" }: {
+  days?: number;
+  rows?: number;
+  className?: string;
+  label?: string;
+}) {
+  const columns = Math.max(3, Math.min(7, Math.floor(days)));
+  const rowCount = Math.max(2, Math.min(6, Math.floor(rows)));
+  return <SkeletonRegion label={label} className={`nx-skeleton-calendar ${className}`.trim()}>
+    <div aria-hidden="true" className="nx-skeleton-calendar__heading">
+      <SkeletonTitle width="36%" />
+      <SkeletonText width="24%" />
+    </div>
+    <div aria-hidden="true" className="nx-skeleton-calendar__days" style={{ "--nx-skeleton-days": columns } as React.CSSProperties}>
+      {Array.from({ length: columns }, (_, index) => <span className="nx-skeleton-shape nx-skeleton-calendar__day" key={index} />)}
+    </div>
+    <div aria-hidden="true" className="nx-skeleton-calendar__slots">
+      {Array.from({ length: rowCount }, (_, row) => (
+        <div className="nx-skeleton-calendar__slot-row" key={row}>
+          <SkeletonText width="14%" />
+          <div>{Array.from({ length: 3 }, (_, index) => <span key={index} className="nx-skeleton-shape nx-skeleton-calendar__slot" />)}</div>
+        </div>
+      ))}
+    </div>
+  </SkeletonRegion>;
+}
+
+export function SkeletonDashboard({ className = "", label = "Loading dashboard" }: { className?: string; label?: string }) {
+  return <SkeletonRegion label={label} className={`nx-skeleton-dashboard ${className}`.trim()}>
+    <div aria-hidden="true" className="nx-skeleton-dashboard__metrics">
+      {Array.from({ length: 4 }, (_, index) => (
+        <div className="nx-skeleton-metric" key={index}>
+          <SkeletonText width="48%" />
+          <SkeletonTitle width={index % 2 ? "58%" : "70%"} />
+          <SkeletonText width="76%" />
+        </div>
+      ))}
+    </div>
+    <div aria-hidden="true" className="nx-skeleton-dashboard__panels">
+      <div className="nx-skeleton-dashboard__chart">
+        <SkeletonTitle width="38%" />
+        <div className="nx-skeleton-dashboard__bars">{[42, 68, 54, 82, 61, 92, 72].map((height, index) => <span className="nx-skeleton-shape" style={{ height: `${height}%` }} key={index} />)}</div>
+      </div>
+      <div className="nx-skeleton-dashboard__side">
+        <SkeletonTitle width="52%" />
+        <SkeletonText width="92%" />
+        <SkeletonText width="78%" />
+        <SkeletonText width="84%" />
+      </div>
+    </div>
+    <SkeletonTable rows={3} columns={4} label="Loading dashboard activity" />
+  </SkeletonRegion>;
+}
+
