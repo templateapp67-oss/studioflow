@@ -22,6 +22,7 @@ import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
 import { trackNexoraFunnel, trackNexoraMarketingEvent } from '../lib/nexoraFunnelTracking';
 import { entryPlanAuthPath } from '../lib/nexoraPricing';
 import { NexoraEcosystemSection } from './nexora/NexoraEcosystemSection';
+import { NexoraAiToolsOverview } from './nexora-landing/NexoraAiToolsOverview';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../lib/customerApp';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME, ROGENTARA_SHORT_DESCRIPTION } from '../lib/companyIdentity';
 import './publicHomepage.css';
@@ -311,6 +312,9 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </section>
 
+        <NexoraAiToolsOverview variant="homepage" />
+        <NexoraEcosystemSection />
+
         {/* 2 · Straight answers — direct, quotable paragraphs for answer engines. */}
         <section id="straight-answers" aria-labelledby="straight-answers-title" className="nx-section nx-surface">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
@@ -444,7 +448,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             </div>
           </div>
         </section>
-        <NexoraEcosystemSection />
       </main>
 
       <footer className="nx-surface-deep nx-on-dark-muted">
