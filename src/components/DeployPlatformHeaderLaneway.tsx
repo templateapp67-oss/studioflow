@@ -462,9 +462,10 @@ const markup = (authenticated: boolean) => String.raw`
         <span class="rail-chip" id="railChip"></span>
         <a href="/salon-os#platform">Platform</a>
         <a href="/salon-onboarding#templates">Templates</a>
-        <a href="/salon-os#platform">Booking &amp; POS</a>
+        <a href="/salon-os#ai-tools">AI Tools</a>
         <a href="/pricing">Pricing</a>
         <a href="/customer-app">Customer App</a>
+        <a href="/growth-partner-rewards">Partner Rewards</a>
       </nav>
       <div class="actions">
         <a class="header-whatsapp" href="https://wa.me/917852877721?text=Hi%2C%20I%20found%20your%20website%20and%20I%27d%20like%20more%20information%20about%20NEXORA%20Salon%20OS." target="_blank" rel="noopener noreferrer" data-nexora-whatsapp-cta="desktop-header" aria-label="Chat with NEXORA on WhatsApp" title="WhatsApp Support">WhatsApp</a>
@@ -475,9 +476,10 @@ const markup = (authenticated: boolean) => String.raw`
       <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" hidden>
         <a href="/salon-os#platform">Platform</a>
         <a href="/salon-onboarding#templates">Templates</a>
-        <a href="/salon-os#platform">Booking &amp; POS</a>
+        <a href="/salon-os#ai-tools">AI Tools</a>
         <a href="/pricing">Pricing</a>
         <a href="/customer-app">Customer App</a>
+        <a href="/growth-partner-rewards">Partner Rewards</a>
         <div class="mobile-menu-actions">
           ${authenticated ? '' : '<a class="mobile-login" href="/login">Login</a>'}
           <a class="mobile-join" href="/login${authenticated ? '' : '?auth=signup'}">${authenticated ? 'Open Workspace' : 'Join Nexora'} <span aria-hidden="true">»</span></a>
@@ -487,9 +489,10 @@ const markup = (authenticated: boolean) => String.raw`
         <nav class="mobile-menu mobile-menu--noscript" aria-label="Mobile navigation">
           <a href="/salon-os#platform">Platform</a>
           <a href="/salon-onboarding#templates">Templates</a>
-          <a href="/salon-os#platform">Booking &amp; POS</a>
+          <a href="/salon-os#ai-tools">AI Tools</a>
           <a href="/pricing">Pricing</a>
           <a href="/customer-app">Customer App</a>
+          <a href="/growth-partner-rewards">Partner Rewards</a>
           <div class="mobile-menu-actions">
             ${authenticated ? '' : '<a class="mobile-login" href="/login">Login</a>'}
             <a class="mobile-join" href="/login${authenticated ? '' : '?auth=signup'}">${authenticated ? 'Open Workspace' : 'Join Nexora'} <span aria-hidden="true">»</span></a>
