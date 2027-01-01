@@ -933,8 +933,8 @@ try {
   const openProbe = await page.evaluate(() => window.__nexoraOpenProbe);
   assert.ok(openProbe.entered !== null && openProbe.opened !== null, 'pointer and open events were observed');
   assert.ok(openProbe.opened - openProbe.entered >= 300, 'pointer hover observes the configured minimum open delay');
-  assert.ok((await hoverPanel.textContent())?.includes('NEXORA Template Library'), 'the card previews the destination link');
-  assert.equal(await hoverPanel.locator('a[href="#nexora-template-library"]').count(), 1, 'the preview action remains an ordinary keyboard-reachable link');
+  assert.ok((await hoverPanel.textContent())?.includes('16 designs across 15 categories'), 'the card previews the destination link');
+  assert.equal(await hoverPanel.locator('a[href="/salon-onboarding#templates"]').count(), 1, 'the preview action remains an ordinary keyboard-reachable link');
   assert.equal(await hoverPanel.evaluate((node) => getComputedStyle(node).transitionDuration), '0s', 'reduced-motion preference disables the card animation');
   assert.equal(await hoverPanel.evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)', 'the light appearance uses the light theme surface');
   await hoverPanel.hover();
@@ -1000,7 +1000,7 @@ try {
     }, { once: true, capture: true });
     window.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowDown') {
-        window.__nexoraArrowFocusInKeyEvent.focused = document.activeElement === document.querySelector('.nx-hover-card__panel a[href="#nexora-template-library"]');
+        window.__nexoraArrowFocusInKeyEvent.focused = document.activeElement === document.querySelector('.nx-hover-card__panel a[href="/salon-onboarding#templates"]');
       }
     }, { once: true });
   });
@@ -1010,16 +1010,16 @@ try {
     assert.equal(arrowFocus.focused, true, 'ArrowDown transfers focus without waiting for a rendering frame');
   }
   await page.waitForFunction(
-    () => document.activeElement === document.querySelector('.nx-hover-card__panel a[href="#nexora-template-library"]'),
+    () => document.activeElement === document.querySelector('.nx-hover-card__panel a[href="/salon-onboarding#templates"]'),
     null,
     { timeout: 1500, polling: 50 },
   );
-  assert.equal(await hoverPanel.locator('a[href="#nexora-template-library"]').evaluate((node) => document.activeElement === node), true, 'ArrowDown moves keyboard focus into interactive preview content');
+  assert.equal(await hoverPanel.locator('a[href="/salon-onboarding#templates"]').evaluate((node) => document.activeElement === node), true, 'ArrowDown moves keyboard focus into interactive preview content');
   // A late browser/layout scroll must not steal keyboard focus. The existing
   // wheel and touch tests below separately prove intentional scroll dismisses.
   await page.waitForTimeout(250);
   await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
-  assert.equal(await hoverPanel.locator('a[href="#nexora-template-library"]').evaluate((node) => document.activeElement === node), true, 'late browser scrolling preserves keyboard focus inside the preview');
+  assert.equal(await hoverPanel.locator('a[href="/salon-onboarding#templates"]').evaluate((node) => document.activeElement === node), true, 'late browser scrolling preserves keyboard focus inside the preview');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
   assert.equal(await hoverTrigger.evaluate((node) => document.activeElement === node), true, 'Escape returns focus to the trigger after focus entered the card');
@@ -1027,7 +1027,7 @@ try {
   // focus after the hidden portal has been positioned again.
   await hoverTrigger.press('ArrowDown');
   await page.waitForFunction(
-    () => document.activeElement === document.querySelector('.nx-hover-card__panel a[href="#nexora-template-library"]'),
+    () => document.activeElement === document.querySelector('.nx-hover-card__panel a[href="/salon-onboarding#templates"]'),
     null,
     { timeout: 1500, polling: 50 },
   );
@@ -1091,7 +1091,7 @@ try {
   await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === false, null, { timeout: 1500, polling: 50 });
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'true', 'mobile navigation button exposes its expanded state at 900px');
   assert.equal(await mobileMenu.getByRole('link', { name: 'Platform' }).getAttribute('href'), '/salon-os#platform');
-  assert.equal(await mobileMenu.getByRole('link', { name: 'Templates' }).getAttribute('href'), '/#nexora-template-library');
+  assert.equal(await mobileMenu.getByRole('link', { name: 'Templates' }).getAttribute('href'), '/salon-onboarding#templates');
   assert.equal(await mobileMenu.getByRole('link', { name: 'Pricing' }).getAttribute('href'), '/pricing');
   await mobileMenu.getByRole('link', { name: 'Platform' }).focus();
   await page.keyboard.press('Escape');
@@ -1173,13 +1173,12 @@ try {
   await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
   assert.equal(await scrollPanel.isVisible(), false, 'scrolling away dismisses the hover card');
 
-  activeRoute = '/#nexora-template-library direct hash entry';
+  activeRoute = '/salon-onboarding#templates direct hash entry';
   await page.goto(new URL('/pricing/', origin).toString(), { waitUntil: 'domcontentloaded' });
-  const hashResponse = await page.goto(new URL('/#nexora-template-library', origin).toString(), { waitUntil: 'domcontentloaded' });
-  assert.equal(hashResponse?.status(), 200, 'a direct homepage section URL remains a public marketing document');
-  await page.waitForFunction(() => document.querySelector('.hd-laneway .rail a[href="/#nexora-template-library"]')?.getAttribute('aria-current') === 'location');
-  assert.equal(await page.locator('.hd-laneway .rail a[href="/#nexora-template-library"]').getAttribute('aria-current'), 'location',
-    'a deep-linked homepage section becomes current in the floating navbar after hydration');
+  const hashResponse = await page.goto(new URL('/salon-onboarding#templates', origin).toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(hashResponse?.status(), 200, 'a direct template section URL remains a public marketing document');
+  await page.locator('#templates').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#templates article').count(), 16);
 
   activeRoute = '/ floating navbar mobile hash navigation';
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1188,13 +1187,9 @@ try {
   const floatingMenu = page.locator('.hd-laneway #mobileMenu');
   await floatingToggle.click();
   await floatingMenu.getByRole('link', { name: 'Templates', exact: true }).click();
-  await page.waitForURL((url) => url.hash === '#nexora-template-library');
-  await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === true);
-  await page.waitForFunction(() => document.activeElement === document.querySelector('.hd-laneway .burger'));
-  assert.ok(await floatingToggle.evaluate((node) => document.activeElement === node),
-    'following a mobile section link closes the floating menu and restores focus');
-  await page.waitForFunction(() => document.querySelector('.hd-laneway .rail a[href="/#nexora-template-library"]')?.getAttribute('aria-current') === 'location',
-    null, { timeout: 3000 });
+  await page.waitForURL(url => url.pathname.replace(/\/$/, '') === '/salon-onboarding' && url.hash === '#templates');
+  await page.locator('#templates').waitFor({ state: 'visible' });
+  assert.equal(await floatingMenu.isVisible(), false, 'navigation leaves the mobile overlay closed');
 
   activeRoute = '/login';
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1385,7 +1380,7 @@ try {
   await summary.focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('.nx-breadcrumbs__collapsed')?.open === true);
-  assert.equal(await disclosure.locator('.nx-breadcrumbs__collapsed-list a').first().getAttribute('href'), '/#nexora-template-library');
+  assert.equal(await disclosure.locator('.nx-breadcrumbs__collapsed-list a').first().getAttribute('href'), '/salon-onboarding#templates');
   assert.equal(await disclosure.locator('.nx-breadcrumbs__collapsed-list a').first().isVisible(), true, 'omitted template ancestor is available through the keyboard-operated disclosure');
 
   const noScriptPage = await browser.newPage({

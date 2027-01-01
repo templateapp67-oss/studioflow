@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { marketplaceSplitLabel } from '../../lib/nexoraPricing';
 import { nexoraPreviewImage, nexoraPreviewImageFallback } from '../../lib/nexoraPreviewImages';
 import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
@@ -217,6 +217,8 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
 
 const PublicTemplateBrowser = lazy(() => import("../nexora/PublicTemplateBrowser"));
 function OnboardingLanding() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [browse, setBrowse] = useState(false);
   return <>
     <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
@@ -269,7 +271,7 @@ function OnboardingLanding() {
 
     <section id="templates" className="mx-auto max-w-7xl px-5 py-16 sm:py-20">
       <div className="flex flex-wrap items-end justify-between gap-5"><div className="max-w-2xl"><p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#805875]">Find your salon look</p><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">A Website Style That Feels Like Your Brand</h2><p className="mt-4 leading-7 text-[#716777]">Explore NEXORA salon website templates for hair salons, barber shops, beauty parlours, nail studios and more. Choose a look that matches your services and your customers.</p></div><a href="#templates" className="font-bold text-[#65466a] hover:underline">Browse all 16 templates ↑</a></div>
-      <button type="button" className="mt-5 min-h-11 rounded-full bg-[#49345e] px-5 font-bold text-white" aria-pressed={browse} onClick={() => setBrowse(!browse)}>{browse ? "Show all demo links" : "Search and filter templates"}</button>
+      <button type="button" className="mt-5 min-h-11 rounded-full bg-[#49345e] px-5 font-bold text-white" disabled={!ready} aria-pressed={browse} onClick={() => setBrowse(!browse)}>{browse ? "Show all demo links" : "Search and filter templates"}</button>
       {browse ? <Suspense fallback={<p role="status">Loading templates…</p>}><PublicTemplateBrowser /></Suspense> : (
       <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {NEXORA_PUBLIC_TEMPLATES.map((template) => {
