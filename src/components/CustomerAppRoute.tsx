@@ -4,6 +4,7 @@ import { customerBookingReturnPath } from '../lib/bookingDeepLink';
 import { CustomerApp } from './CustomerApp';
 import { useAuthSession } from '../lib/useAuthSession';
 import { AuthMfaChallenge } from './AuthMfa';
+import {SkeletonDashboard} from './loaders/NexoraLoaders';
 
 /**
  * The standalone Customer App entry owns its customer auth session. Keeping
@@ -27,8 +28,8 @@ export function CustomerAppRoute() {
 
   if (!ready) {
     return (
-      <main className="grid min-h-screen place-items-center bg-white px-6 text-center text-sm font-semibold text-slate-700" role="status">
-        Opening Nexora…
+      <main className="min-h-screen bg-white px-4 py-8 text-slate-700">
+        <SkeletonDashboard label="Opening Nexora Customer App" />
       </main>
     );
   }
