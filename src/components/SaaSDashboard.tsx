@@ -33,7 +33,7 @@ import { AuraPromotionsAdmin } from './aura/AuraPromotionsAdmin';
 import { NexoraTemplateGallery } from './nexora/NexoraTemplateGallery';
 import { CATEGORY_TEMPLATES } from '../categoryTemplates';
 import { patchOwnerCopy } from '../lib/copyProvenance';
-import {SkeletonGrid, SkeletonTable, SkeletonCalendar} from './loaders/NexoraLoaders';
+import {SkeletonGrid, SkeletonTable, SkeletonCalendar, useSkeletonVisibility} from './loaders/NexoraLoaders';
 
 interface SaaSDashboardProps {
   ownerId?:string;
@@ -79,7 +79,8 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   bookingsError = '',
   setAppointments,
   clients,
-  setClients = (_clients: React.SetStateAction<ClientRecord[]>) => {},
+  setClients = (_clients: React.SetStateAction<ClientRecord[]>) => 
+  const skeletonBookingsLoading=useSkeletonVisibility(bookingsLoading);{},
   loyaltyConfig: externalLoyaltyConfig,
   setLoyaltyConfig: externalSetLoyaltyConfig,
   ownerId='',onNavigateToPreview,initialTab='overview',onTabChange,draftStorageKey,gallery,setGallery,onRefreshBookings,templates,onPreviewTemplate,onCustomizeTemplate,
@@ -367,7 +368,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
           <div className="flex flex-col gap-6">
             {/* KPI Cards */}
             {bookingsLoading
-              ? <SkeletonGrid count={4} variant="metric" label="Loading dashboard summary metrics" />
+              ? (skeletonBookingsLoading ? <SkeletonGrid count={4} variant="metric" label="Loading dashboard summary metrics" /> : <p className="sr-only" role="status">Loading dashboard summary</p>)
               : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white border border-gray-200 p-5 rounded-2xl shadow-xs">
                 <div className="flex justify-between items-center text-gray-500 mb-2">
@@ -413,7 +414,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                 <span className="text-xs text-slate-500 font-mono">Currency: INR (₹)</span>
               </div>
               {bookingsLoading
-                ? <SkeletonTable rows={5} columns={6} label="Loading dashboard appointments" />
+                ? (skeletonBookingsLoading ? <SkeletonTable rows={5} columns={6} label="Loading dashboard appointments" /> : <p className="sr-only" role="status">Loading dashboard appointments</p>)
                 : bookingsError
                   ? <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{bookingsError} <button type="button" className="font-semibold underline" onClick={()=>void onRefreshBookings?.()}>Retry bookings</button></p>
                   : appointments.length===0
@@ -496,7 +497,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
             <h2 className="font-display font-bold text-xl mb-4">Calendar & Appointment Schedule</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {bookingsLoading&&<div className="col-span-full"><SkeletonCalendar days={7} rows={4} label="Loading calendar appointments"/></div>}
+              {bookingsLoading&&<div className="col-span-full">{skeletonBookingsLoading?<SkeletonCalendar days={7} rows={4} label="Loading calendar appointments"/>:<p className="sr-only" role="status">Loading calendar appointments</p>}</div>}
               {bookingsError&&!bookingsLoading&&<p role="alert" className="col-span-full rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{bookingsError} <button type="button" className="font-semibold underline" onClick={()=>void onRefreshBookings?.()}>Retry bookings</button></p>}
               {!bookingsLoading&&!bookingsError&&appointments.length===0&&<p className="text-sm text-gray-500 col-span-full">No appointments yet. Use walk-in booking above for guests at the salon.</p>}
               {appointments.map((apt) => {
