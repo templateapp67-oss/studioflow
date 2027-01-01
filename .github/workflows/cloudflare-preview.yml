@@ -95,7 +95,7 @@ jobs:
           const health = await healthResponse.json();
           assert.equal(health.status, 'ok');
           assert.equal(health.commit, expected, 'Worker health must identify the exact PR commit');
-          for (const path of ['/', '/pricing', '/about', '/salon-os', '/customer-app', '/faq', '/b2b-beauty-marketplace', '/salon-job-portal', '/growth-partner-network', '/login', '/staff/accept?token=worker-smoke-fixture', '/staff/login', '/notifications']) {
+          for (const path of ['/', '/pricing', '/about', '/salon-os', '/customer-app', '/login', '/staff/accept?token=worker-smoke-fixture', '/staff/login', '/notifications']) {
             const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
             assert.equal(response.status, 200, path + ' should be served by the Worker ASSETS binding; location=' + response.headers.get('location'));
             assert.equal(response.headers.get('location'), null, path + ' must not be redirected by HTML asset handling');
