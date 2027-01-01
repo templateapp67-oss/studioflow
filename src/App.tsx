@@ -239,7 +239,7 @@ function Application() {
  // is the customer site), direct `/login` workspace entries and cross-tab auth events stay out.
  const plainOwnerLoginEntry=!slug&&isPlatformRootHost(currentLocation)&&!storefrontRootHost&&!customer&&!customerApp&&!inviteEntry&&!recovery&&!ownerSlug&&!createTemplate&&!entryTemplate&&isPlainOwnerAuthLocation(location.pathname,location.search);
  const pendingGoogleIntent=oauthCallbackReturn?readGoogleOAuthIntent():null;
- const ownerSignInRedirectTarget=session&&plainOwnerLoginEntry&&!pricingRedirectTarget&&pendingGoogleIntent?.role==='owner'&&pendingGoogleIntent?.mode==='signin'?'/':'';
+ const ownerSignInRedirectTarget=!registrationUiEnabled&&session&&plainOwnerLoginEntry&&!pricingRedirectTarget&&pendingGoogleIntent?.role==='owner'&&pendingGoogleIntent?.mode==='signin'?'/':'';
  const [googleOAuthStatus,setGoogleOAuthStatus]=useState<'idle'|'processing'|'incomplete'|'error'>('idle');
  const [googleOAuthMessage,setGoogleOAuthMessage]=useState('');
  const [googleOAuthRetry,setGoogleOAuthRetry]=useState(0);
@@ -269,7 +269,7 @@ function Application() {
   // A Google owner sign-up must finish writing the submitted salon details
   // before a pricing deep link can navigate away and discard its OAuth intent.
   const awaitingGoogleSignupProfile=Boolean(
-   oauthCallbackReturn&&session&&pendingGoogleIntent?.role==='owner'&&pendingGoogleIntent?.mode==='signup'
+   oauthCallbackReturn&&session&&pendingGoogleIntent&&(registrationUiEnabled||(pendingGoogleIntent.role==='owner'&&pendingGoogleIntent.mode==='signup'))
   );
   if(!authReady||oauthIntentPending||!pricingRedirectTarget||awaitingGoogleSignupProfile||googleOAuthStatus==='processing'||googleOAuthStatus==='incomplete'||googleOAuthStatus==='error')return;
   clearGoogleOAuthIntent();
@@ -308,6 +308,15 @@ function Application() {
   let active=true;
   setGoogleOAuthStatus('processing');setGoogleOAuthMessage('');
   void (async()=>{
+   if(registrationUiEnabled&&intent.expectedGoogleEmail&&
+      (session.user.email||'').trim().toLowerCase()!==intent.expectedGoogleEmail){
+     // Google login_hint is not a security constraint: a different identity may
+     // be chosen. Do not use a precheck for one email to enter another workspace.
+     clearGoogleOAuthIntent();clearOAuthIntent();
+     await supabase.auth.signOut({scope:'local'});
+     if(active)location.replace('/login?auth=signin');
+     return;
+   }
    if(registrationUiEnabled&&intent.role==='owner'&&await registrationPending(true)){
     const values=cleanGoogleSignupValues({fullName:intent.fullName||String(session.user.user_metadata?.full_name||session.user.user_metadata?.name||''),salonName:intent.salonName,whatsappNumber:intent.whatsappNumber});
     const emailIntent={kind:'email' as const,email:session.user.email||'',phone:googleSignupWhatsApp(values)};
@@ -402,6 +411,12 @@ function Application() {
    // already records a role keeps it, exactly like password sign-in.
    if(intent.mode==='signin'&&!metadataRole(session.user.user_metadata)){
     try{await supabase.auth.updateUser({data:roleMetadata(intent.role)});}catch{}
+   }
+   if(registrationUiEnabled&&intent.mode==='signin'&&intent.role==='owner'&&plainOwnerLoginEntry&&!pricingRedirectTarget){
+    const state=await readOwnerSiteState(session.user.id);
+    if(!active)return;
+    clearGoogleOAuthIntent();clearOAuthIntent();
+    location.replace(ownerDestination(state));return;
    }
    clearGoogleOAuthIntent();
    if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');}
@@ -498,7 +513,7 @@ function Application() {
  })().catch(e=>{if(active){const issues=ownerSignupNameConflict(e||{});setError(issues.salonName||issues.fullName||e?.message||'Could not load your account');}});return()=>{active=false;};
  },[session?.user?.id,retry,slug,customer,customerApp,recovery,skipReferral,ownerSlug,publicHomeRoute,resumeWorkspaceEntry,oauthIntentPending,pricingRedirectTarget,ownerSignInRedirectTarget,googleOAuthStatus,oauthCallbackReturn,pendingGoogleIntent?.mode,pendingGoogleIntent?.role]);
   if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
- if(oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget)return <Loading text="Continuing to your destination…" />;
+ if(oauthIntentPending||ownerSignInRedirectTarget||(pricingRedirectTarget&&googleOAuthStatus!=='incomplete'&&googleOAuthStatus!=='error'))return <Loading text="Continuing to your destination…" />;
  if(googleOAuthStatus==='incomplete'&&googleProfileGate){
   // The session exists but Google did not carry every mandatory detail back.
   // Finish the same sign-up instead of failing it.

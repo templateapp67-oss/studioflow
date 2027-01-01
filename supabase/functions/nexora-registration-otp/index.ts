@@ -20,6 +20,10 @@ const handler=createRegistrationRequestHandler({
     const {data,error}=await db().auth.getUser(token);
     return error?null:data.user?.id??null;
   },
+  async googleSignInPrecheck(email,source){
+    const {data,error}=await db().rpc('nexora_google_signin_precheck',{p_email:email,p_source:source});
+    return !error&&(data==='signin'||data==='signup'||data==='rate_limited')?data:'unavailable';
+  },
   async eligible(subject,phone){
     const {data,error}=await db().rpc('nexora_registration_intent_eligible',{p_kind:subject.kind,p_value:subject.value,p_phone:phone});
     return !error&&data===true;

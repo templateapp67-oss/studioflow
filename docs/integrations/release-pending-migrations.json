@@ -1,7 +1,18 @@
 {
   "status": "pending_owner_review",
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
-  "migrations": [],
+  "migrations": [
+    {
+      "version": "20270101142259",
+      "file": "20270101142259_nexora_google_signin_precheck.sql",
+      "name": "nexora_google_signin_precheck",
+      "purpose": "Add a private bounded, hashed Google sign-in account routing check; no existing account, OTP or booking records are changed.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "sha256": "0cea5de8b1bcff017e425c13d49b63e5f7c63b98c33170abd5fcf25a4ab29b56",
+      "approved_at": "2027-01-01"
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",

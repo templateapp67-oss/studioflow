@@ -8,8 +8,10 @@ const requests:any[]=[];
 let accepted=false;
 let pending=false;
 let denySend=false;
+let googleStarts=0;
 (globalThis as any).__registrationSupabase={
   functions:{async invoke(name:string,{body}:any){assert.equal(name,'nexora-registration-otp');requests.push(body);
+    if(body.action==='google-signin-check')return {data:{ok:true,next:body.email==='registered@example.test'?'signin':'signup'},error:null};
     if(body.action==='send'&&denySend)return {data:null,error:{}};
     if(body.action==='send')return {data:{ok:true,challengeId:'00000000-0000-4000-8000-000000000001',expiresIn:300},error:null};
     if(body.action==='verify')return body.otp==='123456'?{data:{ok:true,proof:'a'.repeat(64)},error:null}:{data:null,error:{}};
@@ -17,7 +19,7 @@ let denySend=false;
     throw new Error('Unexpected request');
   }},
   rpc:async(name:string)=>{assert.ok(['nexora_registration_pending','nexora_owner_registration_pending'].includes(name));return{data:pending,error:null};},
-  auth:{signOut:async()=>({error:null}),signInWithPassword:async(values:any)=>({data:{session:{user:{id:'phone-user'}},user:{id:'phone-user'}},error:null,values})}
+  auth:{signInWithOAuth:async(values:any)=>{googleStarts++;assert.equal(values.options.queryParams.login_hint,'registered@example.test');return{data:{url:'https://accounts.example.test/fixture'},error:null};},signOut:async()=>({error:null}),signInWithPassword:async(values:any)=>({data:{session:{user:{id:'phone-user'}},user:{id:'phone-user'}},error:null,values})}
 };
 const {RegistrationOtpField}=await import('../src/components/RegistrationOtpField');
 const {ProfileCompletionGate}=await import('../src/components/ProfileCompletionGate');
@@ -180,3 +182,33 @@ await act(async()=>{await button('Verify OTP').props.onClick();});
 await act(async()=>{await submit();});assert.equal(ownerSubmissions,1);assert.equal(requests.at(-1)?.owner,true);assert.equal(requests.at(-1)?.birthDate,undefined);
 await act(async()=>{tree.unmount();});
 console.log('PASS direct owner workspace requires account-bound WhatsApp proof before bootstrap');
+
+
+// Actual AuthPage sign-in routing: prove new Gmail never opens OAuth; existing
+// Gmail starts OAuth only after the human-verified server lookup.
+const {AuthPage}=await import('../src/components/AuthPage');
+(globalThis as any).localStorage={getItem:(k:string)=>stored.get(k)??null,setItem:(k:string,v:string)=>stored.set(k,v),removeItem:(k:string)=>stored.delete(k)};
+(globalThis as any).location=new URL('https://fixture.example.test/login?auth=signin');
+(globalThis as any).window.setTimeout=setTimeout;
+(globalThis as any).window.clearTimeout=clearTimeout;
+for(const customerMode of [true,false]){
+  googleStarts=0;
+  await act(async()=>{tree=create(<AuthPage customerMode={customerMode} initialMode="signin"/>);});
+  assert.equal(tree.root.findByProps({'data-testid':'google-signin-checked'}).props.disabled,true);
+  await act(async()=>{tree.root.findByProps({'data-testid':'auth-email'}).props.onChange({target:{value:'fresh@example.test'}});});
+  await act(async()=>{tree.root.findByProps({'data-testid':'human-fixture'}).props.onClick();});
+  await act(async()=>{await tree.root.findByProps({'data-testid':'google-signin-checked'}).props.onClick();});
+  assert.equal(googleStarts,0);
+  assert.ok(tree.root.findByProps({'aria-label':'WhatsApp registration verification'}));
+  assert.equal(tree.root.findAllByType('button').find((b:any)=>b.children.some((child:any)=>typeof child==='string'&&child.trim()==='Continue with Google')).props.disabled,true);
+  await act(async()=>{tree.unmount();});
+  await act(async()=>{tree=create(<AuthPage customerMode={customerMode} initialMode="signin"/>);});
+  await act(async()=>{tree.root.findByProps({'data-testid':'auth-email'}).props.onChange({target:{value:'registered@example.test'}});});
+  await act(async()=>{tree.root.findByProps({'data-testid':'human-fixture'}).props.onClick();});
+  await act(async()=>{await tree.root.findByProps({'data-testid':'google-signin-checked'}).props.onClick();});
+  assert.equal(googleStarts,1);
+  assert.equal(readGoogleOAuthIntent()?.expectedGoogleEmail,'registered@example.test');
+  assert.equal(readGoogleOAuthIntent()?.mode,'signin');
+  await act(async()=>{tree.unmount();});
+}
+console.log('PASS customer and owner Google sign-in checks email before OAuth; fresh identity goes to OTP signup');

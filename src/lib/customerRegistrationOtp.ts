@@ -34,6 +34,15 @@ async function request(body:Record<string,unknown>){
   }
   return data as Record<string,unknown>;
 }
+// Only a human-verified server lookup can route a Google sign-in attempt.
+// The hint is not authentication and must not authorize a workspace.
+export async function googleSignInPrecheck(email:string,turnstileToken:string):Promise<'signin'|'signup'>{
+  const normalized=email.trim().toLowerCase();
+  if(normalized.length>254||!/^\S+@\S+\.\S+$/.test(normalized)||!turnstileToken)throw new Error('Enter your Gmail and complete human verification.');
+  const {data,error}=await supabase.functions.invoke('nexora-registration-otp',{body:{action:'google-signin-check',email:normalized,turnstileToken}});
+  if(error||data?.ok!==true||(data.next!=='signin'&&data.next!=='signup'))throw new Error('Could not check this account. Refresh verification and try again.');
+  return data.next;
+}
 export async function sendRegistrationOtp(intent:RegistrationIntent,consent:boolean,turnstileToken:string){
   if(!validRegistrationIntent(intent)||!consent||!turnstileToken)throw new Error('Enter valid details, consent and complete human verification.');
   const data=await request({action:'send',...intent,consent,turnstileToken});

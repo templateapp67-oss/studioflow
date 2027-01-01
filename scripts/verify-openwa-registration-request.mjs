@@ -15,7 +15,7 @@ create schema extensions;create extension pgcrypto with schema extensions;
 create schema vault;create table vault.decrypted_secrets(name text primary key,decrypted_secret text);
 insert into vault.decrypted_secrets values('nexora_registration_hmac_key','${'1'.repeat(64)}');
 create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;
-create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz,phone text,phone_confirmed_at timestamptz,is_anonymous boolean default false,raw_user_meta_data jsonb default '{}');
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz,phone text,phone_confirmed_at timestamptz,banned_until timestamptz,is_anonymous boolean default false,raw_user_meta_data jsonb default '{}');
 create table auth.identities(user_id uuid,provider text);
 create table public.profiles(id uuid primary key,phone text,whatsapp_number text);
 create table public.studioflow_accounts(user_id uuid primary key);
@@ -33,6 +33,7 @@ await db.exec(readFileSync('supabase/migrations/20261231062454_nexora_registrati
 await db.exec(readFileSync('supabase/migrations/20261231163655_nexora_preview_owner_registration_and_test_limits.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20270101030445_nexora_preview_owner_google_phone_ambiguity_repair.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20270101031800_nexora_registration_coordinated_role_cutoffs.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20270101142259_nexora_google_signin_precheck.sql','utf8'));
 async function call(name,args){
   const keys=Object.keys(args);
   const text='select public.'+name+'('+keys.map((key,i)=>key+' => $'+(i+1)).join(',')+') as result';
@@ -46,6 +47,7 @@ await db.exec('reset role');
 for(const r of ['anon','authenticated']){
   await db.exec('set role '+r);
   await assert.rejects(eligible('email','fresh@example.test'),/permission denied/);
+  await assert.rejects(call('nexora_google_signin_precheck',{p_email:'fresh@example.test',p_source:'fixture'}),/permission denied/);
   await db.exec('reset role');
 }
 await db.exec("update nexora_registration_private.rollout set enabled=true,new_customer_since=now()-interval '1 day',new_owner_since=now()-interval '1 day'");
@@ -104,7 +106,17 @@ try{
   assert.equal((await req(email,{apikey:'wrong'})).status,403);
   assert.equal((await req({...email,email:'a'.repeat(5000)})).status,400);
   for(const mode of ['fail','wrong-host','wrong-action']){turnMode=mode;assert.equal((await req(email)).status,403);}
-  turnMode='ok';assert.equal((await req({...email,email:'existing@example.test'})).status,503);
+  turnMode='ok';
+  const check=(emailValue,token='synthetic-token')=>req({action:'google-signin-check',email:emailValue,turnstileToken:token});
+  assert.equal((await check('new-google-check@example.test','')).status,400);
+  turnMode='fail';assert.equal((await check('new-google-check@example.test')).status,403);turnMode='ok';
+  assert.deepEqual(await (await check('OLD-GOOGLE@example.test')).json(),{ok:true,next:'signin'});
+  assert.deepEqual(await (await check('new-google-check@example.test')).json(),{ok:true,next:'signup'});
+  for(let attempt=0;attempt<7;attempt++)assert.equal((await check('new-google-check@example.test')).status,200);
+  assert.equal((await check('new-google-check@example.test')).status,429);
+  assert.equal(sends,0,'Google routing check never triggers an OTP');
+  console.log('PASS human-verified Google precheck sends only approved routing hint, rate limit enforced');
+  assert.equal((await req({...email,email:'existing@example.test'})).status,503);
   assert.equal((await req(google)).status,401);
   assert.equal((await req({...google,uid:newUid},{authorization:'Bearer valid-session'})).status,400);
   authMode='old';assert.equal((await req(google,{authorization:'Bearer valid-session'})).status,503);
