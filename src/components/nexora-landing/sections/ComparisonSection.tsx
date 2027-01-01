@@ -28,7 +28,7 @@ export function ComparisonSection({ id = 'comparison', interval }: { id?: string
             </div>
             <div>
               <dt className="font-bold text-[#312347]">AI tools and AI Voice Booking</dt>
-              <dd className="mt-1 text-sm leading-6 text-[#685f70]">The comparison marks AI Offer Creator and AI Poster Creator as limited in Grow and included in Standard/Premium; AI Business Assistant is included in Standard and advanced in Premium. AI Voice Booking has no approved plan-by-plan row, so confirm availability and setup for your workspace.</dd>
+              <dd className="mt-1 text-sm leading-6 text-[#685f70]">The comparison marks AI Offer Creator and AI Poster Creator as limited in Grow and included in Standard/Premium; AI Business Assistant is listed as included in Standard and advanced in Premium; confirm availability and scope of the separate workflow. AI Voice Booking has no approved plan-by-plan row, so confirm availability and setup for your workspace.</dd>
             </div>
             <div>
               <dt className="font-bold text-[#312347]">Multi-branch management</dt>

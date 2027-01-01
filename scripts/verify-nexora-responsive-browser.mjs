@@ -284,8 +284,10 @@ try {
     const menu = page.locator('.hd-laneway #mobileMenu');
     await menuButton.click();
     await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === false);
-    for (const label of ['Platform', 'Templates', 'Booking & POS', 'Pricing', 'Customer App']) {
-      assert.equal(await menu.getByRole('link', { name: label, exact: true }).count(), 1, 'mobile menu contains ' + label);
+    for (const [label, href] of [['Platform','/salon-os#platform'], ['Templates','/salon-onboarding#templates'], ['AI Tools','/salon-os#ai-tools'], ['Pricing','/pricing'], ['Customer App','/customer-app'], ['Partner Rewards','/growth-partner-rewards']]) {
+      const link = menu.getByRole('link', { name: label, exact: true });
+      assert.equal(await link.count(), 1, 'mobile menu contains ' + label);
+      assert.equal(await link.getAttribute('href'), href, 'mobile menu routes ' + label + ' correctly');
     }
     assert.equal(await menu.getByRole('link', { name: 'Login', exact: true }).count(), 1, 'mobile menu has one Login action');
     assert.equal(await menu.getByRole('link', { name: /Join Nexora/ }).count(), 1, 'mobile menu has one Join Nexora action');
@@ -473,7 +475,11 @@ try {
     }
     if (routePath === '/growth-partner-rewards/') {
       const actions = page.locator('.ngr-hero__actions');
-      assert.equal(await actions.locator('.ngr-btn--gold').getAttribute('href'), '/login');
+      const partnerRegistration = actions.locator('.ngr-btn--gold');
+      assert.equal(await partnerRegistration.getAttribute('href'), 'https://nexora-beauty-network.templateapp67.chatgpt.site');
+      assert.equal(await partnerRegistration.getAttribute('target'), '_blank');
+      assert.match(await partnerRegistration.getAttribute('rel') ?? '', /\bnoopener\b/);
+      assert.match(await partnerRegistration.getAttribute('rel') ?? '', /\bnoreferrer\b/);
       assert.ok((await actions.locator('.ngr-btn--gold').textContent())?.includes('Become a Nexora Growth Partner'));
       assert.equal(await actions.getByRole('link', { name: 'Explore Reward Milestones' }).getAttribute('href'), '#reward-journey');
       assert.equal(await actions.getByRole('link', { name: 'How Partner Earnings Work' }).getAttribute('href'), '#partner-earnings');
@@ -1416,15 +1422,16 @@ try {
   });
   assert.equal(noScriptRootMetrics.navPosition, 'fixed', 'no-script homepage keeps its floating navbar fixed');
   assert.equal(noScriptRootMetrics.fallbackDisplay, 'grid', 'no-script homepage exposes the mobile menu fallback');
-  assert.ok(noScriptRootMetrics.linkCount >= 7, 'no-script homepage exposes all five links and two actions');
+  assert.ok(noScriptRootMetrics.linkCount >= 8, 'no-script homepage exposes all six links and two actions');
   assert.ok(noScriptRootMetrics.fallbackScrollWidth <= noScriptRootMetrics.fallbackWidth + 1,
     'no-script mobile menu fits its container');
   assert.ok(noScriptRootMetrics.documentWidth <= noScriptRootMetrics.viewportWidth + 1,
     'no-script homepage has no horizontal overflow');
   const noScriptMobileMenu = noScriptPage.locator('.hd-laneway .mobile-menu--noscript');
-  for (const label of ['Platform', 'Templates', 'Booking & POS', 'Pricing', 'Customer App']) {
-    assert.equal(await noScriptMobileMenu.getByRole('link', { name: label, exact: true }).count(), 1,
-      'no-script homepage keeps ' + label + ' reachable');
+  for (const [label, href] of [['Platform','/salon-os#platform'], ['Templates','/salon-onboarding#templates'], ['AI Tools','/salon-os#ai-tools'], ['Pricing','/pricing'], ['Customer App','/customer-app'], ['Partner Rewards','/growth-partner-rewards']]) {
+    const link = noScriptMobileMenu.getByRole('link', { name: label, exact: true });
+    assert.equal(await link.count(), 1, 'no-script homepage keeps ' + label + ' reachable');
+    assert.equal(await link.getAttribute('href'), href, 'no-script menu routes ' + label + ' correctly');
   }
   assert.equal(await noScriptMobileMenu.getByRole('link', { name: 'Login', exact: true }).count(), 1,
     'no-script homepage keeps Login reachable');

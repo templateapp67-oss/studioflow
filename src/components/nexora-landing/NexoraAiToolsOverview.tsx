@@ -1,5 +1,6 @@
 import { ArrowRight, Bot, ImagePlus, Mic2, Sparkles, WandSparkles } from 'lucide-react';
 import { NEXORA_AI_TOOLS, NEXORA_AI_TOOL_ACCURACY_NOTE } from '../../lib/nexoraAiTools';
+import { NEXORA_PROMO_STUDIO_PATH } from '../../lib/nexoraLandingContent';
 
 const icons = {
   'ai-offer-creator': WandSparkles,
@@ -30,7 +31,7 @@ export function NexoraAiToolsOverview({ variant = 'homepage' }: { variant?: 'hom
             AI tools for salon marketing, business support and customer booking
           </h2>
           <p className={compact ? 'mt-3 nx-t-body nx-body-ink' : 'mt-4 leading-7 text-[#665d6c]'}>
-            Explore the AI capabilities already represented in the NEXORA product and plan comparison. Each tool has a different purpose and plan access; AI Voice Booking is a guided customer flow, not an automatic booking confirmation.
+            Explore existing AI promotion and booking tools and the AI access listed in the NEXORA plan comparison. Each tool has a different purpose and plan access; AI Voice Booking is a guided customer flow, not an automatic booking confirmation.
           </p>
         </div>
 
@@ -79,6 +80,8 @@ export function NexoraAiToolsOverview({ variant = 'homepage' }: { variant?: 'hom
           {NEXORA_AI_TOOL_ACCURACY_NOTE}
         </p>
         <p className={compact ? 'mt-3 nx-t-small nx-body-ink' : 'mt-3 text-sm text-[#665d6c]'}>
+          <a href={NEXORA_PROMO_STUDIO_PATH} className="font-bold underline underline-offset-2">Open Promo Studio (owner sign-in)</a>
+          {' · '}
           <a href="/salon-os#ai-tools" className="font-bold underline underline-offset-2">View AI tools inside SalonOS</a>
           {' · '}
           <a href="/pricing#comparison" className="font-bold underline underline-offset-2">See the plan comparison</a>

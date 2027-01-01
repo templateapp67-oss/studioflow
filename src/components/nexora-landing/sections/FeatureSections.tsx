@@ -106,7 +106,7 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
             <ul className="sl-feature-card__list">
               <li><span>AI Voice Booking</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Voice assistance guides customers to the normal online booking flow. The public voice assistant does not reserve appointments; confirmation comes from the booking system.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">No approved plan-by-plan entitlement row is published for AI Voice Booking; confirm workspace access and setup.</span></li>
               <li><span>AI Offer Creator and AI Poster Creator</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Promotion tools are limited in Grow and included in Standard and Premium according to the public comparison.</span></li>
-              <li><span>AI Business Assistant</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Included in Standard and advanced in Premium according to the public comparison. Actual actions remain subject to the tool's current implementation.</span></li>
+              <li><span>AI Business Assistant</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Included in Standard and advanced in Premium according to the public comparison. A separate business-assistant workflow is not independently verified; confirm availability and scope for your workspace.</span></li>
             </ul>
             <a href="/faq#ai-voice-booking" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">Read AI Voice Booking FAQs</a>
           </article>

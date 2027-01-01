@@ -243,7 +243,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "plan-features",
         question: "What is included in Lite, Grow, Standard and Premium?",
-        answer: "The four paid tiers are Lite, Grow, Standard and Premium. Their approved feature-by-plan entitlements are shown in the Pricing comparison table, including AI Offer Creator and AI Poster Creator (limited in Grow; included in Standard and Premium) and AI Business Assistant (included in Standard; advanced in Premium). AI Voice Booking has no approved plan-by-plan entitlement row; confirm its availability for your workspace. Do not infer access merely because a feature exists somewhere in the product.",
+        answer: "The four paid tiers are Lite, Grow, Standard and Premium. Their approved feature-by-plan entitlements are shown in the Pricing comparison table, including AI Offer Creator and AI Poster Creator (limited in Grow; included in Standard and Premium) and AI Business Assistant (included in Standard; advanced in Premium). A separate AI Business Assistant workflow is not independently verified. AI Voice Booking has no approved plan-by-plan entitlement row; confirm availability and scope for your workspace. Do not infer access merely because a feature is listed in the comparison.",
       },
       {
         id: "gst",
