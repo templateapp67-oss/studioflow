@@ -302,14 +302,10 @@ try {
     if (width === 390) {
       await menuButton.click();
       await menu.getByRole('link', { name: 'Templates', exact: true }).click();
-      await page.waitForURL((url) => url.hash === '#nexora-template-library');
-      await page.waitForFunction(() => {
-        const menu = document.querySelector('.hd-laneway #mobileMenu');
-        const button = document.querySelector('.hd-laneway #burger');
-        return menu?.hidden === true && document.activeElement === button;
-      });
-      assert.ok(await menuButton.evaluate((node) => document.activeElement === node),
-        'following a mobile hash link restores focus to the menu button');
+      await page.waitForURL(url => url.pathname.replace(/\/$/, '') === '/salon-onboarding' && url.hash === '#templates');
+      await page.locator('#templates').waitFor({ state: 'visible' });
+      await page.goBack();
+      await menuButton.waitFor({ state: 'visible' });
     }
     await page.evaluate(() => window.scrollTo(0, 1000));
     await page.waitForTimeout(80);
@@ -318,14 +314,12 @@ try {
   }
 
   await page.setViewportSize({ width: 1440, height: 1000 });
-  // A fragment-only navigation on the existing homepage returns null in Playwright.
-  // Start from a blank document so this verifies a real direct HTTP request and status.
-  await page.goto('about:blank');
-  const directHash = await page.goto(new URL('/#nexora-template-library', origin).toString(), { waitUntil: 'domcontentloaded' });
-  assert.equal(directHash?.status(), 200, 'a direct homepage section URL remains a public marketing document');
-  await page.waitForFunction(() => document.querySelector('.hd-laneway .rail a[href="/#nexora-template-library"]')?.getAttribute('aria-current') === 'location');
-  assert.equal(await page.locator('.hd-laneway .rail a[href="/#nexora-template-library"]').getAttribute('aria-current'), 'location',
-    'a directly linked homepage section becomes current in the floating navbar after hydration');
+  const galleryLink = page.locator('.hd-laneway .rail a[href="/salon-onboarding#templates"]');
+  assert.equal(await galleryLink.isVisible(), true);
+  const directHash = await page.goto(new URL('/salon-onboarding#templates', origin).toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(directHash?.status(), 200, 'the template section URL loads directly');
+  await page.locator('#templates').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#templates article').count(), 16);
 
   const marketingRoutes = [
     '/salon-os/',

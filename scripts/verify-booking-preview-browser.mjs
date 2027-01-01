@@ -244,7 +244,7 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
   page.on('requestfailed', request => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText || 'request failed'}`));
-  const allowedPaths = new Set(['/', '/?app=1', '/customer-app', '/customer-app?site=vijaysalojaipur', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
+  const allowedPaths = new Set(['/', '/salon-onboarding#templates', '/?app=1', '/customer-app', '/customer-app?site=vijaysalojaipur', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
   async function openPreview(path) {
     assert.ok(allowedPaths.has(path), 'only the fixed preview test paths are allowed');
     const target = new URL(path, base);
@@ -254,9 +254,11 @@ try {
     // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
     return page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
   }
-  auditStage = 'template library homepage';
+  auditStage = 'template library';
   const homepage = await openPreview('/');
   assert.equal(homepage?.status(), 200, 'homepage loads');
+  assert.equal((await openPreview('/salon-onboarding#templates'))?.status(), 200);
+  await page.getByRole('button', { name: 'Search and filter templates' }).click();
   await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
   const ids = await page.locator('article[data-template-id]').evaluateAll(nodes => nodes.map(node => node.dataset.templateId));
   assert.deepEqual([...ids].sort(), expectedIds, 'all 16 known template cards are tested');

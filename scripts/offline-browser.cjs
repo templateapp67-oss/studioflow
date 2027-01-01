@@ -8,7 +8,7 @@ const local = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
 // otherwise tunnel external requests without an external TCP peer.
 if (typeof globalThis.fetch === 'function') {
   const originalFetch = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = function (input, init) {
+  globalThis.fetch = async function (input, init) {
     const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     if ((url.protocol === 'http:' || url.protocol === 'https:') && !local.has(url.hostname)) {
       return Promise.reject(new TypeError('Offline preview: external fetch denied', {

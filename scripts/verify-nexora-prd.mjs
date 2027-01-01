@@ -1,13 +1,13 @@
-import { NEXORA_B2B_MARKETPLACE_URL, NEXORA_SALON_JOB_PORTAL_URL, NEXORA_GROWTH_PARTNER_NETWORK_URL } from '../src/lib/nexoraPublicModules.ts';
+import { tsImport } from 'tsx/esm/api';
+const { NEXORA_B2B_MARKETPLACE_URL, NEXORA_SALON_JOB_PORTAL_URL, NEXORA_GROWTH_PARTNER_NETWORK_URL } = await tsImport('../src/lib/nexoraPublicModules.ts', import.meta.url);
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { readFileSync, statSync } from 'node:fs';
-import { NEXORA_WEBSITE_FAQ_CATEGORIES as categories } from '../src/lib/nexoraWebsiteFaqs.ts';
-import { PRICING_PLANS, TRIAL_POLICY, MARKETPLACE_COMMISSION_MODEL, SUBSCRIPTION_COMMISSION_BPS } from '../src/lib/nexoraPricing.ts';
+const { NEXORA_WEBSITE_FAQ_CATEGORIES: categories } = await tsImport('../src/lib/nexoraWebsiteFaqs.ts', import.meta.url);
+const { PRICING_PLANS, TRIAL_POLICY, MARKETPLACE_COMMISSION_MODEL, SUBSCRIPTION_COMMISSION_BPS } = await tsImport('../src/lib/nexoraPricing.ts', import.meta.url);
 
 const read = file => readFileSync(file, 'utf8');
-assert.ok(process.argv[2], 'Use node --import tsx scripts/verify-nexora-prd.mjs <PRD.md>');
-const spec = read(process.argv[2]).replaceAll('\r', '');
+const spec = read(process.argv[2] || 'scripts/fixtures/nexora-website-prd.md').replaceAll('\r', '');
 const record = read('docs/NEXORA_WEBSITE_ENHANCEMENT_IMPLEMENTATION.md');
 const headings = [...spec.matchAll(/^## SECTION (\d+) — (.+)$/gm)];
 assert.equal(headings.length, 17);

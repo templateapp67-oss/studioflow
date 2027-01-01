@@ -1,3 +1,4 @@
+import { HoverCard } from "./nexora-pricing/table/FeatureInfoTooltip";
 import React, { useEffect } from 'react';
 import { ArrowRight, Check, Globe2, LayoutGrid, MessageCircle, Mic2, Smartphone } from 'lucide-react';
 import { applyPublicSeoMetadata, NEXORA_HOME_SEO } from '../lib/publicSeo';
@@ -185,11 +186,16 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                     </a>
                   </StarBorderWrap>
                 )}
-                <StarBorderWrap radius={12}>
+                <HoverCard className="public-homepage__template-preview" label="Salon website templates" trigger={
+                  <StarBorderWrap radius={12}>
                   <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--secondary">
                     Explore All 16 Templates <ArrowRight size={16} aria-hidden="true" />
                   </a>
                 </StarBorderWrap>
+                }>
+                  <p>Choose from 16 designs across 15 categories.</p>
+                  <a className="font-bold underline" href={PRIMARY_CTA_HREF}>Browse salon designs</a>
+                </HoverCard>
                 <a href="/salon-os" onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_nexora', placement: 'homepage_hero', destination: '/salon-os' })} className="nx-home-btn nx-home-btn--quiet">
                   Explore NEXORA <ArrowRight size={16} aria-hidden="true" />
                 </a>
