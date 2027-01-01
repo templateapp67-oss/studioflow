@@ -167,6 +167,33 @@ async function main() {
       'Do not send storefront probes until the Worker confirms isolated local-audit mode',
     );
 
+    const workerDocumentRoutes = [
+      '/',
+      '/pricing',
+      '/about',
+      '/salon-os',
+      '/customer-app',
+      '/faq',
+      '/b2b-beauty-marketplace',
+      '/salon-job-portal',
+      '/growth-partner-network',
+      '/login',
+      '/staff/accept?token=worker-smoke-fixture',
+      '/staff/login',
+      '/notifications',
+    ];
+    for (const path of workerDocumentRoutes) {
+      const page = await request(path);
+      assert.equal(page.status, 200, path + ' must be served by the local Worker');
+      assert.match(headerValue(page.headers, 'content-type'), /text\\/html/i, path + ' must serve HTML');
+      assert.match(page.body, /<html[\\s>]/i, path + ' must serve a complete HTML document');
+    }
+
+    for (const path of ['/server.cjs', '/storefront-renderer.cjs', '/.env']) {
+      const response = await request(path);
+      assert.equal(response.status, 404, path + ' must remain private');
+    }
+
     const publishedPath = '/?site=nexora-ssr-preview-published-fixture';
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const published = await request(publishedPath);
