@@ -1,4 +1,5 @@
 import { voiceBookingFaq, whatsappOtpFaq, voiceSafetyFaq } from './nexoraVoiceFaqs.js';
+import { NEXORA_AI_TOOLS, NEXORA_AI_TOOL_ACCURACY_NOTE } from './nexoraAiTools.js';
 import { NEXORA_PRODUCT_DESCRIPTION } from './nexoraProductPositioning.js';
 import { FREE_FOREVER_SUMMARY, FREE_FOREVER_LIMITATIONS_SUMMARY } from './nexoraPricing.js';
 import type { NexoraFaqEntry } from './nexoraStructuredData.js';
@@ -137,6 +138,12 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
     question: 'Can NEXORA SalonOS work for more than one salon branch?',
     answer:
       'The current entitlement matrix marks Multi-Branch Management for Premium, but its exact branch limits and any add-on requirement remain a pending commercial decision. Confirm the branch count and setup conditions with NEXORA in writing before relying on it.',
+  },
+  {
+    question: 'Which AI tools are available in NEXORA and which plans include them?',
+    answer:
+      NEXORA_AI_TOOLS.map((tool) => tool.title + ': ' + tool.description + ' Plan access: ' + tool.planAccess).join(' ') +
+      ' ' + NEXORA_AI_TOOL_ACCURACY_NOTE,
   },
 ];
 
