@@ -14,6 +14,11 @@ const landingNav = read('src/lib/nexoraLandingContent.ts');
 const featureSections = read('src/components/nexora-landing/sections/FeatureSections.tsx');
 const productPages = read('src/components/nexora-landing/NexoraEcosystemPage.tsx');
 const packageJson = JSON.parse(read('package.json'));
+const rewardContent = read('src/components/nexora-landing/growth-rewards/content.ts');
+const rewardHero = read('src/components/nexora-landing/growth-rewards/RewardsHero.tsx');
+const rewardCta = read('src/components/nexora-landing/growth-rewards/RewardsCallToAction.tsx');
+const rewardHeader = read('src/components/nexora-landing/growth-rewards/RewardsHeader.tsx');
+const sharedHeader = read('src/components/nexora-landing/sections/SiteHeader.tsx');
 
 const requiredTools = [
   ['ai-offer-creator', 'AI Offer Creator', 'Grow: Limited · Standard: Included · Premium: Included'],
@@ -81,6 +86,13 @@ for (const question of [
 }
 assert.ok(productPages.includes('portal is a live destination for partner registration'), 'Growth Partner page describes the portal as live');
 assert.ok(!productPages.includes('does not confirm that enrolment is currently open'), 'Growth Partner page no longer implies a coming-soon portal');
+assert.ok(rewardContent.includes('REWARDS_PARTNER_HREF = NEXORA_GROWTH_PARTNER_NETWORK_URL'), 'Rewards page CTA destination is the live Growth Partner portal, not salon login');
+for (const [label, source] of [['Rewards hero', rewardHero], ['Rewards bottom CTA', rewardCta]]) {
+  assert.ok(source.includes('target="_blank" rel="noopener noreferrer"'), label + ' opens the live portal safely in a new tab');
+}
+assert.ok(rewardHeader.includes("primaryAction={{ label: 'Become a Partner', href: REWARDS_PARTNER_HREF, target: '_blank', rel: 'noopener noreferrer' }}"), 'Rewards header CTA points to the portal');
+assert.ok(sharedHeader.includes('type HeaderAction = { label: string; href: string; icon?: ReactNode; target?: string; rel?: string }'), 'shared header primary action supports external target and rel');
+assert.ok(sharedHeader.includes('target={action.target} rel={action.rel}'), 'shared header forwards safe external primary-action attributes');
 assert.equal(packageJson.scripts['test:nexora-product-visibility'], 'node scripts/verify-nexora-product-visibility.mjs', 'standalone npm test is registered');
 
 console.log('PASS: NEXORA live ecosystem visibility, Growth Partner details, rewards navigation, AI tools, plan access and homepage placements.');
