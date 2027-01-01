@@ -1,3 +1,4 @@
+import { matchSearch } from '../lib/search';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { customerToday, validCustomerBirthDate } from '../lib/customerBirthDate';
@@ -250,7 +251,7 @@ export function SalonCRM({ profile }: { profile: SalonProfile }) {
       const searchable = [customer.name, customer.whatsapp, customer.email || '', customer.tags]
         .join(' ')
         .toLowerCase();
-      if (needle && !searchable.includes(needle)) return false;
+      if (needle && !matchSearch(needle,searchable)) return false;
       switch (segment) {
         case 'new': return customer.bookingCount <= 1;
         case 'returning': return customer.bookingCount > 1;

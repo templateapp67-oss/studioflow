@@ -1,3 +1,5 @@
+import { SearchField } from './search/Search';
+import { matchSearch } from '../lib/search';
 import { bookingBirthDateBounds, bookingBirthDateError } from '../lib/customerBirthDate';
 import {indiaDate} from '../lib/bookingDates';
 import {parseBookingSlots,type BookingSlot} from '../lib/bookingSlots';
@@ -814,6 +816,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   // Keep hooks mounted, but remove the overlay as soon as the parent closes it.
+  const [serviceQuery,setServiceQuery]=React.useState('');
+ const [staffQuery,setStaffQuery]=React.useState('');
+ const shownServices=services.filter(s=>matchSearch(serviceQuery,s.name,s.category,s.description));
+ const shownStaff=eligibleStylists.filter(s=>matchSearch(staffQuery,s.name,s.role));
+ React.useEffect(()=>{if(!isOpen){setServiceQuery('');setStaffQuery('')}},[isOpen]);
   if (!isOpen) return null;
 
   return (
@@ -924,8 +931,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 mb-3">Choose one or more services (up to 10). One specialist will handle your entire appointment. Services marked price on request require contacting the salon before booking.</p>
-                <div className="grid grid-cols-1 gap-2" role="group" aria-label="Services">
-                  {(services || []).map((srv) => {
+                <SearchField label="Search services" value={serviceQuery} onChange={setServiceQuery} count={shownServices.length}/><div className="grid grid-cols-1 gap-2" role="group" aria-label="Services">
+                  {shownServices.map((srv) => {
                     const isSelected = bookingServiceIds.includes(srv.id);
                     return (
                       <button
@@ -988,7 +995,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <label className="text-xs font-bold font-mono-caps text-slate-700 block mb-1.5">
                   3. Select Specialist
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <SearchField label="Search specialists" value={staffQuery} onChange={setStaffQuery} count={shownStaff.length}/><div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {/* Option 1: Any Available (Default) */}
                   <button
                     type="button" disabled={!bookingServiceIds.length||!specialistsReady||!eligibleStylists.length} aria-pressed={selectedStylist.id===ANY_SPECIALIST.id} aria-label="Select Any Specialist"
@@ -1009,7 +1016,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </button>
 
                   {/* Selection and profile preview are deliberately separate buttons. */}
-                  {eligibleStylists.map(st=>{
+                  {shownStaff.map(st=>{
                     const isSelected=selectedStylist.id===st.id;
                     const expanded=previewStylist?.id===st.id;
                     const expertise=specialistExpertise(st,services);

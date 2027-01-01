@@ -1,3 +1,5 @@
+import { SearchField } from './search/Search';
+import { matchSearch } from '../lib/search';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Appointment, SalonProfile } from '../types';
 import { supabase } from '../lib/supabase';
@@ -119,6 +121,9 @@ export function OwnerBookingInvoicesPanel({
     () => appointments.slice(currentPage * pageSize, (currentPage + 1) * pageSize),
     [appointments, currentPage],
   );
+  // Limit filtering to already loaded documents. Browsing pages can trigger invoice processing.
+  const [invoiceQuery,setInvoiceQuery]=useState('');
+  const shownDocuments=pageAppointments.filter(a=>matchSearch(invoiceQuery,a.clientName,a.bookingReference,a.id,...(documents[a.id]||[]).map(d=>d.document_number)));
   const appointmentIds = useMemo(() => pageAppointments.map(item => item.id).join('|'), [pageAppointments]);
 
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
@@ -423,7 +428,8 @@ export function OwnerBookingInvoicesPanel({
       <div className="space-y-3">
         <h3 className="font-semibold">Booking document controls</h3>
         {!appointments.length && <p className="muted text-sm">Bookings will appear here when customers make reservations.</p>}
-        {pageAppointments.map(booking => {
+        <SearchField label="Search invoices on this page" value={invoiceQuery} onChange={setInvoiceQuery} count={shownDocuments.length}/>
+        {shownDocuments.map(booking => {
           const rows = documents[booking.id] || [];
           const proforma = rows.find(item => item.document_type === 'proforma');
           const finalInvoice = rows.find(item => item.document_type === 'tax_invoice');

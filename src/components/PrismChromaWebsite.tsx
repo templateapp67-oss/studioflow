@@ -1,3 +1,4 @@
+import { matchSearch } from '../lib/search';
 import './prismChroma.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion';
@@ -198,7 +199,7 @@ export function PrismChromaWebsite({
   const displayedFaqs = config.faqs.filter((f) => {
     if (faqFilter !== 'All' && (f.category || '') !== faqFilter) return false;
     const q = faqQuery.trim().toLowerCase();
-    return !q || `${f.question} ${f.answer}`.toLowerCase().includes(q);
+    return !q || matchSearch(q,f.question,f.answer);
   });
   const averageRating = live
     ? site?.reviewSummary.average || 0

@@ -1,3 +1,4 @@
+import { PublicSearch } from '../../search/PublicSearch';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ChevronDown, Menu, Smartphone, X } from 'lucide-react';
 import { NexoraMark } from '../ui';
@@ -179,6 +180,7 @@ export function SiteHeader({
   const [internalMenuOpen, setInternalMenuOpen] = useState(false);
   const menuOpen = controlledMenuOpen ?? internalMenuOpen;
   const [compact, setCompact] = useState(false);
+  const [searchInMenu,setSearchInMenu] = useState(false);
   const [compactActionVisible, setCompactActionVisible] = useState(false);
   const [layoutMeasured, setLayoutMeasured] = useState(false);
   const [activeSection, setActiveSection] = useState('');
@@ -323,10 +325,12 @@ export function SiteHeader({
         || 0;
       const compactGap = Number.parseFloat(innerStyle.getPropertyValue('--nsh-compact-gap')) || rowGap;
       const brandWidth = brandNode.getBoundingClientRect().width;
-      const requiredWidth = brandWidth + measuredRow.getBoundingClientRect().width + rowGap;
+      const requiredWidth = brandWidth + measuredRow.getBoundingClientRect().width + 44 + 2 * rowGap;
       const toggleWidth = Number.parseFloat(window.getComputedStyle(toggle).width)
         || toggle.getBoundingClientRect().width;
       const compactActionWidth = brandWidth + measuredCompactAction.getBoundingClientRect().width + toggleWidth + (2 * compactGap);
+      // Preserve the primary CTA when only the search icon needs to move into the menu.
+      setSearchInMenu(showCompactAction && compactActionWidth <= availableWidth + 0.5 && compactActionWidth + 44 + compactGap > availableWidth + 0.5);
       setCompact(requiredWidth > availableWidth + 0.5);
       setCompactActionVisible(showCompactAction && compactActionWidth <= availableWidth + 0.5);
       setLayoutMeasured(true);
@@ -450,6 +454,7 @@ export function SiteHeader({
           </StarBorderWrap>
         )}
 
+        {!(compact && searchInMenu) && <PublicSearch/>}
         <button
           ref={triggerRef}
           type="button"
@@ -477,6 +482,7 @@ export function SiteHeader({
 
           {showActions && (
             <div className="nexora-site-header__actions">
+              {compact && searchInMenu && <PublicSearch/>}
               {secondaryAction && (
                 <a
                   className={['nexora-site-header__secondary', secondaryAction.className].filter(Boolean).join(' ')}

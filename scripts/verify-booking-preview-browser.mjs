@@ -617,6 +617,13 @@ try {
     await backToServices.waitFor({ state: 'visible' });
     await backToServices.click();
     await modal.getByRole('heading', { name: /Select Services/ }).waitFor({ state: 'visible' });
+    const serviceSearch = modal.getByRole('searchbox', { name: 'Search services' });
+    await serviceSearch.fill('zzqnonexistent');
+    assert.equal(await modal.locator('.cr-service').count(), 0, 'search filters only the displayed services');
+    await serviceSearch.fill('threading');
+    await modal.locator('.cr-service').filter({hasText:'Full Face Organic Threading & Brow Shaping'}).waitFor();
+    await modal.getByRole('button', { name: 'Clear search' }).click();
+
     const selectSlotButton = modal.getByRole('button', { name: 'Select Slot →', exact: true });
     assert.equal(await selectSlotButton.evaluate(element => element.parentElement?.classList.contains('nx-star-border-wrap') || false), false,
       'Select Slot remains a native button without an animated canvas hit target');

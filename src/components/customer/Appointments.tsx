@@ -1,3 +1,4 @@
+import { matchSearch } from '../../lib/search';
 import { RubberSegment } from '../RubberSegment';
 import {resolveOwnedBooking} from '../../lib/bookingDeepLink';
 import {bookingRemainingDue,bookingTotalAmount,bookingPaidAmount,isPartialAdvancePaid,partialAdvanceBadgeText} from '../../lib/platformPayments';
@@ -36,7 +37,7 @@ export function CustomerAppointments({bookings,salons,loading,error,refresh,rebo
  },[linkedBooking,linked,signedIn,loading,error,openedLink]);
  const upcoming=(b:Booking)=>b.status==='confirmed'||b.status==='pending'&&(!b.hold_expires_at||new Date(b.hold_expires_at).getTime()>Date.now());
  const count=(t:string)=>bookings.filter(b=>t==='Upcoming'?upcoming(b):t==='Reminders'?isUpcomingWithin24Hours(b):t==='Pending Payment'?b.status==='pending'&&upcoming(b):t==='In Progress'?b.status==='in_progress':t==='Completed'?b.status==='completed':t==='Cancelled'?b.status==='cancelled':true).length;
- const filtered=bookings.filter(b=>(filter==='All Log'||filter==='Reminders'&&isUpcomingWithin24Hours(b)||filter==='Pending Payment'&&b.status==='pending'&&upcoming(b)||filter==='Upcoming'&&upcoming(b)||filter==='In Progress'&&b.status==='in_progress'||filter==='Completed'&&b.status==='completed'||filter==='Cancelled'&&b.status==='cancelled')&&[b.id,b.payload?.serviceName,findSalonForBooking(salons,b)?.content.profile.businessName].join(' ').toLowerCase().includes(query.toLowerCase()));
+ const filtered=bookings.filter(b=>(filter==='All Log'||filter==='Reminders'&&isUpcomingWithin24Hours(b)||filter==='Pending Payment'&&b.status==='pending'&&upcoming(b)||filter==='Upcoming'&&upcoming(b)||filter==='In Progress'&&b.status==='in_progress'||filter==='Completed'&&b.status==='completed'||filter==='Cancelled'&&b.status==='cancelled')&&matchSearch(query,b.id,b.payload?.serviceName,findSalonForBooking(salons,b)?.content.profile.businessName));
  
  const imminentBookings = bookings.filter(b => isUpcomingWithin24Hours(b));
 

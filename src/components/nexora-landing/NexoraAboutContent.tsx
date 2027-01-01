@@ -1,3 +1,6 @@
+import {useState} from 'react';
+import {SearchField} from '../search/Search';
+import {matchSearch} from '../../lib/search';
 import { ArrowDown, ArrowRight, CalendarDays, Globe, Layers3, MessageCircle, Package, Smartphone, Users, Building2, BrainCircuit, Bot, Code2, ShieldCheck, Target, Lightbulb, TrendingUp } from 'lucide-react';
 import { buildWhatsAppClickToChatUrl, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from '../../lib/whatsappContact';
 import { NEXORA_ABOUT_FAQS } from '../../lib/nexoraAboutFaqs';
@@ -54,6 +57,8 @@ function appWhatsApp(prefilledMessage: string) {
 }
 
 export function NexoraAboutContent() {
+  const [faqSearch,setFaqSearch]=useState('');
+  const faqResults=NEXORA_ABOUT_FAQS.filter(q=>matchSearch(faqSearch,q.question,q.answer));
   return (
     <>
       <nav aria-label="About page sections" className="border-y border-[#eadfed] bg-[#fbf7fc]">
@@ -321,7 +326,8 @@ export function NexoraAboutContent() {
         <div className={pageWidth}>
           <h2 id="about-faq-title" className="text-3xl font-extrabold tracking-tight">Questions about the NEXORA beauty-business ecosystem</h2>
           <div className="mt-6 max-w-4xl space-y-3">
-            {NEXORA_ABOUT_FAQS.map(({ question, answer }) => (
+            <SearchField label="Search About FAQs" value={faqSearch} onChange={setFaqSearch} count={faqResults.length}/>
+            {faqResults.map(({ question, answer }) => (
               <details key={question} className="rounded-xl border border-[#eadfed] bg-white px-5">
                 <summary className="cursor-pointer py-4 font-bold focus-visible:outline-2 focus-visible:outline-[#6d4590]">{question}</summary>
                 <p className="pb-5 leading-7 text-[#665d6c]">{answer}</p>
