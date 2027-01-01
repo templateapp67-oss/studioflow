@@ -27,7 +27,8 @@ export function refundNotice(payload:any){
 }
 
 export function CustomerAppointments({
- const skeletonLoading=useSkeletonVisibility(loading);bookings,salons,loading,error,refresh,rebook,pay,signIn,signedIn,linkedBooking=''}:{linkedBooking?:string;bookings:Booking[];salons:Salon[];loading:boolean;error:string;refresh:()=>void;rebook:(s:Salon,b:Booking)=>void;pay:(s:Salon,b:Booking)=>void;signIn:()=>void;signedIn:boolean}){
+ bookings,salons,loading,error,refresh,rebook,pay,signIn,signedIn,linkedBooking=''}:{linkedBooking?:string;bookings:Booking[];salons:Salon[];loading:boolean;error:string;refresh:()=>void;rebook:(s:Salon,b:Booking)=>void;pay:(s:Salon,b:Booking)=>void;signIn:()=>void;signedIn:boolean}){
+ const skeletonLoading=useSkeletonVisibility(loading);
  const [filter,setFilter]=useState('Upcoming'),[query,setQuery]=useState(''),[busy,setBusy]=useState(''),[notice,setNotice]=useState(''),[cancelId,setCancelId]=useState(''),[details,setDetails]=useState<Booking|null>(null),[rescheduling,setRescheduling]=useState<Booking|null>(null);
  const [openedLink,setOpenedLink]=useState(''),[receiptBusy,setReceiptBusy]=useState('');
  const linked=resolveOwnedBooking(bookings,linkedBooking,signedIn);
