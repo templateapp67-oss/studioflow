@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { OwnerRouteSettlements } from './OwnerRouteSettlements';
-import { SkeletonGrid } from './loaders/NexoraLoaders';
+import { SkeletonGrid, useSkeletonVisibility } from './loaders/NexoraLoaders';
 import {
   FEATURE_CATEGORIES,
   PLAN_PRICE_PAISE,
@@ -603,6 +603,7 @@ export function OwnerPlanBilling({
   const selectedTotal = PLAN_PRICE_PAISE[planId][interval];
   const [snapshot, setSnapshot] = useState<OwnerBillingSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const skeletonLoading = useSkeletonVisibility(loading);
   const [billingError, setBillingError] = useState('');
   const [gateway, setGateway] = useState<GatewayState>({
     checked: false,
@@ -2000,7 +2001,7 @@ export function OwnerPlanBilling({
         <h2 id="owner-billing-heading" ref={headingRef} tabIndex={-1}>{showCheckoutControls ? `${selectedPlan?.name} plan checkout` : 'Subscription summary & renewal'}</h2>
         {showCheckoutControls ? <><p className="text-xl font-bold">₹{formatNexoraMoney(selectedTotal / 100)} / {interval === 'annual' ? 'year' : 'month'} · GST inclusive</p><p>0% Nexora booking commission</p></> : null}
 
-        {loading && <SkeletonGrid count={3} variant="metric" label="Loading verified billing details" />}
+        {loading && (skeletonLoading ? <SkeletonGrid count={3} variant="metric" label="Loading verified billing details" /> : <p role="status" className="sr-only">Loading verified billing details</p>)}
         {!loading && billingError && (
           <div role="alert">
             <p>{billingError}</p>
