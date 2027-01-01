@@ -3,20 +3,8 @@
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
-      "version": "20261228120000",
-      "file": "20261228120000_iron_ink_booking_rate_limit.sql",
-      "name": "iron_ink_booking_rate_limit",
-      "purpose": "Throttle public Iron Ink booking creation (5 per client IP and 60 per site per 10 minutes) through a trigger on ink_bookings, mirroring the existing enquiry limiter. iron-ink-public is anon-key-only and cannot call the service-role rate-limit RPC.",
-      "reason": "Approved by the repository owner on 2026-12-29 for the protected Production apply_and_deploy release. Production history remains unapplied; this migration may be applied only by the protected Production workflow after exact-SHA CI and remote migration dry-run pass.",
-      "sha256": "7fef1cacd3269e11b9b895e8b6f806410c854d9019d037664b059442e635d037",
-      "git_blob_sha": "21fcc626c2287ae1ccb85f4736e1264b37f4bcc6",
-      "status": "approved_pending_apply",
-      "owner_review": "approved",
-      "approved_at": "2026-12-29"
-    },
-    {
-      "version": "20261229090000",
-      "file": "20261229090000_studioflow_ink_enquiry_replay_guard.sql",
+      "version": "20270101120000",
+      "file": "20270101120000_studioflow_ink_enquiry_replay_guard.sql",
       "name": "studioflow_ink_enquiry_replay_guard",
       "purpose": "Reject duplicate tattoo enquiries within five minutes.",
       "reason": "Pre-launch security review.",

@@ -176,8 +176,12 @@ const validationSource = readFileSync(VALIDATION_PATH, 'utf8');
 // 4a. The widget only renders with a configured site key, and reports tokens.
 assert.match(widgetSource, /VITE_TURNSTILE_SITE_KEY/, 'the widget reads the Vercel build-time site key');
 assert.match(widgetSource, /turnstileConfigured/, 'the widget exposes a configured flag so callers can gate submission');
-assert.match(widgetSource, /if \(!turnstileConfigured\) return null/, 'the widget renders nothing without a site key');
-assert.match(widgetSource, /callback: \(token: string\) => callback\.current\(token\)/, 'the widget reports the solved token to the caller');
+assert.match(widgetSource, /if \(!siteKey\) return null/, 'the widget renders nothing without the selected site key');
+assert.match(widgetSource, /action === 'nexora-registration' \? REGISTRATION_SITE_KEY : SITE_KEY/, 'only registration selects the dedicated site key; existing lead widgets retain their original key');
+assert.match(widgetSource, /callback:\(token:string\)=>\{[^}]*publish\(token,'ready'\)/, 'the widget publishes the provider-solved token');
+assert.match(widgetSource, /if\(token!==lastToken\)\{lastToken=token;callback\.current\(token\);\}/, 'the widget reports a fresh solved token to its caller');
+assert.match(widgetSource, /if\(token&&token!==blockedToken\)publish\(token,'ready'\)/, 'polling never re-emits a consumed token');
+assert.match(widgetSource, /if\(lastToken\)blockedToken=lastToken;canSync=false;publish\('','waiting'\)/, 'reset invalidates the previous token immediately');
 assert.match(widgetSource, /challenges\.cloudflare\.com\/turnstile/, 'the widget loads the Cloudflare Turnstile script');
 
 // 4b. The dialog mounts the widget and refuses to submit an unsolved form.
@@ -275,5 +279,11 @@ assert.match(runbookSource, /VITE_TURNSTILE_SITE_KEY[\s\S]{0,220}redeploy/,
   'the remaining Vercel build-variable and redeploy action stays explicit');
 assert.match(runbookSource, /Razorpay test-mode lifecycle \(6 scenarios\)/i,
   'the six Razorpay Test-mode owner scenarios remain documented');
+
+// Exercise the actual React widget with a mocked provider, not only source patterns.
+const widgetFixture=await build({entryPoints:['scripts/verify-turnstile-widget.tsx'],bundle:true,platform:'node',format:'esm',packages:'external',write:false,jsx:'automatic',define:{'import.meta.env':'{"VITE_TURNSTILE_SITE_KEY":"lead-fixture-key","VITE_NEXORA_REGISTRATION_TURNSTILE_SITE_KEY":"registration-fixture-key"}'}});
+const widgetResult=spawnSync(process.execPath,['--input-type=module'],{input:widgetFixture.outputFiles[0].text,stdio:['pipe','inherit','inherit']});
+if(widgetResult.error)throw widgetResult.error;
+assert.equal(widgetResult.status,0,'Turnstile runtime contract must pass');
 
 console.log('PASS: no public salt fallback anywhere in source, the Edge module fails fast without a bucket salt, Turnstile is fail-closed (403, unconfigured secret included), both personal-account bootstrap revokes are scoped to the recorded grants, the dialog carries a single-use token on both submission routes, and a 403 is explained once rather than retried.');

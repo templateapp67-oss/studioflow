@@ -1108,6 +1108,7 @@ const retainedPhase08Functions=new Set([
 ]);
 const externallyGatedFunctions=new Set([
   'studioflow-booking-whatsapp-reminder',
+  'nexora-registration-otp',
 ]);
 const excludedFromGenericDeploy=new Set([...retainedPhase08Functions,...externallyGatedFunctions]);
 assert.deepEqual([...deployedFunctions].sort(),

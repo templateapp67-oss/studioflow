@@ -326,7 +326,9 @@ export function isOptionalField(id:number):boolean {
 export function nextFieldTarget(context:BuilderContext,enabled:(index:number)=>boolean, canAdvance=false):number|null {
  const choices=context.fields.flatMap(([id,status],i)=>id&&status===1&&enabled(i+1)?[i+1]:[]);
  const main=choices.filter(i=>!isOptionalField(context.fields[i-1][0]));
- const candidates=main.length?main:canAdvance?[]:choices;
+ // Whole-step completion is authoritative: remaining blank controls are not
+ // required for Continue, even if their static labels lack an optional suffix.
+ const candidates=canAdvance?[]:main.length?main:choices;
  if(candidates.length)return candidates.find(i=>i>=context.focus)??candidates[0];
  // The footer exposes the exact allowlisted next-step label, not a generic
  // navigation instruction. Clicking still belongs to the user.
