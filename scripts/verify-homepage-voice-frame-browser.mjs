@@ -86,7 +86,9 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   let frameRequests=0,providerRequests=0;
   await context.route('**/*',async route=>{
    const url=route.request().url();
-   if(url===parent||url===parent.replace('explore','profile'))return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowBookingVoiceFrame:url===parent})},body:'<!doctype html><html><body><div id="root"></div><script src="/booking-voice-fixture.js"></script></body></html>'});
+   const fixtureHtml='<!doctype html><html><body><div id="root"></div><script src="/booking-voice-fixture.js"></script></body></html>';
+   if(url===parent)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowBookingVoiceFrame:true})},body:fixtureHtml});
+   if(url==='https://nexorasalon.online/customer-app?tab=profile&voice_booking=1')return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders()},body:fixtureHtml});
    if(url==='https://nexorasalon.online/booking-voice-fixture.js')return route.fulfill({contentType:'application/javascript',body:bundle.outputFiles[0].text});
    if(url===frameURL){
     frameRequests++;
