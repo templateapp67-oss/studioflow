@@ -198,11 +198,12 @@ export function SkeletonProfile({ className = "", compact = false }: { className
   </div>;
 }
 
-export function SkeletonTable({ rows = 5, columns = 5, className = "", label = "Loading table" }: {
+export function SkeletonTable({ rows = 5, columns = 5, className = "", label = "Loading table", announce = true }: {
   rows?: number;
   columns?: number;
   className?: string;
   label?: string;
+  announce?: boolean;
 }) {
   const rowCount = Math.max(1, Math.min(10, Math.floor(rows)));
   const columnCount = Math.max(1, Math.min(8, Math.floor(columns)));
