@@ -35,7 +35,7 @@ assert.match(about, /Growth Partner Network[\s\S]{0,500}Live partner portal/i);
 assert.ok(about.includes('growth-partner-programme'), 'About page has a dedicated Growth Partner programme section');
 assert.ok(about.includes('id="growth-partner-programme"'), 'Growth Partner section has a direct anchor');
 assert.ok(about.includes('<NexoraAiToolsOverview variant="about" />'), 'About page prominently renders the AI tools overview');
-for (const term of ['₹1,000', '15 consecutive qualifying days', 'REWARD_MILESTONES', 'GROWTH_PARTNER_SHARE_RATES', 'Open Growth Partner Portal']) {
+for (const term of ['minDailySettledQrRupees', 'minDailyClearedNexoraCommissionRupees', 'REWARD_MILESTONES', 'GROWTH_PARTNER_SHARE_RATES', 'Open Growth Partner Portal']) {
   assert.ok(about.includes(term), 'About page includes Growth Partner detail: ' + term);
 }
 
