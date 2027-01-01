@@ -414,19 +414,19 @@ assert.match(builderResponse.headers.get('Content-Security-Policy'),/frame-ances
  // This catches asynchronous start rejection, stop/retry and failed script load,
  // without sending provider traffic or weakening origin/session verification.
 function frameHarness({failLoad=false, hangLoad=false, rejectStart=false, microphoneError=false}={}){
- const events=[],listeners={},parent={},timers=new Map();let timerId=0,reloads=0,provider;
+ const events=[],listeners={},docListeners={},parent={},timers=new Map();let timerId=0,reloads=0,provider,remoteAudio=null;
  const element=()=>({dataset:{},disabled:true,handlers:{},addEventListener(n,fn){this.handlers[n]=fn;},setAttribute(n,v){this[n]=v;},setPointerCapture(){}});
  const button=element();
- let statusCb,endCb,calls=0,ends=0;
- const api={setContext(ctx){events.push({type:'context',session:ctx.builder_session});},start(){calls++;return rejectStart?Promise.reject(Object.assign(new Error('private fixture detail'),{name:microphoneError?'NotAllowedError':'Error'})):undefined;},end(){ends++;},onStatusChange(fn){statusCb=fn;},onCallEnd(fn){endCb=fn;},onError(){}};
+ let statusCb,endCb,errorCb,calls=0,ends=0;
+ const api={setContext(ctx){events.push({type:'context',session:ctx.builder_session});},start(){calls++;return rejectStart?Promise.reject(Object.assign(new Error('private fixture detail'),{name:microphoneError?'NotAllowedError':'Error'})):undefined;},end(){ends++;},onStatusChange(fn){statusCb=fn;},onCallEnd(fn){endCb=fn;},onError(fn){errorCb=fn;}};
  const win={parent:{...parent,postMessage(msg){events.push(msg);}},DograhWidget:api,location:{reload(){reloads++;}},addEventListener(n,fn){listeners[n]=fn;}};
- const doc={getElementById(){return button;},createElement(){provider=element();return provider;},head:{appendChild(el){if(!hangLoad)el.handlers[failLoad?'error':'load']();}}};
+ const doc={getElementById(id){return id==='khushi-character'?button:remoteAudio;},addEventListener(n,fn){docListeners[n]=fn;},createElement(){provider=element();return provider;},head:{appendChild(el){if(!hangLoad)el.handlers[failLoad?'error':'load']();}}};
  const context={window:win,document:doc,Promise,Math,JSON,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);}};
  const code=builderHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
  vm.runInNewContext(code,context);
  const assign=(session='a'.repeat(64))=>listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-session',session}});
  assign();
- return {button,events,assign,failView(){listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-end',failed:true}});},click(){button.handlers.click();},status(s){statusCb(s);},callEnd(){endCb();},timeout(){for(const fn of [...timers.values()])fn();},counts(){return {calls,ends,reloads};}};
+ return {button,events,assign,failView(){listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-end',failed:true}});},click(){button.handlers.click();},status(s,subtext){statusCb(s,undefined,subtext);},error(e){errorCb(e);},audio(a){remoteAudio=a;docListeners.loadedmetadata({target:a});},playing(){docListeners.playing({target:remoteAudio});},pause(){docListeners.pause({target:remoteAudio});},callEnd(){endCb();},timeout(){for(const fn of [...timers.values()])fn();},counts(){return {calls,ends,reloads};}};
 }
 const normal=frameHarness();
 normal.click();
@@ -448,6 +448,27 @@ assert.equal(failure.events.filter(e=>e.type==='khushi-stop').length,1);
 failure.assign('b'.repeat(64));assert.equal(failure.button.disabled,false);
 const mic=frameHarness({rejectStart:true,microphoneError:true});mic.click();await Promise.resolve();await Promise.resolve();
 assert.equal(mic.button.dataset.failure,'microphone');assert.equal(mic.events.at(-1).reason,'microphone');
+const wrappedMic=frameHarness();wrappedMic.click();wrappedMic.status('failed','No microphone found. Please connect a microphone and try again.');
+assert.equal(wrappedMic.button.dataset.failure,'microphone');
+assert.equal(wrappedMic.events.at(-1).reason,'microphone');
+const wrappedCallback=frameHarness();wrappedCallback.click();wrappedCallback.status('failed');wrappedCallback.error(new Error('Microphone permission denied. Please allow microphone access to start the call.'));
+assert.equal(wrappedCallback.button.dataset.failure,'microphone');
+assert.equal(wrappedCallback.events.at(-1).reason,'microphone');
+assert.ok(!JSON.stringify(wrappedCallback.events).includes('Please allow microphone'));
+const audioFixture=frameHarness();audioFixture.click();
+assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
+assert.match(audioFixture.button.title,/Connecting/);
+audioFixture.status('connected');
+let playCalls=0;audioFixture.audio({srcObject:{},paused:true,play(){playCalls++;return Promise.resolve();}});
+await Promise.resolve();await Promise.resolve();assert.equal(playCalls,1);
+audioFixture.playing();assert.equal(audioFixture.button.dataset.audioPlaying,'true');
+audioFixture.pause();assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
+audioFixture.click();assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
+const audioFailure=frameHarness();audioFailure.click();audioFailure.status('connected');
+audioFailure.audio({srcObject:{},paused:true,play(){return Promise.reject(new Error('private playback fixture'));}});
+for(let i=0;i<8;i++)await Promise.resolve();
+assert.equal(audioFailure.button.dataset.failure,'playback');assert.equal(audioFailure.events.at(-1).reason,'playback');
+assert.ok(!JSON.stringify(audioFailure.events).includes('private playback fixture'));
 const providerFailed=frameHarness();providerFailed.click();providerFailed.status('failed');
 assert.equal(providerFailed.counts().ends,1,'provider failure must release the previous call before retry');
 const hung=frameHarness();hung.click();hung.timeout();
