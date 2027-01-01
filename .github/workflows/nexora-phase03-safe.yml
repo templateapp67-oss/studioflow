@@ -1,0 +1,65 @@
+name: NEXORA Phase 03 Focused QA
+
+on:
+  push:
+    branches:
+      - feat/nexora-website-enhancement-20261231
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexora-phase03-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  focused-qa:
+    name: TypeScript, production build, consent and offline browser QA
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VITE_SUPABASE_URL: https://studioflow-preview.invalid
+      VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+      SUPABASE_URL: https://studioflow-preview.invalid
+      STUDIOFLOW_LOCAL_AUDIT: '1'
+      STUDIOFLOW_PREVIEW_ISOLATION: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: TypeScript application checks
+        run: npm run lint
+
+      - name: TypeScript Edge Function checks
+        run: npm run lint:edge
+
+      - name: Production Vite, SSR and prerender build with offline fixtures
+        run: npm run build
+
+      - name: Focused NEXORA Phase 03 consent and privacy tests
+        run: npm run test:nexora-phase03
+
+      - name: Public route and technical SEO contracts
+        run: npm run test:nexora-routes && npm run test:technical-seo
+
+      - name: Install pinned Chromium for offline browser audit
+        run: |
+          mkdir -p /tmp/pw-phase03
+          echo '{"private":true}' > /tmp/pw-phase03/package.json
+          npm install --prefix /tmp/pw-phase03 --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
+          /tmp/pw-phase03/node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Verify consent network gating, support, SEO and responsive layouts
+        env:
+          BROWSER_TOOLS_ROOT: /tmp/pw-phase03
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
+        run: npm run test:nexora-phase03-browser
