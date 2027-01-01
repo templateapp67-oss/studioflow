@@ -279,7 +279,9 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
 /* The client renderer must own the same head as the build, from one source. */
 const aboutDocument = readFileSync('dist/about/index.html', 'utf8');
 const aboutHero = aboutDocument.match(/<section[^>]*aria-labelledby="nxe-hero-title"[\s\S]*?<\/section>/)?.[0] ?? '';
-assert.ok(aboutHero.includes('Engineering intelligent technology for enterprises worldwide.'), 'About hero is the parent company profile');
+const aboutHeadings = [...aboutDocument.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)];
+assert.equal(aboutHeadings.length, 1, 'About has exactly one H1');
+assert.equal(aboutHeadings[0][1], 'About Rogentara Technologies, the company behind NEXORA SalonOS.', 'About H1 identifies the parent company and its product');
 assert.ok(aboutHero.includes('href="/salon-os"'), 'About hero links to NEXORA SalonOS');
 assert.match(aboutHero, /href="#android-salon-booking-app"/);
 assert.match(aboutHero, /src="\/nexora-about\/salon-management-and-booking\.webp"/);
@@ -291,7 +293,6 @@ for (const image of ['salon-management-and-booking.webp', 'salon-management-and-
 }
 for (const content of [
   'Rogentara Technologies Private Limited',
-  'Engineering intelligent technology for enterprises worldwide.',
   'Headquartered in India and built for a global market',
   'Who We Serve',
   'Our Product Portfolio',

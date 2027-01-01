@@ -22,7 +22,7 @@ import { GROWTH_PARTNER_EARNINGS_PATH, GROWTH_PARTNER_QUALIFICATION_RULES, GROWT
 const pageData = {
   '/about': {
     title: 'About Rogentara Technologies',
-    heading: 'Engineering intelligent technology for enterprises worldwide.',
+    heading: 'About Rogentara Technologies, the company behind NEXORA SalonOS.',
     intro: 'Rogentara Technologies Private Limited is a technology company that designs and builds software, artificial intelligence and automation solutions for organisations across industries and geographies. NEXORA SalonOS is our product brand for the salon and wellness industry.',
   },
   '/salon-onboarding': {

@@ -51,7 +51,7 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'Rogentara Technologies and the NEXORA SalonOS product brand',
     themeColor: '#312347',
-    contentMarker: 'Engineering intelligent technology for enterprises worldwide.',
+    contentMarker: 'NEXORA SalonOS is our product brand for the salon and wellness industry.',
   },
   '/salon-onboarding': {
     path: '/salon-onboarding',
