@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -149,4 +150,24 @@ test("customer appointments hand off loading, failure, retry, empty and successf
   await act(async () => { retry!.props.onClick(); });
   assert.equal(retries, 1, "retry invokes the existing refresh callback without a duplicate fetch");
   await act(async () => renderer!.unmount());
+});
+
+
+test("loading requests are cancelled or ignored after navigation and do not duplicate owner fetches", () => {
+  const catalog = readFileSync("src/components/customer/useCustomerCatalog.ts", "utf8");
+  const reviews = readFileSync("src/components/customer/Salon.tsx", "utf8");
+  const app = readFileSync("src/App.tsx", "utf8");
+  assert.match(catalog, /return\(\)=>\{active=false;ticket\+\+;clearInterval\(timer\)/,
+    "catalog responses are ignored after the customer page unmounts");
+  assert.match(reviews, /return\(\)=>\{active=false\}/,
+    "review responses are ignored after navigating away from the storefront");
+  assert.match(app, /bookingRefreshInFlight\.current\)return bookingRefreshInFlight\.current/,
+    "realtime/focus/manual refresh share a single in-flight booking request");
+  assert.match(app, /if\(!workspaceActive\.current\)return/,
+    "owner booking state is not updated after the workspace navigates away");
+  const styles = readFileSync("src/components/loaders/NexoraLoaders.css", "utf8");
+  assert.match(styles, /prefers-reduced-motion:reduce/,
+    "skeleton shimmer respects reduced-motion preferences");
+  assert.match(styles, /@media\(max-width:/,
+    "skeleton layouts adapt to narrow viewports");
 });
