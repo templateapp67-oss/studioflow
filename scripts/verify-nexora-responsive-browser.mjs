@@ -228,7 +228,7 @@ try {
   assert.equal(homepageDesktop.bannerLandmarks, 1, 'homepage keeps one page banner landmark on its hero navbar');
   assert.ok(homepageDesktop.stageTop >= -1 && homepageDesktop.stageTop <= 1, 'homepage hero begins at the top edge');
   assert.ok(homepageDesktop.skyTop >= -1 && homepageDesktop.skyTop <= 1, 'hero background begins at the top edge with no white gap');
-  assert.equal(homepageDesktop.links.join('|'), 'Platform|Templates|Booking & POS|Pricing|Customer App',
+  assert.equal(homepageDesktop.links.join('|'), 'Platform|Templates|AI Tools|Pricing|Customer App|Partner Rewards',
     'desktop links appear in the requested center order');
   assert.ok(homepageDesktop.logoRight < homepageDesktop.railLeft, 'desktop navigation begins after the left-side brand');
   assert.ok(homepageDesktop.railRight < homepageDesktop.actionsLeft, 'desktop actions stay to the right of the centered links');
