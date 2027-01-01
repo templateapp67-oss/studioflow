@@ -303,9 +303,9 @@ for (const content of [
   'Prompt B — White Label App',
   'Salon Partner App',
   'Growth Partner Programme',
-  'Salon Job App',
+  'Salon Job Portal',
   'Website Creator App',
-  'B2B Marketplace — IndiaMART-style',
+  'B2B Beauty Marketplace',
   'Real Estate App',
   'NEXORA Food Delivery',
   'Car Mitra App',
@@ -342,7 +342,8 @@ assert.ok(!aboutDocument.includes('free-salon-website-templates'), 'About does n
 const aboutTemplateUrls = new Set(Array.from(aboutDocument.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
 assert.equal(aboutTemplateUrls.size, 0, 'About does not link directly to template demos');
 const portfolio = aboutDocument.match(/<section id="product-portfolio"[\s\S]*?<\/section>/)?.[0] ?? '';
-assert.equal((portfolio.match(/Project preview/g) ?? []).length, 14, 'About labels the 14 other Rogentara portfolio links as project previews, not as the live NEXORA modules');
+assert.equal((portfolio.match(/Project preview/g) ?? []).length, 10, 'About labels the 10 other Rogentara portfolio links as project previews, not as the live NEXORA modules');
+assert.ok(!portfolio.includes('Salon Job Portal') && !portfolio.includes('B2B Beauty Marketplace'), 'Operational portals are not labelled as portfolio previews');
 for (const id of ['rogentara', 'who-we-serve', 'nexora-ecosystem', 'product-portfolio', 'capabilities', 'approach', 'mission-vision', 'founder-message', 'salonos', 'android-salon-booking-app', 'about-faq']) {
   assert.ok(aboutDocument.includes(`href="#${id}"`) && aboutDocument.includes(`id="${id}"`), `About section navigation resolves to ${id}`);
 }
@@ -391,7 +392,7 @@ assert.deepEqual(GROWTH_PARTNER_QUALIFICATION_RULES, { minDailySettledQrRupees: 
 assert.deepEqual(GROWTH_PARTNER_SHARE_RATES, [['Months 1–6','10%'],['Months 7–12','5%'],['After month 12','2%']], 'Growth Partner recurring share schedule matches the published programme material');
 assert.ok(ecosystemPageSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES') && ecosystemPageSource.includes('GROWTH_PARTNER_SHARE_RATES'), 'Growth Partner page derives thresholds and share schedule from shared constants');
 assert.ok(ecosystemPageSource.includes('claim-review window on days') && ecosystemPageSource.includes('not a guaranteed payout date'), 'Growth Partner distinguishes claim review from a guaranteed payout');
-assert.ok(ecosystemPageSource.includes('Who can apply?') && ecosystemPageSource.includes('does not confirm that enrolment is currently open'), 'Growth Partner explains applicant eligibility source and does not invent portal availability');
+assert.ok(ecosystemPageSource.includes('Who can apply?') && ecosystemPageSource.includes('portal is a live destination for partner registration') && ecosystemPageSource.includes('Registration alone is not approval or an earning event') && ecosystemPageSource.includes('Portal access does not itself approve an account or create an earning entitlement'), 'Growth Partner explains live registration portal, current eligibility and no automatic approval or earnings');
 assert.ok(phase2WebsiteFaqsSource.includes('does not confirm that sign-up is open'), 'Growth Partner FAQ does not claim external enrolment is open');
 assert.ok(ecosystemPageSource.includes('not the salon\'s total sales') && ecosystemPageSource.includes('tax/TDS rate') && ecosystemPageSource.includes('Cash Growth Share is not enabled through this website'), 'Growth Partner explains commission base, cash availability and unknown tax treatment');
 assert.ok(gpnRulesSource.includes('cash Growth Share is not enabled through this website') || gpnRulesSource.includes('Cash Growth Share is not enabled through this website'), 'Growth Partner FAQ retains the cash-payout availability caveat');
