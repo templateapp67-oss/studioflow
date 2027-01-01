@@ -202,7 +202,7 @@ export const REWARDS_NAV_LINKS: RewardsNavLink[] = [
   { label: 'Home', href: '/' },
   { label: 'Templates', href: '/salon-onboarding' },
   { label: 'Rewards', href: '/growth-partner-rewards', current: true },
-  { label: 'Partner Programme', href: '/salon-growth' },
+  { label: 'Growth Partner Network', href: '/growth-partner-network' },
   { label: 'Support & Plans', href: '/pricing' },
 ];
 
@@ -210,6 +210,7 @@ export const REWARDS_FOOTER_LINKS: RewardsNavLink[] = [
   { label: 'Home', href: '/' },
   { label: 'Templates', href: '/salon-onboarding' },
   { label: 'Salon Growth', href: '/salon-growth' },
+  { label: 'Growth Partner Network', href: '/growth-partner-network' },
   { label: 'Plans', href: '/pricing' },
   { label: 'Partner Rewards', href: '/partner-rewards' },
   { label: 'Privacy notice', href: '/privacy' },
