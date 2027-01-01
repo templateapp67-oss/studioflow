@@ -17,6 +17,8 @@ insert into vault.decrypted_secrets values('nexora_registration_hmac_key','${'1'
 create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;
 create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz,phone text,phone_confirmed_at timestamptz,is_anonymous boolean default false,raw_user_meta_data jsonb default '{}');
 create table auth.identities(user_id uuid,provider text);
+create table public.profiles(id uuid primary key,phone text,whatsapp_number text);
+create table public.studioflow_accounts(user_id uuid primary key);
 create table public.studioflow_android_profiles(customer_id uuid primary key,full_name text,phone text,whatsapp_number text,date_of_birth date);
 insert into auth.users(id,email,created_at) values ('${newUid}','new-google@example.test',now()),('${oldUid}','old-google@example.test',now()-interval '10 days'),('${activeUid}','active@example.test',now()),('${emailUid}','existing@example.test',now());
 insert into auth.identities values ('${newUid}','google'),('${oldUid}','google'),('${activeUid}','google'),('${emailUid}','email');
@@ -28,6 +30,9 @@ await db.exec(readFileSync('supabase/migrations/20261230154800_nexora_registrati
 await db.exec(readFileSync('supabase/migrations/20261230163855_nexora_registration_atomic_activation.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261231062100_nexora_registration_google_preverified.sql','utf8'));
 await db.exec(readFileSync('supabase/migrations/20261231062454_nexora_registration_google_phone.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261231163655_nexora_preview_owner_registration_and_test_limits.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20270101030445_nexora_preview_owner_google_phone_ambiguity_repair.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20270101031800_nexora_registration_coordinated_role_cutoffs.sql','utf8'));
 async function call(name,args){
   const keys=Object.keys(args);
   const text='select public.'+name+'('+keys.map((key,i)=>key+' => $'+(i+1)).join(',')+') as result';
@@ -43,7 +48,7 @@ for(const r of ['anon','authenticated']){
   await assert.rejects(eligible('email','fresh@example.test'),/permission denied/);
   await db.exec('reset role');
 }
-await db.exec("update nexora_registration_private.rollout set enabled=true,new_customer_since=now()-interval '1 day'");
+await db.exec("update nexora_registration_private.rollout set enabled=true,new_customer_since=now()-interval '1 day',new_owner_since=now()-interval '1 day'");
 await db.exec('set role service_role');
 assert.equal((await eligible('email','fresh@example.test')).data,true);
 assert.equal((await eligible('email','fresh@example.test','919876543299')).data,false);
@@ -58,6 +63,7 @@ const bundled=await build({entryPoints:['supabase/functions/nexora-registration-
 }}]});
 const preUid='00000000-0000-4000-8000-000000000005';
 const phoneGoogleUid='00000000-0000-4000-8000-000000000006';
+const ownerUid='00000000-0000-4000-8000-000000000007';
 let handler,authMode='new',turnMode='ok',sends=0,verifies=0,botChecks=0;
 const environment={
   SUPABASE_ANON_KEY:'public-test-key',SUPABASE_URL:'https://example.test',SUPABASE_SERVICE_ROLE_KEY:'service-test-key',
@@ -67,7 +73,7 @@ const environment={
 globalThis.Deno={env:{get:name=>environment[name]},serve:fn=>{handler=fn;}};
 globalThis.__testRegistrationClient={rpc:call,auth:{async getUser(token){
   if(token!=='valid-session'||authMode==='invalid')return {data:{user:null},error:{message:'secret auth diagnostic'}};
-  return {data:{user:{id:authMode==='old'?oldUid:authMode==='email'?emailUid:authMode==='pre'?preUid:authMode==='phone-google'?phoneGoogleUid:newUid}},error:null};
+  return {data:{user:{id:authMode==='old'?oldUid:authMode==='email'?emailUid:authMode==='pre'?preUid:authMode==='phone-google'?phoneGoogleUid:authMode==='owner'?ownerUid:newUid}},error:null};
 }}};
 const oldFetch=globalThis.fetch;
 globalThis.fetch=async (url,init)=>{
@@ -200,6 +206,34 @@ try{
   await db.exec('reset role');
   console.log('PASS Google reuses phone-only WhatsApp proof; direct phone signup endpoint absent, duplicate number sends and replay denied');
 
+
+  // Real owner path: the profiles.phone column reproduces the hosted ambiguity bug.
+  await db.exec('set role service_role');
+  const ownerEmail='owner-google@example.test', ownerPhone='9876543217';
+  const sentOwner=await req({...email,email:ownerEmail,phone:ownerPhone});
+  assert.equal(sentOwner.status,200);const ownerId=(await sentOwner.json()).challengeId;
+  const verifiedOwner=await req({action:'verify',kind:'email',email:ownerEmail,phone:ownerPhone,challengeId:ownerId,otp:'123456'});
+  assert.equal(verifiedOwner.status,200);const ownerProof=(await verifiedOwner.json()).proof;
+  await db.exec('reset role');
+  await db.query('insert into auth.users(id,email,email_confirmed_at,created_at) values($1,$2,now(),now())',[ownerUid,ownerEmail]);
+  await db.query("insert into auth.identities values($1,'google')",[ownerUid]);
+  await db.query('insert into public.profiles(id,phone) values($1,$2)',[ownerUid,'legacy-contact']);
+  await assert.rejects(db.query('insert into public.studioflow_accounts(user_id) values($1)',[ownerUid]),/Verify your WhatsApp/);
+  await db.exec('set role service_role');authMode='owner';
+  const ownerComplete={action:'complete',kind:'google',owner:true,phone:ownerPhone,challengeId:ownerId,proof:ownerProof,name:'Test Owner',preverifiedEmail:true};
+  assert.notEqual((await req({...ownerComplete,birthDate:'1995-01-01'},{authorization:'Bearer valid-session'})).status,200);
+  assert.equal((await req(ownerComplete,{authorization:'Bearer valid-session'})).status,200);
+  assert.notEqual((await req(ownerComplete,{authorization:'Bearer valid-session'})).status,200);
+  const sendsAfterOwner=sends;
+  assert.notEqual((await req({...email,email:'duplicate-owner@example.test',phone:ownerPhone})).status,200);
+  assert.equal(sends,sendsAfterOwner);
+  await db.exec('reset role');
+  const ownerProfile=(await db.query('select phone,whatsapp_number from public.profiles where id=$1',[ownerUid])).rows[0];
+  assert.equal(ownerProfile.phone,'legacy-contact');
+  assert.equal(ownerProfile.whatsapp_number,'+91'+ownerPhone);
+  assert.equal((await db.query('select count(*)::int as n from public.studioflow_android_profiles where customer_id=$1',[ownerUid])).rows[0].n,0);
+  await db.query('insert into public.studioflow_accounts(user_id) values($1)',[ownerUid]);
+  console.log('PASS real owner Google completion, ambiguous phone regression, no customer profile, replay/duplicate blocked, workspace unlocked');
 
   console.log('PASS real HTTP entrypoint binds email and authenticated Google uid, wrong OTP and replay denied');
 }finally{

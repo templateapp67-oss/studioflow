@@ -133,7 +133,7 @@ export function ProfileCompletionGate({
               />
             </label>
           )}
-          {needs('whatsappNumber') && (
+          {(needs('whatsappNumber')||Boolean(registrationKind)) && (
             <label className="block" htmlFor={whatsappId}>
               WhatsApp number
               <div className="flex items-center gap-2">

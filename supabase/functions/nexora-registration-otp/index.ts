@@ -24,7 +24,11 @@ const handler=createRegistrationRequestHandler({
     const {data,error}=await db().rpc('nexora_registration_intent_eligible',{p_kind:subject.kind,p_value:subject.value,p_phone:phone});
     return !error&&data===true;
   },
-  async complete(subject,phone,id,proof,name,birthDate,preverifiedEmail,preverifiedPhone){
+  async complete(subject,phone,id,proof,name,birthDate,preverifiedEmail,preverifiedPhone,owner){
+    if(owner){
+      const {data,error}=await db().rpc('nexora_registration_complete_owner',{p_uid:subject.value,p_kind:subject.kind,p_phone:phone,p_id:id,p_proof:proof,p_name:name});
+      return !error&&data===true;
+    }
     const rpc=preverifiedPhone?'nexora_registration_complete_google_phone':preverifiedEmail?'nexora_registration_complete_google_preverified':'nexora_registration_complete_account';
     const {data,error}=await db().rpc(rpc,{p_uid:subject.value,...(preverifiedEmail||preverifiedPhone?{}:{p_kind:subject.kind}),p_phone:phone,p_id:id,p_proof:proof,p_name:name,p_birth_date:birthDate});
     return !error&&data===true;

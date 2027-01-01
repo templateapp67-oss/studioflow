@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {act,create} from 'react-test-renderer';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 (globalThis as any).window={setInterval,clearInterval,dispatchEvent:()=>true};
 const requests:any[]=[];
@@ -13,13 +14,13 @@ let pending=false;
     if(body.action==='complete'||body.action==='register'){accepted=true;pending=false;return{data:{ok:true},error:null};}
     throw new Error('Unexpected request');
   }},
-  rpc:async(name:string)=>{assert.equal(name,'nexora_registration_pending');return{data:pending,error:null};},
+  rpc:async(name:string)=>{assert.ok(['nexora_registration_pending','nexora_owner_registration_pending'].includes(name));return{data:pending,error:null};},
   auth:{signOut:async()=>({error:null}),signInWithPassword:async(values:any)=>({data:{session:{user:{id:'phone-user'}},user:{id:'phone-user'}},error:null,values})}
 };
 const {RegistrationOtpField}=await import('../src/components/RegistrationOtpField');
 const {ProfileCompletionGate}=await import('../src/components/ProfileCompletionGate');
 const {CustomerRegistrationGuard}=await import('../src/components/CustomerRegistrationGuard');
-const {registrationMetadata,matchingRegistrationProof,registrationBinding,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone}=await import('../src/lib/customerRegistrationOtp');
+const {registrationMetadata,matchingRegistrationProof,registrationBinding,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone,completeOwnerRegistration}=await import('../src/lib/customerRegistrationOtp');
 const intent={kind:'email' as const,email:'new@example.test',phone:'+919876543210'};
 let captured:any=null;
 function Fixture({phone}:{phone:string}){
@@ -54,7 +55,7 @@ assert.equal(button('Send WhatsApp OTP').props.disabled,true);
 assert.equal(captured,null,'Changing the number clears the parent proof');
 await act(async()=>{tree.update(<Fixture phone={intent.phone}/>);});
 assert.equal(captured,null,'Returning to a previous number never resurrects a proof');
-assert.equal(tree.root.findAllByProps({role:'status'}).length,0);
+assert.ok(!tree.root.findAllByProps({role:'status'}).some((n:any)=>n.children.join('').includes('WhatsApp number verified')));
 await act(async()=>{tree.unmount();});
 console.log('PASS signup OTP field consent, wrong code, verified binding, expiry, changed phone/email');
 
@@ -119,6 +120,12 @@ const previous=requests.length;
 await completeGoogleWithVerifiedPhone(phoneIntent,phoneProof,'Test Customer','1995-01-01');
 assert.equal(requests.at(-1)?.preverifiedPhone,true);assert.equal(requests.length,previous+1);
 console.log('PASS Google signup reuses phone proof without any email or SMS confirmation');
+await completeOwnerRegistration(intent,savedProof,'Test Owner');
+assert.equal(requests.at(-1)?.owner,true);
+assert.equal(requests.at(-1)?.preverifiedEmail,true);
+assert.equal(requests.at(-1)?.birthDate,undefined);
+await assert.rejects(completeOwnerRegistration({...intent,email:'different@example.test'},savedProof,'Test Owner'));
+console.log('PASS owner Google completion reuses matching email proof without DOB');
 
 
 const values={fullName:'Test Customer',dateOfBirth:'1995-01-01',whatsappNumber:'9876543210'};
@@ -143,3 +150,22 @@ assert.equal(tree.root.findAllByProps({'data-testid':'existing-route'}).length,0
 assert.ok(tree.root.findByProps({'aria-label':'WhatsApp registration verification'}));
 await act(async()=>{tree.unmount();});
 console.log('PASS existing sessions pass through, pending server status blocks customer route');
+
+// Direct owner workspace entry must gate before attempting its database bootstrap.
+const appSource=readFileSync('src/App.tsx','utf8');
+const workspaceEffect=appSource.slice(appSource.indexOf('// A new owner can arrive directly'),appSource.indexOf('const bootstrap=await bootstrapSalonAccount'));
+assert.match(workspaceEffect,/registrationUiEnabled&&await registrationPending\(true\)/);
+assert.match(workspaceEffect,/setGoogleProfileGate\(\{intent,values,registration:true\}\)/);
+assert.match(workspaceEffect,/setGoogleOAuthStatus\('incomplete'\);\s*return;/);
+pending=true;
+const ownerValues={fullName:'Test Owner',salonName:'Test Salon',whatsappNumber:'9876543210'};
+let ownerSubmissions=0;
+await act(async()=>{tree=create(<ProfileCompletionGate role="owner" registrationKind="account" initial={ownerValues} onSubmit={async(v,proof)=>{await completeOwnerRegistration({kind:'account',phone:'+919876543210'},proof,v.fullName);ownerSubmissions++;}}/>);});
+await act(async()=>{await submit();});assert.equal(ownerSubmissions,0);
+await act(async()=>{check().props.onChange({target:{checked:true}});tree.root.findByProps({'data-testid':'human-fixture'}).props.onClick();});
+await act(async()=>{await button('Send WhatsApp OTP').props.onClick();});
+await act(async()=>{otp().props.onChange({target:{value:'123456'}});});
+await act(async()=>{await button('Verify OTP').props.onClick();});
+await act(async()=>{await submit();});assert.equal(ownerSubmissions,1);assert.equal(requests.at(-1)?.owner,true);assert.equal(requests.at(-1)?.birthDate,undefined);
+await act(async()=>{tree.unmount();});
+console.log('PASS direct owner workspace requires account-bound WhatsApp proof before bootstrap');

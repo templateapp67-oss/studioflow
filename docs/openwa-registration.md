@@ -1,13 +1,11 @@
-# Nexora first-time customer WhatsApp registration
+# Nexora first-time Customer and Salon Owner WhatsApp registration
 
 ## Scope and behavior
 
 When the registration feature is enabled, a first-time customer enters their
 name, date of birth and WhatsApp number, consents to one verification message,
 verifies the six-digit WhatsApp OTP, then continues with Google. There is no
-new SMS or email OTP provider. Existing customer email/password and Google
-sign-in, owner/staff onboarding, booking, payments and Meta/AiSensy messaging
-are not changed. A newly authenticated Google identity reached directly
+new SMS or email OTP provider. Owner signup requires a WhatsApp proof with the email before Google or email/password registration; owner onboarding otherwise remains unchanged. Existing customer/owner/staff sign-in, booking, payments and Meta/AiSensy messaging are not changed. A newly authenticated Google identity reached directly
 through sign-in must complete WhatsApp verification before customer activation.
 
 The browser gets only a short-lived opaque proof; the OTP is not stored in
@@ -23,7 +21,7 @@ The server-only HTTPS transport uses the dedicated OpenWA app
 `nexora-registration` in Baileys mode. It rejects redirects and unexpected
 provider responses. The private challenge store uses domain-separated HMACs,
 one active challenge per phone/subject, a five-minute deadline and a maximum
-of five verify attempts. Reservation quotas are 30/hour and 150/day globally,
+of five verify attempts. Initial rollout reservation quotas are 30/hour, 30/day and 150/calendar month (India time) globally,
 and 3/hour and 5/day per phone or subject. These are the existing safety
 limits, not guarantees of WhatsApp delivery or unlimited registrations.
 A contact already claimed by a customer cannot start another first-time
@@ -57,9 +55,7 @@ Local repeatable tests (no real messages, no hosted DB writes):
 
 ## Production readiness and rollout (explicit approval required)
 
-The owner authorized the protected production release of #410 on 31 December;
-the four canonical migrations remain unapplied until the protected workflow
-completes after independent review. The feature is disabled by default in the
+The owner authorized the protected production release of #410 on 31 December. Owner-specific repairs must be released from the application source and canonical migrations through the same protected workflow. The feature is disabled by default in the
 client, Edge Function and private database rollout table. The generic production deployment intentionally
 excludes the registration Edge Function. Merging alone must not enable it.
 
@@ -99,7 +95,7 @@ Before a separate authorized release:
    preflight checks the gateway and paired sender, database RPC and dedicated
    Edge route with no OTP send; it fails closed for a Preview origin or
    unavailable production service. No lead/booking Turnstile key is changed.
-5. Establish the private rollout cutoff at the approved activation time,
+5. Establish both private rollout cutoffs (new_customer_since and new_owner_since) at the approved activation time,
    preserving pre-cutover users. Enable Edge and database rollout in the
    controlled release window with the client. Confirm new-account OTP first,
    Google callback, successful activation, My Bookings, wrong/expired/replay

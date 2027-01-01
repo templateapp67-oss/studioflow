@@ -55,6 +55,7 @@ function OtpField({intent,proof,onProof}:{intent:RegistrationIntent;proof:Regist
     {!resendRemaining&&<>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/><span>I agree to receive a one-time WhatsApp code to verify this new account.</span></label>
       <TurnstileWidget action="nexora-registration" onToken={setToken}/>
+      <p role="status" className="text-xs text-slate-600">{!validRegistrationIntent(intent)?(intent.kind==='email'?'Enter a valid WhatsApp number (10 digits) and email above.':'Enter a valid 10-digit WhatsApp number above.'):!consent?'Tick the consent checkbox.':!token?'Complete or refresh human verification.':!registrationTurnstileConfigured?'Verification is temporarily unavailable.':'Ready. Tap Send WhatsApp OTP.'}</p>
       <button type="button" className="secondary-action w-full justify-center disabled:opacity-60" disabled={busy||!validRegistrationIntent(intent)||!token||!consent||!registrationTurnstileConfigured} onClick={()=>void send()}>{busy?'Sending…':challenge?'Request new WhatsApp OTP':'Send WhatsApp OTP'}</button>
     </>}
     {remaining>0&&<>

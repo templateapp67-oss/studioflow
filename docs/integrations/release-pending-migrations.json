@@ -61,6 +61,39 @@
       "status": "approved_pending_apply",
       "owner_review": "approved",
       "approved_at": "2026-12-31"
+    },
+    {
+      "version": "20261231163655",
+      "file": "20261231163655_nexora_preview_owner_registration_and_test_limits.sql",
+      "name": "nexora_preview_owner_registration_and_test_limits",
+      "purpose": "Extend the guarded registration proof and durable quotas to new salon owners; preserve existing accounts and disabled production rollout.",
+      "reason": "Canonical registration source for PR #415. Source publication and release checks authorized; pending protected Production review and exact-SHA verification. Do not activate public OTP before production gateway readiness.",
+      "sha256": "1ed373db25c4ef36d26e0112d1c8f2c5399c6a5bf2498fbaa6529b32cbeba0be",
+      "git_blob_sha": "16567d3b7313bb2990e9c9622bd9bf48ce38d9a4",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
+    },
+    {
+      "version": "20270101030445",
+      "file": "20270101030445_nexora_preview_owner_google_phone_ambiguity_repair.sql",
+      "name": "nexora_preview_owner_google_phone_ambiguity_repair",
+      "purpose": "Qualify the owner Google completion phone reference to prevent failure in the activation transaction.",
+      "reason": "Canonical registration source for PR #415. Source publication and release checks authorized; pending protected Production review and exact-SHA verification. Do not activate public OTP before production gateway readiness.",
+      "sha256": "7224c64338e114fef92520ea322ddb3e7bb9db0ac7b28b0f56f33838e4959f4a",
+      "git_blob_sha": "81c0dfe8fb97c23e2bfde1a7c9f4e90d7f9e80b3",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
+    },
+    {
+      "version": "20270101031800",
+      "file": "20270101031800_nexora_registration_coordinated_role_cutoffs.sql",
+      "name": "nexora_registration_coordinated_role_cutoffs",
+      "purpose": "Require both owner and customer activation boundaries during coordinated rollout.",
+      "reason": "Canonical registration source for PR #415. Source publication and release checks authorized; pending protected Production review and exact-SHA verification. Do not activate public OTP before production gateway readiness.",
+      "sha256": "da80727cd90822dfac3a0e3ade961dff0f1180c04315bd520c02dec43129d735",
+      "git_blob_sha": "9d653c25ce8afe7de723d12d0cca6cf2b76a4c3f",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     }
   ],
   "deferred_owner_review": [

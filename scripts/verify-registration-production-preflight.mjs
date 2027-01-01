@@ -5,8 +5,8 @@ const env={VITE_NEXORA_REGISTRATION_OTP_ENABLED:'true',VITE_SUPABASE_URL:'https:
 let calls=[];
 const mock=(failure='')=>async(url,options)=>{
  calls.push({url,options});
- if(url.endsWith('/health'))return Response.json({ok:true,service:'openwa-otp',provider:'baileys',whatsappReady:failure!=='sender',activeSenders:1});
- if(url.includes('/rest/v1/'))return failure==='db'?new Response(null,{status:404}):Response.json(false);
+ if(url.endsWith('/health'))return Response.json({ok:true,service:'openwa-otp',provider:'baileys',whatsappReady:failure!=='sender',activeSenders:1,recipientMode:failure==='recipient'?'fixed':'any-valid-indian-number'});
+ if(url.includes('/rest/v1/'))return failure==='db'?new Response(null,{status:404}):Response.json(failure!=='disabled-rollout');
  assert.equal(JSON.parse(options.body).action,'production-readiness-check');
  return new Response(null,{status:failure==='edge'?503:400});
 };
@@ -15,7 +15,7 @@ for(const overrides of [{VITE_NEXORA_REGISTRATION_OTP_ENABLED:'typo'},{VITE_NEXO
  await assert.rejects(registrationProductionPreflight({...env,...overrides},mock()));
 }
 assert.equal(calls.length,0);
-for(const failure of ['sender','db','edge'])await assert.rejects(registrationProductionPreflight(env,mock(failure)));
+for(const failure of ['sender','recipient','db','disabled-rollout','edge'])await assert.rejects(registrationProductionPreflight(env,mock(failure)));
 calls=[];
 assert.match(await registrationProductionPreflight(env,mock()),/no OTP sent/);
 assert.equal(calls.length,3);
