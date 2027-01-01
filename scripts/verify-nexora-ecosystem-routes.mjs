@@ -302,7 +302,7 @@ for (const content of [
   'Beauty Zone — White Label App',
   'Prompt B — White Label App',
   'Salon Partner App',
-  'Growth Partner App',
+  'Growth Partner Programme',
   'Salon Job App',
   'Website Creator App',
   'B2B Marketplace — IndiaMART-style',
@@ -334,6 +334,7 @@ for (const content of [
 assert.ok(aboutDocument.includes('src="/nexora-about/salon-operations.webp"') && existsSync('dist/nexora-about/salon-operations.webp'), 'About artwork ships with the site');
 assert.ok(aboutDocument.includes('Add to Home screen') && aboutDocument.includes('Play Store'), 'About explains the Customer Web App PWA install path without promising a store download');
 assert.ok(aboutDocument.includes('NEXORA Ecosystem') && aboutDocument.includes('Growth Partner Network'), 'About links the separate NEXORA ecosystem destinations');
+assert.ok(aboutDocument.includes('id="growth-partner-programme"'), 'About includes the dedicated Growth Partner Programme section');
 
 const aboutSource = readFileSync('src/components/nexora-landing/NexoraAboutContent.tsx', 'utf8');
 assert.ok(!aboutSource.includes('NEXORA_PUBLIC_TEMPLATES'), 'About does not import or render the template catalogue');
