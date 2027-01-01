@@ -79,12 +79,12 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   bookingsError = '',
   setAppointments,
   clients,
-  setClients = (_clients: React.SetStateAction<ClientRecord[]>) => 
-  const skeletonBookingsLoading=useSkeletonVisibility(bookingsLoading);{},
+  setClients = (_clients: React.SetStateAction<ClientRecord[]>) => {},
   loyaltyConfig: externalLoyaltyConfig,
   setLoyaltyConfig: externalSetLoyaltyConfig,
   ownerId='',onNavigateToPreview,initialTab='overview',onTabChange,draftStorageKey,gallery,setGallery,onRefreshBookings,templates,onPreviewTemplate,onCustomizeTemplate,
 }) => {
+  const skeletonBookingsLoading=useSkeletonVisibility(bookingsLoading);
   const [internalLoyaltyConfig, setInternalLoyaltyConfig] = useState<LoyaltyConfig>(DEFAULT_LOYALTY_CONFIG);
   const loyaltyConfig = externalLoyaltyConfig || internalLoyaltyConfig;
   const setLoyaltyConfig = externalSetLoyaltyConfig || setInternalLoyaltyConfig;
