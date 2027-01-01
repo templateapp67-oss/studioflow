@@ -215,9 +215,9 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 | Section | Status | Implementation record | Remaining blocker / verification |
 |---|---|---|---|
 | 14 — Privacy, Security and Trust | BLOCKED | Removed the unconditional Clarity script from the public document shell. Added browser-local Accept/Reject analytics choice, persisted preference, Clarity Consent V2 grant/deny signals, in-session revocation, and a persistent Cookie settings entry point on public marketing routes. Updated the published Privacy Notice to describe optional Clarity, conditional Turnstile, Tawk.to, the privacy-request limitations and the true scope of the current notice. Added Tawk.to privacy disclosure before Live Chat opens. | The current /privacy notice remains limited to demo requests, user-initiated chat/WhatsApp, optional website analytics and Partner Rewards entries. The full platform data-flow/provider schedule, named privacy/grievance contact, privacy request intake, data-subject workflows, Terms and Conditions, paid-plan cancellation/refund terms and evidence-backed technical security statements still require owner/legal/CA approval. Do not mark Section 14 complete or publish invented terms. |
-| 15 — Contact, Support and Conversion Paths | IMPLEMENTED | Preserved existing signup/trial/pricing/template/Customer App/marketplace/job/partner destinations and existing WhatsApp, Help Centre, Tawk.to click-to-load Live Chat and walkthrough enquiry. Added the Tawk.to third-party disclosure inside the support panel, linked Help Centre and WhatsApp from the Privacy Notice footer, and clarified the Support footer route. Demo enquiry success remains conditional on the submission service accepting the request; failure and validation are not reported as success. | Code destinations exist, but live channel monitoring/response ownership and desktop/tablet/mobile CTA/form behaviour still need runtime verification. No response-time promise or general contact form was invented. |
-| 16 — SEO and Search Visibility | IMPLEMENTED | Retained route-specific titles/descriptions/canonicals, prerender/document route mapping, sitemap inclusion for /privacy, /faq and all eight ecosystem routes, public robots policy, route-owned breadcrumbs and structured data. Added a Phase 3 source-contract verifier for route metadata, sitemap, robots/OAI-SearchBot, noindex boundaries, page-specific FAQ events and template-preview event wiring. | Existing build/SSR/prerender/technical SEO checks are not run on this exact branch head. Confirm unique rendered titles/descriptions, canonical tags, H1, schema-to-visible-content consistency, sitemap and crawler behaviour after build and browser QA. |
-| 17 — Analytics and Conversion Measurement | IMPLEMENTED | Both funnel and marketing event dispatchers now require explicit optional analytics consent before sending to gtag/dataLayer or emitting local DOM analytics events. Event-property sanitisation removes private identity/contact/auth/booking/payment/free-form data keys and long free-form strings. The PRD event contract is retained; `template_preview_open` is now emitted when a visitor opens a public template demo. `contact_form_submit` remains emitted only after an accepted lead response (including the same-origin fallback success). Added a focused consent/helper regression test and wired Phase 3 checks into the main npm test sequence. | The focused test files and full build/CI were not executed in this session. A real browser network check is still required: no Clarity loader request before first acceptance or after a fresh rejection; correct Consent V2 granted/denied state for returning and withdrawing visitors; no persistent Clarity cookies after denial; no gtag/dataLayer/local funnel events after rejection; and successful event receipt after acceptance. Analytics remains disabled on non-official/preview hosts. |
+| 15 — Contact, Support and Conversion Paths | IMPLEMENTED | Preserved signup/trial/pricing/template/Customer App/marketplace/job/partner routes, WhatsApp, Help Centre, click-to-load Tawk.to Live Chat and demo enquiry. The final offline Chromium audit verified support links and the Tawk.to disclosure without sending a message. | Live channel monitoring/response ownership, CRM lead receipt and real provider delivery remain unverified. |
+| 16 — SEO and Search Visibility | IMPLEMENTED | Retained route-specific metadata/canonicals, prerender/document mapping, sitemap, robots/OAI-SearchBot, breadcrumbs and structured data. The final build passed technical SEO checks over 29 documents, all eight ecosystem route contracts, 601 internal links and 88 anchors. | Production crawler/index status, Search Console and live canonical/redirect verification remain unverified. |
+| 17 — Analytics and Conversion Measurement | IMPLEMENTED | Both funnel and marketing event dispatchers require explicit optional analytics consent and sanitise private event properties. `template_preview_open` is wired to public template demo opens; `contact_form_submit` only fires after an accepted lead response. Focused helper and offline Chromium consent/network-gating checks passed. | Provider requests were intercepted locally. Real Clarity cookie behaviour, external delivery, event receipts and production conversion attribution remain unverified. |
 
 ### Phase 3 files changed
 
@@ -231,6 +231,7 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 - `src/lib/nexoraFunnelTracking.ts` — explicit-consent gating and private event-property filtering for both event dispatchers.
 - `src/components/nexora-landing/NexoraEcosystemPage.tsx` — track public template demo opens.
 - `scripts/verify-nexora-phase03.mjs` and `scripts/verify-nexora-privacy-consent.mjs` — source and helper contract checks.
+- `scripts/verify-nexora-phase03-browser.mjs` — offline Chromium audit of consent/network gating, support disclosures, SEO metadata, all 16 template destinations and desktop/tablet/mobile layouts.
 - `package.json` — include the Phase 3 checks in the main `npm test` sequence.
 - This implementation record.
 
@@ -244,20 +245,18 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 
 ### Verification status after Phase 3 changes
 
+The focused executable QA record applies to the code tree at `7921eedd2594cff5c017db56a954f78d34defd8b`. The later documentation-only commit does not change application code.
+
 | Check | Result |
 |---|---|
-| Source files fetched and reviewed | PASS (source inspection only) | 40 direct source-contract assertions passed in this session: 14 for privacy/consent/support/demo flow and 26 for SEO/robots/sitemap/event wiring/package integration. These were V8 checks over fetched GitHub source, not execution of the committed npm scripts, TypeScript compiler, build or browser. |
-| Clarity unconditional load removed from index shell | IMPLEMENTED; browser network proof pending |
-| Accept / Reject / settings UI mounted on public marketing wrapper | IMPLEMENTED; browser interaction pending |
-| Marketing + funnel event consent gates and property sanitisation | IMPLEMENTED; helper test not run |
-| Template demo event call site | IMPLEMENTED; automated source verifier not run |
-| Demo enquiry success-only event and failure states | Source inspected; full form regression not run |
-| Sitemap / robots / route metadata | Existing source inspected; new contract verifier not run |
-| TypeScript / lint | NOT RUN |
-| Vite build / SSR prerender | NOT RUN |
-| Phase 3 test script | ADDED; NOT RUN |
-| Full npm test / GitHub Actions | NO RUNS for this feature branch; no PR opened |
-| Desktop / tablet / mobile browser QA | NOT RUN |
+| Source-contract assertions | PASS — 40 direct source assertions passed earlier; subsequent executable source/consent and rendered checks passed after repair. |
+| TypeScript / lint | PASS — application and Edge TypeScript checks passed locally. The recorded local toolchain used Node 24, not CI's Node 22. |
+| Production build | PASS — final Vite build, SSR bundle and public prerender completed with non-routable preview Supabase fixtures. An existing large-chunk warning remains. |
+| New Phase 3 npm checks | PASS — focused source-contract and consent-helper checks passed individually. This is not a claim that the complete `npm test` sequence passed. |
+| Broad offline verification suite | INCOMPLETE — 250 verifier scripts passed, 10 failed and 13 were skipped before the wide run stopped producing output. Nine observed failing contracts were repaired and focused checks passed; legacy homepage/browser contracts still need migration. |
+| Browser network / consent testing | PASS — offline Chromium exercised fresh no-choice, reject, accept, withdrawal, cross-tab revocation, FAQ event dispatch and preview-host isolation. Clarity/provider requests were intercepted locally; actual third-party delivery and cookie behaviour are unverified. |
+| Mobile / tablet QA | PASS — 29 route/viewport combinations passed at 1440 px desktop, 768 px tablet and 375 px mobile widths; all 16 template demo destinations were checked. This was browser viewport emulation, not physical-device testing. |
+| Full GitHub Actions CI | NOT RUN — no workflow run is attached to the feature-branch head and no PR was opened. Do not trigger the wide suite until outbound network isolation is independently demonstrated; a previous run observed a response from the production Supabase host despite preview fixtures. |
 | Production deployment | NOT PERFORMED |
 
 ### Remaining exact blockers
