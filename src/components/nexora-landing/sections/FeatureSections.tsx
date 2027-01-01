@@ -99,7 +99,7 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
             </ul>
             <a href="/pricing#comparison" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">See plan eligibility</a>
           </article>
-          <article className="sl-feature-card">
+          <article id="ai-tools" className="sl-feature-card scroll-mt-24">
             <span className="sl-feature-card__icon"><LandingIcon name="sparkles" size={21} /></span>
             <h3>AI tools and voice booking</h3>
             <p className="sl-feature-card__benefit">For salon owners and customers using the AI capabilities already available in supported NEXORA workflows.</p>
