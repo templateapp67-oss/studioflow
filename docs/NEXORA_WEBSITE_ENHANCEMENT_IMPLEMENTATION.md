@@ -103,7 +103,7 @@ The build, TypeScript, section regression runner, PRD comparison, SEO, contrast,
 - **13** `/faq` contains the 54 PRD questions in eight categories, with search, category filters, native keyboard-accessible expand/collapse, direct question anchors and contextual internal links from every category. FAQPage JSON-LD is generated from the same question/answer source as visible content; canonical metadata, router, prerender, sitemap, Cloudflare/Express document map and verifier are wired. Automated build/prerender/browser execution is pending.
 - **14** Existing Privacy Notice retained and its scope clarified: it does not claim to document every customer booking/workspace/third-party data flow. Privacy-policy detail, booking/workspace lifecycle, retention/deletion, paid cancellation/refund policy and evidence for technical security claims are not fully available. Do not publish unsupported claims until the policy owner supplies approved text.
 - **15** Retained existing WhatsApp/Help Centre routes; added links and CTAs to new pages. Demo request analytics fires only after an accepted submission. Form success/failure behaviour and contacts need browser/live-channel tests.
-- **16** Added unique metadata, canonical/indexability, Open Graph fields, breadcrumbs, prerendered documents, sitemap entries, reserved slugs and explicit Cloudflare/Express document routes for FAQ and three public module pages. Extended Cloudflare preview smoke paths and route verification script. Build/prerender and crawler tests have not run.
+- **16** Added unique metadata, canonical/indexability, Open Graph fields, breadcrumbs, prerendered documents, sitemap entries, reserved slugs and explicit Cloudflare/Express document routes for FAQ and three public module pages. Worker smoke coverage for those routes lives in `scripts/cloudflare-worker-smoke.mjs`, which is part of the regular QA plan; protected workflow definitions remain unchanged.
 - **17** Added PRD event-name type and wrapper over existing gtag/dataLayer integration; instrumented homepage, pricing, template preview, Customer App, AI Voice, ecosystem clicks, FAQ, successful demo enquiry and account-signup completion. Added a distinct trial-activation completion event that fires only after the activation RPC returns success. No OTPs, names, email addresses, phone numbers, credentials, booking details or payment data are sent in these events. Live event receipt and consent/privacy review remain pending.
 
 ## Current product/configuration facts used
@@ -296,7 +296,7 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 - `scripts/verify-nexora-phase03.mjs` and `scripts/verify-nexora-privacy-consent.mjs` — source and helper contract checks.
 - `scripts/verify-nexora-phase03-browser.mjs` — offline Chromium audit of consent/network gating, support disclosures, SEO metadata, all 16 template destinations and desktop/tablet/mobile layouts.
 - `package.json` — include the Phase 3 checks in the main `npm test` sequence.
-- `.github/workflows/nexora-phase03-safe.yml` — scoped GitHub Actions checks for TypeScript, build, Phase 03 tests, SEO and offline browser QA; deliberately excludes the unsafe broad regression suite.
+- `scripts/cloudflare-worker-smoke.mjs` — exact-loopback Cloudflare Worker smoke coverage for NEXORA public routes and protected internal asset paths, executed by the existing QA plan.
 - This implementation record.
 
 ### Phase 3 execution and release boundaries
