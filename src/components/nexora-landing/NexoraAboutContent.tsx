@@ -76,7 +76,7 @@ export function NexoraAboutContent() {
         </div></div>
       </section>
       <section id="who-we-serve" aria-labelledby="rogentara-audience-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-16">
-        <div className={pageWidth}><h2 id="rogentara-audience-title" className="text-3xl font-extrabold tracking-tight">Who We Serve</h2><p className="mt-4 max-w-4xl leading-7 text-[#665d6c]">We support organisations of every size, from fast-growing businesses to established enterprises, in markets ranging from retail and services to hospitality and beauty. Our portfolio includes NEXORA SalonOS, a purpose-built platform for the salon and wellness industry, with further products in development.</p></div>
+        <div className={pageWidth}><h2 id="rogentara-audience-title" className="text-3xl font-extrabold tracking-tight">Who We Serve</h2><p className="mt-4 max-w-4xl leading-7 text-[#665d6c]">We support organisations of every size, from fast-growing businesses to established enterprises, in markets ranging from retail and services to hospitality and beauty. NEXORA SalonOS is our purpose-built salon and wellness platform, supported by a customer booking experience, live B2B marketplace, live salon jobs portal and Growth Partner programme.</p></div>
       </section>
             <section id="nexora-ecosystem" aria-labelledby="nexora-modules-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-20">
         <div className={pageWidth}>
