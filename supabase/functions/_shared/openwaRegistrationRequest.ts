@@ -13,7 +13,7 @@ type Dependencies = {
   publicKey:string;
   authenticatedGoogleUid:(token:string)=>Promise<string|null>;
   eligible:(subject:Subject,phone:string)=>Promise<boolean>;
-  complete:(subject:Subject,phone:string,id:string,proof:string,name:string,birthDate:string,preverifiedEmail?:boolean,preverifiedPhone?:boolean)=>Promise<boolean>;
+  complete:(subject:Subject,phone:string,id:string,proof:string,name:string,birthDate:string,preverifiedEmail?:boolean,preverifiedPhone?:boolean,owner?:boolean)=>Promise<boolean>;
   human:(token:string,hostname:string)=>Promise<boolean>;
   service:()=>Promise<Service>;
 };
@@ -54,7 +54,7 @@ export function createRegistrationRequestHandler(deps:Dependencies) {
       if(action!=='send'&&action!=='verify'&&action!=='complete')return json(400,invalid);
       const kind=body.kind;
       if(kind!=='email'&&kind!=='google'&&kind!=='phone'&&kind!=='account')return json(400,invalid);
-      const allowedKeys=new Set(['action','kind','phone',...(kind==='email'?['email']:[]),...(action==='send'?['consent','turnstileToken']:action==='verify'?['challengeId','otp']:['challengeId','proof','name','birthDate',...(kind==='google'?['preverifiedEmail','preverifiedPhone']:[])])]);
+      const allowedKeys=new Set(['action','kind','phone',...(kind==='email'?['email']:[]),...(action==='send'?['consent','turnstileToken']:action==='verify'?['challengeId','otp']:['challengeId','proof','name','birthDate','owner',...(kind==='google'?['preverifiedEmail','preverifiedPhone']:[])])]);
       if(Object.keys(body).some(key=>!allowedKeys.has(key)))return json(400,invalid);
       if(typeof body.phone!=='string')return json(400,invalid);
       const phone=registrationPhone(body.phone);
@@ -81,10 +81,12 @@ export function createRegistrationRequestHandler(deps:Dependencies) {
         // originating hostname; public app key/CORS alone do not stop abuse.
         if(await deps.human(body.turnstileToken,new URL(origin).hostname)!==true)return json(403,invalid);
       } else if(action==='complete'){
-        if((kind!=='google'&&kind!=='account')||typeof body.challengeId!=='string'||!uuid.test(body.challengeId)||typeof body.proof!=='string'||!/^[0-9a-f]{64}$/.test(body.proof)||typeof body.name!=='string'||body.name.trim().length<2||body.name.trim().length>150||typeof body.birthDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(body.birthDate))return json(400,invalid);
+        if((kind!=='google'&&kind!=='account')||typeof body.challengeId!=='string'||!uuid.test(body.challengeId)||typeof body.proof!=='string'||!/^[0-9a-f]{64}$/.test(body.proof)||typeof body.name!=='string'||body.name.trim().length<2||body.name.trim().length>150||(body.owner!==true&&(typeof body.birthDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(body.birthDate))))return json(400,invalid);
+        if(body.owner!==undefined&&body.owner!==true)return json(400,invalid);
+        if(body.owner===true&&(body.birthDate!==undefined||body.preverifiedPhone!==undefined||(kind==='google'&&body.preverifiedEmail!==true)||(kind==='account'&&body.preverifiedEmail!==undefined)))return json(400,invalid);
         if((body.preverifiedEmail!==undefined&&body.preverifiedEmail!==true)||(body.preverifiedPhone!==undefined&&body.preverifiedPhone!==true)||(body.preverifiedEmail===true&&body.preverifiedPhone===true))return json(400,invalid);
         if(await deps.eligible(subject,phone)!==true)return json(503,refused);
-        return await deps.complete(subject,phone,body.challengeId,body.proof,body.name.trim(),body.birthDate,body.preverifiedEmail===true,body.preverifiedPhone===true)===true?json(200,{ok:true}):json(400,invalid);
+        return await deps.complete(subject,phone,body.challengeId,body.proof,body.name.trim(),typeof body.birthDate==='string'?body.birthDate:'',body.preverifiedEmail===true,body.preverifiedPhone===true,body.owner===true)===true?json(200,{ok:true}):json(400,invalid);
       } else if(typeof body.challengeId!=='string'||!uuid.test(body.challengeId)||typeof body.otp!=='string'||!/^\d{6}$/.test(body.otp)){
         return json(400,invalid);
       }

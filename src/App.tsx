@@ -72,7 +72,7 @@ import { cleanGoogleSignupValues, googleSignupWhatsApp, missingGoogleSignupField
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, OwnerSignupNameConflict } from './lib/ownerSignupNames';
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import {CustomerRegistrationGuard} from './components/CustomerRegistrationGuard';
-import {completeRegistration,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone,matchingRegistrationProof,registrationPending,registrationUiEnabled} from './lib/customerRegistrationOtp';
+import {completeOwnerRegistration,completeRegistration,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone,matchingRegistrationProof,registrationPending,registrationUiEnabled} from './lib/customerRegistrationOtp';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
 import { CUSTOMER_APP_PUBLIC_PATH, isCustomerAppPath } from './lib/customerApp';
 
@@ -308,6 +308,20 @@ function Application() {
   let active=true;
   setGoogleOAuthStatus('processing');setGoogleOAuthMessage('');
   void (async()=>{
+   if(registrationUiEnabled&&intent.role==='owner'&&await registrationPending(true)){
+    const values=cleanGoogleSignupValues({fullName:intent.fullName||String(session.user.user_metadata?.full_name||session.user.user_metadata?.name||''),salonName:intent.salonName,whatsappNumber:intent.whatsappNumber});
+    const emailIntent={kind:'email' as const,email:session.user.email||'',phone:googleSignupWhatsApp(values)};
+    clearOAuthIntent();
+    if(intent.registrationProof&&matchingRegistrationProof(emailIntent,intent.registrationProof)&&!missingGoogleSignupFields('owner',values).length){
+      await completeOwnerRegistration(emailIntent,intent.registrationProof,values.fullName);
+      await applyGoogleSignupProfile(intent,values,session.user.id);
+      clearGoogleOAuthIntent();
+      if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');setRetry(n=>n+1);}
+      return;
+    }
+    if(active){setGoogleProfileGate({intent,values,registration:true});setGoogleOAuthStatus('incomplete');setGoogleOAuthMessage('');}
+    return;
+   }
    if(registrationUiEnabled&&intent.role==='customer'&&await registrationPending()){
     const values=cleanGoogleSignupValues({fullName:intent.fullName||String(session.user.user_metadata?.full_name||session.user.user_metadata?.name||''),dateOfBirth:intent.dateOfBirth,whatsappNumber:intent.whatsappNumber});
     clearOAuthIntent();
@@ -483,11 +497,14 @@ function Application() {
    initial={gate.values}
    busy={googleGateBusy}
    error={googleGateError}
-   registrationKind={gate.registration?'google':undefined}
+   registrationKind={gate.registration?(gate.intent.role==='owner'?'account':'google'):undefined}
    onSubmit={async (values,proof)=>{
     setGoogleGateBusy(true);setGoogleGateError('');
     try{
-     if(gate.registration&&await registrationPending())await completeRegistration({kind:'google',phone:googleSignupWhatsApp(values)},proof,values.fullName,values.dateOfBirth);
+     if(gate.registration&&await registrationPending(gate.intent.role==='owner')){
+      if(gate.intent.role==='owner')await completeOwnerRegistration({kind:'account',phone:googleSignupWhatsApp(values)},proof,values.fullName);
+      else await completeRegistration({kind:'google',phone:googleSignupWhatsApp(values)},proof,values.fullName,values.dateOfBirth);
+     }
      await applyGoogleSignupProfile(gate.intent,values,session?.user?.id||'');
      trackNexoraFunnel('form_completion', { form_type: 'account_signup', auth_method: 'google', outcome: 'profile_completed' });
      clearGoogleOAuthIntent();

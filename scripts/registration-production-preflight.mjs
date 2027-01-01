@@ -22,12 +22,12 @@ export async function registrationProductionPreflight(env,fetcher=fetch){
   const health=await fetcher(GATEWAY+'/health',options);
   if(!health.ok)throw Error('Registration production gateway is unavailable.');
   const h=await health.json();
-  if(h.ok!==true||h.service!=='openwa-otp'||h.provider!=='baileys'||h.whatsappReady!==true||!Number.isSafeInteger(h.activeSenders)||h.activeSenders<1){
+  if(h.ok!==true||h.service!=='openwa-otp'||h.provider!=='baileys'||h.whatsappReady!==true||h.recipientMode!=='any-valid-indian-number'||!Number.isSafeInteger(h.activeSenders)||h.activeSenders<1){
     throw Error('Registration production WhatsApp sender is not ready.');
   }
   const headers={'apikey':key,'Content-Type':'application/json',...(key.split('.').length===3?{authorization:'Bearer '+key}:{})};
   const rpc=await fetcher(PROJECT+'/rest/v1/rpc/nexora_registration_required',{...options,method:'POST',headers,body:'{}'});
-  if(!rpc.ok||typeof await rpc.json()!=='boolean')throw Error('Registration production migrations are not verified.');
+  if(!rpc.ok||await rpc.json()!==true)throw Error('Registration production rollout and migrations are not enabled/verified.');
   // Intentionally invalid action: proves the dedicated Edge route is enabled
   // and accessible but can never trigger an OTP, verification or account write.
   const edge=await fetcher(PROJECT+'/functions/v1/nexora-registration-otp',{...options,method:'POST',headers:{...headers,origin:'https://nexorasalon.online'},body:'{"action":"production-readiness-check"}'});

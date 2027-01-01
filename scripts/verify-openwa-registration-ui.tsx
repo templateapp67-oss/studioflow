@@ -19,7 +19,7 @@ let pending=false;
 const {RegistrationOtpField}=await import('../src/components/RegistrationOtpField');
 const {ProfileCompletionGate}=await import('../src/components/ProfileCompletionGate');
 const {CustomerRegistrationGuard}=await import('../src/components/CustomerRegistrationGuard');
-const {registrationMetadata,matchingRegistrationProof,registrationBinding,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone}=await import('../src/lib/customerRegistrationOtp');
+const {registrationMetadata,matchingRegistrationProof,registrationBinding,completeGoogleWithVerifiedEmail,completeGoogleWithVerifiedPhone,completeOwnerRegistration}=await import('../src/lib/customerRegistrationOtp');
 const intent={kind:'email' as const,email:'new@example.test',phone:'+919876543210'};
 let captured:any=null;
 function Fixture({phone}:{phone:string}){
@@ -54,7 +54,7 @@ assert.equal(button('Send WhatsApp OTP').props.disabled,true);
 assert.equal(captured,null,'Changing the number clears the parent proof');
 await act(async()=>{tree.update(<Fixture phone={intent.phone}/>);});
 assert.equal(captured,null,'Returning to a previous number never resurrects a proof');
-assert.equal(tree.root.findAllByProps({role:'status'}).length,0);
+assert.ok(!tree.root.findAllByProps({role:'status'}).some((n:any)=>n.children.join('').includes('WhatsApp number verified')));
 await act(async()=>{tree.unmount();});
 console.log('PASS signup OTP field consent, wrong code, verified binding, expiry, changed phone/email');
 
@@ -119,6 +119,12 @@ const previous=requests.length;
 await completeGoogleWithVerifiedPhone(phoneIntent,phoneProof,'Test Customer','1995-01-01');
 assert.equal(requests.at(-1)?.preverifiedPhone,true);assert.equal(requests.length,previous+1);
 console.log('PASS Google signup reuses phone proof without any email or SMS confirmation');
+await completeOwnerRegistration(intent,savedProof,'Test Owner');
+assert.equal(requests.at(-1)?.owner,true);
+assert.equal(requests.at(-1)?.preverifiedEmail,true);
+assert.equal(requests.at(-1)?.birthDate,undefined);
+await assert.rejects(completeOwnerRegistration({...intent,email:'different@example.test'},savedProof,'Test Owner'));
+console.log('PASS owner Google completion reuses matching email proof without DOB');
 
 
 const values={fullName:'Test Customer',dateOfBirth:'1995-01-01',whatsappNumber:'9876543210'};

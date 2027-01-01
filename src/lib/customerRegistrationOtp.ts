@@ -40,9 +40,9 @@ export async function verifyRegistrationOtp(intent:RegistrationIntent,challengeI
   if(typeof data.proof!=='string'||!/^[0-9a-f]{64}$/.test(data.proof))throw new Error('Invalid or expired WhatsApp code.');
   return {challengeId,proof:data.proof,binding:registrationBinding(intent),expiresAt};
 }
-export async function registrationPending():Promise<boolean>{
+export async function registrationPending(owner=false):Promise<boolean>{
   if(!registrationUiEnabled)return false;
-  const {data,error}=await supabase.rpc('nexora_registration_pending');
+  const {data,error}=await supabase.rpc(owner?'nexora_owner_registration_pending':'nexora_registration_pending');
   if(error||typeof data!=='boolean')throw new Error('Could not verify your registration status. Please retry.');
   return data;
 }
@@ -63,4 +63,11 @@ export async function completeRegistration(intent:RegistrationIntent,proof:Regis
   const verified=matchingRegistrationProof(intent,proof);
   if(!verified)throw new Error('Verify your WhatsApp number before continuing.');
   await request({action:'complete',...intent,challengeId:verified.challengeId,proof:verified.proof,name,birthDate});
+}
+
+export async function completeOwnerRegistration(intent:RegistrationIntent,proof:RegistrationProof|null|undefined,name:string){
+  if(intent.kind!=='email'&&intent.kind!=='account')throw new Error('Sign in to finish registration.');
+  const verified=matchingRegistrationProof(intent,proof);
+  if(!verified)throw new Error('Verify your WhatsApp number before continuing.');
+  await request({action:'complete',kind:intent.kind==='email'?'google':'account',phone:intent.phone,challengeId:verified.challengeId,proof:verified.proof,name,owner:true,...(intent.kind==='email'?{preverifiedEmail:true}:{})});
 }
