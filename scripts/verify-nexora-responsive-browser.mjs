@@ -179,6 +179,8 @@ try {
   assert.equal(homepageResponse?.status(), 200, '/ returns HTTP 200');
   assert.equal((await homepageVersionCheck).status(), 200,
     'the app-update manager still polls its version endpoint after homepage hydration');
+  // Decide consent before positioning controls against the viewport edge.
+  await page.getByRole('button', { name: 'Reject analytics cookies', exact: true }).click();
   await page.locator('.hd-laneway .nav').waitFor({ state: 'visible', timeout: 10000 });
   await page.evaluate(() => document.fonts?.ready);
   const homepageDesktop = await page.evaluate(() => {
@@ -1122,8 +1124,12 @@ try {
     await page.locator('.public-homepage__template-preview [data-nx-hover-card-trigger]').evaluate((node) => {
       const wrapper = node.parentElement;
       if (!wrapper) return;
+      // Keep the bottom-right probe clear of the persistent cookie settings button.
+      const settings = document.querySelector('.nexora-privacy-controls__settings');
+      const top = settings?.getBoundingClientRect().top ?? window.innerHeight;
+      const bottom = Math.max(0, Math.ceil(window.innerHeight - top)) + 4;
       Object.assign(wrapper.style, {
-        position: 'fixed', right: '4px', bottom: '4px', left: 'auto', top: 'auto', zIndex: '1001',
+        position: 'fixed', right: '4px', bottom: bottom + 'px', left: 'auto', top: 'auto', zIndex: '1001',
       });
     });
     const edgeTrigger = page.locator('.public-homepage__template-preview [data-nx-hover-card-trigger]');

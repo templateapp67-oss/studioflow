@@ -244,7 +244,7 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
   page.on('requestfailed', request => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText || 'request failed'}`));
-  const allowedPaths = new Set(['/', '/salon-onboarding#templates', '/?app=1', '/customer-app', '/customer-app?site=vijaysalojaipur', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
+  const allowedPaths = new Set(['/', '/?app=1', '/customer-app', '/customer-app?site=vijaysalojaipur', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
   async function openPreview(path) {
     assert.ok(allowedPaths.has(path), 'only the fixed preview test paths are allowed');
     const target = new URL(path, base);
@@ -257,7 +257,12 @@ try {
   auditStage = 'template library';
   const homepage = await openPreview('/');
   assert.equal(homepage?.status(), 200, 'homepage loads');
-  assert.equal((await openPreview('/salon-onboarding#templates'))?.status(), 200);
+  // Wait for initial version reconciliation before leaving the homepage.
+  await page.waitForLoadState('load');
+  const templatesLink = page.locator('.hd-laneway .rail a[href="/salon-onboarding#templates"]');
+  await templatesLink.click();
+  await page.waitForURL(url => url.origin === base && url.pathname.replace(/\/$/, '') === '/salon-onboarding' && url.hash === '#templates');
+  assert.equal(await page.locator('#templates article').count(), 16);
   await page.getByRole('button', { name: 'Search and filter templates' }).click();
   await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
   const ids = await page.locator('article[data-template-id]').evaluateAll(nodes => nodes.map(node => node.dataset.templateId));

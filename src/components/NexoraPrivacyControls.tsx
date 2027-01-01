@@ -59,9 +59,8 @@ export function NexoraPrivacyControls() {
             <p className="nexora-privacy-controls__eyebrow">YOUR PRIVACY</p>
             <h2 id="nexora-privacy-controls-title">Choose your analytics setting</h2>
             <p>
-              Necessary site functions continue to work. Clarity is not loaded before you accept. If you withdraw
-              after Clarity has loaded, its Consent V2 denied mode may still use limited cookieless measurement,
-              without persistent Clarity cookies. Your choice is saved in this browser.
+              The site works without analytics. Clarity loads only if you accept.
+              After withdrawal, limited cookieless measurement may continue. This browser saves your choice.
             </p>
             <a href="/privacy">Read the Privacy Notice</a>
             {choice && (
