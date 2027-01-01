@@ -11,7 +11,7 @@ import { StarBorderWrap } from '../../StarBorderWrap';
 import './siteHeader.css';
 
 type HeaderAppearance = 'landing' | 'homepage' | 'ecosystem' | 'rewards' | 'partner';
-type HeaderAction = { label: string; href: string; icon?: ReactNode };
+type HeaderAction = { label: string; href: string; icon?: ReactNode; target?: string; rel?: string };
 type HeaderNavLink = LandingNavLink & { target?: string; rel?: string };
 type HeaderSecondaryAction = HeaderAction & {
   ariaLabel?: string;
@@ -440,7 +440,7 @@ export function SiteHeader({
 
         {showCompactAction && compact && compactActionVisible && (
           <StarBorderWrap radius={12}>
-            <a className="nexora-site-header__compact-primary nexora-site-header__primary" href={compactAction.href}
+            <a className="nexora-site-header__compact-primary nexora-site-header__primary" href={compactAction.href} target={compactAction.target} rel={compactAction.rel}
               onClick={() => {
                 trackNexoraFunnel('cta_click', { cta_id: prioritizeCustomerApp ? 'open_customer_app' : 'create_salon_website', placement: 'header_compact', destination: compactAction.href });
                 handleLinkClick();
@@ -512,7 +512,7 @@ export function SiteHeader({
               )}
               {showPrimaryInActions && (
                 <StarBorderWrap radius={12}>
-                  <a className="nexora-site-header__primary" href={action.href}
+                  <a className="nexora-site-header__primary" href={action.href} target={action.target} rel={action.rel}
                     onClick={() => {
                       trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'header', destination: action.href });
                       handleLinkClick();
