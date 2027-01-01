@@ -4,6 +4,7 @@ export interface SecurityHeaderOptions {
   allowDograhWidget?: boolean;
   allowHomepageVoiceFrame?: boolean;
   allowBuilderVoiceFrame?: boolean;
+  allowBookingVoiceFrame?: boolean;
   allowMicrophone?: boolean;
   allowOpenAIRealtime?: boolean;
   allowSarvamRealtime?: boolean;
@@ -22,3 +23,5 @@ export function isKhushiBuilderVoiceRequest(rawUrl: string | URL, hostname: stri
 
 
 export function isBuilderVoiceFrameRequest(rawUrl:string|URL,hostname:string,method?:string):boolean;
+
+export function isBookingVoiceFrameRequest(rawUrl:string|URL,hostname:string,method?:string):boolean;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { homepageVoiceFrame } from '../worker/homepageVoiceFrame.js';
 import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
+import { build } from 'esbuild';
 
 // No real provider requests, paid calls, credentials or microphones are used.
 export async function verifyHomepageVoiceFrameBrowser(browser) {
@@ -71,5 +72,56 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
    assert.equal(page.url(),parent);
   }finally{await context.close()}
  }
+ await verifyBookingVoiceGuideBrowser(browser,loader);
  console.log('PASS: Chromium public homepage mock voice start/end, signed-in isolation, microphone policy and anonymous single launcher; no paid call.');
+}
+
+async function verifyBookingVoiceGuideBrowser(browser,loader) {
+ const parent='https://nexorasalon.online/customer-app?tab=explore&voice_booking=1';
+ const frameURL='https://www.nexorasalon.online/_nexora/booking-voice-frame';
+ const bundle=await build({stdin:{contents:"import React from 'react'; import { createRoot } from 'react-dom/client'; import { BookingVoiceGuide } from './src/components/BookingVoiceGuide'; createRoot(document.getElementById('root')).render(React.createElement(BookingVoiceGuide));",resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',define:{'process.env.NODE_ENV':'"production"'}});
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ try {
+  const page=await context.newPage();
+  let frameRequests=0,providerRequests=0;
+  await context.route('**/*',async route=>{
+   const url=route.request().url();
+   if(url===parent||url===parent.replace('explore','profile'))return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowBookingVoiceFrame:url===parent})},body:'<!doctype html><html><body><div id="root"></div><script src="/booking-voice-fixture.js"></script></body></html>'});
+   if(url==='https://nexorasalon.online/booking-voice-fixture.js')return route.fulfill({contentType:'application/javascript',body:bundle.outputFiles[0].text});
+   if(url===frameURL){
+    frameRequests++;
+    const res=await homepageVoiceFrame(new Request(url,{headers:{'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':'same-site'}}),async()=>loader);
+    assert.equal(res.status,200);
+    return route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()});
+   }
+   if(url.startsWith('https://app.dograh.com/embed/dograh-widget.js')){
+    providerRequests++;
+    return route.fulfill({contentType:'application/javascript',body:"(()=>{const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Nexora';b.onclick=()=>b.textContent='End call';document.body.append(b);window.DograhWidget={setContext(){},onStatusChange(){},onError(){},onCallEnd(){}}})();"});
+   }
+   return route.abort();
+  });
+  await page.goto(parent);
+  const launcher=page.getByRole('button',{name:'AI Booking Guide',exact:true});
+  await launcher.waitFor();
+  assert.equal(await launcher.count(),1);
+  assert.equal(frameRequests,0,'no iframe/provider until deliberate click');
+  await launcher.click();
+  const frame=page.frameLocator('iframe[title="NEXORA booking voice assistant"]');
+  await frame.getByRole('button',{name:'Talk to Nexora'}).waitFor();
+  const child=page.frames().find(f=>f.url()===frameURL);
+  const safe=await child.evaluate(()=>{let blocked=false;try{void parent.document.body}catch{blocked=true}return {blocked,mic:document.featurePolicy?.allowsFeature('microphone'),context:JSON.parse(document.getElementById('dograh-widget').getAttribute('data-dograh-context'))}});
+  assert.equal(safe.blocked,true);assert.equal(safe.mic,true);
+  assert.equal(safe.context.booking_checkout_available,false);
+  assert.equal(safe.context.page_url,'https://nexorasalon.online/customer-app?tab=explore');
+  assert.equal(await page.locator('#dograh-widget').count(),0);
+  await frame.getByRole('button',{name:'Talk to Nexora'}).click();
+  await frame.getByRole('button',{name:'End call'}).waitFor();
+  await page.getByRole('button',{name:'Close AI Booking Guide'}).click();
+  assert.equal(await page.locator('iframe[title="NEXORA booking voice assistant"]').count(),0);
+  assert.equal(providerRequests,1);
+  await page.goto(parent.replace('explore','profile'));
+  await page.waitForLoadState('load');
+  assert.equal(await page.getByRole('button',{name:'AI Booking Guide',exact:true}).count(),0);
+  console.log('PASS: booking voice launcher, click-to-load, isolated microphone, public-only context, close and private profile exclusion.');
+ } finally { await context.close(); }
 }

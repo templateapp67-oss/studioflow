@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 
 export const HOME_VOICE_FRAME_PATH = '/_nexora/voice-frame';
+export const BOOKING_VOICE_FRAME_PATH = '/_nexora/booking-voice-frame';
 export const BUILDER_VOICE_FRAME_PATH = '/_nexora/builder-voice-frame';
 const PARENT = 'https://nexorasalon.online';
 const HOST = 'www.nexorasalon.online';
 // Public embed identifier for Builder-only workflow 17203; never reuse the homepage workflow.
 const BUILDER_PROVIDER_URL = 'https://app.dograh.com/embed/dograh-widget.js?token=emb_i-qEKudjrA_mUMGrpc0rp4y6gv9WgrjoHs43cqChK3c&environment=production&apiEndpoint=https://api.dograh.com';
-function frameDocument(providerUrl) {
+function frameDocument(providerUrl, booking = false) {
 const script = `
 (() => {
   const retry = document.getElementById('voice-retry');
@@ -16,7 +17,7 @@ const script = `
   provider.src = ${JSON.stringify(providerUrl)};
   provider.async = true;
   provider.setAttribute('data-dograh-context', JSON.stringify({
-    page_url: 'https://nexorasalon.online/',
+    page_url: ${JSON.stringify(booking ? 'https://nexorasalon.online/customer-app?tab=explore' : 'https://nexorasalon.online/')},
     booking_checkout_scope: 'platform_information',
     booking_checkout_available: false
   }));
@@ -85,7 +86,8 @@ function builderFrameDocument(providerUrl) {
 export function homepageVoiceFrame(request, readLoader) {
   const u = new URL(request.url);
   const builder = u.pathname === BUILDER_VOICE_FRAME_PATH;
-  if (u.hostname !== HOST || (!builder && u.pathname !== HOME_VOICE_FRAME_PATH)) return null;
+  const booking = u.pathname === BOOKING_VOICE_FRAME_PATH;
+  if (u.hostname !== HOST || (!builder && !booking && u.pathname !== HOME_VOICE_FRAME_PATH)) return null;
   if (u.protocol !== 'https:' || u.port || u.search || !['GET','HEAD'].includes(request.method)
       || request.headers.get('Sec-Fetch-Dest') !== 'iframe'
       // An iframe reloading itself (Retry) sends same-origin, not same-site.
@@ -102,7 +104,7 @@ export function homepageVoiceFrame(request, readLoader) {
         || provider.searchParams.get('environment') !== 'production'
         || provider.searchParams.get('apiEndpoint') !== 'https://api.dograh.com'
         || [...provider.searchParams.keys()].length !== 3) throw Error('Invalid public embed configuration');
-    const {html,hash} = builder ? builderFrameDocument(provider.href) : frameDocument(provider.href);
+    const {html,hash} = builder ? builderFrameDocument(provider.href) : frameDocument(provider.href, booking);
     return new Response(request.method === 'HEAD' ? null : html, {headers:{
     'Content-Type':'text/html; charset=utf-8',
     'Cache-Control':'no-store',

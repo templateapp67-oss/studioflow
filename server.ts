@@ -54,7 +54,7 @@ import {
   BOOKING_DEPOSIT_SCHEMA,
 } from "./server/httpValidation";
 import { canonicalHostRedirect } from "./server/canonicalHost";
-import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest, isKhushiBuilderVoiceRequest, isBuilderVoiceFrameRequest } from "./server/httpSecurityHeaders";
+import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest, isKhushiBuilderVoiceRequest, isBuilderVoiceFrameRequest, isBookingVoiceFrameRequest } from "./server/httpSecurityHeaders";
 import { isForbiddenStaticAsset } from "./server/staticGuard";
 import { safeLogger } from "./server/safeLogger";
 import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
@@ -186,6 +186,7 @@ export async function startServer(options: ServerStartOptions = {}) {
       allowMicrophone: allowlistedTestStorefront || allowDograhWidget || isKhushiBuilderVoiceRequest(requestUrl, hostname, req.method),
       allowDograhWidget,
       allowBuilderVoiceFrame: process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare' && isBuilderVoiceFrameRequest(requestUrl,hostname,req.method),
+      allowBookingVoiceFrame: process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare' && isBookingVoiceFrameRequest(requestUrl,hostname,req.method),
       allowHomepageVoiceFrame: allowDograhWidget && requestUrl.pathname === '/' && !storefrontSlug
         && process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare',
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),

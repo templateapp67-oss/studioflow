@@ -2,7 +2,7 @@
 // survive alongside it. This does not claim to replace browser smoke tests.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { contentSecurityPolicy, securityHeaders, isDograhLandingRequest } from '../server/httpSecurityHeadersShared.js';
+import { contentSecurityPolicy, securityHeaders, isDograhLandingRequest, isBookingVoiceFrameRequest } from '../server/httpSecurityHeadersShared.js';
 
 const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const globalHeaders = config.headers.find((entry) => entry.source === '/:path(.+)');
@@ -491,3 +491,14 @@ assert.equal((customerHeaderSource.match(/\.\.\.appInstallLinkProps/g) || []).le
 assert.ok(customerWebsiteSource.includes("window.open(url, '_blank', 'noopener,noreferrer')"), 'shared customer website auth links must open a new tab when framed');
 assert.ok(salonPreviewSource.includes("window.open(url, '_blank', 'noopener,noreferrer')"), 'template editor preview auth links must open a new tab when framed');
 console.log('PASS: enforcing CSP matches runtime integrations; same-origin public root app/storefront routes frame safely; private roots and every non-root route remain blocked.');
+// The booking voice iframe has an isolated, narrowly-scoped permission, never vendor code in the parent.
+for (const url of ['/customer-app','/customer-app?tab=explore','/customer-app?tab=explore&voice_booking=1']) assert.equal(isBookingVoiceFrameRequest(url,'nexorasalon.online'),true);
+for (const url of ['/customer-app?tab=bookings','/customer-app?tab=profile','/customer-app?auth=signup','/customer-app?site=salon','/customer-app?booking=id','/customer-app?demo=1','/customer-app?voice_booking=0','/customer-app?tab=explore&tab=explore','/customer-app?customer_ref=abc','/login','/']) assert.equal(isBookingVoiceFrameRequest(url,'nexorasalon.online'),false,url);
+assert.equal(isBookingVoiceFrameRequest('/customer-app','www.nexorasalon.online'),false);
+assert.equal(isBookingVoiceFrameRequest('/customer-app','nexorasalon.online','POST'),false);
+const bookingVoiceHeaders=securityHeaders({allowBookingVoiceFrame:true});
+assert.match(bookingVoiceHeaders['Permissions-Policy'], /microphone=\(self "https:\/\/www\.nexorasalon\.online" "https:\/\/app\.dograh\.com"\)/);
+assert.ok(bookingVoiceHeaders['Content-Security-Policy'].split(';').find(x=>x.trim().startsWith('frame-src ')).includes('https://www.nexorasalon.online'));
+assert.ok(!bookingVoiceHeaders['Content-Security-Policy'].split(';').find(x=>x.trim().startsWith('script-src ')).includes('https://app.dograh.com'));
+assert.equal(bookingVoiceHeaders['X-Frame-Options'],'DENY');
+console.log('PASS: isolated booking voice delegation, private-route exclusion and no vendor script in parent.');
