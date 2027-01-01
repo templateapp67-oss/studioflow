@@ -19,7 +19,7 @@ if (( $# == 1 )); then
 fi
 passed=()
 npm run build
-for check in nexora-voice-visibility public-homepage auth-role-selection auth-route-alias openwa-registration-ui nexora-demo-lead customer-pwa customer-booking-step2 booking-lifecycle-contract razorpay-checkout-readiness payment-reliability owner-navigation nexora-templates nexora-pricing nexora-pricing-compact nexora-ecosystem-routes nexora-link-integrity nexora-salon-landing nexora-comparison-table nexora-phase03 technical-seo nexora-public-seo public-contrast nexora-design-browser nexora-phase03-browser; do
+for check in nexora-voice-visibility public-homepage auth-role-selection auth-route-alias openwa-registration-ui nexora-demo-lead customer-pwa customer-booking-step2 booking-lifecycle-contract razorpay-checkout-readiness payment-reliability owner-navigation nexora-templates nexora-pricing nexora-pricing-compact nexora-ecosystem-routes nexora-product-visibility nexora-link-integrity nexora-salon-landing nexora-comparison-table nexora-phase03 technical-seo nexora-public-seo public-contrast nexora-design-browser nexora-phase03-browser; do
   echo "Running $check"
   node "scripts/verify-$check.mjs"
   passed+=("$check")
