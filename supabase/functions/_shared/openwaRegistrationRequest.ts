@@ -13,6 +13,7 @@ type Dependencies = {
   publicKey:string;
   authenticatedGoogleUid:(token:string)=>Promise<string|null>;
   eligible:(subject:Subject,phone:string)=>Promise<boolean>;
+  googleSignInPrecheck?:(email:string,source:string)=>Promise<'signin'|'signup'|'rate_limited'|'unavailable'>;
   complete:(subject:Subject,phone:string,id:string,proof:string,name:string,birthDate:string,preverifiedEmail?:boolean,preverifiedPhone?:boolean,owner?:boolean)=>Promise<boolean>;
   human:(token:string,hostname:string)=>Promise<boolean>;
   service:()=>Promise<Service>;
@@ -51,6 +52,19 @@ export function createRegistrationRequestHandler(deps:Dependencies) {
     try {
       const body=await readBody(request);
       const action=body.action;
+      if(action==='google-signin-check'){
+        if(Object.keys(body).some(key=>!['action','email','turnstileToken'].includes(key))||
+          typeof body.email!=='string'||typeof body.turnstileToken!=='string'||!body.turnstileToken||body.turnstileToken.length>2048)return json(400,invalid);
+        const email=body.email.trim().toLowerCase();
+        if(email.length>254||!(/^[^\s@]+@[^\s@]+\.[^\s@]+$/).test(email))return json(400,invalid);
+        if(await deps.human(body.turnstileToken,new URL(origin).hostname)!==true)return json(403,invalid);
+        if(!deps.googleSignInPrecheck)return json(503,refused);
+        // Never return an identity, role, contact, reason or raw provider error.
+        const path=await deps.googleSignInPrecheck(email,request.headers.get('cf-connecting-ip')??'');
+        if(path==='rate_limited')return json(429,{ok:false,message:'Please wait before trying again.'});
+        if(path!=='signin'&&path!=='signup')return json(503,refused);
+        return json(200,{ok:true,next:path});
+      }
       if(action!=='send'&&action!=='verify'&&action!=='complete')return json(400,invalid);
       const kind=body.kind;
       if(kind!=='email'&&kind!=='google'&&kind!=='phone'&&kind!=='account')return json(400,invalid);

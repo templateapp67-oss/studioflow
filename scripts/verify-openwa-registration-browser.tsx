@@ -25,6 +25,7 @@ const noSession=()=>({data:{session:null},error:null});
 Object.defineProperty(supabase,'functions',{value:{invoke:async(name:string,{body}:any)=>{
   if(name!=='nexora-registration-otp')return {data:null,error:new Error('Unexpected fixture function')};
   events.requests.push(body);
+  if(body.action==='google-signin-check')return{data:{ok:true,next:body.email==='registered@example.test'?'signin':'signup'},error:null};
   if(body.action==='send')return{data:{ok:true,challengeId:'00000000-0000-4000-8000-000000000123',expiresIn:300},error:null};
   if(body.action==='verify')return body.otp==='123456'?{data:{ok:true,proof:'a'.repeat(64)},error:null}:{data:null,error:{message:'wrong code'}};
   if(body.action==='register'){events.signups.push({phone:body.phone,proof:body.proof,kind:body.kind,hasEmail:body.email!==undefined});return{data:{ok:true},error:null};}
@@ -40,4 +41,4 @@ if(new URLSearchParams(location.search).has('profile')){
     root.render(<p>Registration complete</p>);
   }}/>);
 }else if(sessionStorage.getItem('fixture-registration-result'))root.render(<p>Registration complete</p>);
-else root.render(<AuthPage customerMode initialMode="signup" compact/>);
+else root.render(<AuthPage customerMode={!new URLSearchParams(location.search).has("ownerFixture")} initialMode="signup" compact/>);
