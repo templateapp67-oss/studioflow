@@ -48,7 +48,7 @@
 .nx-skeleton-profile__body{display:flex;min-width:0;flex:1;flex-direction:column;gap:10px}
 .nx-skeleton-table-wrap{width:100%;min-width:0;overflow-x:auto;border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:14px}
 .nx-skeleton-table{display:grid;min-width:560px;grid-template-columns:repeat(var(--nx-skeleton-columns,5),minmax(0,1fr))}
-.nx-skeleton-table__row{display:grid;grid-column:1/-1;grid-template-columns:subgrid;min-height:52px;align-items:center;gap:16px;padding:12px 16px;border-top:1px solid color-mix(in srgb,currentColor 8%,transparent)}
+.nx-skeleton-table__row{display:grid;grid-column:1/-1;grid-template-columns:repeat(var(--nx-skeleton-columns,5),minmax(0,1fr));min-height:52px;align-items:center;gap:16px;padding:12px 16px;border-top:1px solid color-mix(in srgb,currentColor 8%,transparent)}
 .nx-skeleton-table__row--header{min-height:44px;border-top:0;background:color-mix(in srgb,currentColor 4%,transparent)}
 .nx-skeleton-calendar{display:flex;min-width:0;flex-direction:column;gap:18px;padding:16px;border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:16px;background:color-mix(in srgb,currentColor 2.5%,transparent)}
 .nx-skeleton-calendar__heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
