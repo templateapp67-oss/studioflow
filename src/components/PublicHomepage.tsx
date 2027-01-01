@@ -25,6 +25,7 @@ import { HoverCard } from './nexora-pricing/table/FeatureInfoTooltip';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
 import { LUXURY_EDITORIAL_IMAGES } from '../lib/luxuryEditorial';
+import {SkeletonCard, SkeletonProfile, SkeletonRegion} from './loaders/NexoraLoaders';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../lib/customerApp';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME, ROGENTARA_SHORT_DESCRIPTION } from '../lib/companyIdentity';
@@ -558,7 +559,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
       </footer>
 
       {previewId && (
-        <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Loading interactive template preview…</div>}>
+        <Suspense fallback={<SkeletonRegion label="Loading interactive template preview" className="mx-auto grid max-w-3xl gap-4 p-6"><SkeletonProfile/><SkeletonCard/></SkeletonRegion>}>
           <TemplatePreviewModal
             templateId={previewId}
             onSelectPreview={setPreviewId}
