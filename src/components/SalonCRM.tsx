@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { customerToday, validCustomerBirthDate } from '../lib/customerBirthDate';
 import { ContactTagNotesFields } from './ContactTagNotesFields';
 import type { SalonProfile } from '../types';
+import { SkeletonGrid, SkeletonTable } from './loaders/NexoraLoaders';
 
 type CRMBooking = {
   id: string;
@@ -586,7 +587,10 @@ export function SalonCRM({ profile }: { profile: SalonProfile }) {
       </div>
 
       {loading ? (
-        <div className="workspace-card py-12 text-center text-sm text-slate-600" role="status">Loading salon CRM…</div>
+        <div className="space-y-4">
+          <SkeletonGrid count={4} variant="metric" label="Loading CRM summary" />
+          <SkeletonTable rows={6} columns={5} label="Loading salon customers" />
+        </div>
       ) : view === 'customers' ? (
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.7fr)] gap-4 items-start">
           <section className="workspace-card p-0 overflow-hidden">
