@@ -185,8 +185,8 @@ async function main() {
     for (const path of workerDocumentRoutes) {
       const page = await request(path);
       assert.equal(page.status, 200, path + ' must be served by the local Worker');
-      assert.match(headerValue(page.headers, 'content-type'), /text\\/html/i, path + ' must serve HTML');
-      assert.match(page.body, /<html[\\s>]/i, path + ' must serve a complete HTML document');
+      assert.match(headerValue(page.headers, 'content-type'), /text\/html/i, path + ' must serve HTML');
+      assert.match(page.body, /<html[\s>]/i, path + ' must serve a complete HTML document');
     }
 
     for (const path of ['/server.cjs', '/storefront-renderer.cjs', '/.env']) {
