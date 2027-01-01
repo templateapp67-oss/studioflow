@@ -216,8 +216,8 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 |---|---|---|---|
 | 14 — Privacy, Security and Trust | BLOCKED | Removed the unconditional Clarity script from the public document shell. Added browser-local Accept/Reject analytics choice, persisted preference, Clarity Consent V2 grant/deny signals, in-session revocation, and a persistent Cookie settings entry point on public marketing routes. Updated the published Privacy Notice to describe optional Clarity, conditional Turnstile, Tawk.to, the privacy-request limitations and the true scope of the current notice. Added Tawk.to privacy disclosure before Live Chat opens. | The current /privacy notice remains limited to demo requests, user-initiated chat/WhatsApp, optional website analytics and Partner Rewards entries. The full platform data-flow/provider schedule, named privacy/grievance contact, privacy request intake, data-subject workflows, Terms and Conditions, paid-plan cancellation/refund terms and evidence-backed technical security statements still require owner/legal/CA approval. Do not mark Section 14 complete or publish invented terms. |
 | 15 — Contact, Support and Conversion Paths | IMPLEMENTED | Preserved signup/trial/pricing/template/Customer App/marketplace/job/partner routes, WhatsApp, Help Centre, click-to-load Tawk.to Live Chat and demo enquiry. The final offline Chromium audit verified support links and the Tawk.to disclosure without sending a message. | Live channel monitoring/response ownership, CRM lead receipt and real provider delivery remain unverified. |
-| 16 — SEO and Search Visibility | IMPLEMENTED | Retained route-specific metadata/canonicals, prerender/document mapping, sitemap, robots/OAI-SearchBot, breadcrumbs and structured data. The final build passed technical SEO checks over 29 documents, all eight ecosystem route contracts, 601 internal links and 88 anchors. | Production crawler/index status, Search Console and live canonical/redirect verification remain unverified. |
-| 17 — Analytics and Conversion Measurement | IMPLEMENTED | Both funnel and marketing event dispatchers require explicit optional analytics consent and sanitise private event properties. `template_preview_open` is wired to public template demo opens; `contact_form_submit` only fires after an accepted lead response. Focused helper and offline Chromium consent/network-gating checks passed. | Provider requests were intercepted locally. Real Clarity cookie behaviour, external delivery, event receipts and production conversion attribution remain unverified. |
+| 16 — SEO and Search Visibility | IMPLEMENTED | Retained route-specific metadata/canonicals, prerender/document mapping, sitemap, robots/OAI-SearchBot, breadcrumbs and structured data. The focused GitHub Actions run passed technical SEO and public-route contracts; previous focused checks also covered 29 documents, all eight ecosystem routes, 601 internal links and 88 anchors. | Production crawler/index status, Search Console and live canonical/redirect verification remain unverified. |
+| 17 — Analytics and Conversion Measurement | IMPLEMENTED | Both funnel and marketing event dispatchers require explicit optional analytics consent and sanitise private event properties. `template_preview_open` is wired to public template demo opens; `contact_form_submit` only fires after an accepted lead response. Focused helper tests and the successful GitHub Actions offline Chromium consent/network audit passed. | Provider requests were intercepted locally. Real Clarity cookie behaviour, external delivery, event receipts and production conversion attribution remain unverified. |
 
 ### Phase 3 files changed
 
@@ -233,6 +233,7 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 - `scripts/verify-nexora-phase03.mjs` and `scripts/verify-nexora-privacy-consent.mjs` — source and helper contract checks.
 - `scripts/verify-nexora-phase03-browser.mjs` — offline Chromium audit of consent/network gating, support disclosures, SEO metadata, all 16 template destinations and desktop/tablet/mobile layouts.
 - `package.json` — include the Phase 3 checks in the main `npm test` sequence.
+- `.github/workflows/nexora-phase03-safe.yml` — scoped GitHub Actions checks for TypeScript, build, Phase 03 tests, SEO and offline browser QA; deliberately excludes the unsafe broad regression suite.
 - This implementation record.
 
 ### Phase 3 execution and release boundaries
@@ -245,27 +246,29 @@ No source-contract defect was established in the reviewed Section 07–11 paths,
 
 ### Verification status after Phase 3 changes
 
-The focused executable QA record applies to the code tree at `7921eedd2594cff5c017db56a954f78d34defd8b`. The later documentation-only commit does not change application code.
+The scoped GitHub Actions evidence below is from run [#53095216375](https://github.com/templateapp67-oss/studioflow/actions/runs/53095216375) on code commit `c5f0d83a796a88f57ab058a4057a00b2aec81291` (Node 22.23.5). The run succeeded end-to-end.
 
 | Check | Result |
 |---|---|
-| Source-contract assertions | PASS — 40 direct source assertions passed earlier; subsequent executable source/consent and rendered checks passed after repair. |
-| TypeScript / lint | PASS — application and Edge TypeScript checks passed locally. The recorded local toolchain used Node 24, not CI's Node 22. |
-| Production build | PASS — final Vite build, SSR bundle and public prerender completed with non-routable preview Supabase fixtures. An existing large-chunk warning remains. |
-| New Phase 3 npm checks | PASS — focused source-contract and consent-helper checks passed individually. This is not a claim that the complete `npm test` sequence passed. |
-| Broad offline verification suite | INCOMPLETE — 250 verifier scripts passed, 10 failed and 13 were skipped before the wide run stopped producing output. Nine observed failing contracts were repaired and focused checks passed; legacy homepage/browser contracts still need migration. |
-| Browser network / consent testing | PASS — offline Chromium exercised fresh no-choice, reject, accept, withdrawal, cross-tab revocation, FAQ event dispatch and preview-host isolation. Clarity/provider requests were intercepted locally; actual third-party delivery and cookie behaviour are unverified. |
-| Mobile / tablet QA | PASS — 29 route/viewport combinations passed at 1440 px desktop, 768 px tablet and 375 px mobile widths; all 16 template demo destinations were checked. This was browser viewport emulation, not physical-device testing. |
-| Full GitHub Actions CI | NOT RUN — no workflow run is attached to the feature-branch head and no PR was opened. Do not trigger the wide suite until outbound network isolation is independently demonstrated; a previous run observed a response from the production Supabase host despite preview fixtures. |
+| Dependency installation | PASS — `npm ci` completed successfully. |
+| TypeScript / lint | PASS — application `npm run lint` and Edge `npm run lint:edge` both passed in GitHub Actions. |
+| Production build | PASS — Vite build, SSR bundle and public prerender completed with non-routable preview Supabase fixtures. |
+| New Phase 03 npm checks | PASS — `npm run test:nexora-phase03` passed. |
+| Public route / technical SEO checks | PASS — `npm run test:nexora-routes` and `npm run test:technical-seo` passed. |
+| Browser network / consent testing | PASS — offline Chromium passed first-visit, rejection, acceptance, withdrawal, cross-tab revocation, FAQ analytics, preview-host isolation and support-disclosure checks. Clarity/provider requests were intercepted locally. |
+| Mobile / tablet QA | PASS — 1440 px desktop, 768 px tablet and 375 px mobile route/layout checks passed; 29 route/viewport combinations and all 16 catalogue destinations were checked. This is viewport emulation, not physical-device testing. |
+| Scoped Phase 03 GitHub Actions CI | PASS — [run #53095216375](https://github.com/templateapp67-oss/studioflow/actions/runs/53095216375); all workflow steps succeeded. |
+| Broad offline verification suite | INCOMPLETE — the earlier wide run recorded 250 verifier passes, 10 failures and 13 skips before stopping. Legacy homepage/browser contracts remain, and a previous preview-isolation test observed a response from the production Supabase host. |
+| Full project CI / wide regression | NOT RUN — intentionally held until outbound network isolation is independently demonstrated. The scoped Phase 03 workflow is not a substitute for the complete project CI gate. |
 | Production deployment | NOT PERFORMED |
 
 ### Remaining exact blockers
 
 1. **Section 14:** approved cross-product privacy policy, provider/processor schedule, data collection and retention review, named privacy/grievance contact, request intake, Terms and Conditions, cancellation/refund policy and security-claim evidence are not available in approved published form.
 2. **Section 15:** verify that published WhatsApp, Help Centre, Tawk.to, demo form and support workflows are monitored and usable; test every CTA and form on desktop, tablet and mobile.
-3. **Section 16:** run `npm ci`, typecheck, build/prerender, `test:nexora-routes`, `test:technical-seo`, sitemap/robots checks and crawler/browser QA on the exact current branch head.
-4. **Section 17:** run the consent helper tests and capture browser network logs for a fresh visit, no choice, accept, reject, returning user and withdrawal; verify no Clarity loader request occurs before first acceptance, Consent V2 is denied on withdrawal, Clarity cookies are absent after denial, and no gtag/dataLayer/local marketing or funnel events are emitted after rejection.
-5. No current-head CI result exists because this working branch has no PR; do not report a CI pass.
+3. **Section 16:** offline build, route and technical SEO checks now pass. Production crawler/index status, Search Console, and live canonical/redirect verification remain outstanding.
+4. **Section 17:** offline consent/network-gating checks now pass. Real Clarity cookie behaviour, third-party provider delivery, event receipts and production conversion attribution still require approved staging integrations.
+5. Scoped Phase 03 GitHub Actions CI passed (run #53095216375). Full project CI remains unrun until outbound isolation is independently demonstrated; do not equate the scoped workflow with a full regression pass.
 6. Obtain explicit approval before creating a PR, merging, changing production configuration or deploying.
 ## Continuation — 31 December 2026: executable QA and regression repair
 
