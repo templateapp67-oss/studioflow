@@ -39,6 +39,19 @@ const isolatedPreviewConnect = isolatedPreviewCsp.split(';').map((part) => part.
 assert.ok(isolatedPreviewConnect?.split(/\s+/).includes('https://studioflow-preview.invalid'), 'isolated preview mode must allow only the reserved fixture origin through connect-src');
 assert.ok(csp, 'CSP must be enforcing, not report-only');
 assert.equal(header('Content-Security-Policy-Report-Only'), undefined);
+// Registration and lead Turnstile must load under both deployed CSP sources.
+// Permit exactly the official challenge origin, without unsafe script allowances.
+for (const [label, policy] of [['static', csp], ['runtime', defaultRuntimeCsp]]) {
+  const parsed = new Map(policy.split(';').map(part => part.trim().split(/\s+/)).map(([name,...values]) => [name, values]));
+  for (const name of ['script-src', 'frame-src']) {
+    const values = parsed.get(name) || [];
+    assert.equal(values.filter(value => value === 'https://challenges.cloudflare.com').length, 1, `${label} ${name} must allow the exact Turnstile origin once`);
+    for (const forbidden of ['*','https:','https://*.cloudflare.com']) assert.ok(!values.includes(forbidden), `${label} ${name} must not widen CSP`);
+  }
+  assert.ok(!parsed.get('script-src').includes("'unsafe-inline'"));
+  assert.ok(!parsed.get('script-src').includes("'unsafe-eval'"));
+}
+
 const directives = new Map(csp.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
   const [name, ...values] = part.split(/\s+/);
   return [name, new Set(values)];
