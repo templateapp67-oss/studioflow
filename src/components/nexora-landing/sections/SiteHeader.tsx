@@ -170,7 +170,7 @@ export function SiteHeader({
     : { label: 'Create My Salon Website', href: landingModel?.cta.signup ?? '/login?auth=signup' };
   const action = primaryAction ?? defaultAction;
   const prioritizeCustomerApp = appearance === 'homepage';
-  const compactAction = prioritizeCustomerApp ? CUSTOMER_APP_LINK : action;
+  const compactAction: HeaderAction = prioritizeCustomerApp ? CUSTOMER_APP_LINK : action;
   const showCompactAction = prioritizeCustomerApp || showPrimaryAction;
   const resolvedLoginHref = loginHref ?? landingModel?.cta.login ?? '/login';
   const resolvedLoginLabel = loginLabel ?? (authenticated ? 'Owner Workspace' : 'Login');
