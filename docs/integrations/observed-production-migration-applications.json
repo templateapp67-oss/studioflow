@@ -3,7 +3,7 @@
   "project_ref": "zilwgiuiygqqardzutxi",
   "observed_at": "2026-12-26",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 Production #389 reported 329 matching local and remote versions and zero local-only versions; independent read-only queries verified the four legacy pre-hotfix versions 20261217110000, 20261217120000, 20261217130000, 20261217140000 including recorded names and statement counts (17, 6, 6, 37). No migration or owner-approval state was changed in the database. On 2026-12-27 the ledger was completed: 20261221130000 salon_wa_hub added (51 stored statements, matching blob, 11 live wa_* tables), and the four legacy pre-hotfix versions gained the owner attestation fields recorded from the PR #388 merge. On 2026-12-27 the seven dependency-repair migrations were added here after a read-only production ledger query showed them applied (29/54/87/45/37/14/12 statements) and the protected Production run completed; they were removed from the pending ledger. On 2026-12-28 main advanced with 20261222100000 customer_profile_verified_hydration; the branch was synced and the applied version recorded here.",
+  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 Production #389 reported 329 matching local and remote versions and zero local-only versions; independent read-only queries verified the four legacy pre-hotfix versions 20261217110000, 20261217120000, 20261217130000, 20261217140000 including recorded names and statement counts (17, 6, 6, 37). No migration or owner-approval state was changed in the database. On 2026-12-27 the ledger was completed: 20261221130000 salon_wa_hub added (51 stored statements, matching blob, 11 live wa_* tables), and the four legacy pre-hotfix versions gained the owner attestation fields recorded from the PR #388 merge. On 2026-12-27 the seven dependency-repair migrations were added here after a read-only production ledger query showed them applied (29/54/87/45/37/14/12 statements) and the protected Production run completed; they were removed from the pending ledger. On 2026-12-28 main advanced with 20261222100000 customer_profile_verified_hydration; the branch was synced and the applied version recorded here. On 2027-01-01 read-only exact-version and SQL-source comparisons confirmed the three PR #415 OTP versions already present in Production; the full migration count is 351. The release records are reconciled without altering the database or enabling OTP. Five earlier approved-pending versions were also independently verified against stored SQL and reconciled to preserve chronological ordering.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -877,6 +877,110 @@
       "observed_at": "2026-12-29",
       "validation": "Read-only SELECT of supabase_migrations.schema_migrations on 2026-12-29 returned exactly one row for version 20261228103000 / studioflow_booking_progress_lifecycle with cardinality(statements)=14; local source blob/sha256 match the owner-approved pending record. Moved from release-pending-migrations after direct production verification on 2026-12-29; the pending approval recorded authorization only, not application state.",
       "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261228120000",
+      "name": "iron_ink_booking_rate_limit",
+      "file": "20261228120000_iron_ink_booking_rate_limit.sql",
+      "git_blob_sha": "21fcc626c2287ae1ccb85f4736e1264b37f4bcc6",
+      "sha256": "7fef1cacd3269e11b9b895e8b6f806410c854d9019d037664b059442e635d037",
+      "database_statement_count": 13,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-01",
+      "validation": "Read-only Production SELECT on 2027-01-01 returned exact version/name and 13 statements. Stored statements match local SQL after normalizing whitespace, top-level semicolon delimiters and line comments; source hashes match prior approved pending record. This records actual database history without running migration SQL.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261230154800",
+      "name": "nexora_registration_challenge_store",
+      "file": "20261230154800_nexora_registration_challenge_store.sql",
+      "git_blob_sha": "9cad9c019226783b325bb4ab18c03505612fba98",
+      "sha256": "4aa048386c3daf7fb1d48beb39b69a562bd9d1076646a35585b1b590fa289286",
+      "database_statement_count": 33,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-01",
+      "validation": "Read-only Production SELECT on 2027-01-01 returned exact version/name and 33 statements. Stored statements match local SQL after normalizing whitespace, top-level semicolon delimiters and line comments; source hashes match prior approved pending record. This records actual database history without running migration SQL.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261230163855",
+      "name": "nexora_registration_atomic_activation",
+      "file": "20261230163855_nexora_registration_atomic_activation.sql",
+      "git_blob_sha": "98d2fd8f715619e0cd6d326418a6b4d5c54e7d70",
+      "sha256": "57f2d27b834933deea4a209b657e56d56ed51f589b2d0ed188caf0b3078b7af5",
+      "database_statement_count": 26,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-01",
+      "validation": "Read-only Production SELECT on 2027-01-01 returned exact version/name and 26 statements. Stored statements match local SQL after normalizing whitespace, top-level semicolon delimiters and line comments; source hashes match prior approved pending record. This records actual database history without running migration SQL.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261231062100",
+      "name": "nexora_registration_google_preverified",
+      "file": "20261231062100_nexora_registration_google_preverified.sql",
+      "git_blob_sha": "e764362c05d8f6aa93d5f9632a844ba5f9b10c11",
+      "sha256": "bf28b975d19a4a29157cc2194da412ebea9983aa90ee71eecba9c25bc45651b0",
+      "database_statement_count": 3,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-01",
+      "validation": "Read-only Production SELECT on 2027-01-01 returned exact version/name and 3 statements. Stored statements match local SQL after normalizing whitespace, top-level semicolon delimiters and line comments; source hashes match prior approved pending record. This records actual database history without running migration SQL.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261231062454",
+      "name": "nexora_registration_google_phone",
+      "file": "20261231062454_nexora_registration_google_phone.sql",
+      "git_blob_sha": "7f59319a5ceb35e98162ccfebe09aaea78e7c128",
+      "sha256": "935b0311dbb6ffe71bc22c62e948a002196aa1307bd2ca33792639910f308296",
+      "database_statement_count": 5,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-01",
+      "validation": "Read-only Production SELECT on 2027-01-01 returned exact version/name and 5 statements. Stored statements match local SQL after normalizing whitespace, top-level semicolon delimiters and line comments; source hashes match prior approved pending record. This records actual database history without running migration SQL.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20261231163655",
+      "name": "nexora_preview_owner_registration_and_test_limits",
+      "file": "20261231163655_nexora_preview_owner_registration_and_test_limits.sql",
+      "git_blob_sha": "16567d3b7313bb2990e9c9622bd9bf48ce38d9a4",
+      "sha256": "1ed373db25c4ef36d26e0112d1c8f2c5399c6a5bf2498fbaa6529b32cbeba0be",
+      "database_statement_count": 18,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-01",
+      "validation": "Read-only Production SELECT on 2027-01-01 returned the exact version/name and 18 stored statements. Stored SQL statements matched canonical local SQL after normalizing whitespace, top-level semicolon delimiters and line comments. Local source hashes match PR #415's pending ledger. Production workflow 53088057516 independently observed these versions on both local and remote sides; this reconciliation records history only and does not authorize any additional apply or feature activation.",
+      "prior_release_state": "pending_owner_review"
+    },
+    {
+      "version": "20270101030445",
+      "name": "nexora_preview_owner_google_phone_ambiguity_repair",
+      "file": "20270101030445_nexora_preview_owner_google_phone_ambiguity_repair.sql",
+      "git_blob_sha": "81c0dfe8fb97c23e2bfde1a7c9f4e90d7f9e80b3",
+      "sha256": "7224c64338e114fef92520ea322ddb3e7bb9db0ac7b28b0f56f33838e4959f4a",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-01",
+      "validation": "Read-only Production SELECT on 2027-01-01 returned the exact version/name and 1 stored statements. Stored SQL statements matched canonical local SQL after normalizing whitespace, top-level semicolon delimiters and line comments. Local source hashes match PR #415's pending ledger. Production workflow 53088057516 independently observed these versions on both local and remote sides; this reconciliation records history only and does not authorize any additional apply or feature activation.",
+      "prior_release_state": "pending_owner_review"
+    },
+    {
+      "version": "20270101031800",
+      "name": "nexora_registration_coordinated_role_cutoffs",
+      "file": "20270101031800_nexora_registration_coordinated_role_cutoffs.sql",
+      "git_blob_sha": "9d653c25ce8afe7de723d12d0cca6cf2b76a4c3f",
+      "sha256": "da80727cd90822dfac3a0e3ade961dff0f1180c04315bd520c02dec43129d735",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-01",
+      "validation": "Read-only Production SELECT on 2027-01-01 returned the exact version/name and 1 stored statements. Stored SQL statements matched canonical local SQL after normalizing whitespace, top-level semicolon delimiters and line comments. Local source hashes match PR #415's pending ledger. Production workflow 53088057516 independently observed these versions on both local and remote sides; this reconciliation records history only and does not authorize any additional apply or feature activation.",
+      "prior_release_state": "pending_owner_review"
     }
   ]
 }
