@@ -26,7 +26,7 @@ export function TurnstileWidget({ onToken, action }: { onToken: (token: string) 
   useEffect(()=>{
     const element=ref.current;
     if(!siteKey||!element)return;
-    let live=true, widgetId:string|undefined, script:HTMLScriptElement|null=null, lastToken='', canSync=true;
+    let live=true, widgetId:string|undefined, script:HTMLScriptElement|null=null, lastToken='', blockedToken='', canSync=true;
     let interval:number|undefined;
     const publish=(token:string,status:typeof state)=>{
       if(!live)return;
@@ -37,9 +37,9 @@ export function TurnstileWidget({ onToken, action }: { onToken: (token: string) 
       if(!live||!canSync||widgetId===undefined)return;
       try{
         const api=window.turnstile;
-        if(api?.isExpired?.(widgetId)){publish('','expired');return;}
+        if(api?.isExpired?.(widgetId)){if(lastToken)blockedToken=lastToken;canSync=false;publish('','expired');return;}
         const token=api?.getResponse?.(widgetId);
-        if(token)publish(token,'ready');
+        if(token&&token!==blockedToken)publish(token,'ready');
       }catch{/* The callback is the primary path. */}
     };
     const render=()=>{
@@ -48,16 +48,17 @@ export function TurnstileWidget({ onToken, action }: { onToken: (token: string) 
         publish('','waiting');
         widgetId=window.turnstile.render(element,{
           sitekey:siteKey,...(action?{action}:{}),
-          callback:(token:string)=>{if(!live)return;canSync=true;publish(token,'ready');},
-          'expired-callback':()=>{canSync=false;publish('','expired');},
-          'error-callback':()=>{canSync=false;publish('','error');},
-          'timeout-callback':()=>{canSync=false;publish('','expired');},
+          callback:(token:string)=>{if(!live||token===blockedToken)return;canSync=true;publish(token,'ready');},
+          'expired-callback':()=>{if(lastToken)blockedToken=lastToken;canSync=false;publish('','expired');},
+          'error-callback':()=>{if(lastToken)blockedToken=lastToken;canSync=false;publish('','error');},
+          'timeout-callback':()=>{if(lastToken)blockedToken=lastToken;canSync=false;publish('','expired');},
         });
         interval=window.setInterval(sync,500);
       }catch{publish('','error');}
     };
     const reset=()=>{
-      canSync=false;publish('','waiting');
+      // Reset must not re-emit a consumed token while the provider is refreshing.
+      if(lastToken)blockedToken=lastToken;canSync=false;publish('','waiting');
       if(widgetId===undefined){render();return;}
       try{window.turnstile?.reset(widgetId);canSync=true;}catch{publish('','error');}
     };
@@ -82,7 +83,7 @@ export function TurnstileWidget({ onToken, action }: { onToken: (token: string) 
       if(widgetId!==undefined)try{window.turnstile?.remove?.(widgetId);}catch{/* removed by browser */}
     };
   },[action,siteKey]);
-  if(!siteKey)return null;
+  if (!siteKey) return null;
   return <div>
     <div ref={ref} className="np-turnstile" aria-label="Human verification"/>
     {action==='nexora-registration'&&<div className="flex items-center justify-between gap-2 text-xs">
