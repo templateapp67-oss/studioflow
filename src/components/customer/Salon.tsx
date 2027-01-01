@@ -27,7 +27,7 @@ export function CustomerSalon({salon,salons,saved,savedSlugs,back,save,open,book
   let active=true;
   setReviewLoading(true);
   setReviewsError('');
-  void supabase.rpc('studioflow_list_reviews',{p_slug:salon.slug}).then(({data,error})=>{
+  void Promise.resolve(supabase.rpc('studioflow_list_reviews',{p_slug:salon.slug})).then(({data,error})=>{
    if(!active)return;
    if(error){setReviewsError('Reviews could not load.');return;}
    setReviews(data?.reviews||[]);
