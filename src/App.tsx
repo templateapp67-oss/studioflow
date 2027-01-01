@@ -880,7 +880,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
         })));
       } catch {
         if(!workspaceActive.current)return;
-        bookingsInitialized.current=true;
+        bookingsInitialized.current=false;
         setBookingsLoading(false);
         setBookingRefreshError('Could not refresh bookings. Please try again.');
       } finally {
