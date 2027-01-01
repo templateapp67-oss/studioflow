@@ -6,6 +6,10 @@ import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
 import { CUSTOMER_APP_AVAILABILITY, CUSTOMER_APP_PUBLIC_PATH } from '../../lib/customerApp';
 import { trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
 import { NEXORA_ANDROID_APP_OFFERS, NEXORA_ANDROID_APP_OFFER_DISCLOSURE } from '../../lib/nexoraAppOffers';
+import { NEXORA_B2B_MARKETPLACE_URL, NEXORA_GROWTH_PARTNER_NETWORK_URL, NEXORA_SALON_JOB_PORTAL_URL } from '../../lib/nexoraPublicModules';
+import { GROWTH_PARTNER_QUALIFICATION_RULES, GROWTH_PARTNER_SHARE_RATES } from '../../lib/nexoraGrowthPartnerFaqs';
+import { REWARD_MILESTONES, REWARD_JOURNEY_NOTE, RECOGNITION_NOTE } from './growth-rewards/content';
+import { NexoraAiToolsOverview } from './NexoraAiToolsOverview';
 
 const pageWidth = 'mx-auto max-w-7xl px-5 sm:px-8';
 const primaryButton = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#312347] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#53336d] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6d4590]';
@@ -13,8 +17,9 @@ const subtleButton = 'inline-flex min-h-12 items-center justify-center gap-2 rou
 const appSalesEmail = 'bestsinger11@gmail.com';
 
 const sections = [
-  ['rogentara', 'About Rogentara'], ['who-we-serve', 'Who We Serve'], ['nexora-ecosystem', 'NEXORA Ecosystem'], ['product-portfolio', 'Our Products'], ['capabilities', 'Our Capabilities'],
-  ['approach', 'Our Approach'], ['mission-vision', 'Mission & Vision'], ['founder-message', 'Founder’s Message'],
+  ['rogentara', 'About Rogentara'], ['who-we-serve', 'Who We Serve'], ['nexora-ecosystem', 'NEXORA Ecosystem'],
+  ['growth-partner-programme', 'Growth Partner Programme'], ['ai-tools', 'AI Tools'], ['product-portfolio', 'Other Rogentara Products'],
+  ['capabilities', 'Our Capabilities'], ['approach', 'Our Approach'], ['mission-vision', 'Mission & Vision'], ['founder-message', 'Founder’s Message'],
   ['salonos', 'NEXORA SalonOS'], ['android-salon-booking-app', 'Android App'], ['about-faq', 'FAQs'],
 ] as const;
 
@@ -77,43 +82,120 @@ export function NexoraAboutContent() {
         <div className={pageWidth}>
           <div className="max-w-3xl">
             <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#775481]">NEXORA · SALON & BEAUTY ECOSYSTEM</p>
-            <h2 id="nexora-modules-title" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">One ecosystem. Different experiences for different people.</h2>
-            <p className="mt-4 leading-7 text-[#665d6c]">SalonOS is the core salon-management product. The other links below open separate customer, website, marketplace, talent and partner experiences; they are not all subscription features or a single owner dashboard.</p>
+            <h2 id="nexora-modules-title" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">One ecosystem. Live products for salons, customers, buyers, talent and partners.</h2>
+            <p className="mt-4 leading-7 text-[#665d6c]">SalonOS is the core salon-management product. The Customer Web App, B2B Beauty Marketplace, Salon Job Portal and Growth Partner Network are separate operational experiences—not features hidden inside one subscription or products marked as coming soon.</p>
           </div>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
               <h3 className="text-lg font-extrabold text-[#312347]">NEXORA SalonOS</h3>
-              <p className="mt-2 text-sm leading-6 text-[#665d6c]">The salon owner's management workspace for plan-dependent operations such as appointments, customers, staff, billing and reporting.</p>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">The salon owner's core management workspace for appointments, customers, staff, billing, CRM and plan-dependent operations.</p>
               <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/salon-os">Explore SalonOS <ArrowRight size={15} aria-hidden="true" /></a>
             </article>
             <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
               <h3 className="text-lg font-extrabold text-[#312347]">Salon Website & 16 Templates</h3>
-              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A public branded website for a salon. Preview the catalogue, then review the separate customisation and publishing conditions.</p>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">Create a branded salon website, preview 16 designs across 15 categories and review the separate customisation, publishing and custom-domain conditions.</p>
               <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/salon-onboarding#templates">Explore website templates <ArrowRight size={15} aria-hidden="true" /></a>
             </article>
             <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
               <h3 className="text-lg font-extrabold text-[#312347]">NEXORA Customer Web App</h3>
-              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A shared customer-facing experience to discover published salons, view services and use the booking options provided by each salon. It is not the owner dashboard.</p>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A customer-facing web/PWA experience to discover published salons, view services and use each salon's configured online booking options. It is not the owner dashboard.</p>
               <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href={CUSTOMER_APP_PUBLIC_PATH} onClick={() => trackNexoraMarketingEvent('customer_app_open', { placement: 'about_ecosystem' })}>Open Customer Web App <ArrowRight size={15} aria-hidden="true" /></a>
             </article>
             <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
-              <h3 className="text-lg font-extrabold text-[#312347]">B2B Beauty Marketplace</h3>
-              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A separate product and salon-supplies marketplace for buyer discovery and listing-specific enquiry or ordering options.</p>
-              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/b2b-beauty-marketplace">Explore B2B Marketplace <ArrowRight size={15} aria-hidden="true" /></a>
+              <div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-extrabold text-[#312347]">B2B Beauty Marketplace</h3><span className="rounded-full bg-[#e8f5ed] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#17623a]">Live marketplace</span></div>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">An operational business-to-business marketplace for beauty products and salon supplies. Buyers discover listings and use the enquiry/order options shown; suppliers follow the marketplace's listing process.</p>
+              <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold text-[#65466a]">
+                <a className="underline underline-offset-2" href="/b2b-beauty-marketplace">How the marketplace works</a>
+                <a className="underline underline-offset-2" href={NEXORA_B2B_MARKETPLACE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent('marketplace_open', { placement: 'about_ecosystem' })}>Open live marketplace ↗</a>
+              </div>
             </article>
             <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
-              <h3 className="text-lg font-extrabold text-[#312347]">Salon Job Portal</h3>
-              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A separate employer and candidate experience for salon hiring and beauty-professional opportunities. A listing or application does not guarantee placement.</p>
-              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/salon-job-portal">Explore Job Portal <ArrowRight size={15} aria-hidden="true" /></a>
+              <div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-extrabold text-[#312347]">Salon Job Portal</h3><span className="rounded-full bg-[#e8f5ed] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#17623a]">Live job portal</span></div>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">An operational hiring portal for salon employers and beauty professionals. Employers can review the listing workflow; candidates can explore available roles and apply through the portal.</p>
+              <p className="mt-2 text-xs leading-5 text-[#756b7b]">A listing or application does not guarantee interview, selection or placement. Portal terms govern applications and data handling.</p>
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold text-[#65466a]">
+                <a className="underline underline-offset-2" href="/salon-job-portal">Employer & candidate guide</a>
+                <a className="underline underline-offset-2" href={NEXORA_SALON_JOB_PORTAL_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent('job_portal_open', { placement: 'about_ecosystem' })}>Open live job portal ↗</a>
+              </div>
             </article>
             <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
-              <h3 className="text-lg font-extrabold text-[#312347]">Growth Partner Network</h3>
-              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A separate referral and eligible-reward programme. Registration alone does not create an earning entitlement; verified settled activity and written terms apply.</p>
-              <a className="mt-4 inline-flex min-h-10 items-center font-bold text-[#65466a] underline underline-offset-2" href="/growth-partner-network">Explore Growth Partner Network <ArrowRight size={15} aria-hidden="true" /></a>
+              <div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-extrabold text-[#312347]">Growth Partner Network</h3><span className="rounded-full bg-[#e8f5ed] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#17623a]">Live partner portal</span></div>
+              <p className="mt-2 text-sm leading-6 text-[#665d6c]">A referral and eligible-reward programme. Partner attribution, verified salon status, settled QR collections, the activation bonus, Growth Share and milestone rewards are explained below. Registration alone does not earn a reward.</p>
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-bold text-[#65466a]">
+                <a className="underline underline-offset-2" href="#growth-partner-programme">Programme details</a>
+                <a className="underline underline-offset-2" href="/growth-partner-rewards">Rewards & milestones</a>
+                <a className="underline underline-offset-2" href={NEXORA_GROWTH_PARTNER_NETWORK_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent('growth_partner_open', { placement: 'about_ecosystem' })}>Open live partner portal ↗</a>
+              </div>
             </article>
           </div>
+          <p className="mt-5 text-sm leading-6 text-[#665d6c]">Important distinction: the B2B Beauty Marketplace for product purchasing is operational. The separate Marketplace Partner appointment-booking commission programme remains Coming Soon while its enrollment is unavailable.</p>
         </div>
       </section>
+
+      <section id="growth-partner-programme" aria-labelledby="about-growth-partner-title" className="scroll-mt-20 bg-white py-14 sm:py-20">
+        <div className={pageWidth}>
+          <div className="max-w-4xl">
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#775481]">NEXORA · PARTNER GROWTH</p>
+            <h2 id="about-growth-partner-title" className="mt-2 text-3xl font-extrabold tracking-tight text-[#312347] sm:text-4xl">How the Growth Partner programme works</h2>
+            <p className="mt-4 leading-7 text-[#665d6c]">The Growth Partner portal and reward journey are live destinations. Partners introduce salons and follow the referral steps provided by the portal. Earnings are not created by registration alone: a referred salon and its eligible activity must be correctly attributed, verified and settled under the current written programme terms.</p>
+          </div>
+
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-6">
+              <h3 className="text-lg font-extrabold text-[#312347]">Qualifying activity</h3>
+              <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-[#665d6c]">
+                <li>Use the partner portal's referral process so the salon is attributed to the correct partner.</li>
+                <li>The salon must be verified, KYC-approved and QR-active.</li>
+                <li>Each qualifying day requires at least ₹{GROWTH_PARTNER_QUALIFICATION_RULES.minDailySettledQrRupees.toLocaleString('en-IN')} in genuine settled QR collections after refunds and at least ₹{GROWTH_PARTNER_QUALIFICATION_RULES.minDailyClearedNexoraCommissionRupees} in cleared NEXORA commission.</li>
+                <li>The qualifying activity must continue for {GROWTH_PARTNER_QUALIFICATION_RULES.consecutiveQualifyingDays} consecutive qualifying days.</li>
+                <li>Claims are reviewed during the programme material's day {GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowStartDay}–{GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowEndDay} window after record, eligibility and collection checks. This is not a guaranteed payout date.</li>
+              </ol>
+            </article>
+            <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-6">
+              <h3 className="text-lg font-extrabold text-[#312347]">One-time activation bonus</h3>
+              <p className="mt-3 text-sm leading-6 text-[#665d6c]">The programme material advertises a {GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent}% bonus on eligible NEXORA commission from the qualifying period, subject to referral attribution, verification, audit and approval.</p>
+              <p className="mt-3 rounded-xl bg-white p-4 text-sm leading-6 text-[#49345e]"><strong>Illustrative calculation:</strong> ₹15,000 in qualifying settled QR collections at a 10% NEXORA rate yields ₹1,500 NEXORA commission. A 10% activation bonus on that commission is ₹150 before adjustments and approval—not 10% of the salon's gross sales.</p>
+            </article>
+          </div>
+
+          <article className="mt-4 rounded-2xl border border-[#e9dfea] bg-white p-6">
+            <h3 className="text-lg font-extrabold text-[#312347]">Recurring Growth Share</h3>
+            <p className="mt-2 text-sm leading-6 text-[#665d6c]">The advertised partner share applies to eligible NEXORA commission, not the salon's total sales.</p>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[320px] text-left text-sm">
+                <caption className="sr-only">Advertised Growth Partner share of eligible NEXORA commission</caption>
+                <thead><tr><th className="border-b border-[#eadfed] py-2 pr-4">Period</th><th className="border-b border-[#eadfed] py-2">Share</th></tr></thead>
+                <tbody>{GROWTH_PARTNER_SHARE_RATES.map(([period, rate]) => <tr key={period}><th className="border-b border-[#eadfed] py-2 pr-4 font-semibold">{period}</th><td className="border-b border-[#eadfed] py-2">{rate}</td></tr>)}</tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-sm leading-6 text-[#665d6c]">Programme material describes a {GROWTH_PARTNER_QUALIFICATION_RULES.describedPayoutCycleDays}-day payout cycle, but cash Growth Share is not enabled through this website. Tax/TDS, claim eligibility, start date and actual payout terms must be confirmed in the partner's current written offer.</p>
+          </article>
+
+          <div className="mt-8">
+            <h3 className="text-xl font-extrabold text-[#312347]">Published non-cash reward milestones</h3>
+            <p className="mt-2 max-w-4xl text-sm leading-6 text-[#665d6c]">{REWARD_JOURNEY_NOTE}</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {REWARD_MILESTONES.map((milestone) => (
+                <article key={milestone.step} className="rounded-xl border border-[#e9dfea] bg-[#fbf7fc] p-4">
+                  <p className="text-xs font-extrabold uppercase tracking-wide text-[#775481]">{milestone.target} eligible shops</p>
+                  <h4 className="mt-2 font-extrabold text-[#312347]">{milestone.reward}</h4>
+                  <p className="mt-1 text-sm leading-5 text-[#665d6c]">{milestone.description}</p>
+                </article>
+              ))}
+            </div>
+            <p className="mt-3 text-xs leading-5 text-[#756b7b]">{RECOGNITION_NOTE} Reward imagery and items are illustrative and remain subject to eligibility, audit, availability and approval.</p>
+          </div>
+
+          <div className="mt-7 flex flex-wrap gap-3">
+            <a className={primaryButton} href={NEXORA_GROWTH_PARTNER_NETWORK_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent('growth_partner_open', { placement: 'about_growth_programme' })}>Open Growth Partner Portal <ArrowRight size={16} aria-hidden="true" /></a>
+            <a className={subtleButton} href="/growth-partner-rewards">View complete rewards journey <ArrowRight size={16} aria-hidden="true" /></a>
+            <a className={subtleButton} href="/faq#growth-partner-qualify">Growth Partner FAQs</a>
+          </div>
+          <p className="mt-4 text-xs leading-5 text-[#756b7b]">No income, qualifying shop, reward, cash payout or payout date is guaranteed. The current written programme offer and completed verification control eligibility and fulfilment.</p>
+        </div>
+      </section>
+
+      <NexoraAiToolsOverview variant="about" />
 
       <section id="product-portfolio" aria-labelledby="rogentara-products-title" className="scroll-mt-20 bg-white py-14 sm:py-20">
         <div className={pageWidth}>
