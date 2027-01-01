@@ -21,11 +21,31 @@ const script = `
     booking_checkout_scope: 'platform_information',
     booking_checkout_available: false
   }));
+  let callActive = false;
+  const usableLauncher = () => {
+    const button = document.getElementById('dograh-widget-cta');
+    if (!button || !window.DograhWidget) return false;
+    const rect = button.getBoundingClientRect();
+    const style = window.getComputedStyle(button);
+    return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+  };
+  const syncLauncher = () => {
+    const hide = callActive || usableLauncher();
+    if (retry.hidden !== hide) retry.hidden = hide;
+  };
   const failed = () => {
-    if (document.getElementById('dograh-widget-cta')) return;
+    syncLauncher();
+    if (retry.hidden) return;
     retry.disabled = false;
     retry.textContent = 'Voice unavailable · Retry';
   };
+  // A vendor may insert a zero-size/hidden CTA before it is usable.
+  // Keep the fallback visible until a real interactive launcher is ready.
+  if (typeof MutationObserver === 'function') {
+    const observer = new MutationObserver(syncLauncher);
+    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});
+    window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
+  }
   retry.addEventListener('click', () => window.location.reload());
   provider.addEventListener('error', failed);
   const resize = expanded => window.parent.postMessage(expanded ? 'nexora-voice-expanded' : 'nexora-voice-collapsed', 'https://nexorasalon.online');
@@ -34,10 +54,22 @@ const script = `
     const bind = () => {
       const api = window.DograhWidget;
       if (!api) { if (++attempts < 50) setTimeout(bind, 100); return; }
+      syncLauncher();
       if (typeof api.setContext === 'function') api.setContext({booking_checkout_scope:'platform_information',booking_checkout_available:false});
-      if (typeof api.onStatusChange === 'function') api.onStatusChange(status => resize(status === 'connecting' || status === 'connected' || status === 'failed'));
-      if (typeof api.onCallEnd === 'function') api.onCallEnd(() => resize(false));
-      if (typeof api.onError === 'function') api.onError(() => resize(true));
+      if (typeof api.onStatusChange === 'function') api.onStatusChange(status => {
+        callActive = status === 'connecting' || status === 'connected';
+        syncLauncher();
+        resize(callActive || status === 'failed');
+      });
+      if (typeof api.onCallEnd === 'function') api.onCallEnd(() => {callActive=false;syncLauncher();resize(false);});
+      if (typeof api.onError === 'function') api.onError(() => {callActive=false;syncLauncher();resize(true);});
+      // Closing the booking panel or leaving the page must not keep a call open.
+      window.addEventListener('pagehide',()=>{
+        if (callActive && typeof api.end === 'function') {
+          callActive=false;
+          try { Promise.resolve(api.end()).catch(()=>{}); } catch {}
+        }
+      },{once:true});
     };
     bind();
   });
@@ -53,7 +85,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 html,body{margin:0;background:transparent;overflow:hidden;color-scheme:light}
 #voice-retry{position:fixed;right:22px;bottom:20px;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#047857;color:white;font:600 13px system-ui,sans-serif}
 #voice-retry:disabled{opacity:.8}
-body:has(#dograh-widget-cta) #voice-retry{display:none!important}
+#voice-retry[hidden]{display:none!important}
 </style></head><body><button id="voice-retry" type="button" disabled>Loading voice…</button><script>${script}</script></body></html>`;
 return {html,hash};
 }

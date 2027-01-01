@@ -252,8 +252,10 @@
   widgetScript.setAttribute('data-dograh-context', JSON.stringify({
     page_url: publicPageUrl,
     today: todayInIndia,
-    booking_checkout_available: true,
-    booking_checkout_scope: bookingSlug ? 'published_salon' : 'salon_directory',
+    // The first provider request must already be informational on marketing pages.
+    // Tenant checkout availability means the secure manual checkout link only.
+    booking_checkout_available: Boolean(bookingSlug),
+    booking_checkout_scope: bookingSlug ? 'published_salon' : 'platform_information',
     ...tenantContext
   }));
   widgetScript.async = true;

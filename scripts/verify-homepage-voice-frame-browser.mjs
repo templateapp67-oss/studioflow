@@ -10,7 +10,8 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
  const loader=readFileSync('public/dograh-widget-loader.js','utf8');
  const parent='https://nexorasalon.online/';
  const frameURL='https://www.nexorasalon.online/_nexora/voice-frame';
- for(const signedIn of [true,false]){
+ for(const scenario of ['script-failure','hidden-launcher','anonymous']){
+  const signedIn=scenario!=='anonymous';
   const context=await browser.newContext({viewport:{width:390,height:844}});
   try {
    if(signedIn)await context.addInitScript(()=>{if(location.origin==='https://nexorasalon.online')localStorage.setItem('studioflow_supabase_session','fixture-only-no-real-data')});
@@ -35,7 +36,8 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
     if(url===parent+'dograh-widget-loader.js'||url===parent+'nexora-voice-ui.js')return route.fulfill({contentType:'application/javascript',body:readFileSync('public/'+new URL(url).pathname.slice(1),'utf8')});
     if(url.startsWith('https://app.dograh.com/embed/dograh-widget.js')){
      providerRequests++;
-     if(signedIn && providerRequests===1)return route.abort('failed');
+     if(scenario==='script-failure' && providerRequests===1)return route.abort('failed');
+     if(scenario==='hidden-launcher' && providerRequests===1)return route.fulfill({contentType:'application/javascript',body:"(()=>{const b=document.createElement('button');b.id='dograh-widget-cta';b.style.display='none';document.body.append(b);window.DograhWidget={setContext(){},onStatusChange(){},onCallEnd(){},onError(){}}})();"});
      return route.fulfill({contentType:'application/javascript',body:`(()=>{const root=document.createElement('div');root.id='dograh-widget-root';const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Nexora';b.onclick=()=>{b.textContent=b.textContent==='Talk to Nexora'?'End call':'Talk to Nexora'};b.style.cssText='position:fixed;right:20px;bottom:20px;background:#10b981;border:0;border-radius:20px;padding:12px;';root.append(b);document.body.append(root);window.DograhWidget={setContext(){},onStatusChange(){},onError(){},onCallEnd(){},start(){},end(){}}})();`});
     }
     return route.abort();
@@ -54,6 +56,7 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
     assert.equal(frameRequests,2,'Retry reloads the isolated frame instead of navigating the homepage');
     assert.equal(providerRequests,2,'Retry actually attempts to load the provider again');
     assert.equal(await page.locator('#dograh-widget').count(),0,'provider script never enters the signed-in parent');
+    assert.equal(await frame.locator('#voice-retry').isVisible(),false,'fallback hides only when usable launcher is ready');
     const f=page.frames().find(f=>f.url()===frameURL);
     assert.ok(f);
     const result=await f.evaluate(()=>{let blocked=false;try{void parent.document.body}catch{blocked=true}return {blocked,mic:document.featurePolicy?.allowsFeature('microphone'),auth:localStorage.getItem('studioflow_supabase_session')}});

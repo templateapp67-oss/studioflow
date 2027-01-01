@@ -179,6 +179,15 @@ export async function aartiConfigHandler(req: Request, res: Response): Promise<v
     sendJson(res, 405, { enabled: false, error: 'GET required.' });
     return;
   }
+  const preview = readEnv(process.env, 'NEXORA_AARTI_WIDGET_PREVIEW') === 'true';
+  const webReady = hasAartiWebConfig(process.env);
+  // A globally disabled, non-preview surface returns a constant public denial.
+  // No tenant lookup, credentials, scope or upstream work happens here. Keep
+  // rate limiting mandatory for all preview/enabled paths and all actual tools.
+  if (!preview && !webReady) {
+    sendJson(res, 200, { enabled: false, preview: false, mode: 'disabled' });
+    return;
+  }
   if (!(await applyLimit(CONFIG_LIMIT, req, res))) return;
 
   const url = new URL(req.originalUrl || req.url || '/', 'http://studioflow.local');
@@ -188,8 +197,7 @@ export async function aartiConfigHandler(req: Request, res: Response): Promise<v
     return;
   }
 
-  const preview = readEnv(process.env, 'NEXORA_AARTI_WIDGET_PREVIEW') === 'true';
-  if (!hasAartiWebConfig(process.env)) {
+  if (!webReady) {
     sendJson(res, 200, {
       enabled: false,
       preview,
