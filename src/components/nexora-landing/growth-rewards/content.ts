@@ -1,3 +1,5 @@
+import { NEXORA_GROWTH_PARTNER_NETWORK_URL } from '../../../lib/nexoraPublicModules';
+
 /**
  * NEXORA Growth Partner Rewards — programme content.
  *
@@ -193,7 +195,7 @@ export interface RewardsNavLink {
   current?: boolean;
 }
 
-export const REWARDS_PARTNER_HREF = '/login';
+export const REWARDS_PARTNER_HREF = NEXORA_GROWTH_PARTNER_NETWORK_URL;
 export const REWARDS_JOURNEY_ID = 'reward-journey';
 
 export const REWARDS_NAV_LINKS: RewardsNavLink[] = [
