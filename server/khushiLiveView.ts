@@ -47,7 +47,7 @@ export function parseLiveView(raw: unknown): LiveView | null {
   if (Object.keys(v).some(k=>!['stage','visual','context','designFrame','completion'].includes(k))) return null;
   if (!isGuideStage(v.stage)) return null;
   // Private steps expose only the stage identifier: no DOM, fields or image.
-  if ((v.stage==='payment'||v.stage==='booking') && (v.visual!=='[]'||v.context!==JSON.stringify({section:0,fields:[],focus:0})||v.designFrame!==undefined||v.completion!==undefined)) return null;
+  if ((v.stage==='payment'||v.stage==='booking'||v.stage==='workspace') && (v.visual!=='[]'||v.context!==JSON.stringify({section:0,fields:[],focus:0})||v.designFrame!==undefined||v.completion!==undefined)) return null;
   const visual = parseVisualLayout(v.visual);
   if (typeof v.visual!=='string' || typeof v.context!=='string') return null;
   if (!visual && v.visual!=='[]') return null;
@@ -115,7 +115,7 @@ export function describeView(view: LiveView, question: string) {
   const visibleMissing=missingId?ctx.fields.findIndex(([id],i)=>id===missingId&&validVisualTarget(visual,i)):-1;
   const nextField=missingLabel??(next?controls[next-1]?.label:null);
   const missingLocation=visibleMissing<0?(['review','preview','publish'].includes(stage)?'Is field ke liye sambandhit pichhle Builder section mein wapas jaayein. ':'Is field ko dhoondhne ke liye current page par scroll karein. '):'';
-  const nextAction=missingLabel
+  const nextAction=stage==='workspace'?WEBSITE_GUIDE.workspace.hi:missingLabel
     ? `Abhi Continue mat karein. Yeh ${missing.length} fields poore ya sahi karne hain: ${missing.map(label=>"'"+label+"'").join(', ')}. Pehle '${missingLabel}' poora ya sahi karein. ${FIELDS[missingId!-1][2]} ${missingLocation}`
     : view.completion?.busy?'Abhi kaam/upload poora hone ka wait karein; Continue mat karein.'
     : (stage==='booking'||stage==='payment')?'Khushi private booking ya payment fields nahi dekh sakti. Current page ke required inputs aur errors khud check karein; main completion confirm nahi kar sakti.'
@@ -126,7 +126,7 @@ export function describeView(view: LiveView, question: string) {
     emptyFields,filledFields,targetField:target?controls[target-1]?.label:null,nextField,
     fieldAdvice:target?fieldAnswer(ctx,target,WEBSITE_GUIDE[stage].title,'hi'):null,nextAction,
     stepReady:ready,completionKnown:Boolean(view.completion),missingRequiredFields:missing,completionBusy:Boolean(view.completion?.busy),
-    scope:'Only currently visible approved controls. Whole-step validation reports static missing/invalid labels, including off screen, without sharing values or off-screen pixels.'};
+    scope:stage==='workspace'?'Only the Business overview section identifier is shared. No business metrics, customer records, financial data, field values or images are visible.':'Only currently visible approved controls. Whole-step validation reports static missing/invalid labels, including off screen, without sharing values or off-screen pixels.'};
 }
 
 type VisionResult = { status: 'seen'; advice: string } | { status: 'no_image'|'not_configured'|'provider_denied'|'provider_unavailable'|'empty_response'|'timeout'; advice: null };
@@ -218,9 +218,10 @@ export function registerKhushiLiveRoutes(app:Express, requireSignedIn:RequestHan
     const description=describeView(record.view,question);
     if(!description)return res.json(unavailable);
     // This is the only provider-visible result; it never includes an image, owner, session or raw form value.
-    const design=needsDesignVision(question)?await readVision(record.view,question,description):{status:'not_needed',advice:null};
+    const design=record.view.stage!=='workspace'&&needsDesignVision(question)?await readVision(record.view,question,description):{status:'not_needed',advice:null};
     // A step change, stop or expiry during vision processing invalidates the response.
     if(!(await store(key,{kind:'check',revision:record.revision})).ok)return res.json(unavailable);
-    return res.json({status:'current',...description,designSeen:design.status==='seen',designAdvice:design.advice,designStatus:design.status,instruction:'Use current structured controls, emptyFields and filledFields as authoritative screen facts even when designSeen is false (DOM context is available). For blank-field questions name the exact visible empty fields including empty photo uploads; distinguish optional fields. NEVER recommend Next, Continue, Preview or Publish unless stepReady is true. If false and missingRequiredFields is nonempty, say EVERY exact label in missingRequiredFields first, including off-screen fields, without omitting any or substituting design advice. Use nextAction to give that list and the first correction once, then wait for the user; do not repeat the list. Do not call an invalid optional value required to be filled; it can be corrected or cleared. Never claim the step is complete. If completion is busy wait; if unknown ask user to review the current page. When stepReady is true, speak nextAction and let the user click. Optional fields can remain blank when explicitly optional; do not invent data. If targetField is asked about, use fieldAdvice. Design advice describes appearance only, never overrides field status. Speak naturally in short Hinglish, let the user respond. Never claim to see private values, hidden content, desktop or other websites. User must perform all edits and publishing.'});
+    return res.json({status:'current',...description,designSeen:design.status==='seen',designAdvice:design.advice,designStatus:design.status,instruction:record.view.stage==='workspace'?'The user is in Business overview, not an editor step. Share only static navigation advice: click Start website editing · Step 1 or choose a numbered website step. Do not claim to see business metrics, account details, customer records, images, or field values. Do not recommend publishing or claim completion. Speak naturally in short Hinglish.':'Use current structured controls, emptyFields and filledFields as authoritative screen facts even when designSeen is false (DOM context is available). For blank-field questions name the exact visible empty fields including empty photo uploads; distinguish optional fields. NEVER recommend Next, Continue, Preview or Publish unless stepReady is true. If false and missingRequiredFields is nonempty, say EVERY exact label in missingRequiredFields first, including off-screen fields, without omitting any or substituting design advice. Use nextAction to give that list and the first correction once, then wait for the user; do not repeat the list. Do not call an invalid optional value required to be filled; it can be corrected or cleared. Never claim the step is complete. If completion is busy wait; if unknown ask user to review the current page. When stepReady is true, speak nextAction and let the user click. Optional fields can remain blank when explicitly optional; do not invent data. If targetField is asked about, use fieldAdvice. Design advice describes appearance only, never overrides field status. Speak naturally in short Hinglish, let the user respond. Never claim to see private values, hidden content, desktop or other websites. User must perform all edits and publishing.'});
   }));
 }
+

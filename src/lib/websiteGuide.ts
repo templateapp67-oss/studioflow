@@ -1,5 +1,5 @@
 /** Only these application-owned screen identifiers leave the guide. No DOM, form values, URL or display capture. */
-export const GUIDE_STAGES = ['business','template','brand','about','services','team','gallery','social','location','branches','booking','payment','address','sections','seo','offers','loyalty','policies','review','preview','publish'] as const;
+export const GUIDE_STAGES = ['business','template','brand','about','services','team','gallery','social','location','branches','booking','payment','address','sections','seo','offers','loyalty','policies','review','preview','publish','workspace'] as const;
 export type GuideStage = typeof GUIDE_STAGES[number];
 export const GUIDE_INTENTS = ['next','check','problem','outside'] as const;
 export type GuideIntent = typeof GUIDE_INTENTS[number];
@@ -19,6 +19,7 @@ export function isGuideClosing(question:string):boolean {
 }
 type GuideText = { title: string; en: string; hi: string; checkEn: string; checkHi: string };
 export const WEBSITE_GUIDE: Record<GuideStage, GuideText> = {
+ workspace:{title:'Business overview',en:'You are in Business overview. Click Start website editing · Step 1 to open Business details, or choose one of the 18 numbered website editing steps. I can guide you through the builder after you open a step.',hi:'Abhi aap Business overview mein hain. Start website editing · Step 1 par click karein; Business details khulega. Ya baayen taraf 18 steps mein se apna section chunein. Main us Builder step par guide karungi.',checkEn:'Only the workspace section identifier is shared here. Business metrics, customer records, payments and account details are not visible to the guide.',checkHi:'Yahan sirf section ka naam share hota hai. Revenue, customer records, payment aur account details mujhe nahi dikhti.'},
  business:{title:'Business details',en:'Enter your salon name, public contact details, city and address. Add a tagline and about text if available. Continue when the required details are complete.',hi:'अपने सैलून का नाम, पब्लिक संपर्क, शहर और पता भरें। Tagline और About भी जोड़ें। जरूरी जानकारी पूरी होने पर Continue दबाएँ।',checkEn:'Check spelling and use only the phone and address you want customers to see.',checkHi:'नाम की स्पेलिंग और ग्राहकों को दिखने वाला फोन व पता जाँचें।'},
  template:{title:'Website template',en:'Choose the design matching your salon business type. Select one template and review the selected design before Continue.',hi:'अपने सैलून की कैटेगरी के हिसाब से 16 में से एक Website Template चुनें। चुना हुआ डिजाइन देखकर Continue दबाएँ।',checkEn:'Choose by your actual business type, not just the sample photos.',checkHi:'सिर्फ सैंपल फोटो नहीं, अपने वास्तविक बिजनेस के अनुसार टेम्पलेट चुनें।'},
  brand:{title:'Branding, logo and appearance',en:'Use the branding fields to upload your logo and hero image, choose a colour and review the design. Wait for any upload to finish.',hi:'Branding में Logo और Hero Image अपलोड करें, अपना ब्रांड कलर चुनें और डिजाइन देखें। Upload पूरा होने दें।',checkEn:'Use images you own or have permission to publish; check legibility on mobile.',checkHi:'अपनी या अनुमति वाली फोटो लगाएँ और मोबाइल पर लोगो व टेक्स्ट जाँचें।'},
@@ -91,3 +92,4 @@ export function safeConversationAnswer(value:unknown):string {
  if(typeof value!=='string')return '';
  return safeGuideQuestion(value.replace(/\s+/g,' ').trim());
 }
+

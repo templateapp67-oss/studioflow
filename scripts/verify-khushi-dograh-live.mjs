@@ -28,6 +28,22 @@ assert.ok(fieldId);
 assert.ok(live.parseLiveView(view));
 assert.equal(live.parseLiveView({...view,stage:'payment'}),null);
 assert.equal(live.parseLiveView({...view,stage:'booking'}),null);
+const overview={stage:'workspace',visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})};
+assert.ok(live.parseLiveView(overview));
+assert.equal(live.parseLiveView({...view,stage:'workspace'}),null,'never share overview DOM');
+assert.equal(live.parseLiveView({...overview,completion:{missing:[],busy:false}}),null,'never share overview status');
+assert.equal(live.parseLiveView({...overview,designFrame:'data:image/jpeg;base64,x'}),null,'never share overview images');
+const overviewAnswer=live.describeView(overview,'Ab kya karna hai?');
+assert.equal(overviewAnswer.section,'Business overview');
+assert.match(overviewAnswer.nextAction,/Start website editing · Step 1/);
+assert.equal(overviewAnswer.controls.length,0);
+assert.equal(overviewAnswer.completionKnown,false);
+assert.equal(guide.editorGuideStage(18),undefined,'overview is not an editor capture stage');
+assert.match(overviewAnswer.scope,/No business metrics/);
+const ownerSource=await read('src/components/OwnerWorkspace.tsx');
+assert.match(ownerSource,/active===OWNER_OVERVIEW_MODULE/);
+assert.match(ownerSource,/actorRole==='owner' && activeAllowed && \(currentStep\|\|isOverview\) && guideStage/);
+assert.match(ownerSource,/visualRoot=\{isOverview\?overviewRoot:visualRoot\}/);
 for(const stage of ['payment','booking']){
  const privateView={stage,visual:'[]',context:JSON.stringify({section:0,fields:[],focus:0})};
  assert.ok(live.parseLiveView(privateView));
@@ -216,6 +232,15 @@ await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),q
 assert.equal(output.status,'current');assert.equal(output.designStatus,'not_needed');
 assert.equal(output.targetField,'Upload public profile photo');assert.match(output.fieldAdvice,/khaali/);
 assert.match(output.instruction,/authoritative screen facts/);
+current=step(null,{kind:'write',owner:'owner-A',revision:1,view:overview},1000).next;
+live.registerKhushiLiveRoutes(app,()=>{},store,async()=>{throw new Error('overview never invokes vision');});
+await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What can you see on my screen?'}},response);
+assert.equal(output.status,'current');assert.equal(output.section,'Business overview');
+assert.equal(output.designSeen,false);assert.equal(output.designStatus,'not_needed');
+assert.match(output.instruction,/Start website editing/);
+assert.match(output.instruction,/Do not claim to see business metrics/);
+
+current=step(null,{kind:'write',owner:'owner-A',revision:1,view:imageView},1000).next;
 live.registerKhushiLiveRoutes(app,()=>{},store,async()=>{current=next;return {status:'seen',advice:color};});
 await handlers.get('/api/khushi-live-view/read')({body:{session:'a'.repeat(64),question:'What color?'}},response);
 assert.equal(output.status,'unavailable');assert.equal(output.designAdvice,undefined);
@@ -321,7 +346,7 @@ async function uploadFreshnessFixture(){
  const ref=current=>({current}),timers=new Map(),writes=[],failed=[];
  const root={dataset:{khushiCompletion:JSON.stringify({missing:[fieldId],busy:false})},addEventListener(){},removeEventListener(){}};
  const visualRoot=ref(root),latest=ref({stage:'brand',status:'ready',visualRoot,designMedia:[]});
- let mutation,cleanup,resolveDesign,state=1,clock=10_000,timerId=0,failWrite=false;
+ let mutation,cleanup,resolveDesign,state=1,clock=10_000,timerId=0,failWrite=false,transientWrite=false,rejectWrite=false;
  const inFlight=ref(null);
  const ctx={allowed:true,available:true,stage:'brand',visualRoot,latest,
    useEffect(fn){cleanup=fn();},active:ref(true),session:ref('a'.repeat(64)),revision:ref(0),last:ref(''),
@@ -334,7 +359,7 @@ async function uploadFreshnessFixture(){
    snapshotBuilder:()=>({layout:[[1,0,0,30,30,0]],context:{section:0,fields:[[fieldId,state,0]],focus:0}}),
    parseStepCompletion:fields.parseStepCompletion,isDesignGuideStage:()=>true,
    captureBuilderDesign:()=>new Promise(resolve=>{resolveDesign=resolve;}),
-   fetch(_url,options){writes.push(JSON.parse(options.body));return failWrite?Promise.reject(new Error('fixture timeout')):Promise.resolve({ok:true});},
+   fetch(_url,options){writes.push(JSON.parse(options.body));if(transientWrite){transientWrite=false;return Promise.resolve({ok:false,status:503});}return rejectWrite?Promise.resolve({ok:false,status:400}):failWrite?Promise.reject(new Error('fixture timeout')):Promise.resolve({ok:true});},
    setNotice(){},stopRef:ref(failure=>failed.push(failure))};
  vm.runInNewContext(effect,ctx);
  assert.ok(resolveDesign,'active design capture started');
@@ -348,8 +373,18 @@ async function uploadFreshnessFixture(){
  const pending=[...timers.entries()][0];assert.ok(pending);timers.delete(pending[0]);pending[1].fn();
  resolveDesign({jpeg:'new-pixels'});await new Promise(resolve=>setImmediate(resolve));
  assert.equal(writes[1].view.designFrame,'new-pixels');assert.equal(writes[1].view.completion.busy,false);
- clock+=2000;failWrite=true;ctx.tickRef.current();resolveDesign({jpeg:'current-pixels'});
- await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(failed,[true]);assert.equal(inFlight.current,null);
+ clock+=2000;transientWrite=true;ctx.tickRef.current();resolveDesign({jpeg:'current-pixels'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(writes[2],writes[3],'retry the exact same safe snapshot and revision');
+ assert.deepEqual(failed,[],'a transient gateway error must not end the call');
+ clock+=2000;rejectWrite=true;ctx.tickRef.current();resolveDesign({jpeg:'rejected-pixels'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(writes.length,5,'permanently rejected snapshots must not be retried');
+ assert.deepEqual(failed,[true]);assert.equal(inFlight.current,null);
+ clock+=2000;rejectWrite=false;failWrite=true;ctx.tickRef.current();resolveDesign({jpeg:'network-failure'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(writes.length,7,'network failure gets exactly one bounded retry');
+ assert.deepEqual(failed,[true,true]);assert.equal(inFlight.current,null);
  cleanup();
 }
 await uploadFreshnessFixture();
@@ -378,20 +413,20 @@ assert.match(builderResponse.headers.get('Content-Security-Policy'),/frame-ances
  // Execute the exact iframe script with the documented Dograh headless interface.
  // This catches asynchronous start rejection, stop/retry and failed script load,
  // without sending provider traffic or weakening origin/session verification.
-function frameHarness({failLoad=false, hangLoad=false, rejectStart=false}={}){
- const events=[],listeners={},parent={},timers=new Map();let timerId=0,reloads=0,provider;
+function frameHarness({failLoad=false, hangLoad=false, rejectStart=false, microphoneError=false}={}){
+ const events=[],listeners={},docListeners={},parent={},timers=new Map();let timerId=0,reloads=0,provider,remoteAudio=null;
  const element=()=>({dataset:{},disabled:true,handlers:{},addEventListener(n,fn){this.handlers[n]=fn;},setAttribute(n,v){this[n]=v;},setPointerCapture(){}});
  const button=element();
- let statusCb,endCb,calls=0,ends=0;
- const api={setContext(ctx){events.push({type:'context',session:ctx.builder_session});},start(){calls++;return rejectStart?Promise.reject(new Error('fixture failed')):undefined;},end(){ends++;},onStatusChange(fn){statusCb=fn;},onCallEnd(fn){endCb=fn;},onError(){}};
+ let statusCb,endCb,errorCb,calls=0,ends=0;
+ const api={setContext(ctx){events.push({type:'context',session:ctx.builder_session});},start(){calls++;return rejectStart?Promise.reject(Object.assign(new Error('private fixture detail'),{name:microphoneError?'NotAllowedError':'Error'})):undefined;},end(){ends++;},onStatusChange(fn){statusCb=fn;},onCallEnd(fn){endCb=fn;},onError(fn){errorCb=fn;}};
  const win={parent:{...parent,postMessage(msg){events.push(msg);}},DograhWidget:api,location:{reload(){reloads++;}},addEventListener(n,fn){listeners[n]=fn;}};
- const doc={getElementById(){return button;},createElement(){provider=element();return provider;},head:{appendChild(el){if(!hangLoad)el.handlers[failLoad?'error':'load']();}}};
+ const doc={getElementById(id){return id==='khushi-character'?button:remoteAudio;},addEventListener(n,fn){docListeners[n]=fn;},createElement(){provider=element();return provider;},head:{appendChild(el){if(!hangLoad)el.handlers[failLoad?'error':'load']();}}};
  const context={window:win,document:doc,Promise,Math,JSON,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);}};
  const code=builderHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
  vm.runInNewContext(code,context);
  const assign=(session='a'.repeat(64))=>listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-session',session}});
  assign();
- return {button,events,assign,failView(){listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-end',failed:true}});},click(){button.handlers.click();},status(s){statusCb(s);},callEnd(){endCb();},timeout(){for(const fn of [...timers.values()])fn();},counts(){return {calls,ends,reloads};}};
+ return {button,events,assign,failView(){listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-end',failed:true}});},click(){button.handlers.click();},status(s,subtext){statusCb(s,undefined,subtext);},error(e){errorCb(e);},audio(a){remoteAudio=a;docListeners.loadedmetadata({target:a});},playing(){docListeners.playing({target:remoteAudio});},pause(){docListeners.pause({target:remoteAudio});},callEnd(){endCb();},timeout(){for(const fn of [...timers.values()])fn();},counts(){return {calls,ends,reloads};}};
 }
 const normal=frameHarness();
 normal.click();
@@ -407,15 +442,42 @@ assert.equal(normal.counts().ends,1,'provider teardown must not recursively call
 const failure=frameHarness({rejectStart:true});
 failure.click();await Promise.resolve();await Promise.resolve();
 assert.equal(failure.button.dataset.state,'failed');
+assert.equal(failure.button.dataset.failure,'provider');
+assert.ok(!JSON.stringify(failure.events).includes('private fixture detail'));
 assert.equal(failure.events.filter(e=>e.type==='khushi-stop').length,1);
 failure.assign('b'.repeat(64));assert.equal(failure.button.disabled,false);
+const mic=frameHarness({rejectStart:true,microphoneError:true});mic.click();await Promise.resolve();await Promise.resolve();
+assert.equal(mic.button.dataset.failure,'microphone');assert.equal(mic.events.at(-1).reason,'microphone');
+const wrappedMic=frameHarness();wrappedMic.click();wrappedMic.status('failed','No microphone found. Please connect a microphone and try again.');
+assert.equal(wrappedMic.button.dataset.failure,'microphone');
+assert.equal(wrappedMic.events.at(-1).reason,'microphone');
+const wrappedCallback=frameHarness();wrappedCallback.click();wrappedCallback.status('failed');wrappedCallback.error(new Error('Microphone permission denied. Please allow microphone access to start the call.'));
+assert.equal(wrappedCallback.button.dataset.failure,'microphone');
+assert.equal(wrappedCallback.events.at(-1).reason,'microphone');
+assert.ok(!JSON.stringify(wrappedCallback.events).includes('Please allow microphone'));
+const audioFixture=frameHarness();audioFixture.click();
+assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
+assert.match(audioFixture.button.title,/Connecting/);
+audioFixture.status('connected');
+let playCalls=0;audioFixture.audio({srcObject:{},paused:true,play(){playCalls++;return Promise.resolve();}});
+await Promise.resolve();await Promise.resolve();assert.equal(playCalls,1);
+audioFixture.playing();assert.equal(audioFixture.button.dataset.audioPlaying,'true');
+audioFixture.pause();assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
+audioFixture.click();assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
+const audioFailure=frameHarness();audioFailure.click();audioFailure.status('connected');
+audioFailure.audio({srcObject:{},paused:true,play(){return Promise.reject(new Error('private playback fixture'));}});
+for(let i=0;i<8;i++)await Promise.resolve();
+assert.equal(audioFailure.button.dataset.failure,'playback');assert.equal(audioFailure.events.at(-1).reason,'playback');
+assert.ok(!JSON.stringify(audioFailure.events).includes('private playback fixture'));
+const providerFailed=frameHarness();providerFailed.click();providerFailed.status('failed');
+assert.equal(providerFailed.counts().ends,1,'provider failure must release the previous call before retry');
 const hung=frameHarness();hung.click();hung.timeout();
-assert.equal(hung.button.dataset.state,'failed');
+assert.equal(hung.button.dataset.state,'failed');assert.equal(hung.button.dataset.failure,'timeout');
 assert.equal(hung.counts().ends,1);
 const loading=frameHarness({hangLoad:true});assert.equal(loading.button.disabled,true);
 loading.timeout();assert.equal(loading.button.disabled,false);assert.equal(loading.button.dataset.state,'failed');loading.click();assert.equal(loading.counts().reloads,1);
 const viewFailed=frameHarness();viewFailed.click();viewFailed.status('connected');viewFailed.failView();
-assert.equal(viewFailed.button.dataset.state,'failed');viewFailed.assign('b'.repeat(64));assert.equal(viewFailed.button.disabled,false);
+assert.equal(viewFailed.button.dataset.state,'failed');assert.equal(viewFailed.button.dataset.failure,'view');viewFailed.assign('b'.repeat(64));assert.equal(viewFailed.button.disabled,false);
 const offline=frameHarness({failLoad:true});
 assert.equal(offline.button.disabled,false);
 offline.click();assert.equal(offline.counts().reloads,1);
@@ -441,3 +503,4 @@ assert.ok(policy['Permissions-Policy'].includes('microphone=(self "https://www.n
 assert.match(policy['Content-Security-Policy'],/frame-src[^;]+https:\/\/www\.nexorasalon\.online/);
 assert.doesNotMatch(policy['Content-Security-Policy'].split(';').find(s=>s.includes('script-src ')),/app\.dograh\.com/);
 console.log('PASS: live Dograh scoped session, exact safe fields, fresh revisions, expiry, cross-owner rejection, stop/replay guard and isolated character/call wiring (provider not contacted).');
+

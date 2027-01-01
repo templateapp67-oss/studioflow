@@ -140,7 +140,10 @@ export function LiveDograhBuilder(props:Options){
       if(e.origin!==FRAME_ORIGIN||e.source!==frame.current?.contentWindow||!e.data)return;
       const type=e.data.type;
       if(type==='khushi-ready'){sendSession();return;}
-      if(type==='khushi-unavailable'){setNotice('Voice temporarily unavailable');return;}
+      if(type==='khushi-unavailable'){
+        const notices:Record<string,string>={view:'Builder screen connection failed. Tap Khushi to retry.',microphone:'Microphone unavailable. Allow access and tap Khushi to retry.',playback:'Audio playback unavailable. Check browser sound and tap Khushi to retry.',timeout:'Voice connection timed out. Tap Khushi to retry.',provider:'Voice connection failed. Tap Khushi to retry.',loading:'Voice service could not load. Tap Khushi to retry.'};
+        setNotice(typeof e.data.reason==='string'&&Object.prototype.hasOwnProperty.call(notices,e.data.reason)?notices[e.data.reason]:'Voice temporarily unavailable');return;
+      }
       if(type==='khushi-start'){
         if(!voiceReady.current||!session.current||!auth.current||document.visibilityState!=='visible'){stopRef.current();return;}
         active.current=true;setCalling(true);setNotice('');tickRef.current();return;
@@ -183,7 +186,7 @@ export function LiveDograhBuilder(props:Options){
       if(!node){stopRef.current();return;}
       const id=session.current;const controller=new AbortController();inFlight.current=controller;
       try{
-        const restricted=current.stage==='booking'||current.stage==='payment';
+        const restricted=current.stage==='booking'||current.stage==='payment'||current.stage==='workspace';
         const capture=()=>{
           const snap=restricted?null:snapshotBuilder(node,focused.current);
           const visual=JSON.stringify(snap?.layout??[]);
@@ -200,13 +203,31 @@ export function LiveDograhBuilder(props:Options){
         const epoch=viewEpoch;
         const {snap}=initial;
         let view=initial.view;
+        const stillCurrent=()=>!controller.signal.aborted&&active.current&&id===session.current&&latest.current.stage===current.stage&&document.visibilityState==='visible';
         const publish=async(candidate:typeof view)=>{
           if(controller.signal.aborted||!active.current||id!==session.current||latest.current.stage!==current.stage||document.visibilityState!=='visible')return false;
           const serialized=JSON.stringify(candidate);
           if(serialized!==last.current){last.current=serialized;revision.current++;}
-          const response=await fetch(ENDPOINT,{method:'POST',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]),headers:{'content-type':'application/json',Authorization:'Bearer '+auth.current},body:JSON.stringify({session:id,revision:revision.current,view:candidate})});
-          if(!response.ok)throw new Error('live view unavailable');
-          lastWriteAt.current=Date.now();lastStage.current=current.stage;return true;
+          const body=JSON.stringify({session:id,revision:revision.current,view:candidate});
+          // A lost response or transient gateway failure must not immediately end
+          // a voice conversation. The same session/revision/body is idempotent.
+          // Never retry a rejected or unauthorized view, and never retry after consent ends.
+          for(let attempt=0;attempt<2;attempt++){
+            if(!stillCurrent())return false;
+            let response:Response;
+            try{
+              response=await fetch(ENDPOINT,{method:'POST',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]),headers:{'content-type':'application/json',Authorization:'Bearer '+auth.current},body});
+            }catch(error){
+              if(!stillCurrent())return false;
+              if(attempt===1)throw error;
+              continue;
+            }
+            if(!stillCurrent())return false;
+            if(response.ok){lastWriteAt.current=Date.now();lastStage.current=current.stage;return true;}
+            if(attempt===0&&[408,502,503,504].includes(response.status))continue;
+            throw new Error('live view rejected');
+          }
+          return false;
         };
         // Replace the old stage immediately, before asynchronous image rendering.
         const stageChanged=lastStage.current!==current.stage;
@@ -246,3 +267,4 @@ export function LiveDograhBuilder(props:Options){
     {notice&&<span className="sr-only" role="status">{notice}</span>}
   </section>;
 }
+

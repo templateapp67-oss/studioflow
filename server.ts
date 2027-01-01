@@ -54,7 +54,7 @@ import {
   BOOKING_DEPOSIT_SCHEMA,
 } from "./server/httpValidation";
 import { canonicalHostRedirect } from "./server/canonicalHost";
-import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest, isKhushiBuilderVoiceRequest, isBuilderVoiceFrameRequest } from "./server/httpSecurityHeaders";
+import { isFrameableRootRequest, securityHeaders, isDograhLandingRequest, isKhushiBuilderVoiceRequest, isBuilderVoiceFrameRequest, isBookingVoiceFrameRequest } from "./server/httpSecurityHeaders";
 import { isForbiddenStaticAsset } from "./server/staticGuard";
 import { safeLogger } from "./server/safeLogger";
 import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
@@ -186,6 +186,7 @@ export async function startServer(options: ServerStartOptions = {}) {
       allowMicrophone: allowlistedTestStorefront || allowDograhWidget || isKhushiBuilderVoiceRequest(requestUrl, hostname, req.method),
       allowDograhWidget,
       allowBuilderVoiceFrame: process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare' && isBuilderVoiceFrameRequest(requestUrl,hostname,req.method),
+      allowBookingVoiceFrame: process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare' && isBookingVoiceFrameRequest(requestUrl,hostname,req.method),
       allowHomepageVoiceFrame: allowDograhWidget && requestUrl.pathname === '/' && !storefrontSlug
         && process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare',
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
@@ -336,6 +337,11 @@ export async function startServer(options: ServerStartOptions = {}) {
     const question = safeGuideQuestion(input.question);
     if (!isGuideStage(stage) || !question) return res.status(400).json({ error: 'Ask a short website-building question without private details.' });
     const fallback = localGuideIntent(question, stage);
+    // Business overview navigation never sends private dashboard context to AI.
+    if(stage==='workspace'){
+      if(input.visual!==undefined||input.context!==undefined||input.designFrame!==undefined||input.history!==undefined)return res.status(400).json({error:'Business overview shares only navigation guidance.'});
+      return res.json({source:'local',stage,intent:fallback.intent,conversationUnavailable:true});
+    }
     const visual = input.visual === undefined ? null : parseVisualLayout(input.visual);
     if (input.visual !== undefined && (!visual || stage === 'payment' || stage === 'booking')) return res.status(400).json({ error: 'Invalid or unavailable safe builder view.' });
     const context = input.context === undefined ? null : parseBuilderContext(input.context, visual?.length || 0);
@@ -969,4 +975,5 @@ Return strictly valid JSON in this format:
   });
   return httpServer;
 }
+
 

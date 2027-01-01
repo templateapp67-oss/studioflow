@@ -76,88 +76,105 @@ export const AartiVoiceAssistantWidget: React.FC<{
   const [messages, setMessages] = useState<AartiMessage[]>([]);
   const sessionRef = useRef<AartiVoiceSession | null>(null);
   const mountedRef = useRef(true);
+  const generation = useRef(0);
+  const startingRef = useRef(false);
+
+  // Invalidating an attempt prevents callbacks and pending SDK promises from
+  // reviving a call after close, salon change, or unmount.
+  const cancelAttempt = useCallback(async () => {
+    generation.current += 1;
+    startingRef.current = false;
+    const current = sessionRef.current;
+    sessionRef.current = null;
+    if (current) await current.stop().catch(() => {});
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     const controller = new AbortController();
+    setConfig(null);
+    setOpen(false);
+    setMuted(false);
+    setMessages([]);
     if (!visible || !/^[a-z0-9][a-z0-9-]{1,79}$/.test(slug)) {
       setState('disabled');
-      return () => {
-        mountedRef.current = false;
-        
-      };
+    } else {
+      setState('loading');
+      void fetch('/api/aarti/config?slug=' + encodeURIComponent(slug), {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      }).then(async (response) => {
+        if (!response.ok) throw new Error('Aarti configuration is unavailable.');
+        return await response.json() as AartiWidgetConfig;
+      }).then((next) => {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        setConfig(next);
+        setState(next.enabled ? 'ready' : next.preview ? 'preview' : 'disabled');
+      }).catch(() => {
+        if (mountedRef.current && !controller.signal.aborted) {
+          setConfig(null);
+          setState('disabled');
+        }
+      });
     }
-
-    void fetch('/api/aarti/config?slug=' + encodeURIComponent(slug), {
-      method: 'GET',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    }).then(async (response) => {
-      if (!response.ok) throw new Error('Aarti configuration is unavailable.');
-      return await response.json() as AartiWidgetConfig;
-    }).then((next) => {
-      if (!mountedRef.current) return;
-      setConfig(next);
-      setState(next.enabled ? 'ready' : next.preview ? 'preview' : 'disabled');
-    }).catch(() => {
-      if (mountedRef.current && !controller.signal.aborted) {
-        setConfig(null);
-        setState('disabled');
-      }
-    });
-
     return () => {
+      controller.abort();
       mountedRef.current = false;
-      
-      const current = sessionRef.current;
-      sessionRef.current = null;
-      if (current) void current.stop().catch(() => {});
+      void cancelAttempt();
     };
-  }, [slug, visible]);
+  }, [slug, visible, cancelAttempt]);
 
   const stopSession = useCallback(async () => {
-    const current = sessionRef.current;
-    sessionRef.current = null;
+    const stopping = cancelAttempt();
     setMuted(false);
-    if (current) {
-      try {
-        await current.stop();
-      } catch {
-        // Session teardown is best-effort and must never block storefront navigation.
-      }
-    }
     setState(config?.enabled ? 'ready' : config?.preview ? 'preview' : 'disabled');
-  }, [config]);
+    await stopping;
+  }, [config, cancelAttempt]);
+
+  const closeAssistant = useCallback(() => {
+    setOpen(false);
+    void stopSession();
+  }, [stopSession]);
 
   const startSession = useCallback(async () => {
-    if (!config?.enabled || !config.agentConfig || !config.baseUrl || !config.scopeToken || sessionRef.current) return;
+    if (!config?.enabled || !config.agentConfig || !config.baseUrl || !config.scopeToken || sessionRef.current || startingRef.current) return;
     const adapter = typeof window !== 'undefined' ? window.NEXORA_AARTI_VOICE_SDK : undefined;
     if (!adapter) {
       setState('error');
       return;
     }
 
+    const attempt = ++generation.current;
+    startingRef.current = true;
+    const currentAttempt = () => mountedRef.current && generation.current === attempt;
+    const finish = (next: 'ready' | 'error') => {
+      if (!currentAttempt()) return;
+      void cancelAttempt();
+      setMuted(false);
+      setState(next);
+    };
     setState('connecting');
     setMessages([]);
+    let session: AartiVoiceSession | null = null;
     try {
-      const session = await adapter.createSession({
+      session = await adapter.createSession({
         apiKey: '',
         baseUrl: config.baseUrl,
         config: config.agentConfig,
         customHeaders: { Authorization: 'Bearer ' + config.scopeToken },
         onState: (next) => {
-          if (!mountedRef.current) return;
-          const normalized = String(next).toLowerCase();
-          if (normalized.includes('connect') || normalized.includes('listen') || normalized.includes('speak')) {
-            setState('connected');
-          } else if (normalized.includes('error')) {
-            setState('error');
-          }
+          if (!currentAttempt()) return;
+          const normalized = String(next).toLowerCase().trim();
+          if (/error|fail/.test(normalized)) finish('error');
+          else if (/disconnect|closed|ended|stopped/.test(normalized)) finish('ready');
+          else if (normalized === 'connecting') setState('connecting');
+          else if (['connected','listening','speaking'].includes(normalized)) setState('connected');
         },
         onTranscript: (message) => {
-          if (!mountedRef.current || !message?.content) return;
+          if (!currentAttempt() || !message?.content) return;
           const role: AartiMessage['role'] = message.role === 'user' ? 'user' : 'assistant';
           setMessages((current) => [...current, {
             role,
@@ -165,28 +182,29 @@ export const AartiVoiceAssistantWidget: React.FC<{
           }].slice(-16));
         },
       });
-      // The page may have unmounted while the SDK adapter was initializing.
-      // Stop the newly-created session rather than leaking microphone/audio resources.
-      if (!mountedRef.current) {
+      if (!currentAttempt()) {
         await session.stop().catch(() => {});
         return;
       }
       sessionRef.current = session;
       await session.start();
-      const connected = session.waitForConnect ? await session.waitForConnect(10) : true;
-      if (!connected) throw new Error('Aarti did not connect in time.');
-      if (mountedRef.current) setState('connected');
-      else {
-        sessionRef.current = null;
+      if (!currentAttempt()) {
         await session.stop().catch(() => {});
+        return;
       }
+      const connected = session.waitForConnect ? await session.waitForConnect(10) : true;
+      if (!currentAttempt()) {
+        await session.stop().catch(() => {});
+        return;
+      }
+      if (!connected) throw new Error('Aarti did not connect in time.');
+      startingRef.current = false;
+      setState('connected');
     } catch {
-      const current = sessionRef.current;
-      sessionRef.current = null;
-      if (current) await current.stop().catch(() => {});
-      if (mountedRef.current) setState('error');
+      if (currentAttempt()) finish('error');
+      else if (session) await session.stop().catch(() => {});
     }
-  }, [config]);
+  }, [config, cancelAttempt]);
 
   const toggleMute = useCallback(() => {
     const current = sessionRef.current;
@@ -211,7 +229,7 @@ export const AartiVoiceAssistantWidget: React.FC<{
               <p className="flex items-center gap-2 text-sm font-bold"><Sparkles size={16} /> Aarti</p>
               <p className="truncate text-xs text-violet-200">{salonName || 'Your salon assistant'}</p>
             </div>
-            <button type="button" onClick={() => setOpen(false)} className="rounded-full p-2 hover:bg-white/10" aria-label="Close Aarti assistant">
+            <button type="button" onClick={closeAssistant} className="rounded-full p-2 hover:bg-white/10" aria-label="Close Aarti assistant">
               <X size={18} />
             </button>
           </header>
@@ -264,7 +282,7 @@ export const AartiVoiceAssistantWidget: React.FC<{
       )}
       <button
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => { if (open) closeAssistant(); else setOpen(true); }}
         aria-expanded={open}
         aria-label={open ? 'Close Aarti voice assistant' : 'Open Aarti voice assistant'}
         className="inline-flex min-h-14 items-center gap-2 rounded-full bg-violet-800 px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-violet-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-violet-700"
