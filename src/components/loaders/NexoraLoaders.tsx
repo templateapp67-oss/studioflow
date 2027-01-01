@@ -1,3 +1,4 @@
+import "./NexoraLoaders.css";
 import React, { useEffect, useRef, useState } from "react";
 
 export type NexoraLoaderSize = "sm" | "md" | "lg";
@@ -205,8 +206,7 @@ export function SkeletonTable({ rows = 5, columns = 5, className = "", label = "
 }) {
   const rowCount = Math.max(1, Math.min(10, Math.floor(rows)));
   const columnCount = Math.max(1, Math.min(8, Math.floor(columns)));
-  return <SkeletonRegion label={label} className={`nx-skeleton-table-wrap ${className}`.trim()}>
-    <div aria-hidden="true" className="nx-skeleton-table" style={{ "--nx-skeleton-columns": columnCount } as React.CSSProperties}>
+  const table = <div aria-hidden="true" className="nx-skeleton-table" style={{ "--nx-skeleton-columns": columnCount } as React.CSSProperties}>
       <div className="nx-skeleton-table__row nx-skeleton-table__row--header">
         {Array.from({ length: columnCount }, (_, index) => <SkeletonText key={index} width={index === 0 ? "72%" : "58%"} />)}
       </div>
@@ -217,8 +217,10 @@ export function SkeletonTable({ rows = 5, columns = 5, className = "", label = "
           ))}
         </div>
       ))}
-    </div>
-  </SkeletonRegion>;
+    </div>;
+  return announce
+    ? <SkeletonRegion label={label} className={`nx-skeleton-table-wrap ${className}`.trim()}>{table}</SkeletonRegion>
+    : <div className={`nx-skeleton-table-wrap ${className}`.trim()}>{table}</div>;
 }
 
 export function SkeletonCalendar({ days = 7, rows = 4, className = "", label = "Loading available times" }: {
@@ -271,7 +273,7 @@ export function SkeletonDashboard({ className = "", label = "Loading dashboard" 
         <SkeletonText width="84%" />
       </div>
     </div>
-    <SkeletonTable rows={3} columns={4} label="Loading dashboard activity" />
+    <SkeletonTable rows={3} columns={4} label="Loading dashboard activity" announce={false} />
   </SkeletonRegion>;
 }
 
