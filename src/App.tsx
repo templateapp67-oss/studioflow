@@ -883,11 +883,13 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
         bookingsInitialized.current=false;
         setBookingsLoading(false);
         setBookingRefreshError('Could not refresh bookings. Please try again.');
-      } finally {
-        if(bookingRefreshInFlight.current===request)bookingRefreshInFlight.current=null;
       }
     })();
     bookingRefreshInFlight.current=request;
+    void request.then(
+      () => { if(bookingRefreshInFlight.current===request)bookingRefreshInFlight.current=null; },
+      () => { if(bookingRefreshInFlight.current===request)bookingRefreshInFlight.current=null; },
+    );
     return request;
   },[session.user.id]);
  useEffect(()=>{
