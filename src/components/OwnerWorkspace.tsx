@@ -326,7 +326,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
             </div>;
           })}
         </section>}
-      <OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/><
+      <OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/>
     </section>;
     
     if (active === 23) return <SalonPolicyEditor extras={extras} setExtras={setExtras}/>;
