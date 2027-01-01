@@ -104,6 +104,22 @@ try {
       assert.ok(metrics.overflow <= 2, path + ' at ' + width + 'px horizontal overflow ' + metrics.overflow);
       assert.deepEqual(metrics.broken, [], path + ' image load at ' + width + 'px');
       assert.deepEqual(metrics.missingAlt, [], path + ' image alt attributes');
+      // Real commercial terms and preview disclosures must remain legible. The
+      // miniature workspace artwork has its own accessible description; do not
+      // expand unrelated illustrative micro-labels or redesign that artwork.
+      const readableLabels = {
+        '/salon-os': ['.sl-workspace__title small', '.sl-workspace__badge', '.sl-workspace__note', '.sl-compact-card__cycle', '.sl-compact-card__total', '.sl-compact-card__discount', '.sl-compact-card__ribbon', '.sl-customer-app__live-label', '.sl-customer-app__step-number', '.sl-customer-app__preview-note'],
+        '/pricing': ['.nx-planhead__equivalent', '.nx-planhead__flag'],
+        '/why-nexora': ['.why-options label small', '.why-cost-tiles small'],
+        '/growth-partner-rewards': ['.ngr-card__kicker', '.ngr-card__unit'],
+      }[path] ?? [];
+      for (const selector of readableLabels) {
+        const sizes = await page.locator(selector).evaluateAll(nodes => nodes
+          .filter(node => node.getBoundingClientRect().width > 1 && node.getBoundingClientRect().height > 1 && getComputedStyle(node).visibility === 'visible')
+          .map(node => parseFloat(getComputedStyle(node).fontSize)));
+        assert.ok(sizes.length > 0, `${path} at ${width}px renders ${selector}`);
+        assert.ok(sizes.every(size => size >= 12), `${path} at ${width}px ${selector} remains at least 12px (${sizes.join(', ')})`);
+      }
       if (path === '/salon-onboarding') assert.equal(await page.locator('#templates img[data-registry-cover]').count(), 16);
       if (width === 1440) {
         const compactHeader = page.locator('.nexora-site-header--compact.has-compact-action');

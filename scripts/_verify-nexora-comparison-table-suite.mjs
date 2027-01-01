@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { commercialComparisonRows, PRICING_COMPARISON_ROWS } from '../src/lib/nexoraComparisonMatrix.ts';
+import { PRICING_PLANS } from '../src/lib/nexoraPricing.ts';
 import { FeatureComparisonTable } from '../src/components/nexora-pricing/table/FeatureComparisonTable.tsx';
 
 const labels = PRICING_COMPARISON_ROWS.map(([label]) => label);
@@ -24,6 +25,16 @@ assert.deepEqual(
   ['free', 'lite', 'grow', 'standard', 'premium'],
 );
 assert.equal((html.match(/class="nx-compare__cell is-recommended"/g) || []).length, labels.length);
+// Let the columnheader's accessible name come from its visible plan, annual
+// amount, monthly equivalent and recommended status, without an overriding
+// aria-label that suppresses some of those details for screen readers.
+for (const plan of PRICING_PLANS) {
+  const heading = html.match(new RegExp(`<th[^>]*id="verification-${plan.id}"[^>]*>[\\s\\S]*?<\\/th>`))?.[0];
+  assert.ok(heading, `Missing column header for ${plan.name}`);
+  assert.doesNotMatch(heading, /aria-label=/, `${plan.name}: native header names all visible billing details`);
+  assert.ok(heading.includes(`₹${new Intl.NumberFormat('en-IN').format(plan.annualMonthlyEquivalent)} / month equivalent · GST incl.`), `${plan.name}: equivalent is present in the native header`);
+  if (plan.popular) assert.match(heading, /Recommended/);
+}
 for (const label of ['Free Forever', 'Basic', 'Limited', 'Advanced', 'Not confirmed', 'Unlimited']) {
   assert.ok(html.includes(label), `Missing comparison label: ${label}`);
 }

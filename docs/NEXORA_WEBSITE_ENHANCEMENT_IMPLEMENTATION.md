@@ -4,7 +4,7 @@ PRD: NEXORA_Website_Enhancement_PRD.md (1,292 lines; 17 sections)
 Repository: templateapp67-oss/studioflow
 Working branch: feat/nexora-website-enhancement-20261231
 Baseline: main at 723725b2ffe18dba09b29b09b58971cf84ba07e6
-Website revision under test: `281514d`
+Last fully verified remote website revision: `59316fd7f2564747377f6cd0b097c86339207740` (PR #417; follow-up evidence below).
 Review date: 2027-01-01
 Execution boundary: website content, UX, public document routing, SEO, public analytics and preview-test coverage only. No production database, billing, payment, booking, OTP authentication, AI-agent, commission/reward calculation, secrets, or deployment changes.
 
@@ -37,6 +37,30 @@ Base GitHub head: `168e67ff8104f5e57a17f4719be245e4bfa0f181` (same branch; PR #4
 - Earlier isolated local build/typecheck, 20 targeted PRD/SEO/product checks, and 48 route/viewport design combinations passed for the integrated baseline + initial regression fix. Latest source follow-up requires re-running; no live OTP/payment, external transaction, production SQL or deployment used.
 
 Release checks must be evaluated against the new remote head. No test was disabled; no workflow, protected gate, production configuration, auth, billing, reward or payment implementation was edited in this follow-up. Remaining commercial/privacy/licensing/payout approvals from the section checklist remain open. The separate search PR #421 is not part of this patch.
+
+### Exact-HEAD release evidence — 2027-01-01
+
+- The previous failed revision `168e67ff8104` (Release Gate #8163) was superseded by the successful repair `387b9be099ca` (#8165). The SEO follow-up `59316fd7f2564747377f6cd0b097c86339207740` subsequently passed [Release Gate #8166](https://github.com/templateapp67-oss/studioflow/actions/runs/53159797049/job/164617523569): 17/17 jobs across eight workflows, zero required failures, pending checks, skipped checks or blockers. [CI](https://github.com/templateapp67-oss/studioflow/actions/runs/53159798374) recorded Full QA 18/18, regression 16/16, responsive-browser PASS and cross-browser audits 555/555 (full) and 371/371 (regression) per run. Local `npm run test` exited 0, with 361 offline verification scripts passed and environment-dependent skips; the separate local responsive browser check exited 0. The three existing disabled, non-required Vercel declarations are warnings, not merge evidence. No merge or deployment performed.
+- The About H1 was changed to identify Rogentara Technologies as the company behind NEXORA SalonOS; a built-document test verifies exactly one H1. All other analysed page content and metadata were unchanged in that SEO patch.
+- The 17-section checklist still has 13 TESTED and four BLOCKED sections. Technical gate success does not prove signed commercial terms, actual provider delivery or production publication. The original PRD is available to the local review and matches the SHA-256 below. No further policy, payout, pricing, vendor or licensing claim was inferred.
+
+### End-to-end accessibility follow-up — 2027-01-01
+
+This revision addresses concrete observations from the prior responsive audit, without changing prices, entitlements, availability, checkout or provider workflows. Existing public components were reused. Minimum 12px is a targeted site readability floor, not a claim of universal WCAG compliance.
+
+| PRD sections | Changed components | Fix and local verification |
+|---|---|---|
+| Sections 05, 06, 12 | `nexoraLanding.css`, `comparisonTable.css`, `PlanColumnHeader.tsx` | Enlarged billing labels, GST/monthly-equivalent and Marketplace Partner status, discount and recommended labels. Native column headers expose their visible annual and monthly-equivalent details instead of suppressing the latter with `aria-label`. Comparison table tests verify the exact approved values and native name; no value changed. |
+| Sections 05, 08 | `nexoraLanding.css`, `customerAppExperienceSection.css` | Enlarged preview/disclosure labels and customer-journey step numbers. The actual customer route and app logic are unchanged. |
+| Section 11 | `growthRewards.css` | Enlarged milestone kicker and unit labels, preserving reward amounts and conditions. |
+| Sections 06, 12 | `nexoraWhy.css` | Enlarged savings and monthly cost units without changing calculator inputs, math or assumptions. |
+| Sections 05, 06, 08, 11, 12 | `_verify-nexora-comparison-table-suite.mjs`, `verify-nexora-design-browser.mjs` | Precisely assert the new accessible column headers and 12px size floor for the affected real commercial text and preview disclosures. Existing viewport, contrast and CTA checks remain in place. |
+
+Isolated 375px before/after browser measurement (no external requests) counted visible text nodes below 12px: SalonOS 59 → 19 (remaining are miniature workspace-artwork text, exposed with a descriptive image label, and the logo suffix), Pricing 2 → 0, Growth Partner Rewards 14 → 0, Why NEXORA 14 → 0. All four have zero horizontal page overflow. No blanket font/target-size assertion was weakened; inline text links and miniature illustrative labels are not redesigned. Existing component target-size and contrast checks remain applicable.
+
+Final local verification: isolated `npm run build`, `npm run typecheck`, 16 focused verification scripts, original PRD comparison, repeated technical/public SEO and comparison/Why verification, and two browser design runs all exited 0. The final browser run covered 48 route/viewport combinations (320, 375, 768, 1440px), keyboard navigation, CTA and FAQ journeys, with zero unexpected console errors, uncaught exceptions or missing local requests. Exact remote checks for this follow-up remain a separate requirement.
+
+The 16 PRD open verification items are classified in the section table. Sections 06, 08, 11 and 14 stay BLOCKED pending approved extra-seat/branch/support/cancellation terms; signed white-label/Android licensing, deliverables and maintenance; signed qualification, tax, payout and claim terms; and approved privacy, refund, retention, grievance and security documentation respectively. Other TESTED sections need authorised staging/customer/provider evidence as stated in the table. A green technical gate is not authority to publish or to change production systems. No new PR, merge or deployment is requested.
 
 ### Current evidence
 
