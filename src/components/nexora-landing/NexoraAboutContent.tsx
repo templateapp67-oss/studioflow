@@ -83,7 +83,7 @@ export function NexoraAboutContent() {
           <div className="max-w-3xl">
             <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#775481]">NEXORA · SALON & BEAUTY ECOSYSTEM</p>
             <h2 id="nexora-modules-title" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">One ecosystem. Live products for salons, customers, buyers, talent and partners.</h2>
-            <p className="mt-4 leading-7 text-[#665d6c]">SalonOS is the core salon-management product. The Customer Web App, B2B Beauty Marketplace, Salon Job Portal and Growth Partner Network are separate operational experiences—not features hidden inside one subscription or products marked as coming soon.</p>
+            <p className="mt-4 leading-7 text-[#665d6c]">SalonOS is the core salon-management product. The Customer Web App, B2B Beauty Marketplace, Salon Job Portal and Growth Partner Network are separate operational experiences with their own entry points and terms—not features hidden inside one subscription.</p>
           </div>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <article className="rounded-2xl border border-[#e9dfea] bg-white p-5">
