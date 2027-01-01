@@ -12,7 +12,7 @@ export function ComparisonSection({ id = 'comparison', interval }: { id?: string
       <div className="sl-container">
         <h2 id={`${id}-title`}>Compare all six Nexora options</h2>
         <p>Compare the included tools and team capacity for each option. Staff-seat limits include the salon owner. Paid SalonOS subscriptions have 0% NEXORA booking commission on direct bookings; the planned Marketplace Partner split is separate.</p>
-        <p><a href="#entry-marketplace_partner">Marketplace Partner</a> requires approval. <a href="#entry-trial">The 14-day trial</a> gives eligible workspaces Standard access.</p>
+        <p><a href="#entry-marketplace_partner">Marketplace Partner</a> is Coming Soon; enrollment is not currently offered. <a href="#entry-trial">The 14-day trial</a> gives eligible workspaces Standard access.</p>
         {status === 'unavailable' && <p role="status">Showing the published plan details. <button type="button" className="sl-btn sl-btn--secondary" onClick={retry}>Refresh live features</button></p>}
         <FeatureComparisonTable idPrefix="sl-comparison" commercial={{ catalog, interval }} />
         <div className="mt-6 rounded-2xl border border-[#e9e0eb] bg-white p-5 sm:p-6" aria-labelledby="sl-plan-conditions-title">
@@ -43,6 +43,7 @@ export function ComparisonSection({ id = 'comparison', interval }: { id?: string
               <dd className="mt-1 text-sm leading-6 text-[#685f70]">Priority Support and Premium Support service levels are not configured or included in the approved plan source. Use the published support channels; do not assume a response-time or onboarding commitment.</dd>
             </div>
           </dl>
+          <p className="mt-4 text-xs leading-5 text-[#756b7b]">Free Forever includes booking management, not a standalone CRM or booking-history entitlement in its published offer. The named CRM level for Free Forever, planned Marketplace Partner and Lite, and Grow attendance/retention access, are marked Not confirmed where the catalogue and approved plan descriptions differ. Basic customer records and booking history on paid plans remain separate from full CRM access.</p>
           <p className="mt-4 text-xs leading-5 text-[#756b7b]">Prices and standard feature inclusions remain sourced from the current approved pricing and entitlement configuration. These notes do not change the plan, checkout or billing rules.</p>
         </div>
       </div>

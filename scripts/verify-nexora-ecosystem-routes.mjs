@@ -527,6 +527,33 @@ for (const category of NEXORA_WEBSITE_FAQ_CATEGORIES) {
     assert.ok(faqVisibleMarkup.includes(escapeRenderedText(link.label)), 'FAQ page renders related link label ' + link.label);
   }
 }
+// Content accuracy: the repository's public voice-agent contract is
+// informational; test-only tools are not production appointment creation.
+const faqById = new Map(NEXORA_WEBSITE_FAQ_ENTRIES.map((item) => [item.id, item.answer]));
+assert.match(faqById.get('voice-book'), /ask the AI Voice Assistant how to book.*official booking page.*confirmation there/);
+assert.match(faqById.get('voice-slots'), /does not check live appointment slots/);
+assert.match(faqById.get('otp-meaning'), /WhatsApp verification is enabled for customer registration.*official verification screen/);
+assert.match(faqById.get('otp-voice'), /must never ask for or accept your OTP/);
+assert.match(faqById.get('otp-voice'), /Never speak or send your OTP/);
+// The reviewed factual model must survive published CMS hydration.
+const salonLandingPageSource = readFileSync('src/components/nexora-landing/NexoraSalonLandingPage.tsx', 'utf8');
+for (const field of ['featureGroups', 'catalogue', 'featureItems', 'comparisonGroups', 'entitlements', 'facts', 'faqs', 'disclosures']) {
+  assert.ok(salonLandingPageSource.includes(field + ': STATIC_LANDING_MODEL.' + field), 'SalonOS retains reviewed ' + field);
+}
+for (const field of ['facts', 'disclosures']) {
+  assert.ok(pricingSource.includes(field + ': STATIC_LANDING_MODEL.' + field), 'Pricing retains reviewed ' + field);
+}
+const salonOsDocument = readFileSync('dist/salon-os/index.html', 'utf8');
+assert.match(salonOsDocument, /public voice assistant is informational; it cannot check live slots or create, reserve, cancel or reschedule appointments/);
+assert.match(salonOsDocument, /Lite CRM level: Not confirmed/);
+assert.match(salonOsDocument, /Grow access: Not confirmed/);
+assert.match(salonOsDocument, /Standard add-on availability: Not confirmed/);
+const whyDocument = readFileSync('dist/why-nexora/index.html', 'utf8');
+assert.match(whyDocument, /Marketplace Partner is Coming Soon/);
+assert.match(whyDocument, /View planned Partner terms/);
+assert.doesNotMatch(whyDocument, /View Partner application/);
+assert.match(whyDocument, /not an available enrollment or a guaranteed saving/);
+assert.match(whyDocument, /0% Nexora booking commission on direct bookings/);
 assert.ok(readFileSync('src/AppRouter.tsx', 'utf8').includes("publicPath === '/faq'"), 'AppRouter serves the FAQ route');
 const publicRoutePolicy = readFileSync('src/lib/publicRoutePolicy.ts', 'utf8');
 assert.ok(publicRoutePolicy.includes("'/faq'"), 'FAQ is reserved as a public marketing route');

@@ -94,9 +94,9 @@ export const NEXORA_OVERVIEW_FACTS = [
 
 export const NEXORA_LANDING_COPY = {
   heroEyebrow: 'SALON MANAGEMENT SOFTWARE',
-  heroTitle: 'The core salon-management product in the NEXORA beauty-business ecosystem',
+  heroTitle: 'Manage your salon with NEXORA SalonOS',
   heroDescription:
-    'NEXORA is a connected beauty-business ecosystem, with SalonOS as its core salon-management product. Manage supported appointments, customers, staff and billing, while customers use the separate booking experience and salons access website setup and additional ecosystem modules.',
+    'Manage bookings, customer details, staff and billing with the tools included in your plan. Create your salon website and let customers book through the separate online booking experience.',
   heroPrimary: 'Create My Salon Website',
   heroSecondary: 'Explore Features',
   heroNote: 'Illustrative interface preview — no live salon data is shown.',
@@ -453,7 +453,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'How are NEXORA plans billed?',
     answer:
-      'NEXORA offers monthly and yearly subscription billing. The plan cards above show the GST-inclusive monthly rates, one-payment yearly prices, yearly savings and monthly equivalents. The monthly-equivalent amount on a yearly plan is a comparison only, not its separate monthly billing rate. Subscription plans have 0% Nexora booking commission. Plan selection preserves your plan and billing interval; payment continues through Razorpay Checkout after you proceed.',
+      'NEXORA offers monthly and yearly subscription billing. The plan cards above show the GST-inclusive monthly rates, one-payment yearly prices, yearly savings and monthly equivalents. The monthly-equivalent amount on a yearly plan is a comparison only, not its separate monthly billing rate. Direct bookings under paid SalonOS subscriptions have 0% Nexora booking commission. Plan selection preserves your plan and billing interval; payment continues through Razorpay Checkout after you proceed.',
   },
   {
     question: 'Can I pay monthly, cancel or request a refund?',
@@ -537,7 +537,7 @@ export const NEXORA_LANDING_DISCLOSURES = [
   'No independently verified customer-count, revenue-uplift, ranking or review-rating claim is made on this page.',
   'The 14-Day Standard Trial is a one-time ₹0 Standard-plan offer for eligible workspaces, with no card requirement or automatic paid charge. Standard-plan entitlements and limits apply, including up to ' + NEXORA_STAFF_SEAT_LIMITS.standard + ' active team seats with the salon owner counted. Final paid-subscription cancellation and refund terms must be confirmed in writing; no refund guarantee is stated here.',
   'Plan entitlements are shown only where they have been confirmed; everything else is marked as pending.',
-  'Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission. Monthly equivalents shown for yearly plans are not standalone monthly rates.',
+  'Monthly and yearly prices include GST. Yearly plans are billed in one payment. Direct bookings under paid SalonOS subscriptions have 0% Nexora booking commission. Monthly equivalents shown for yearly plans are not standalone monthly rates.',
   'Selecting a plan opens Razorpay Checkout; no charge or subscription activation occurs until you authorize and complete payment. Cancellation, renewal, expiry and refund terms for a paid subscription are not published here; obtain written terms before paying.',
 ] as const;
 

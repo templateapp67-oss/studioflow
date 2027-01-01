@@ -58,6 +58,8 @@ export interface PricingPlan {
 
 export const PRICING_VERSION = '2026-12-01';
 export const TRIAL_POLICY = { days: 14, planId: 'standard', planIds: ['standard'] as const, requiresCard: false, autoCharge: false, activationConfigured: true } as const;
+export const STANDARD_TRIAL_END_COPY = `After ${TRIAL_POLICY.days} days, your salon continues on Free Forever unless you have an active paid plan. You can choose a paid plan at checkout.${TRIAL_POLICY.autoCharge ? '' : ' You will not be charged automatically.'}`;
+
 export const SUBSCRIPTION_COMMISSION_BPS = 0 as const;
 export const ENTRY_PLANS = [{ id: 'free', name: 'Free Forever', fixedPricePaise: 0 }] as const;
 
@@ -95,6 +97,9 @@ export const FREE_FOREVER_LIMITATIONS_SUMMARY =
   'Free Forever does not include additional staff seats, customer CRM or booking-history tools, POS, invoices, inventory or paid-plan reporting. The mini-website is not the separate 16-template free salon website offer.';
 // Separate commercial model; never include this record in subscription selection or checkout.
 export const MARKETPLACE_COMMISSION_MODEL = { id: 'marketplace_partner', name: 'Marketplace Partner', fixedPricePaise: 0, commissionBps: 1000, enrollmentConfigured: false } as const;
+export const marketplaceCommissionPercent = MARKETPLACE_COMMISSION_MODEL.commissionBps / 100;
+export const marketplaceSalonPercent = 100 - marketplaceCommissionPercent;
+export const marketplaceSplitLabel = `${marketplaceCommissionPercent}% / ${marketplaceSalonPercent}%`;
 export const PLAN_PRICE_PAISE = { lite: { monthly: 83229, annual: 799000, discount: 20 }, grow: { monthly: 166556, annual: 1499000, discount: 25 }, standard: { monthly: 297500, annual: 2499000, discount: 30 }, premium: { monthly: 694306, annual: 4999000, discount: 40 } } as const;
 export const PRICING_PLANS: PricingPlan[] = [
   { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 666, annualTotal: PLAN_PRICE_PAISE.lite.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.lite.monthly / 100, description: 'For independent professionals getting started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Continue with Lite' },
@@ -258,8 +263,8 @@ export const PRICING_FAQS = [
   ['What is Nexora SalonOS?', 'NEXORA is a beauty-business ecosystem. NEXORA SalonOS is its core salon-management product for supported salon workflows such as services, staff, appointments, customer records and billing. Customer-facing and partner modules are separate experiences.'],
   ['What is included in Free Forever?', FREE_FOREVER_SUMMARY + ' ' + FREE_FOREVER_LIMITATIONS_SUMMARY],
   ['What is the difference between Free Forever and the 14-Day Standard Trial?', 'Free Forever is an ongoing ₹0 entry option. The Standard Trial provides 14 days of Standard access, subject to usage limits. The free salon website is a separate offer.'],
-  ['Do I need a credit card for the 14-Day Standard Trial?', 'No. The current trial configuration does not require a credit or debit card and is not configured to make an automatic paid charge when the trial ends.'],
-  ['What happens when the Standard Trial ends?', 'The Standard trial ends after 14 days. When no active paid or trial term remains, the current entitlement resolver falls back to Free Forever. You may keep using those Free entitlements or separately choose a paid plan and complete checkout. No paid subscription or automatic charge is created by trial expiry.'],
+  ['Do I need a credit card for the 14-Day Standard Trial?', 'No. You can start the 14-day Standard Trial without a credit or debit card. You will not be charged automatically.'],
+  ['What happens when the Standard Trial ends?', STANDARD_TRIAL_END_COPY],
   ['Which plan is right for my salon?', 'Lite is positioned for independent professionals, Grow for small salons with steady bookings, Standard for growing businesses and Premium for established or larger operations. The comparison table lists approved feature entitlements for each plan.'],
   ['Is there a monthly billing option?', 'Yes. Monthly subscription billing is available alongside yearly billing. Select Monthly or Yearly to see the GST-inclusive amount and continue to Razorpay Checkout; payment availability is checked when checkout starts. Yearly monthly-equivalent figures are not monthly instalment rates.'],
   ['How does annual billing work?', 'Yearly plans are billed in one payment and include GST. The plan cards show the current yearly totals, Monthly × 12 comparison, savings and monthly equivalent. A yearly monthly-equivalent figure is not the separate monthly billing rate. Subscription plans have 0% NEXORA booking commission on direct bookings, subject to the current subscription terms.'],
@@ -272,7 +277,7 @@ export const PRICING_FAQS = [
   ['Is inventory management available?', 'Inventory tracking, stock management, low-stock alerts and product sales are included from Grow onward. Inventory reports start from Standard. Lite does not include inventory management.'],
   ['Can I collect payments through my own salon QR code?', 'Salon QR payment collection is included in all four paid plans and remains separate from NEXORA subscription payments. QR collection is not a subscription payment method.'],
   ['Does NEXORA charge commission on direct bookings?', 'No. Direct bookings under paid SalonOS subscription plans carry 0% NEXORA booking commission, subject to the current subscription terms.'],
-  ['Is the Marketplace Partner booking programme open?', 'No. Marketplace Partner enrollment is currently marked Coming Soon. Its planned 10% NEXORA commission and 90% salon share apply only to eligible Marketplace Partner bookings if the programme opens; they do not apply to all salon bookings. The B2B Beauty Marketplace is a separate module.'],
+  ['Is the Marketplace Partner booking programme open?', `No. Marketplace Partner enrollment is currently marked Coming Soon. Its planned ${marketplaceCommissionPercent}% NEXORA commission and ${marketplaceSalonPercent}% salon share apply only to eligible Marketplace Partner bookings if the programme opens; they do not apply to all salon bookings. The B2B Beauty Marketplace is a separate module.`],
   ['What happens after I select a plan?', 'If you are not signed in, your selected plan and billing interval are saved through sign-in. Signed-in salon owners continue to Razorpay Checkout, where the selected monthly or yearly total is shown before payment.'],
   ['Can I contact support?', 'Use the support channel already provided to your NEXORA account or the official WhatsApp/Help Centre links on the public website. No plan currently promises Priority or Premium Support because no support service level has been configured.'],
   ['Are there additional charges?', 'Published monthly and yearly subscription prices include GST. Provider usage, optional setup, custom-domain and other third-party charges are not included unless the written offer says so. Ask NEXORA for the complete written total before purchasing a separate service.'],

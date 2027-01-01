@@ -4,6 +4,7 @@ import AnimatedContent from '../AnimatedContent';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import {
+  marketplaceSplitLabel,
   FEATURE_CATEGORIES,
   FEATURE_PLAN_ENTITLEMENTS,
   PRICING_FAQS,
@@ -32,6 +33,7 @@ import {
   NEXORA_LANDING_FEATURE_CATEGORIES,
   type LandingNavLink,
 } from '../../lib/nexoraLandingContent';
+import { STATIC_LANDING_MODEL } from '../../lib/nexoraLandingModel';
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
 import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
@@ -170,6 +172,8 @@ const pricingOverrides = {
   comparisonGroups: NEXORA_LANDING_COMPARISON_GROUPS.map((group) => ({ ...group, featureIds: [...group.featureIds] })),
   featureGroups: NEXORA_LANDING_FEATURE_CATEGORIES.map((group) => ({ ...group, featureIds: [...group.featureIds] })),
   faqs: PRICING_FAQS.map(([question, answer]) => ({ question, answer })),
+  facts: STATIC_LANDING_MODEL.facts,
+  disclosures: STATIC_LANDING_MODEL.disclosures,
   nav: PRICING_NAV,
   mobileNav: PRICING_NAV,
   footerNav: PRICING_FOOTER_NAV,
@@ -273,7 +277,7 @@ function PricingLandingDocument({
   if (selected && showPostPaymentConfirmation) {
     return (
       <div className="sl-page nx-commerce sl-page--subscription-confirmation">
-        <main id="sl-main">
+        <main id="sl-main" tabIndex={-1}>
           <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Activated subscription confirmation">
             <div className="sl-container">
               <Suspense fallback={<p role="status">Loading subscription confirmation…</p>}>
@@ -315,7 +319,7 @@ function PricingLandingDocument({
         demoLabel="Request a Product Walkthrough"
         currentPath="/pricing"
       />
-      <main id="sl-main">
+      <main id="sl-main" tabIndex={-1}>
         <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
         <section className="nx-commerce-hero" aria-labelledby="sl-hero-title">
           <div className="sl-container">
@@ -332,7 +336,7 @@ function PricingLandingDocument({
               <aside className="nx-commerce-hero__note" aria-label="Billing at a glance">
                 <h2>Billing at a glance</h2>
                 <p>Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
-                <a className="sl-qr-commission-link" href="#qr-commission">Marketplace Partner booking model — Coming Soon (planned 10% / 90%)</a>
+                <a className="sl-qr-commission-link" href="#qr-commission">Marketplace Partner booking model — Coming Soon (planned {marketplaceSplitLabel})</a>
                 <a href="/why-nexora">See Why Nexora Is Different</a>
               </aside>
             </div>

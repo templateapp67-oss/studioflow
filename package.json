@@ -69,6 +69,8 @@
     "test:dograh": "node scripts/verify-dograh-agent-config.mjs && node scripts/verify-dograh-widget-loader.mjs && node scripts/verify-security-policy.mjs",
     "test:booking-advance-payment": "node scripts/verify-razorpay-checkout-readiness.mjs && node scripts/verify-marketplace-checkout-origin.mjs && node scripts/verify-marketplace-booking-accounting.mjs && node scripts/verify-payment-reliability.mjs",
     "test:nexora-phase03-browser": "node scripts/verify-nexora-phase03-browser.mjs",
+    "test:nexora-section": "bash scripts/test-nexora-section.sh",
+    "test:nexora-design-browser": "node scripts/verify-nexora-design-browser.mjs",
     "test:technical-seo": "node scripts/verify-technical-seo.mjs && node scripts/verify-nexora-public-seo.mjs",
     "test:nexora-phase03": "node scripts/verify-nexora-phase03.mjs && node --import tsx scripts/verify-nexora-privacy-consent.mjs"
   },

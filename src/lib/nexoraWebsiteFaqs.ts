@@ -1,3 +1,4 @@
+import { voiceBookingFaq, whatsappOtpFaq, voiceSafetyFaq } from './nexoraVoiceFaqs.js';
 import {
   ENTRY_PLANS,
   FREE_FOREVER_SUMMARY,
@@ -7,6 +8,7 @@ import {
   PRICING_PLANS,
   SUBSCRIPTION_COMMISSION_BPS,
   TRIAL_POLICY,
+  STANDARD_TRIAL_END_COPY,
 } from "./nexoraPricing";
 import { NEXORA_PUBLIC_ORIGIN } from "./publicSeo";
 import { nexoraFaqPageSchema, type NexoraFaqEntry } from "./nexoraStructuredData";
@@ -90,22 +92,22 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "trial-card",
         question: "Do I need a credit card to start the trial?",
-        answer: TRIAL_POLICY.requiresCard ? "The current trial configuration requires a payment method. Review the displayed terms before continuing." : "No. The current trial policy is configured without a credit or debit card requirement.",
+        answer: TRIAL_POLICY.requiresCard ? "The current trial configuration requires a payment method. Review the displayed terms before continuing." : "No. You can start the trial without a credit or debit card.",
       },
       {
         id: "trial-auto-charge",
         question: "Will NEXORA automatically charge me after the trial?",
-        answer: TRIAL_POLICY.autoCharge ? "The current trial configuration allows an automatic paid charge where the displayed terms apply. Read the terms carefully before activating the trial." : "No automatic paid charge is configured for the current 14-day Standard Trial. You can continue with Free Forever or choose a paid plan through the normal plan-selection and payment flow.",
+        answer: TRIAL_POLICY.autoCharge ? "The current trial configuration allows an automatic paid charge where the displayed terms apply. Read the terms carefully before activating the trial." : "No. NEXORA will not automatically charge you when the trial ends.",
       },
       {
         id: "trial-ends",
         question: "What happens when my trial ends?",
-        answer: "The Standard trial term ends after 14 days. When there is no active paid or trial term, the current entitlement resolver falls back to Free Forever. You can keep using the Free Forever entitlements or separately select a paid plan and complete its checkout. No paid subscription is created or charged automatically when the trial expires.",
+        answer: STANDARD_TRIAL_END_COPY,
       },
       {
         id: "trial-free-after",
         question: "Can I continue with Free Forever after the trial?",
-        answer: "Yes. The current subscription policy resolves an owner with no active paid or trial term to Free Forever. After the Standard trial expires, Free entitlements apply unless you separately choose and pay for a paid subscription.",
+        answer: "Yes. You can keep using the features included in Free Forever after your trial ends.",
       },
       {
         id: "website-not-free-plan",
@@ -125,18 +127,17 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     questions: [
       {
         id: "voice-book",
-        question: "Can customers book appointments using their voice?",
-        answer: "Yes. NEXORA provides an AI Voice Assistant that can help customers through the connected appointment-booking workflow. Customers can also use the normal online booking experience.",
+        ...voiceBookingFaq,
       },
       {
         id: "voice-how",
         question: "How does AI Voice Booking work?",
-        answer: "The assistant guides the customer through the supported steps and collects the salon, service and appointment details required by the connected workflow. It can check booking options where that connected workflow supports availability checks. Required verification must be completed before a booking can be confirmed.",
+        answer: "The public assistant explains the booking process and directs customers to the official online booking screen. Choose the salon, service and available time there, complete required verification and check the booking result. Do not give appointment details or private information to an informational voice assistant.",
       },
       {
         id: "voice-slots",
         question: "Can the AI assistant check available appointment slots?",
-        answer: "It can check available options where the connected booking workflow provides that information. The assistant must not invent a slot, price, service duration or opening hour. Use the normal booking screen when you need to review the options directly.",
+        answer: "The public voice assistant does not check live appointment slots. Use the official online booking screen for live availability and confirmed options. If the time you want is unavailable, choose another time shown there.",
       },
       {
         id: "voice-confirm",
@@ -146,12 +147,12 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "voice-fails",
         question: "What happens if a booking request fails?",
-        answer: "The assistant should state clearly that the booking was not confirmed and should not invent an alternative slot. The customer can try the normal online booking route or contact the salon using its published contact details.",
+        answer: "If the official booking screen does not confirm an appointment, the booking is not confirmed. Try the normal online booking route again or contact the salon using its published contact details.",
       },
       {
         id: "voice-normal",
         question: "Can customers book without using the AI assistant?",
-        answer: "Yes. Customers can use the normal online booking route through a published salon website or the NEXORA Customer Web App. Voice booking is an additional supported route, not a requirement.",
+        answer: "Yes. Customers can use the normal online booking route through a published salon website or the NEXORA Customer Web App. Voice assistance is optional, not a requirement.",
       },
     ],
   },
@@ -166,8 +167,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
     questions: [
       {
         id: "otp-meaning",
-        question: "What is WhatsApp OTP verification?",
-        answer: "WhatsApp OTP verification is a customer-verification step used in the booking journey where that workflow is enabled. The customer receives a one-time code through the configured official WhatsApp verification flow.",
+        ...whatsappOtpFaq,
       },
       {
         id: "otp-where",
@@ -176,13 +176,12 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       },
       {
         id: "otp-voice",
-        question: "Should customers tell their OTP to the AI assistant?",
-        answer: "No. Never speak or send your OTP to the AI Voice Assistant, a salon employee or another person. Keep the code private and enter it only on the official verification screen.",
+        ...voiceSafetyFaq,
       },
       {
         id: "otp-not-received",
         question: "What happens if an OTP is not received?",
-        answer: "Use only the resend or fallback instructions actually displayed by the official verification screen. Delivery timing, expiry, retry limits and fallback availability depend on the configured workflow and are not stated here. If the screen provides no working option, contact NEXORA support.",
+        answer: "Check your WhatsApp number. Use Resend or another verification option only if the official screen offers it. If you still cannot verify, contact NEXORA support without sharing your code.",
       },
       {
         id: "otp-required",
@@ -269,7 +268,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "whatsapp-api-plans",
         question: "Which plans support WhatsApp Business API?",
-        answer: "The current approved entitlement matrix marks WhatsApp Business API as included in: " + whatsappApiPlans + ". This is plan eligibility, not a promise that provider setup, message charges or every automation workflow is free.",
+        answer: "WhatsApp Business API is included in these plans: " + whatsappApiPlans + ". This is plan eligibility, not a promise that provider setup, message charges or every automation workflow is free.",
       },
       {
         id: "whatsapp-charges",

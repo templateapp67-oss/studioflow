@@ -8,7 +8,7 @@ import { NexoraSalonLandingPage } from '../src/components/nexora-landing/NexoraS
 import { LandingContentProvider } from '../src/components/nexora-landing/LandingContentProvider';
 import { OwnerPlanBilling } from '../src/components/OwnerPlanBilling';
 import { PricingPlansSection } from '../src/components/nexora-landing/sections/PricingPlansSection';
-import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS } from '../src/lib/nexoraPricing';
+import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, marketplaceCommissionPercent, marketplaceSalonPercent, marketplaceSplitLabel, SUBSCRIPTION_COMMISSION_BPS } from '../src/lib/nexoraPricing';
 import { PRICING_COMPARISON_ROWS } from '../src/lib/nexoraComparisonMatrix';
 
 // Keep React's test renderer separate from the server renderer.
@@ -106,10 +106,14 @@ for (const label of ['Free Forever', '14-day Standard trial', 'Nexora Marketplac
 }
 const partnerCard = html.match(/<article[^>]*id="entry-marketplace_partner"[^>]*>[\s\S]*?<\/article>/)?.[0];
 assert.ok(partnerCard, 'Marketplace Partner card is rendered');
+assert.ok(partnerCard.includes(marketplaceSplitLabel));
+assert.ok(partnerCard.includes(`Version 1 · ${marketplaceCommissionPercent}% Nexora commission. ${marketplaceSalonPercent}% salon share.`), "Review versioned agreement when the commercial model changes");
+assert.ok(partnerCard.includes(`carry ${SUBSCRIPTION_COMMISSION_BPS / 100}% Nexora booking commission`));
 assert.match(partnerCard, /<button[^>]*disabled=""[^>]*>Coming Soon<\/button>/);
 assert.doesNotMatch(partnerCard, /Apply for Marketplace Partner/);
-assert.match(partnerCard, /<input[^>]*type="checkbox"[^>]*required|<input[^>]*required[^>]*type="checkbox"/);
-assert.match(partnerCard, /<button[^>]*disabled=""[^>]*>Request partner review<\/button>/);
+assert.doesNotMatch(partnerCard, /<form|<input[^>]*type="checkbox"/);
+assert.doesNotMatch(partnerCard, /Request partner review/);
+assert.match(partnerCard, /Enrollment is not open/);
 assert.match(partnerCard, /10:00 PM India Standard Time/);
 assert.match(partnerCard, /collects the remaining ₹750 directly/);
 assert.match(partnerCard, /href="https:\/\/nexorasalonos\.tawk\.help\/"[^>]*>Create a support ticket/);

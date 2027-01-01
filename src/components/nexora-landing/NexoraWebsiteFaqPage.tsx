@@ -13,6 +13,14 @@ import { entryPlanAuthPath } from "../../lib/nexoraPricing";
 import { trackNexoraMarketingEvent } from "../../lib/nexoraFunnelTracking";
 import "./nexoraWebsiteFaq.css";
 
+const faqTargets = new Set(NEXORA_WEBSITE_FAQ_CATEGORIES.flatMap(category =>
+  [category.id, ...category.questions.map(item => item.id)],
+));
+
+function normaliseSearch(text: string) {
+  return text.toLowerCase().replace(/[\s‐‑–—-]+/g, " ").trim();
+}
+
 export function NexoraWebsiteFaqPage() {
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
@@ -50,16 +58,46 @@ export function NexoraWebsiteFaqPage() {
     setRobotsMeta("index,follow");
   }, []);
 
+  const [pendingTarget, setPendingTarget] = useState("");
+
+  useEffect(() => {
+    function followFaqLink() {
+      const id = window.location.hash.slice(1);
+      if (!faqTargets.has(id)) {
+        setPendingTarget("");
+        return;
+      }
+      setSearchInput("");
+      setQuery("");
+      setActiveCategory("all");
+      setPendingTarget(id);
+    }
+    followFaqLink();
+    window.addEventListener("hashchange", followFaqLink);
+    return () => window.removeEventListener("hashchange", followFaqLink);
+  }, []);
+
+  // Wait for filtered-out questions to return to the DOM before moving focus.
+  useEffect(() => {
+    if (!pendingTarget) return;
+    const target = document.getElementById(pendingTarget);
+    if (!target) return;
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    target.querySelector<HTMLElement>("summary, h2")?.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+    setPendingTarget("");
+  }, [pendingTarget]);
+
   const visibleCategories = useMemo(() => {
-    const normalised = query.trim().toLocaleLowerCase();
+    const normalised = normaliseSearch(query);
     return NEXORA_WEBSITE_FAQ_CATEGORIES
       .filter((category) => activeCategory === "all" || category.id === activeCategory)
       .map((category) => ({
         ...category,
         questions: category.questions.filter((item) =>
           !normalised ||
-          item.question.toLocaleLowerCase().includes(normalised) ||
-          item.answer.toLocaleLowerCase().includes(normalised),
+          normaliseSearch(item.question).includes(normalised) ||
+          normaliseSearch(item.answer).includes(normalised),
         ),
       }))
       .filter((category) => category.questions.length > 0);
@@ -93,16 +131,11 @@ export function NexoraWebsiteFaqPage() {
         <a className="nwf-button nwf-button--primary" href={entryPlanAuthPath("free")} onClick={() => trackNexoraMarketingEvent("free_forever_click", { placement: "faq_header" })}>Start Free Forever <ArrowRight size={16} aria-hidden="true" /></a>
       </header>
 
-      <main id="nwf-main">
+      <main id="nwf-main" tabIndex={-1}>
         <section className="nwf-hero" aria-labelledby="nwf-title">
           <p className="nwf-eyebrow">NEXORA HELP & PRODUCT INFORMATION</p>
           <h1 id="nwf-title">Frequently Asked Questions</h1>
-          <p>Clear answers about Free Forever, the 14-day Standard Trial, SalonOS plans, booking, verification and the wider NEXORA beauty-business ecosystem.</p>
-          <div className="nwf-hero__meta">
-            <span>{NEXORA_WEBSITE_FAQ_COUNT} questions</span>
-            <span>{NEXORA_WEBSITE_FAQ_CATEGORIES.length} categories</span>
-            <span>Updated with current product and plan configuration</span>
-          </div>
+          <p>Find answers about plans, free trials, salon websites, booking, WhatsApp verification and other NEXORA products.</p>
         </section>
 
         <section className="nwf-content" aria-label="Search and browse FAQs">
@@ -114,7 +147,10 @@ export function NexoraWebsiteFaqPage() {
                 id="nwf-search-input"
                 type="search"
                 value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
+                onChange={(event) => {
+                  setSearchInput(event.target.value);
+                  if (!event.target.value.trim()) setQuery("");
+                }}
                 placeholder="Search plans, OTP, AI Voice Booking, websites..."
               />
               <button type="submit">Search</button>
@@ -145,7 +181,7 @@ export function NexoraWebsiteFaqPage() {
               <div className="nwf-category__heading">
                 <div>
                   <p className="nwf-eyebrow">NEXORA KNOWLEDGE BASE</p>
-                  <h2 id={"nwf-category-" + category.id}>{category.title}</h2>
+                  <h2 tabIndex={-1} id={"nwf-category-" + category.id}>{category.title}</h2>
                   <p>{category.description}</p>
                 </div>
                 <span>{category.questions.length} questions</span>

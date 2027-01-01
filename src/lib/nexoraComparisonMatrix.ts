@@ -23,11 +23,11 @@ const FEATURE_ROWS: readonly [key: string, ...row: ComparisonRow][] = [
   ['template-choices', '16 Template Choices', null, included, included, included, included],
   ['appointment-booking', 'Appointment Booking', limited, included, included, included, included],
   ['staff', 'Staff Limit', NEXORA_STAFF_SEAT_LIMITS.free, NEXORA_STAFF_SEAT_LIMITS.lite, NEXORA_STAFF_SEAT_LIMITS.grow, NEXORA_STAFF_SEAT_LIMITS.standard, NEXORA_STAFF_SEAT_LIMITS.premium],
-  ['crm', 'Customer CRM', basic, basic, included, advanced, advanced],
+  ['crm', 'Customer CRM', 'Not confirmed', 'Not confirmed', included, advanced, advanced],
   ['customer-reviews', 'Customer Reviews', included, included, included, included, included],
   ['pos', 'POS & GST Billing', null, basic, included, included, included],
   ['inventory', 'Inventory', null, null, included, included, included],
-  ['attendance', 'Staff Attendance', null, null, included, included, included],
+  ['attendance', 'Staff Attendance', null, null, 'Not confirmed', included, included],
   ['payroll', 'Payroll & Commission', null, null, basic, included, included],
   ['memberships', 'Memberships & Packages', null, null, included, included, included],
   ['coupons', 'Coupons & Offers', null, basic, included, included, included],
@@ -36,7 +36,7 @@ const FEATURE_ROWS: readonly [key: string, ...row: ComparisonRow][] = [
   ['ai-offer', 'AI Offer Creator', null, null, limited, included, included],
   ['ai-poster', 'AI Poster Creator', null, null, limited, included, included],
   ['ai-business-assistant', 'AI Business Assistant', null, null, null, included, advanced],
-  ['retention', 'Customer Retention', null, null, basic, included, advanced],
+  ['retention', 'Customer Retention', null, null, 'Not confirmed', included, advanced],
   ['analytics', 'Business Analytics', null, basic, included, advanced, advanced],
   ['custom-domain', 'Custom Domain Connection', null, null, included, included, included],
   ['multi-staff-services', 'Multi-Staff Services', null, null, null, included, included],
@@ -68,6 +68,12 @@ export function commercialComparisonRows(catalog: CommercialOption[], interval: 
     ...options.map((option, index) => {
       // The versioned Partner entry uses the Free Forever access matrix.
       const published = fallback[Math.max(0, index - 1)];
+      // The approved offer/matrix and plan_access disagree on the named
+      // CRM (Free/Partner/Lite), attendance (Grow) and retention (Grow)
+      // levels. Preserve the unresolved public status even with a live
+      // catalogue response; no backend entitlement is changed here.
+      if ((key === 'crm' && index <= 2) ||
+          ((key === 'attendance' || key === 'retention') && index === 3)) return 'Not confirmed';
       if (!option) return published;
       // Prefer a live seat count when present; otherwise retain the approved
       // published matrix value. A null seat count must not silently mean Unlimited.

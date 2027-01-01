@@ -1,3 +1,4 @@
+import { marketplaceSplitLabel } from '../../lib/nexoraPricing';
 import { nexoraPreviewImage, nexoraPreviewImageFallback } from '../../lib/nexoraPreviewImages';
 import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
 import { NexoraWebsiteOfferInfo } from '../nexora/NexoraWebsiteOfferInfo';
@@ -99,10 +100,10 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
     return (
       <div className="min-h-screen bg-white text-[#211B2B]">
         <NexoraEcosystemSeoHead path={path} />
-        <NexoraEcosystemHeader currentPath={path} />
+        <a className="nexora-site-skip" href="#nxe-hero-title">Skip to main content</a>
+        <div className="bg-[#191323]"><NexoraEcosystemHeader currentPath={path} /></div>
         <main>
-          <a className="nexora-site-skip" href="#nxe-hero-title">Skip to main content</a>
-          <NexoraBreadcrumbs path={path} />
+          <div className="mx-auto max-w-7xl px-5 py-3"><NexoraBreadcrumbs path={path} /></div>
           <OnboardingLanding />
         </main>
         <footer className="border-t border-[#eee] px-5 py-8">
@@ -347,7 +348,7 @@ function B2BMarketplaceContent() {
         </p>
       </div>
       <p className="mt-6 rounded-xl border border-[#eadfed] bg-[#fbf7fc] p-5 text-sm leading-6 text-[#665d6c]">
-        The B2B Beauty Marketplace sells or promotes products and supplies. Marketplace Partner is a separate salon-appointment booking programme, currently marked Coming Soon. Its planned 10% / 90% booking model does not apply to B2B product orders.
+        The B2B Beauty Marketplace sells or promotes products and supplies. Marketplace Partner is a separate salon-appointment booking programme, currently marked Coming Soon. Its planned {marketplaceSplitLabel} booking model does not apply to B2B product orders.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
         <a href={NEXORA_B2B_MARKETPLACE_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("marketplace_open", { placement: "b2b_marketplace_page_cta" })} className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">
@@ -397,7 +398,7 @@ function SalonJobPortalContent() {
         </p>
       </div>
       <p className="mt-5 text-sm leading-6 text-[#665d6c]">
-        A job listing or application does not guarantee an interview, selection, hire or job placement. Listing approval, verification, fees and support depend on current portal rules.
+        A job listing or application does not guarantee an interview, selection, hire or job placement. Listing approval, verification, fees and support depend on current portal rules. <a className="font-bold underline" href="/faq#job-find-talent">How can salons find candidates?</a>
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
         <a href={NEXORA_SALON_JOB_PORTAL_URL} target="_blank" rel="noopener noreferrer" onClick={() => trackNexoraMarketingEvent("job_portal_open", { placement: "salon_job_page_cta" })} className="inline-flex min-h-12 items-center justify-center rounded-full bg-[#312347] px-6 py-3 font-bold text-white">

@@ -51,7 +51,7 @@ const modules = [
   {
     id: "voice-booking",
     title: "AI Voice Booking",
-    description: "Customers can speak to the AI assistant for help with supported booking workflows. Confirmation follows successful appointment creation.",
+    description: "Customers can use the AI assistant for booking guidance and follow the official online booking route. The public assistant does not reserve appointments.",
     href: "/salon-os#ai-voice-booking",
     icon: Mic2,
     external: false,

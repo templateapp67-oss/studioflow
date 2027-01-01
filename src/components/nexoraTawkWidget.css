@@ -165,3 +165,12 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Keep the support and privacy launchers separate even on older 320px phones. */
+@media (max-width: 360px) {
+  .nexora-support__trigger {
+    gap: 6px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}

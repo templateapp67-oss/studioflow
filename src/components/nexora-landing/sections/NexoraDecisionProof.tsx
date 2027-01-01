@@ -77,7 +77,7 @@ export function PricingDecisionProof() {
           {PRODUCT_PROOF_METRICS.map(({ value, label }) => <article key={label}><strong>{value}</strong><span>{label}</span></article>)}
         </div>
         <ul className="nx-decision-proof__pricing-notes">
-          <li>Monthly and yearly prices include GST. Monthly plans are billed monthly; yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.</li>
+          <li>Monthly and yearly prices include GST. Monthly plans are billed monthly; yearly plans are billed in one payment. Direct bookings under paid SalonOS subscriptions have 0% Nexora booking commission.</li>
           <li>Choose Monthly or Yearly and select Pay with Razorpay. Signed-in owners continue to secure checkout; visitors who need to sign in keep their selected plan and billing interval.</li>
           <li>Paid-subscription cancellation, renewal, expiry and refund terms are not published here. Obtain written terms before making any separate payment.</li>
           <li>Optional add-on, WhatsApp provider and third-party costs must be confirmed before purchase.</li>

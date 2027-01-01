@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { entryPlanAuthPath } from '../../../lib/nexoraPricing';
+import { entryPlanAuthPath, MARKETPLACE_COMMISSION_MODEL } from '../../../lib/nexoraPricing';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
 import { supabase } from '../../../lib/supabase';
 
@@ -26,7 +26,7 @@ export function MarketplacePartnerAgreement() {
 
   async function requestReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!accepted || submitting || reference) return;
+    if (!MARKETPLACE_COMMISSION_MODEL.enrollmentConfigured || !accepted || submitting || reference) return;
     setError('');
     setSubmitting(true);
     try {
@@ -58,8 +58,8 @@ export function MarketplacePartnerAgreement() {
 
   return (
     <details id="marketplace-partner-agreement">
-      <summary>Review agreement and payment terms</summary>
-      <h4>Marketplace Partner agreement</h4>
+      <summary>{MARKETPLACE_COMMISSION_MODEL.enrollmentConfigured ? 'Review agreement and payment terms' : 'Read planned payment terms'}</summary>
+      <h4>{MARKETPLACE_COMMISSION_MODEL.enrollmentConfigured ? 'Marketplace Partner agreement' : 'Planned Marketplace Partner agreement'}</h4>
       <p>Version 1 · 10% Nexora commission. 90% salon share.</p>
       <p><strong>₹1,000 booking example.</strong> The ₹250 advance includes ₹100 for Nexora and ₹150 for the salon. The salon collects the remaining ₹750 directly, for a total salon share of ₹900 before fees, taxes and adjustments.</p>
       <dl className="sl-entry-pricing__rules">
@@ -67,7 +67,7 @@ export function MarketplacePartnerAgreement() {
       </dl>
       <p><a href="/privacy">Read the Nexora privacy notice</a></p>
       <p><a href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">Create a support ticket</a> in the Help Centre using “Submit Ticket”.</p>
-      <form onSubmit={requestReview}>
+      {MARKETPLACE_COMMISSION_MODEL.enrollmentConfigured ? <form onSubmit={requestReview}>
         <p>
           <label>
             <input type="checkbox" required checked={accepted} disabled={submitting || !!reference} onChange={(event) => setAccepted(event.currentTarget.checked)} />
@@ -79,7 +79,7 @@ export function MarketplacePartnerAgreement() {
         </button>
         {reference && <p role="status">Review requested. Reference {reference}. Your plan has not been activated.</p>}
         {error && <p role="alert">{error}</p>}
-      </form>
+      </form> : <p role="status">Enrollment is not open. These terms are shown for information only.</p>}
     </details>
   );
 }

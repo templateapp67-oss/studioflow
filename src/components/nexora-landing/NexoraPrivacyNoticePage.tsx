@@ -86,7 +86,7 @@ export function NexoraPrivacyNoticePage() {
         brandLabel="NEXORA Salon OS home"
       />
 
-      <main id="sl-main" className="sl-main">
+      <main id="sl-main" tabIndex={-1} className="sl-main">
         <section className="sl-section">
           <div className="sl-container">
             <NexoraBreadcrumbs path="/privacy" />

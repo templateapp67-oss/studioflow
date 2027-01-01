@@ -8,7 +8,6 @@ import {
   NEXORA_HOME_FEATURES,
   NEXORA_HOME_STEPS,
 } from '../lib/nexoraHomeContent';
-import { NEXORA_PRODUCT_DESCRIPTION } from '../lib/nexoraProductPositioning';
 import type { BusinessTypeId } from '../types';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
 import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
@@ -99,7 +98,7 @@ const platformLinks = [
   {
     icon: Mic2,
     title: 'AI Voice Booking',
-    description: 'Customers can speak to the AI Voice Assistant for booking help where the connected workflow supports it. Booking confirmation follows a successful appointment creation.',
+    description: 'Customers can speak to the AI Voice Assistant for booking guidance, then complete an appointment through the official online booking screen. The public assistant does not reserve appointments.',
     href: '/salon-os#ai-voice-booking',
     action: 'Explore AI Voice Booking',
     onClick: () => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'explore_ai_voice_booking', placement: 'homepage_platform', destination: '/salon-os#ai-voice-booking' }),
@@ -160,9 +159,9 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
 
   return (
     <div className="public-homepage min-h-screen antialiased nx-surface">
-      <a className="public-skip-link" href="#public-main-content">Skip to main content</a>
-      <main id="public-main-content">
-        <DeployPlatformHeaderLaneway />
+      <a className="public-skip-link" href="#title">Skip to main content</a>
+      <main id="public-main-content" tabIndex={-1}>
+        <DeployPlatformHeaderLaneway authenticated={authenticated} />
         {/* 1 · Hero — one H1, one primary action, the LCP image. */}
         <section aria-labelledby="public-home-title" className="relative isolate overflow-hidden border-b nx-border nx-surface-alt">
           <div className="relative mx-auto grid max-w-[1280px] items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 lg:px-8 lg:py-14">
@@ -171,7 +170,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               <h1 id="public-home-title" className="mt-4 nx-t-display font-extrabold tracking-[-0.03em] nx-ink" style={{ textWrap: 'balance' }}>
                 Run Your Beauty Business. Build Your Brand. Grow with NEXORA.
               </h1>
-              <p className="mt-4 max-w-xl nx-t-lead nx-body-ink">{NEXORA_PRODUCT_DESCRIPTION}</p>
+              <p className="mt-4 max-w-xl nx-t-lead nx-body-ink">Create your salon website, manage bookings, customers and staff, and explore billing and other tools included in your plan. NEXORA also connects you to customer booking, beauty supplies, jobs and partner programmes.</p>
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 {authenticated ? (
                   <StarBorderWrap radius={14}>
@@ -196,10 +195,10 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 </a>
               </div>
               <div className="mt-4 flex flex-wrap gap-2" aria-label="NEXORA starting options">
-                <a href="/pricing#entry-free" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('free_forever_click', { placement: 'homepage_offer_labels' })}>Free Forever</a>
-                <a href="/pricing#entry-trial" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('trial_start_click', { placement: 'homepage_offer_labels' })}>14-Day Standard Trial</a>
+                <a href="/pricing#entry-free" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'free_details', placement: 'homepage_offer_labels', destination: '/pricing#entry-free' })}>Free Forever</a>
+                <a href="/pricing#entry-trial" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'trial_details', placement: 'homepage_offer_labels', destination: '/pricing#entry-trial' })}>14-Day Standard Trial</a>
               </div>
-              <p className="mt-3 nx-t-small nx-muted">Free Forever is separate from the one-time 14-day Standard Trial and the free salon website offer. Eligible workspaces get Standard-plan access without a credit card or automatic paid charge.</p>
+              <p className="mt-3 nx-t-small nx-muted">Free Forever is separate from the one-time 14-day Standard Trial and the free salon website offer. Eligible salons can try Standard for ₹0. No card is required and there is no automatic charge. Standard usage limits apply.</p>
               <a
                 data-nexora-whatsapp-cta="hero"
                 href={NEXORA_OFFICIAL_WHATSAPP_URL}

@@ -1,8 +1,6 @@
-import { MARKETPLACE_COMMISSION_MODEL, SUBSCRIPTION_COMMISSION_BPS } from '../../../lib/nexoraPricing';
+import { marketplaceSplitLabel, marketplaceCommissionPercent as commissionPercent, marketplaceSalonPercent as salonPercent, MARKETPLACE_COMMISSION_MODEL, SUBSCRIPTION_COMMISSION_BPS } from '../../../lib/nexoraPricing';
 import './qrCommissionSection.css';
 
-const commissionPercent = MARKETPLACE_COMMISSION_MODEL.commissionBps / 100;
-const salonPercent = 100 - commissionPercent;
 const directBookingCommissionPercent = SUBSCRIPTION_COMMISSION_BPS / 100;
 const marketplaceEnrollmentOpen = MARKETPLACE_COMMISSION_MODEL.enrollmentConfigured;
 
@@ -69,7 +67,7 @@ export function QrCommissionSection() {
         <div className="sl-qr-commission__note">
           <h3>B2B product purchases are separate</h3>
           <p>
-            The NEXORA B2B Beauty Marketplace is a product and supplies marketplace. Its product enquiries or orders are not Marketplace Partner salon appointments and do not use the planned 10% / 90% booking split.
+            The NEXORA B2B Beauty Marketplace is a product and supplies marketplace. Its product enquiries or orders are not Marketplace Partner salon appointments and do not use the planned {marketplaceSplitLabel} booking split.
           </p>
         </div>
         <p><a className="sl-qr-commission-link" href="#entry-marketplace_partner">Marketplace Partner — {marketplaceEnrollmentOpen ? 'View eligibility' : 'Coming Soon'}</a></p>

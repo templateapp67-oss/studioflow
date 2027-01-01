@@ -27,7 +27,13 @@ function featureEligibility(featureId: string): string {
   const entitlements = FEATURE_PLAN_ENTITLEMENTS[featureId];
   if (!entitlements) return 'Check the plan comparison';
   const included = PRICING_PLANS.filter((plan) => entitlements[plan.id] === 'included').map((plan) => plan.name);
-  return included.length ? 'Included in: ' + included.join(', ') : 'Not included in current paid plans';
+  const confirmed = included.length ? 'Included in: ' + included.join(', ') : 'Not included in current paid plans';
+  // Keep the detailed SalonOS feature labels in sync with the unresolved
+  // cells in the public comparison. Do not alter approved entitlements.
+  if (featureId === 'crm') return confirmed + '. Lite CRM level: Not confirmed.';
+  if (featureId === 'attendance' || featureId === 'retention') return confirmed + '. Grow access: Not confirmed.';
+  if (featureId === 'branches') return confirmed + '. Standard add-on availability: Not confirmed.';
+  return confirmed;
 }
 
 export function FeatureSections({ id = 'features', aliasId }: { id?: string; aliasId?: string }) {
@@ -98,7 +104,7 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
             <h3>AI tools and voice booking</h3>
             <p className="sl-feature-card__benefit">For salon owners and customers using the AI capabilities already available in supported NEXORA workflows.</p>
             <ul className="sl-feature-card__list">
-              <li><span>AI Voice Booking</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Voice assistance through the connected appointment-booking workflow; customers can use normal online booking as an alternative. A booking is confirmed only after successful appointment creation.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">No approved plan-by-plan entitlement row is published for AI Voice Booking; confirm workspace access and setup.</span></li>
+              <li><span>AI Voice Booking</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Voice assistance guides customers to the normal online booking flow. The public voice assistant does not reserve appointments; confirmation comes from the booking system.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">No approved plan-by-plan entitlement row is published for AI Voice Booking; confirm workspace access and setup.</span></li>
               <li><span>AI Offer Creator and AI Poster Creator</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Promotion tools are limited in Grow and included in Standard and Premium according to the public comparison.</span></li>
               <li><span>AI Business Assistant</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Included in Standard and advanced in Premium according to the public comparison. Actual actions remain subject to the tool's current implementation.</span></li>
             </ul>

@@ -7,6 +7,7 @@
    ========================================================================== */
 
 .sl-page {
+  --heading-text-shadow: none;
   --sl-header-height: 74px;
   background: var(--nx-color-surface);
   color: var(--nx-color-text);
@@ -3308,5 +3309,20 @@
   .sl-hero__actions > .nx-star-border-wrap > .sl-btn,
   .sl-final__actions > .nx-star-border-wrap > .sl-btn {
     width: 100%;
+  }
+}
+
+/* Leave a separate bottom row for the global support and privacy controls.
+   Hide the optional conversion bar while either panel is open. */
+@media (max-width: 767px) {
+  .sl-mobile-bar {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(.nexora-privacy-controls) .sl-mobile-bar,
+  body:has(.nexora-support[open]) .sl-mobile-bar {
+    display: none;
+  }
+  .sl-page .sl-footer {
+    padding-bottom: calc(164px + env(safe-area-inset-bottom, 0px));
   }
 }

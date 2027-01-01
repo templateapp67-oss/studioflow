@@ -24,7 +24,7 @@ export function NexoraGrowthPartnerRewardsPage() {
         Skip to content
       </a>
       <RewardsHeader />
-      <main id="ngr-main">
+      <main id="ngr-main" tabIndex={-1}>
         <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
           <RewardsHero />
         </AnimatedContent>

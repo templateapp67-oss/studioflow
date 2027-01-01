@@ -1,4 +1,5 @@
 .nwf-page {
+  --heading-text-shadow: none;
   --nwf-ink: #211b2b;
   --nwf-muted: #685f70;
   --nwf-purple: #312347;
@@ -92,4 +93,16 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .nwf-button, .nwf-question__icon { transition: none; }
+}
+
+/* Keep the primary FAQ actions comfortable for touch and keyboard users. */
+.nwf-categories button,
+.nwf-category__links a,
+.nwf-search__control button,
+.nwf-empty button {
+  min-height: 44px;
+}
+.nwf-page :is(a,button,input,summary):focus-visible {
+  outline: 3px solid #6c477d;
+  outline-offset: 3px;
 }

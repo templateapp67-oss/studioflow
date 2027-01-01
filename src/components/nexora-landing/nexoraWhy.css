@@ -153,3 +153,9 @@
   .why-plan-choice { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .why-table-hint { display: none; }
 }
+
+.why-controls input[type="range"] { min-height: 44px; }
+.why-assumptions summary, .why-requirements summary {
+  min-height: 44px;
+  padding-block: .65rem;
+}

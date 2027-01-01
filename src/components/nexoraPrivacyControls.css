@@ -122,3 +122,8 @@
     visibility: hidden;
   }
 }
+
+.nexora-privacy-controls__settings:focus-visible {
+  outline: 3px solid #6c477d;
+  outline-offset: 3px;
+}

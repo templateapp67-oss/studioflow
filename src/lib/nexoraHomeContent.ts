@@ -1,3 +1,4 @@
+import { voiceBookingFaq, whatsappOtpFaq, voiceSafetyFaq } from './nexoraVoiceFaqs.js';
 import { NEXORA_PRODUCT_DESCRIPTION } from './nexoraProductPositioning.js';
 import { FREE_FOREVER_SUMMARY, FREE_FOREVER_LIMITATIONS_SUMMARY } from './nexoraPricing.js';
 import type { NexoraFaqEntry } from './nexoraStructuredData.js';
@@ -78,11 +79,11 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'AI Voice Booking',
-    description: 'Where enabled, customers can speak to the NEXORA AI Voice Assistant for booking help. It uses the connected workflow and confirms only after the booking system successfully creates the appointment.',
+    description: 'Where enabled, customers can speak to the NEXORA AI Voice Assistant for booking guidance and follow the official booking link. The public assistant cannot reserve an appointment; confirmation comes from the booking system.',
   },
   {
     title: 'Customer records and recall',
-    description: 'Customer profiles and booking history are included in paid plans. CRM features start from Grow; recall, retention and loyalty tools start from Standard.',
+    description: 'Customer profiles and booking history are included in paid plans. Broader CRM tools start from Grow; recall, advanced retention and loyalty tools depend on the plan.',
   },
   {
     title: 'Billing and inventory',
@@ -90,7 +91,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'WhatsApp updates',
-    description: "WhatsApp integration starts from Grow. Official WhatsApp Business API is included in Standard and Premium, subject to provider setup, approved templates, applicable message charges and customer consent.",
+    description: "Plan-based WhatsApp reminders and integration tools start from Grow. Official WhatsApp Business API is included in Standard and Premium, subject to provider setup, approved templates, applicable message charges and customer consent.",
   },
 ];
 
@@ -100,6 +101,9 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
     question: 'What can I use for free?',
     answer: FREE_FOREVER_SUMMARY + ' ' + FREE_FOREVER_LIMITATIONS_SUMMARY + ' The separate free salon website offer and 14-Day Standard Trial have different conditions. Visit the dedicated Salon Website Templates page for design previews and publishing details.',
   },
+  voiceBookingFaq,
+  whatsappOtpFaq,
+  voiceSafetyFaq,
   {
     question: 'Do I need coding or design skills to build the website?',
     answer:
