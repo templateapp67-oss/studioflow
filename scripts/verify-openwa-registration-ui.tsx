@@ -7,8 +7,10 @@ import {readFileSync} from 'node:fs';
 const requests:any[]=[];
 let accepted=false;
 let pending=false;
+let denySend=false;
 (globalThis as any).__registrationSupabase={
   functions:{async invoke(name:string,{body}:any){assert.equal(name,'nexora-registration-otp');requests.push(body);
+    if(body.action==='send'&&denySend)return {data:null,error:{}};
     if(body.action==='send')return {data:{ok:true,challengeId:'00000000-0000-4000-8000-000000000001',expiresIn:300},error:null};
     if(body.action==='verify')return body.otp==='123456'?{data:{ok:true,proof:'a'.repeat(64)},error:null}:{data:null,error:{}};
     if(body.action==='complete'||body.action==='register'){accepted=true;pending=false;return{data:{ok:true},error:null};}
@@ -35,6 +37,15 @@ const otp=()=>tree.root.findAllByType('input').find((i:any)=>i.props.autoComplet
 assert.equal(button('Send WhatsApp OTP').props.disabled,true);
 await act(async()=>{check().props.onChange({target:{checked:true}});tree.root.findByProps({'data-testid':'human-fixture'}).props.onClick();});
 assert.equal(button('Send WhatsApp OTP').props.disabled,false);
+denySend=true;
+await act(async()=>{await button('Send WhatsApp OTP').props.onClick();});
+assert.equal(otp(),undefined,'No OTP challenge appeared for a refused send');
+const sendError=tree.root.findByProps({role:'alert'}).children.join('');
+assert.match(sendError,/Could not send WhatsApp OTP/);
+assert.match(sendError,/not already linked to an account/);
+assert.doesNotMatch(sendError,/check the code/i);
+denySend=false;
+await act(async()=>{tree.root.findByProps({'data-testid':'human-fixture'}).props.onClick();});
 await act(async()=>{await button('Send WhatsApp OTP').props.onClick();});
 assert.equal(requests[0].action,'send');assert.equal(requests[0].consent,true);
 const resendButton=tree.root.findAllByType('button').find((b:any)=>b.children.join('').startsWith('Resend OTP in '));
