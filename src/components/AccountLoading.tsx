@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import { messageOf, withTimeout } from '../lib/asyncDeadline';
-import { SmartFullScreenLoader } from './loaders/NexoraLoaders';
+import { SkeletonDashboard } from './loaders/NexoraLoaders';
 
 export type ProfileLoadState='idle'|'loading'|'user-mismatch'|'error';
 type DiagStatus='checking'|'ok'|'problem'|'unknown';
@@ -86,7 +86,7 @@ export function AccountLoading({onRetry,onSignOut,profileState='loading',userId=
   await runDiagnostic();
  };
  const stateLabel=profileState==='user-mismatch'?'user-mismatch (waiting for the signed-in account)':profileState;
- return <main role="status" aria-live="polite" className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#f9f9ff] px-6 text-center">
+ return <main className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#f9f9ff] px-6 py-8 text-center">
   <p className="font-semibold">Loading your salon from Supabase…</p>
   {slow?<>
    <p className="max-w-md text-sm text-slate-600">This is taking longer than usual ({seconds}s). Your workspace opens from its last saved copy when the live copy cannot be reached.</p>
@@ -104,6 +104,6 @@ export function AccountLoading({onRetry,onSignOut,profileState='loading',userId=
     {retries>0&&<p className="mt-1 text-xs text-slate-500">Retries this session: {retries}</p>}
    </section>}
    <div className="flex flex-wrap justify-center gap-3"><button className="primary-action" disabled={checking||coolingDown} onClick={()=>void retry()}>{checking?'Checking…':'Retry now'}</button><button className="secondary-action" onClick={onSignOut}>Sign out</button></div>
-  </>:<SmartFullScreenLoader label="Fetching your saved workspace. This usually takes a second." />}
+  </>:<SkeletonDashboard label="Loading your saved owner workspace" />}
  </main>;
 }

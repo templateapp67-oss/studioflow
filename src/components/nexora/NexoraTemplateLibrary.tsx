@@ -14,6 +14,7 @@ import {
 import { NexoraLogo, NexoraBrandMark, CategoryIconTile } from './NexoraBrand';
 import { StarBorderWrap } from '../StarBorderWrap';
 import { nexoraPreviewImage, nexoraPreviewImageFallback } from '../../lib/nexoraPreviewImages';
+import { SkeletonImage } from '../loaders/NexoraLoaders';
 
 export interface NexoraTemplateLibraryProps {
   /** Templates to show. Always re-sorted into the fixed NEXORA priority order. */
@@ -251,6 +252,15 @@ export const NexoraTemplateCard: React.FC<{
   useHomepageActions?: boolean;
 }> = ({ template, meta, isActive = false, onPreview, onCustomize }) => {
   const articleId = `nexora-template-${meta.templateNumber}`;
+  const imageSource = nexoraPreviewImage(template);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [imageLoading, setImageLoading] = useState(true);
+
+  useEffect(() => {
+    setImageLoading(true);
+    const image = imageRef.current;
+    if (image?.complete && image.naturalWidth > 0) setImageLoading(false);
+  }, [imageSource]);
 
   return (
     <article
@@ -268,23 +278,29 @@ export const NexoraTemplateCard: React.FC<{
         aria-label={`Open full preview of ${meta.displayName}`}
         className="block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[var(--nx-focus-ring)]"
       >
-        <span className="block h-44 w-full overflow-hidden nx-surface-deep">
+        <span className="relative block h-44 w-full overflow-hidden nx-surface-deep">
+          {imageLoading && <SkeletonImage aspectRatio="280 / 176" className="absolute inset-0 h-full w-full !rounded-none" />}
           <img
-            src={nexoraPreviewImage(template)}
+            ref={imageRef}
+            src={imageSource}
             data-registry-cover={template.coverImageUrl}
             width={280}
             height={176}
             alt={`${meta.displayName} template preview`}
             loading="lazy"
             decoding="async"
+            onLoad={() => setImageLoading(false)}
             onError={(event) => {
               const image = event.currentTarget;
               const fallback = nexoraPreviewImageFallback(template);
-              if (!fallback || image.dataset.fallbackAttempted === 'true') return;
+              if (!fallback || image.dataset.fallbackAttempted === 'true') {
+                setImageLoading(false);
+                return;
+              }
               image.dataset.fallbackAttempted = 'true';
               image.src = fallback;
             }}
-            className="h-full w-full object-cover object-top motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105"
+            className={`h-full w-full object-cover object-top motion-safe:transition-[opacity,transform] motion-safe:duration-500 motion-safe:group-hover:scale-105 ${imageLoading ? 'opacity-0' : 'opacity-100'}`}
           />
         </span>
       </button>

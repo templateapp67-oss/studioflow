@@ -33,6 +33,7 @@ import { AuraPromotionsAdmin } from './aura/AuraPromotionsAdmin';
 import { NexoraTemplateGallery } from './nexora/NexoraTemplateGallery';
 import { CATEGORY_TEMPLATES } from '../categoryTemplates';
 import { patchOwnerCopy } from '../lib/copyProvenance';
+import {SkeletonGrid, SkeletonTable, SkeletonCalendar, useSkeletonVisibility} from './loaders/NexoraLoaders';
 
 interface SaaSDashboardProps {
   ownerId?:string;
@@ -44,6 +45,8 @@ interface SaaSDashboardProps {
   stylists: Stylist[];
   setStylists: React.Dispatch<React.SetStateAction<Stylist[]>>;
   appointments: Appointment[];
+  bookingsLoading?: boolean;
+  bookingsError?: string;
   setAppointments: React.Dispatch<React.SetStateAction<Appointment[]>>;
   clients: ClientRecord[];
   setClients?: React.Dispatch<React.SetStateAction<ClientRecord[]>>;
@@ -72,6 +75,8 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   stylists,
   setStylists,
   appointments,
+  bookingsLoading = false,
+  bookingsError = '',
   setAppointments,
   clients,
   setClients = (_clients: React.SetStateAction<ClientRecord[]>) => {},
@@ -79,6 +84,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   setLoyaltyConfig: externalSetLoyaltyConfig,
   ownerId='',onNavigateToPreview,initialTab='overview',onTabChange,draftStorageKey,gallery,setGallery,onRefreshBookings,templates,onPreviewTemplate,onCustomizeTemplate,
 }) => {
+  const skeletonBookingsLoading=useSkeletonVisibility(bookingsLoading);
   const [internalLoyaltyConfig, setInternalLoyaltyConfig] = useState<LoyaltyConfig>(DEFAULT_LOYALTY_CONFIG);
   const loyaltyConfig = externalLoyaltyConfig || internalLoyaltyConfig;
   const setLoyaltyConfig = externalSetLoyaltyConfig || setInternalLoyaltyConfig;
@@ -361,7 +367,11 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
         {activeTab === 'overview' && (
           <div className="flex flex-col gap-6">
             {/* KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {bookingsLoading
+              ? (skeletonBookingsLoading ? <SkeletonGrid count={4} variant="metric" label="Loading dashboard summary metrics" /> : <p className="sr-only" role="status">Loading dashboard summary</p>)
+              : bookingsError
+                ? <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{bookingsError} <button type="button" className="font-semibold underline" onClick={()=>void onRefreshBookings?.()}>Retry bookings</button></p>
+                : <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white border border-gray-200 p-5 rounded-2xl shadow-xs">
                 <div className="flex justify-between items-center text-gray-500 mb-2">
                   <span className="text-xs font-bold font-mono-caps">Total Revenue (₹)</span>
@@ -397,7 +407,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                 <div className="font-display font-extrabold text-2xl">{repeatRate}%</div>
                 <div className="text-[11px] text-emerald-600 font-bold mt-1">From completed appointments</div>
               </div>
-            </div>
+            </div>}
 
             {/* Upcoming Appointments Table */}
             <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
@@ -405,7 +415,13 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                 <h2 className="font-display font-bold text-lg">Client Appointments</h2>
                 <span className="text-xs text-slate-500 font-mono">Currency: INR (₹)</span>
               </div>
-              <div className="overflow-x-auto">
+              {bookingsLoading
+                ? (skeletonBookingsLoading ? <SkeletonTable rows={5} columns={6} label="Loading dashboard appointments" /> : <p className="sr-only" role="status">Loading dashboard appointments</p>)
+                : bookingsError
+                  ? <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{bookingsError} <button type="button" className="font-semibold underline" onClick={()=>void onRefreshBookings?.()}>Retry bookings</button></p>
+                  : appointments.length===0
+                    ? <p className="py-5 text-sm text-gray-500">No appointments yet. Your customer bookings will appear here when received.</p>
+                    : <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-gray-200 text-gray-500 font-mono-caps">
@@ -467,7 +483,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </div>}
             </div>
           </div>
         )}
@@ -483,7 +499,9 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
             <h2 className="font-display font-bold text-xl mb-4">Calendar & Appointment Schedule</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {appointments.length===0&&<p className="text-sm text-gray-500 col-span-full">No appointments yet. Use walk-in booking above for guests at the salon.</p>}
+              {bookingsLoading&&<div className="col-span-full">{skeletonBookingsLoading?<SkeletonCalendar days={7} rows={4} label="Loading calendar appointments"/>:<p className="sr-only" role="status">Loading calendar appointments</p>}</div>}
+              {bookingsError&&!bookingsLoading&&<p role="alert" className="col-span-full rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{bookingsError} <button type="button" className="font-semibold underline" onClick={()=>void onRefreshBookings?.()}>Retry bookings</button></p>}
+              {!bookingsLoading&&!bookingsError&&appointments.length===0&&<p className="text-sm text-gray-500 col-span-full">No appointments yet. Use walk-in booking above for guests at the salon.</p>}
               {appointments.map((apt) => {
                 const due = bookingRemainingDue(apt);
                 const partialPaid = isPartialAdvancePaid(apt);
