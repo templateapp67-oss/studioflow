@@ -440,8 +440,19 @@ function Application() {
   }
   applyPublicSeoMetadata(NEXORA_HOME_SEO);
  },[slug,customer,customerApp,inviteEntry,recovery,hasNoIndexQuery,hasNoIndexPath,session,publicHomeRoute,resumeWorkspaceEntry,isLoginRoute,authEntry]);
- useEffect(()=>{if(!session){setAccount(null);setError('');return;}if(slug||customer||customerApp||recovery||(publicHomeRoute&&!resumeWorkspaceEntry)||oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget||googleOAuthStatus!=='idle')return;let active=true;setAccount(null);setError('');
+ useEffect(()=>{if(!session){setAccount(null);setError('');return;}if(slug||customer||customerApp||recovery||(publicHomeRoute&&!resumeWorkspaceEntry)||oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget||googleOAuthStatus!=='idle'||(oauthCallbackReturn&&pendingGoogleIntent))return;let active=true;setAccount(null);setError('');
  (async()=>{
+  // A new owner can arrive directly, or via Google Sign in rather than Sign up.
+  // Check the server-owned pending state before any workspace bootstrap.
+  if(registrationUiEnabled&&await registrationPending(true)){
+   if(!active)return;
+   const meta=session.user.user_metadata||{};
+   const values=cleanGoogleSignupValues({fullName:String(meta.full_name||meta.name||''),salonName:String(meta.salon_name||''),whatsappNumber:String(meta.whatsapp_number||'')});
+   const intent:GoogleOAuthIntent={version:1,role:'owner',mode:'signup',...values,referralCode:'',welcomeWhatsApp:false,createdAt:Date.now()};
+   setGoogleProfileGate({intent,values,registration:true});setGoogleGateError('');setGoogleOAuthStatus('incomplete');
+   return;
+  }
+  if(!active)return;
   const websiteRequest=readOwnerWebsite(session.user.id);
   if(ownerSlug){
    const ownedWebsiteSlug=await readOwnerWebsiteSlug(session.user.id);
@@ -485,7 +496,7 @@ function Application() {
    ]);
    if(active){setTemplates(catalogue.templates.some(t=>t.id==='mens_hair_studio')?catalogue.templates:[...catalogue.templates,CATEGORY_TEMPLATES.mens_hair_studio]);setAccount({...bootstrap.account,identity:identity.error?null:identity.data,website});try{localStorage.removeItem('studioflow_pending_ref');}catch{}}
  })().catch(e=>{if(active){const issues=ownerSignupNameConflict(e||{});setError(issues.salonName||issues.fullName||e?.message||'Could not load your account');}});return()=>{active=false;};
- },[session?.user?.id,retry,slug,customer,customerApp,recovery,skipReferral,ownerSlug,publicHomeRoute,resumeWorkspaceEntry,oauthIntentPending,pricingRedirectTarget,ownerSignInRedirectTarget,googleOAuthStatus]);
+ },[session?.user?.id,retry,slug,customer,customerApp,recovery,skipReferral,ownerSlug,publicHomeRoute,resumeWorkspaceEntry,oauthIntentPending,pricingRedirectTarget,ownerSignInRedirectTarget,googleOAuthStatus,oauthCallbackReturn,pendingGoogleIntent?.mode,pendingGoogleIntent?.role]);
   if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
  if(oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget)return <Loading text="Continuing to your destination…" />;
  if(googleOAuthStatus==='incomplete'&&googleProfileGate){
