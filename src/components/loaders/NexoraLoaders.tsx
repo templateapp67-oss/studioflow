@@ -1,5 +1,5 @@
 import "./NexoraLoaders.css";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useDeferredValue, useEffect, useRef, useState } from "react";
 
 export type NexoraLoaderSize = "sm" | "md" | "lg";
 
@@ -123,6 +123,11 @@ export function SmartInfiniteScroll({ children, hasMore, loading, onLoadMore, la
 }
 
 /** Shared, layout-preserving skeleton primitives for real asynchronous content. */
+/** Defer placeholder visibility so very fast requests do not flash a skeleton. */
+export function useSkeletonVisibility(loading: boolean): boolean {
+  return useDeferredValue(loading);
+}
+
 export type SkeletonSize = "sm" | "md" | "lg";
 export type SkeletonGridVariant = "card" | "profile" | "metric";
 
