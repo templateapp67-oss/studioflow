@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { readServerEnvironment } from '../server/nexoraEnv';
 import { assertRequiredEnvironment } from '../server/requiredEnv';
 import { readTextLimited } from '../supabase/functions/_shared/bodyLimit';
 
@@ -30,4 +31,9 @@ test('request bodies stop at the limit', async () => {
   const request = (body: string) => new Request('https://x.invalid', { method: 'POST', body });
   assert.equal(await readTextLimited(request('héllo'), 16), 'héllo');
   assert.equal(await readTextLimited(request('x'.repeat(17)), 16), null);
+});
+
+test('the server accepts the VITE_ URL alias that startup accepts', () => {
+  const url = 'https://zilwgiuiygqqardzutxi.supabase.co';
+  assert.equal(readServerEnvironment({ VITE_SUPABASE_URL: url }, false).supabaseUrl, url);
 });

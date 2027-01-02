@@ -53,7 +53,7 @@ export function readServerEnvironment(
   source: NodeJS.ProcessEnv = process.env,
   strict = true,
 ): ServerEnvironmentReport {
-  const configuredUrl = readValue(source, 'SUPABASE_URL');
+  const configuredUrl = readValue(source, 'SUPABASE_URL') || readValue(source, 'VITE_SUPABASE_URL');
   const supabaseUrl = configuredUrl;
 
   // No production fallback: an unset URL must never silently reach another environment.
