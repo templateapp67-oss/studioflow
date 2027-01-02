@@ -63,6 +63,39 @@ const dryDeps = {
 };
 await previewDryRun(dryEnv, dryDeps);
 assert.equal(dryRuns, 1);
+// The dedicated preview's owner-confirmed host needs no Management API call.
+// The project ref is part of the username, the port is session mode, and
+// the existing environment password is the only database credential used.
+const reviewedRef = 'jocmdjrqdhesvbmrlnko';
+const reviewedEnv = { ...dryEnv, SUPABASE_PREVIEW_PROJECT_REF: reviewedRef };
+const reviewedUri = 'postgresql://postgres.' + reviewedRef + ':' + encodedPassword
+  + '@aws-0-ap-south-1.pooler.supabase.com:5432/postgres';
+const reviewedLogs = [];
+let reviewedRuns = 0;
+const reviewedDeps = {
+  discover: () => assert.fail('reviewed preview does not require Management API discovery'),
+  request: () => assert.fail('reviewed preview cannot call Management API'),
+  run: (file, args) => {
+    ++reviewedRuns;
+    assert.equal(file, 'supabase');
+    assert.deepEqual(args, ['db', 'push', '--dry-run', '--remote=' + reviewedUri]);
+    return { status: 0, stdout: 'Target: ' + reviewedUri, stderr: reviewedEnv.SUPABASE_DB_PASSWORD };
+  },
+  log: line => reviewedLogs.push(line),
+};
+await previewDryRun(reviewedEnv, reviewedDeps);
+assert.equal(reviewedRuns, 1);
+assert.ok(reviewedLogs.some(line => line.includes('owner-confirmed IPv4 session pooler')));
+for (const secret of [reviewedUri, encodedPassword, reviewedEnv.SUPABASE_DB_PASSWORD, reviewedEnv.SUPABASE_ACCESS_TOKEN]) {
+  assert.ok(reviewedLogs.every(line => !line.includes(secret)));
+}
+await assert.rejects(previewDryRun(reviewedEnv, { ...reviewedDeps,
+  run: () => ({ status: 1, stderr: 'database offline' }) }), /evidence is not passed/);
+await assert.rejects(previewDryRun({ ...reviewedEnv, SUPABASE_DB_PASSWORD: '' }, {
+  ...reviewedDeps, run: () => assert.fail('missing password must not reach CLI'),
+}), /non-production preview/);
+console.log('PASS: owner-confirmed pooler is pinned to the exact dedicated Preview; API is not called, failed dry-run blocks.');
+
 assert.ok(logs.some(line => line.includes('dry-run passed')));
 for (const secret of [fixtureUri, encodedPassword, dryEnv.SUPABASE_DB_PASSWORD, dryEnv.SUPABASE_ACCESS_TOKEN]) {
   assert.ok(logs.every(line => !line.includes(secret)), 'credentials must never appear in diagnostics');

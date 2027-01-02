@@ -11,6 +11,14 @@ const protectedRefs = new Set([
   'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx',
 ]);
 
+// Owner-confirmed Connect > Session pooler host for the already-approved
+// dedicated StudioFlow Preview (2027-01-02). Public routing metadata only;
+// never use this host as a fallback for any other project reference.
+const reviewedPreviewPooler = {
+  projectRef: 'jocmdjrqdhesvbmrlnko',
+  host: 'aws-0-ap-south-1.pooler.supabase.com',
+};
+
 export async function previewDryRun(env, {
   discover = discoverSupabaseSessionPoolerUri,
   run = spawnSync,
@@ -30,27 +38,34 @@ export async function previewDryRun(env, {
   let uri;
   let httpStatus;
   let mode = 'IPv4 session pooler';
-  try {
-    uri = await discover({ projectRef, accessToken, password }, async (...args) => {
-      const response = await request(...args);
-      httpStatus = response.status;
-      return response;
-    });
-  } catch (error) {
-    // The Management API can be unavailable to a restricted token. Never
-    // expose its response body or arbitrary exception text. Only retry the
-    // original project-ref dry-run for an unavailable discovery endpoint;
-    // malformed/ambiguous pooler data is an unsafe target and fails closed.
-    const unavailable = error?.message === 'Supabase pooler discovery request failed' ||
-      error?.message === 'Supabase pooler discovery returned an unsuccessful response';
-    if (!unavailable) {
-      log('Pooler discovery rejected the response or configuration (no connection attempted).');
-      throw new Error('Hosted preview pooler discovery could not validate the response');
+  if (projectRef === reviewedPreviewPooler.projectRef) {
+    uri = 'postgresql://postgres.' + projectRef + ':' + encodeURIComponent(password)
+      + '@' + reviewedPreviewPooler.host + ':5432/postgres';
+    mode = 'owner-confirmed IPv4 session pooler';
+    log('Using the owner-confirmed session pooler for the dedicated preview project.');
+  } else {
+    try {
+      uri = await discover({ projectRef, accessToken, password }, async (...args) => {
+        const response = await request(...args);
+        httpStatus = response.status;
+        return response;
+      });
+    } catch (error) {
+      // The Management API can be unavailable to a restricted token. Never
+      // expose its response body or arbitrary exception text. Only retry the
+      // original project-ref dry-run for an unavailable discovery endpoint;
+      // malformed/ambiguous pooler data is an unsafe target and fails closed.
+      const unavailable = error?.message === 'Supabase pooler discovery request failed' ||
+        error?.message === 'Supabase pooler discovery returned an unsuccessful response';
+      if (!unavailable) {
+        log('Pooler discovery rejected the response or configuration (no connection attempted).');
+        throw new Error('Hosted preview pooler discovery could not validate the response');
+      }
+      const status = Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
+        ? 'HTTP ' + httpStatus : 'network unavailable';
+      log('Pooler discovery unavailable (' + status + '); trying the original project-ref dry-run.');
+      mode = 'direct project-ref connection';
     }
-    const status = Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
-      ? 'HTTP ' + httpStatus : 'network unavailable';
-    log('Pooler discovery unavailable (' + status + '); trying the original project-ref dry-run.');
-    mode = 'direct project-ref connection';
   }
   if (uri) {
     const target = validateSupabaseDatabaseTarget(uri, projectRef);
