@@ -421,6 +421,49 @@ const CSS = String.raw`
 @media (max-width: 420px) {
 .hd-laneway .logo-word { font-size: 20px; }
 }
+/* Origin-aware Platform mega menu: its transform origin is measured from the trigger. */
+.hd-laneway .nav{overflow:visible}
+.hd-laneway .rail-item{display:flex;align-items:center}
+.hd-laneway .rail-menu-trigger{
+  position:relative;z-index:1;height:60px;padding:0 14px;display:inline-flex;align-items:center;gap:7px;
+  color:rgba(255,255,255,.74);font:500 14.5px/1 var(--sans);white-space:nowrap;transition:color .25s;
+}
+.hd-laneway .rail-menu-trigger:hover,.hd-laneway .rail-menu-trigger[aria-expanded="true"]{color:#fff}
+.hd-laneway .rail-menu-trigger:focus-visible{outline:3px solid var(--amber);outline-offset:-4px;border-radius:8px}
+.hd-laneway .rail-menu-trigger svg{width:11px;height:11px;transition:transform .22s var(--ease)}
+.hd-laneway .rail-menu-trigger[aria-expanded="true"] svg{transform:rotate(180deg)}
+.hd-laneway .origin-menu{
+  position:absolute;top:calc(100% + 10px);left:0;z-index:60;width:100%;max-height:min(70vh,620px);overflow:auto;
+  padding:22px;border:1px solid rgba(255,255,255,.16);border-radius:18px;
+  background:linear-gradient(145deg,rgba(28,30,60,.985),rgba(16,18,39,.985));
+  box-shadow:0 28px 70px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08);
+  opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-8px) scale(.97);
+  transform-origin:var(--menu-origin-x,50%) var(--menu-origin-y,0px);
+  transition:opacity .18s ease,transform .24s var(--ease),visibility .18s;
+}
+.hd-laneway .origin-menu.is-open{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0) scale(1)}
+.hd-laneway .origin-menu-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(250px,.75fr);gap:26px}
+.hd-laneway .origin-menu-main{min-width:0;padding:8px 6px}
+.hd-laneway .origin-menu-kicker,.hd-laneway .origin-menu-feature-kicker{display:block;color:var(--amber);font:600 10px/1.4 var(--mono);letter-spacing:.12em}
+.hd-laneway .origin-menu-main h2{margin-top:9px;color:#fff;font:700 clamp(22px,2.5vw,30px)/1.12 var(--display);letter-spacing:-.035em}
+.hd-laneway .origin-menu-main>p{margin-top:9px;max-width:560px;color:rgba(255,255,255,.65);font:400 13px/1.6 var(--sans)}
+.hd-laneway .origin-menu-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:18px}
+.hd-laneway .origin-menu-link{display:grid;grid-template-columns:34px minmax(0,1fr) 14px;align-items:center;gap:10px;min-height:66px;padding:10px;border:1px solid rgba(255,255,255,.1);border-radius:11px;background:rgba(255,255,255,.035);transition:background .18s,border-color .18s,transform .18s}
+.hd-laneway .origin-menu-link:hover{border-color:rgba(255,181,71,.42);background:rgba(255,255,255,.09);transform:translateY(-1px)}
+.hd-laneway .origin-menu-link:focus-visible,.hd-laneway .origin-menu-cta:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.hd-laneway .origin-menu-icon{display:grid;width:32px;height:32px;place-items:center;border-radius:9px;background:rgba(255,181,71,.13);color:var(--amber);font:600 10px var(--mono)}
+.hd-laneway .origin-menu-link strong{display:block;color:#fff;font:600 13px/1.3 var(--sans)}
+.hd-laneway .origin-menu-link small{display:block;margin-top:3px;color:rgba(255,255,255,.58);font:400 11px/1.35 var(--sans)}
+.hd-laneway .origin-menu-arrow{color:var(--amber);font-size:15px}
+.hd-laneway .origin-menu-feature{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:250px;padding:24px;border:1px solid rgba(255,181,71,.28);border-radius:14px;background:radial-gradient(circle at 100% 0,rgba(255,181,71,.18),transparent 50%),linear-gradient(145deg,#2c2d55,#1b1d3c)}
+.hd-laneway .origin-menu-feature h3{margin-top:12px;color:#fff;font:700 23px/1.12 var(--display);letter-spacing:-.03em}
+.hd-laneway .origin-menu-feature p{margin-top:10px;color:rgba(255,255,255,.66);font:400 12px/1.6 var(--sans)}
+.hd-laneway .origin-menu-cta{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;min-height:42px;margin-top:20px;padding:0 14px;border-radius:9px;background:linear-gradient(180deg,#ffc566,#ffaa38);color:#181a35;font:700 12px/1 var(--sans)}
+.hd-laneway .origin-menu-cta:hover{filter:brightness(1.06)}
+.hd-laneway .origin-menu[aria-hidden="true"]{visibility:hidden;pointer-events:none}
+@media(max-width:1080px){.hd-laneway .origin-menu{display:none!important}}
+@media(max-width:760px){.hd-laneway .origin-menu-links{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.hd-laneway .origin-menu,.hd-laneway .origin-menu-link,.hd-laneway .rail-menu-trigger svg{transition:none!important}.hd-laneway .origin-menu-link:hover{transform:none}}
 `
 
 /* static markup — the effect below brings it to life */
@@ -446,12 +489,51 @@ const MARKUP = String.raw`
       </div>
       <nav class="rail" id="rail" aria-label="Primary navigation">
         <span class="rail-chip" id="railChip"></span>
-        <a href="/salon-os#platform">Platform</a>
+        <button type="button" class="rail-menu-trigger" id="platformMenuTrigger" aria-expanded="false" aria-controls="platformMegaMenu" aria-label="Open Platform menu">
+          <span>Platform</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <a href="/#nexora-template-library">Templates</a>
         <a href="/salon-os#platform">Booking &amp; POS</a>
         <a href="/pricing">Pricing</a>
         <a href="/customer-app">Customer App</a>
       </nav>
+      <div class="origin-menu" id="platformMegaMenu" aria-label="Platform navigation" aria-hidden="true" inert>
+        <div class="origin-menu-grid">
+          <div class="origin-menu-main">
+            <span class="origin-menu-kicker">NEXORA PLATFORM</span>
+            <h2>Everything your salon needs to grow.</h2>
+            <p>Run daily operations and build your salon’s digital presence from one connected workspace.</p>
+            <div class="origin-menu-links">
+              <a class="origin-menu-link" href="/salon-os#platform">
+                <span class="origin-menu-icon" aria-hidden="true">01</span>
+                <span><strong>SalonOS Platform</strong><small>Explore the all-in-one salon workspace.</small></span>
+                <span class="origin-menu-arrow" aria-hidden="true">↗</span>
+              </a>
+              <a class="origin-menu-link" href="/salon-os#platform">
+                <span class="origin-menu-icon" aria-hidden="true">02</span>
+                <span><strong>Booking &amp; POS</strong><small>Explore appointment and point-of-sale tools.</small></span>
+                <span class="origin-menu-arrow" aria-hidden="true">↗</span>
+              </a>
+              <a class="origin-menu-link" href="/customer-app">
+                <span class="origin-menu-icon" aria-hidden="true">03</span>
+                <span><strong>Customer App</strong><small>Discover salon search and appointment booking.</small></span>
+                <span class="origin-menu-arrow" aria-hidden="true">↗</span>
+              </a>
+              <a class="origin-menu-link" href="/#nexora-template-library">
+                <span class="origin-menu-icon" aria-hidden="true">04</span>
+                <span><strong>16 Website Templates</strong><small>Preview salon website designs before signup.</small></span>
+                <span class="origin-menu-arrow" aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+          <aside class="origin-menu-feature">
+            <span class="origin-menu-feature-kicker">BUILT FOR SALONS IN INDIA</span>
+            <h3>Your salon deserves a better digital experience.</h3>
+            <p>Choose a design, explore the platform and create your salon website.</p>
+            <a href="/login?auth=signup" class="origin-menu-cta">Create My Salon Website <span aria-hidden="true">→</span></a>
+          </aside>
+        </div>
+      </div>
       <div class="actions">
         <a class="header-whatsapp" href="https://wa.me/917852877721?text=Hi%2C%20I%20found%20your%20website%20and%20I%27d%20like%20more%20information%20about%20NEXORA%20Salon%20OS." target="_blank" rel="noopener noreferrer" data-nexora-whatsapp-cta="desktop-header" aria-label="Chat with NEXORA on WhatsApp" title="WhatsApp Support">WhatsApp</a>
         <a class="signin" href="/login">Login</a>
@@ -815,6 +897,70 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
   const nav = $('#nav');
   const burger = $<HTMLButtonElement>('.burger');
   const mobileMenu = $('#mobileMenu');
+  const originTrigger = $<HTMLButtonElement>('#platformMenuTrigger');
+  const originPanel = $('#platformMegaMenu');
+  let originCloseTimer: ReturnType<typeof setTimeout> | null = null;
+  const cancelOriginClose = () => {
+    if (originCloseTimer) clearTimeout(originCloseTimer);
+    originCloseTimer = null;
+  };
+  const closeOriginMenu = () => {
+    cancelOriginClose();
+    originPanel.classList.remove('is-open');
+    originPanel.setAttribute('aria-hidden', 'true');
+    (originPanel as HTMLElement & { inert: boolean }).inert = true;
+    originTrigger.setAttribute('aria-expanded', 'false');
+    originTrigger.setAttribute('aria-label', 'Open Platform menu');
+  };
+  const openOriginMenu = (source: HTMLElement = originTrigger) => {
+    if (window.innerWidth <= 1080) return;
+    cancelOriginClose();
+    const navRect = nav.getBoundingClientRect();
+    const triggerRect = source.getBoundingClientRect();
+    const originX = Math.max(20, Math.min(navRect.width - 20, triggerRect.left + triggerRect.width / 2 - navRect.left));
+    const originY = Math.max(0, triggerRect.bottom - navRect.top);
+    originPanel.style.setProperty('--menu-origin-x', originX + 'px');
+    originPanel.style.setProperty('--menu-origin-y', originY + 'px');
+    originPanel.hidden = false;
+    (originPanel as HTMLElement & { inert: boolean }).inert = false;
+    originPanel.setAttribute('aria-hidden', 'false');
+    originPanel.classList.add('is-open');
+    originTrigger.setAttribute('aria-expanded', 'true');
+    originTrigger.setAttribute('aria-label', 'Close Platform menu');
+  };
+  const scheduleOriginClose = () => {
+    cancelOriginClose();
+    originCloseTimer = setTimeout(() => {
+      if (!nav.contains(document.activeElement)) closeOriginMenu();
+    }, 140);
+  };
+  const onOriginTriggerClick = () => {
+    if (originTrigger.getAttribute('aria-expanded') === 'true') closeOriginMenu();
+    else openOriginMenu(originTrigger);
+  };
+  const onOriginTriggerKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      openOriginMenu(originTrigger);
+      requestAnimationFrame(() => originPanel.querySelector<HTMLAnchorElement>('a[href]')?.focus());
+    }
+  };
+  const onOriginPanelClick = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('a[href]')) closeOriginMenu();
+  };
+  const onOriginFocusOut = (event: FocusEvent) => {
+    if (event.relatedTarget instanceof Node && nav.contains(event.relatedTarget)) return;
+    scheduleOriginClose();
+  };
+  originTrigger.addEventListener('click', onOriginTriggerClick);
+  originTrigger.addEventListener('pointerenter', () => openOriginMenu(originTrigger));
+  originTrigger.addEventListener('focus', () => openOriginMenu(originTrigger));
+  originTrigger.addEventListener('keydown', onOriginTriggerKeyDown);
+  originPanel.addEventListener('pointerenter', cancelOriginClose);
+  originPanel.addEventListener('pointerleave', scheduleOriginClose);
+  originPanel.addEventListener('click', onOriginPanelClick);
+  nav.addEventListener('pointerleave', scheduleOriginClose);
+  nav.addEventListener('focusout', onOriginFocusOut);
   // Use the live viewport width for the same inclusive breakpoint as the CSS.
   // This avoids a stale MediaQueryList snapshot when the page is resized/reloaded
   // between responsive browser checks.
@@ -864,13 +1010,21 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
     if (event.target instanceof Node && !nav.contains(event.target)) setMenuOpen(false);
   };
   const onMobileMenuKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || mobileMenu.hidden) return;
+    if (event.key !== 'Escape') return;
+    if (originTrigger.getAttribute('aria-expanded') === 'true') {
+      event.preventDefault();
+      closeOriginMenu();
+      originTrigger.focus({ preventScroll: true });
+      return;
+    }
+    if (mobileMenu.hidden) return;
     event.preventDefault();
     setMenuOpen(false);
     burger.focus({ preventScroll: true });
   };
   const onNavViewportChange = () => {
     if (!isMobileNavigationViewport()) setMenuOpen(false);
+    else closeOriginMenu();
   };
   burger.addEventListener('click', onBurgerClick);
   mobileMenu.addEventListener('click', onMobileMenuClick);
@@ -879,6 +1033,14 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
   window.addEventListener('resize', onNavViewportChange);
   window.addEventListener('hashchange', onMenuHashChange);
   cleanups.push(() => {
+    closeOriginMenu();
+    originTrigger.removeEventListener('click', onOriginTriggerClick);
+    originTrigger.removeEventListener('keydown', onOriginTriggerKeyDown);
+    originPanel.removeEventListener('pointerenter', cancelOriginClose);
+    originPanel.removeEventListener('pointerleave', scheduleOriginClose);
+    originPanel.removeEventListener('click', onOriginPanelClick);
+    nav.removeEventListener('pointerleave', scheduleOriginClose);
+    nav.removeEventListener('focusout', onOriginFocusOut);
     burger.removeEventListener('click', onBurgerClick);
     mobileMenu.removeEventListener('click', onMobileMenuClick);
     document.removeEventListener('pointerdown', onOutsideMenuPointerDown, true);
