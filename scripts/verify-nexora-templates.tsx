@@ -130,12 +130,16 @@ assert.match(librarySource, /data-category-glide/,
   'the template category row renders one shared glide indicator');
 assert.match(librarySource, /useLayoutEffect/,
   'the indicator is measured after the selected pill is committed');
-assert.match(librarySource, /ArrowLeft[\\s\\S]*ArrowRight[\\s\\S]*Home[\\s\\S]*End/,
-  'category controls support arrow, Home and End keyboard navigation');
+assert.ok(
+  ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].every((key) => librarySource.includes(`event.key === '${key}'`)),
+  'category controls support arrow, Home and End keyboard navigation',
+);
 assert.match(homepageStyles, /transform 240ms cubic-bezier/,
   'the glide uses a smooth 240ms transform transition');
-assert.match(homepageStyles, /prefers-reduced-motion: reduce[\\s\\S]*nx-home-filter-glide/,
-  'reduced-motion users do not receive the glide animation');
+assert.ok(
+  homepageStyles.includes('.nx-home-filter-glide {\n    transition: none;'),
+  'reduced-motion users do not receive the glide animation',
+);
 
 const filters = nexoraCategoryFilters(Object.values(CATEGORY_TEMPLATES));
 assert.equal(filters.length, 16, 'All Templates + 15 categories');
