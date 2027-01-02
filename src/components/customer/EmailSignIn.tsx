@@ -141,7 +141,8 @@ export function CustomerEmailSignIn({
   }
 
   async function verify() {
-    if (busy || code.length !== 6 || !recipient) return;
+    const expectedCodeLength = recipientKind === 'email' ? 8 : 6;
+    if (busy || code.length !== expectedCodeLength || !recipient) return;
     setBusy(true);
     setError('');
     let signedIn = false;
@@ -294,12 +295,13 @@ export function CustomerEmailSignIn({
     </div>}
   </div>;
   const recipientLabel = recipientKind === 'phone' ? 'phone' : 'email';
+  const verificationCodeLength = recipientKind === 'email' ? 8 : 6;
 
   return <div className="cr-email-signin">
     <Mail size={24} aria-hidden="true"/>
     <h3>{recipient ? 'Enter your verification code' : 'Sign in to your customer account'}</h3>
     <p>{recipient
-      ? <>Check <strong>{recipient}</strong> for your 6-digit {recipientLabel} code.</>
+      ? <>Check <strong>{recipient}</strong> for your {verificationCodeLength}-digit {recipientLabel} code.</>
       : 'Use the email or verified phone number already linked to your Nexora account.'}</p>
     <form onSubmit={event => {
       event.preventDefault();
@@ -307,10 +309,10 @@ export function CustomerEmailSignIn({
       else void send(identifier);
     }}>
       {recipient
-        ? <label>6-digit code<input ref={input} value={code} disabled={busy} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required /></label>
+        ? <label>{verificationCodeLength}-digit code<input ref={input} value={code} disabled={busy} maxLength={verificationCodeLength} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, verificationCodeLength))} inputMode="numeric" autoComplete="one-time-code" required /></label>
         : <label>Email or phone number<input type="text" value={identifier} disabled={busy} onChange={event => setIdentifier(event.target.value)} autoComplete="username" placeholder="you@gmail.com or +91 98765 43210" maxLength={254} required /></label>}
       {error && <p role="alert" className="cr-email-error">{error}</p>}
-      <button className="cr-primary cr-wide" disabled={busy || (recipient ? code.length !== 6 : !identifier.trim())}>
+      <button className="cr-primary cr-wide" disabled={busy || (recipient ? code.length !== verificationCodeLength : !identifier.trim())}>
         {busy ? 'Please wait…' : recipient ? 'Verify and continue' : 'Send sign-in code'}
       </button>
     </form>

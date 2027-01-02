@@ -49,6 +49,8 @@ await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==
 await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='date').props.onChange({target:{value:'1995-04-20'}}));await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='tel').props.onChange({target:{value:'9876543210'}}));await act(async()=>{await tree.root.findByType('form').props.onSubmit({preventDefault(){}})});assert.deepEqual(authOrder,['signout','signup']);assert.equal(signedUp.options.data.customer_referral_code,'MYOWNCODE');assert.equal(signedUp.options.emailRedirectTo,'https://salon.test/customer-app?tab=rewards','Email confirmation returns to rewards, without reopening signup');const otp = () => tree.root.findByProps({'data-testid':'auth-email-otp'});
 const authButton = (label: string) => tree.root.findAllByType('button').find((button: any) => button.props.children === label);
 assert.equal(otp().props.autoComplete, 'one-time-code');
+assert.equal(otp().props.maxLength, 8);
+assert.equal(otp().props.pattern, '[0-9]{8}');
 assert.equal(otp().props.autoFocus, true);
 assert.equal(authButton('Resend in 60s').props.disabled, true);
 const originalNow = Date.now;
@@ -62,8 +64,8 @@ try {
   await act(async () => resendButton.props.onClick());
   assert.deepEqual(resendRequest, { type: 'signup', email: 'invitee@example.test', options: { emailRedirectTo: 'https://salon.test/customer-app?tab=rewards' } });
   assert.equal(authButton('Resend in 60s').props.disabled, true);
-  await act(async () => otp().props.onPaste({ preventDefault() {}, clipboardData: { getData: () => '012 345' } }));
-  assert.equal(otp().props.value, '012345', 'Pasting preserves a leading zero');
+  await act(async () => otp().props.onPaste({ preventDefault() {}, clipboardData: { getData: () => '01 234 567' } }));
+  assert.equal(otp().props.value, '01234567', 'Pasting preserves a leading zero in an eight-digit code');
   (supabase.auth as any).verifyOtp = async () => ({ data: { session: null }, error: { code: 'otp_expired' } });
   await act(async () => tree.root.findByType('form').props.onSubmit({ preventDefault() {} }));
   assert.match(tree.root.findByProps({'data-testid':'auth-message'}).props.children, /incorrect or expired/);
