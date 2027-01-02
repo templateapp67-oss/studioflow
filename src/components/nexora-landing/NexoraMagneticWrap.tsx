@@ -32,11 +32,6 @@ export function NexoraMagneticWrap({
 
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const finePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)');
-    const hasTouchInput = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
-    if (reducedMotion?.matches || !finePointer?.matches || hasTouchInput || typeof window.PointerEvent === 'undefined') {
-      return undefined;
-    }
-
     const distance = Math.min(10, Math.max(0, maxOffset));
     const radius = Math.min(40, Math.max(0, activationRadius));
     let currentX = 0;
@@ -65,7 +60,9 @@ export function NexoraMagneticWrap({
     const reset = () => schedule(0, 0, false);
 
     const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse' || event.buttons !== 0 || scrolling || reducedMotion?.matches) {
+      const hasTouchInput = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+      if (event.pointerType !== 'mouse' || event.buttons !== 0 || scrolling || reducedMotion?.matches
+        || !finePointer?.matches || hasTouchInput) {
         reset();
         return;
       }
@@ -113,6 +110,7 @@ export function NexoraMagneticWrap({
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('resize', onResize);
     reducedMotion?.addEventListener?.('change', onMotionPreferenceChange);
+    finePointer?.addEventListener?.('change', onMotionPreferenceChange);
 
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
@@ -120,6 +118,7 @@ export function NexoraMagneticWrap({
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
       reducedMotion?.removeEventListener?.('change', onMotionPreferenceChange);
+      finePointer?.removeEventListener?.('change', onMotionPreferenceChange);
       if (frame) window.cancelAnimationFrame(frame);
       if (scrollTimer !== null) window.clearTimeout(scrollTimer);
       root.style.removeProperty('--nx-magnetic-x');

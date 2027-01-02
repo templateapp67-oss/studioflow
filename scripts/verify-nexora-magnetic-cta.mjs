@@ -17,6 +17,7 @@ assert.ok(wrapper.includes('event.buttons !== 0'), 'dragging/click-held pointer 
 assert.ok(wrapper.includes('navigator.maxTouchPoints > 0'), 'touch-capable devices disable magnetic movement');
 assert.ok(wrapper.includes('(hover: hover) and (pointer: fine)'), 'the effect requires a fine hover pointer');
 assert.ok(wrapper.includes('(prefers-reduced-motion: reduce)'), 'reduced-motion is checked before enabling the effect');
+assert.ok(wrapper.includes("finePointer?.addEventListener?.('change', onMotionPreferenceChange)"), 'live pointer capability changes are observed after mount');
 assert.ok(wrapper.includes('Math.min(10, Math.max(0, maxOffset))'), 'maximum offset is capped at 10px');
 assert.ok(wrapper.includes('Math.min(40, Math.max(0, activationRadius))'), 'activation hotspot is bounded');
 assert.ok(wrapper.includes('requestAnimationFrame(applyPending)'), 'pointer updates are coalesced into one animation frame');
