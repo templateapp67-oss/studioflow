@@ -64,7 +64,7 @@
     "qa:webhooks": "node scripts/verify-provider-webhook-concurrency.mjs",
     "test:booking-diagnostics": "node scripts/verify-booking-diagnostics.mjs && node scripts/verify-booking-email-parity.mjs && node --import tsx --test tests/bookingKnownPrice.test.ts",
     "test:link-reveal": "node --import tsx --test tests/linkReveal.test.tsx",
-    "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
+    "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx tests/holdToConfirm.test.tsx",
     "test:nexora-pricing": "node --import tsx scripts/verify-nexora-pricing-landing.tsx && node --import tsx scripts/verify-nexora-pricing-compact.tsx && node --import tsx scripts/verify-nexora-pricing-compact.tsx interaction",
     "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs",
     "test:dograh": "node scripts/verify-dograh-agent-config.mjs && node scripts/verify-dograh-widget-loader.mjs && node scripts/verify-security-policy.mjs",

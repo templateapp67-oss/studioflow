@@ -1,4 +1,5 @@
 import { FoldSend, useFoldSend } from '../FoldSend';
+import { HoldToConfirmDialog } from '../HoldToConfirmDialog';
 import { LinkReveal } from '../LinkReveal';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SalonProfile, Stylist } from '../../types';
@@ -73,6 +74,8 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
   const [accounts, setAccounts] = useState<StaffAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState('');
+  const [confirmingInvite, setConfirmingInvite] = useState<StaffInviteRecord | null>(null);
+  const [confirmingAccount, setConfirmingAccount] = useState<StaffAccount | null>(null);
   const emailSend = useFoldSend();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -343,8 +346,11 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
       await revokeStaffInvite(invite.inviteId);
       await reload();
       flash('Invite revoked and any login for this person deactivated.');
+      return 'The invite was revoked and any linked staff login was deactivated. Existing salon bookings, customer records and financial history were not deleted.';
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not revoke the invite.');
+      const message = caught instanceof Error ? caught.message : 'Could not revoke the invite. Please retry.';
+      setError(message);
+      throw new Error(message);
     } finally {
       setBusyKey('');
     }
@@ -357,8 +363,11 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
       await deactivateStaffMember(account.memberId);
       await reload();
       flash('Staff login deactivated. The person can no longer open the workspace.');
+      return 'The staff login was deactivated. The person can no longer open this salon workspace. Their team profile, bookings, customer records and financial history were not deleted.';
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not deactivate the login.');
+      const message = caught instanceof Error ? caught.message : 'Could not deactivate the login. Please retry.';
+      setError(message);
+      throw new Error(message);
     } finally {
       setBusyKey('');
     }
@@ -567,7 +576,7 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
                   {invite && status !== 'revoked' ? (
                     <button
                       type="button"
-                      onClick={() => void handleRevoke(invite)}
+                      onClick={() => setConfirmingInvite(invite)}
                       disabled={busyKey === 'revoke-' + stylist.id}
                       className="rounded-lg border border-rose-200 px-3 py-1.5 text-[11px] font-bold text-rose-700 disabled:opacity-60"
                     >
@@ -586,7 +595,7 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
                   {account?.isActive ? (
                     <button
                       type="button"
-                      onClick={() => void handleDeactivate(account)}
+                      onClick={() => setConfirmingAccount(account)}
                       disabled={busyKey === 'deactivate-' + stylist.id}
                       className="rounded-lg border border-rose-200 px-3 py-1.5 text-[11px] font-bold text-rose-700 disabled:opacity-60"
                     >
@@ -660,6 +669,26 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
         A staff login can only see the modules its role allows ({STAFF_ACCESS_ROLES.map((option) => ROLE_SHORT_LABELS[option]).join(' · ')}).
         The role is enforced again by the database on every request, so changing it here takes effect immediately.
       </p>
+      {confirmingInvite && (
+        <HoldToConfirmDialog
+          title="Revoke this staff invite and access?"
+          description={<>This will revoke the selected invitation and deactivate any matching staff login through the existing owner-authorized database function. The person will lose access to this salon workspace. Their team profile and historical bookings, customer information and financial records remain in place.</>}
+          actionLabel="revoke this staff invite and linked access"
+          successMessage="The invite and linked access were revoked."
+          onConfirm={() => handleRevoke(confirmingInvite)}
+          onCancel={() => setConfirmingInvite(null)}
+        />
+      )}
+      {confirmingAccount && (
+        <HoldToConfirmDialog
+          title="Deactivate this staff login?"
+          description={<>This removes the selected login’s access to this salon workspace using the existing owner-authorized database function. It does not delete the stylist profile or alter bookings, customers, payments or financial history.</>}
+          actionLabel="deactivate this staff login"
+          successMessage="The staff login was deactivated."
+          onConfirm={() => handleDeactivate(confirmingAccount)}
+          onCancel={() => setConfirmingAccount(null)}
+        />
+      )}
     </section>
   );
 }

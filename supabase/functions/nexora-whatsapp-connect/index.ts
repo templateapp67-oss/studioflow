@@ -536,10 +536,16 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'disconnect') {
-      const { error } = await admin.from('salon_whatsapp_connections')
+      // Compare-and-update prevents duplicate/stale confirmation requests from
+      // reporting success after the connection was already disconnected.
+      const { data: disconnected, error } = await admin.from('salon_whatsapp_connections')
         .update({ connection_status: 'disconnected', disconnected_at: new Date().toISOString(), webhook_subscribed: false, access_token_ciphertext: '', access_token_iv: '' })
-        .eq('owner_id', ownerId);
+        .eq('owner_id', ownerId)
+        .eq('connection_status', 'connected')
+        .select('owner_id')
+        .maybeSingle();
       if (error) return respond({ error: 'Could not disconnect this WhatsApp number.' }, 503);
+      if (!disconnected) return respond({ error: 'This WhatsApp number is no longer connected. Refresh the dashboard and try again.' }, 409);
       return respond({ ok: true, disconnected: true });
     }
 

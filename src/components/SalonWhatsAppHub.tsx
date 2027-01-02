@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { HoldToConfirmDialog } from "./HoldToConfirmDialog";
 import { supabase } from "../lib/supabase";
 import type { ClientRecord } from "../types";
 import "./salon-hub.css";
@@ -94,6 +95,7 @@ export function SalonWhatsAppHub({
     [info, say] = useState(""),
     [busy, lock] = useState(false),
     [ready, mark] = useState(false);
+  const [confirmingAgentId, setConfirmingAgentId] = useState("");
   const flags = data.settings?.[0]?.flags || {},
     rules = data.settings?.[0]?.rules || {},
     provider = data.settings?.[0]?.provider || "cloud";
@@ -181,6 +183,31 @@ export function SalonWhatsAppHub({
       say(done);
     } catch (e) {
       say(e instanceof Error ? e.message : "Please try again");
+    } finally {
+      lock(false);
+    }
+  }
+
+  async function revokeAgentAccess(agentId: string) {
+    if (busy) throw new Error("Another WhatsApp Hub action is still running. Please retry.");
+    lock(true);
+    say("Revoking team inbox access…");
+    try {
+      const { data: removed, error } = await supabase
+        .from("wa_agents")
+        .delete()
+        .match({ owner_id: owner, agent_id: agentId })
+        .select("agent_id")
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!removed?.agent_id) throw new Error("This inbox permission is already removed or is no longer assigned. Refresh the access list and retry.");
+      await load();
+      say("Inbox access revoked.");
+      return "The staff member’s WhatsApp Hub inbox access was revoked. Their salon login and all booking, customer and financial records remain unchanged.";
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "Could not revoke inbox access. Please retry.";
+      say(message);
+      throw new Error(message);
     } finally {
       lock(false);
     }
@@ -653,15 +680,8 @@ export function SalonWhatsAppHub({
                       {a.agent_id}{" "}
                       <button
                         type="button"
-                        onClick={() =>
-                          run(
-                            async () =>
-                              await supabase.from("wa_agents").delete().match({
-                                owner_id: owner,
-                                agent_id: a.agent_id,
-                              }),
-                          )
-                        }
+                        onClick={() => setConfirmingAgentId(String(a.agent_id))}
+                        disabled={busy}
                       >
                         Revoke
                       </button>
@@ -913,6 +933,16 @@ export function SalonWhatsAppHub({
           </>
         )}
       </div>
+      {confirmingAgentId && (
+        <HoldToConfirmDialog
+          title="Revoke WhatsApp Hub inbox access?"
+          description={<>The selected team member will no longer have access to this salon’s WhatsApp Hub inbox. The owner-scoped database policy remains the authority for this change. This does not delete the staff login, salon profile, conversations, messages, bookings or payment records.</>}
+          actionLabel="revoke this team inbox access"
+          successMessage="WhatsApp Hub inbox access was revoked."
+          onConfirm={() => revokeAgentAccess(confirmingAgentId)}
+          onCancel={() => setConfirmingAgentId("")}
+        />
+      )}
     </section>
   );
 }
