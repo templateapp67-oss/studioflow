@@ -14,9 +14,46 @@
       ],
       "destination": "https://nexorasalon.online/$1",
       "permanent": true
+    },
+    {
+      "source": "/jobs",
+      "has": [
+        {
+          "type": "host",
+          "value": "nexorasalon.online"
+        }
+      ],
+      "destination": "/salon-job-portal",
+      "permanent": true
+    },
+    {
+      "source": "/b2b",
+      "has": [
+        {
+          "type": "host",
+          "value": "nexorasalon.online"
+        }
+      ],
+      "destination": "/b2b-beauty-marketplace",
+      "permanent": true
+    },
+    {
+      "source": "/templates",
+      "has": [
+        {
+          "type": "host",
+          "value": "nexorasalon.online"
+        }
+      ],
+      "destination": "/salon-onboarding#templates",
+      "permanent": true
     }
   ],
   "rewrites": [
+    {
+      "source": "/reviews",
+      "destination": "/reviews/index.html"
+    },
     {
       "source": "/api/send-booking-email",
       "destination": "/api/email/send"

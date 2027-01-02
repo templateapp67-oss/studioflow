@@ -597,7 +597,7 @@ const markup = (authenticated: boolean) => String.raw`
           <a class="sbtn sbtn-ink p-btn" href="/salon-os#platform"><span>Explore billing &amp; POS</span><i class="chev"></i></a>
         </div>
         <div class="win">
-          <div class="win-bar"><span class="crumb">Nexora <s>/</s> SalonOS <s>/</s> <b>billing demo</b></span><span class="env"><span class="dot"></span>sample ledger</span></div>
+          <div class="win-bar"><span class="crumb">Nexora <s>/</s> SalonOS <s>/</s> <b>billing demo</b></span><span class="env"><span class="dot"></span>sample ledger · sample status</span></div>
           <div class="win-body feature-preview">
             <p class="preview-caption">ILLUSTRATIVE OVERVIEW · NO LIVE PAYMENTS</p>
             <h3>Manage payments and billing</h3>

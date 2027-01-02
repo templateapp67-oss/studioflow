@@ -15,6 +15,7 @@ const APP_QUERY_KEYS = [
  * also be valid salon slugs, so only reserve them on known platform hosts.
  */
 const PUBLIC_MARKETING_ROUTES = new Set([
+  '/reviews',
   '/about',
   '/why-nexora',
   '/salon-os',

@@ -1,3 +1,4 @@
+import { PlanPriceTable } from './CommercialFacts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -451,6 +452,7 @@ function PricingLandingDocument({
           </p>
         ) : null}
         <ComparisonSection id="comparison" interval={interval} />
+        <section className="sl-section" aria-label="Monthly and yearly price comparison"><div className="sl-container"><PlanPriceTable /></div></section>
         <QrCommissionSection />
         <EntryPricingSection />
         <FaqSection id="faq" />

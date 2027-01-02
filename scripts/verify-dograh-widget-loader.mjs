@@ -246,7 +246,7 @@ const uiSource = readFileSync('public/nexora-voice-ui.js', 'utf8');
 const uiCss = readFileSync('src/styles/nexora-voice-ui.css', 'utf8');
 function executeUi({tenant=false, eligible=true, homepage=false, native=false, href='https://nexorasalon.online/'}={}) {
  const elements=new Map(), observers=new Map(), timers=[];
- const make=(id, text='')=>{const e={id,textContent:text,attributes:{},hidden:false,removed:false,setAttribute(n,v){this.attributes[n]=v},getAttribute(n){return this.attributes[n]},remove(){this.removed=true}};elements.set(id,e);return e};
+ const make=(id, text='')=>{const e={id,textContent:text,attributes:{},hidden:false,removed:false,setAttribute(n,v){this.attributes[n]=v},getAttribute(n){return this.attributes[n]},addEventListener(){},remove(){this.removed=true}};elements.set(id,e);return e};
  const button=make('nexora-plan-assistant-button','प्लान जानें'), disclosure=make('nexora-dograh-disclosure');
  disclosure.firstElementChild={textContent:'Existing booking help'};
  const error=make('nexora-dograh-error');
@@ -258,7 +258,7 @@ function executeUi({tenant=false, eligible=true, homepage=false, native=false, h
  if(homepage){make('public-home-title');make('public-main-content');}
  if(tenant)make('nexora-published-site-data',JSON.stringify({slug:'salon'}));
  let scope=null;
- const window={location:new URL(href),DograhWidget:{setContext(x){scope=x}},setTimeout(cb){timers.push(cb)}};
+ const window={location:new URL(href),DograhWidget:{setContext(x){scope=x}},setTimeout(cb){timers.push(cb)},clearTimeout(){}};
  const document={documentElement:root,querySelector(){return tenant?{}:null},getElementById:id=>elements.get(id)||null,createElement:()=>make('new'),body:{appendChild(e){elements.set(e.id,e)}}};
  class MutationObserver{constructor(cb){this.cb=cb}observe(el){observers.set(el,this.cb)}}
  vm.runInNewContext(uiSource,{window,document,MutationObserver,URLSearchParams,JSON,encodeURIComponent});
@@ -296,7 +296,9 @@ assert.equal(executeUi({eligible:false}).status,undefined,'private/preview surfa
  assert.equal(a.fallback.attributes.href,undefined,'never open another page');
  assert.equal(a.fallback.attributes.sandbox,'allow-scripts allow-same-origin');
  assert.match(a.fallback.attributes.allow,/microphone https:\/\/www\.nexorasalon\.online/);
- assert.equal(a.fallback.attributes.referrerpolicy,'no-referrer');
+ assert.equal(a.fallback.attributes.referrerpolicy,'origin');
+ assert.equal(a.fallback.attributes['data-frame-ready'],'false','hide an unconfirmed iframe');
+ assert.ok(a.elements.get('nexora-home-voice-retry'),'parent retry remains visible');
  assert.equal(a.status,undefined,'fallback does not initialize vendor script or call controls');
  const update=a.observers.get(a.document.body);
  update();
@@ -344,6 +346,17 @@ assert.doesNotMatch(uiSource,/app\.dograh\.com\/share|_blank|window\.open/,'no h
  assert.match(response.headers.get('Permissions-Policy'),/microphone=\(self/);
  assert.equal(response.headers.get('Cache-Control'),'no-store');
  assert.equal(homepageVoiceFrame(new Request(frameUrl)).status,404);
+ for(const path of ['/_nexora/voice-frame','/_nexora/builder-voice-frame','/_nexora/booking-voice-frame']){
+   const target='https://www.nexorasalon.online'+path;
+   // Old embedded browsers may omit either or both Fetch Metadata headers.
+   for(const headers of [{Referer:'https://nexorasalon.online/'},{Referer:'https://nexorasalon.online/','Sec-Fetch-Dest':'iframe'},{Referer:'https://nexorasalon.online/','Sec-Fetch-Site':'same-site'}]){
+     const legacy=await homepageVoiceFrame(new Request(target,{headers}),async()=>source);
+     assert.equal(legacy.status,200);
+     assert.match(legacy.headers.get('Content-Security-Policy'),/frame-ancestors https:\/\/nexorasalon\.online/);
+     assert.equal(legacy.headers.get('Referrer-Policy'),'no-referrer');
+   }
+   for(const headers of [{Referer:'https://attacker.invalid/'},{Referer:'https://nexorasalon.online.evil.invalid/'},{Referer:'https://nexorasalon.online/login?token=private'},{Referer:'https://nexorasalon.online/','Sec-Fetch-Site':'cross-site'},{Referer:'https://nexorasalon.online/','Sec-Fetch-Dest':'document'}])assert.equal(homepageVoiceFrame(new Request(target,{headers}),async()=>source).status,404);
+ }
  assert.equal(homepageVoiceFrame(new Request(frameUrl+'?token=private',{headers:reqHeaders})).status,404);
  assert.equal(homepageVoiceFrame(new Request(frameUrl,{method:'POST',headers:reqHeaders})).status,404);
  assert.equal(homepageVoiceFrame(new Request('https://www.nexorasalon.online/login')),null,'canonical routing remains unchanged elsewhere');

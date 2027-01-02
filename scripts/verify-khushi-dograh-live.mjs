@@ -422,12 +422,12 @@ function frameHarness({failLoad=false, hangLoad=false, rejectStart=false, microp
  const api={setContext(ctx){events.push({type:'context',session:ctx.builder_session});},start(){calls++;return rejectStart?Promise.reject(Object.assign(new Error('private fixture detail'),{name:microphoneError?'NotAllowedError':'Error'})):undefined;},end(){ends++;},onStatusChange(fn){statusCb=fn;},onCallEnd(fn){endCb=fn;},onError(fn){errorCb=fn;}};
  const win={parent:{...parent,postMessage(msg){events.push(msg);}},DograhWidget:api,location:{reload(){reloads++;}},addEventListener(n,fn){listeners[n]=fn;}};
  const doc={getElementById(id){return id==='khushi-character'?button:remoteAudio;},addEventListener(n,fn){docListeners[n]=fn;},createElement(){provider=element();return provider;},head:{appendChild(el){if(!hangLoad)el.handlers[failLoad?'error':'load']();}}};
- const context={window:win,document:doc,Promise,Math,JSON,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);}};
+ const context={window:win,document:doc,Promise,Math,JSON,setTimeout(fn,delay){timers.set(++timerId,{fn,delay});return timerId;},clearTimeout(id){timers.delete(id);}};
  const code=builderHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
  vm.runInNewContext(code,context);
  const assign=(session='a'.repeat(64))=>listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-session',session}});
  assign();
- return {button,events,assign,failView(){listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-end',failed:true}});},click(){button.handlers.click();},status(s,subtext){statusCb(s,undefined,subtext);},error(e){errorCb(e);},audio(a){remoteAudio=a;docListeners.loadedmetadata({target:a});},playing(){docListeners.playing({target:remoteAudio});},pause(){docListeners.pause({target:remoteAudio});},callEnd(){endCb();},timeout(){for(const fn of [...timers.values()])fn();},counts(){return {calls,ends,reloads};}};
+ return {button,events,assign,failView(){listeners.message({origin:'https://nexorasalon.online',source:win.parent,data:{type:'khushi-end',failed:true}});},click(){button.handlers.click();},status(s,subtext){statusCb(s,undefined,subtext);},error(e){errorCb(e);},audio(a){remoteAudio=a;docListeners.loadedmetadata({target:a});},playing(){docListeners.playing({target:remoteAudio});},pause(){docListeners.pause({target:remoteAudio});},callEnd(){endCb();},timeout(){for(const [id,{fn}] of [...timers]){timers.delete(id);fn();}},audioTick(){for(const [id,{fn,delay}] of [...timers])if(delay===500){timers.delete(id);fn();}},counts(){return {calls,ends,reloads};}};
 }
 const normal=frameHarness();
 normal.click();
@@ -456,20 +456,44 @@ const wrappedCallback=frameHarness();wrappedCallback.click();wrappedCallback.sta
 assert.equal(wrappedCallback.button.dataset.failure,'microphone');
 assert.equal(wrappedCallback.events.at(-1).reason,'microphone');
 assert.ok(!JSON.stringify(wrappedCallback.events).includes('Please allow microphone'));
+// A connected WebRTC status is not enough: exercise the actual scoped player.
+const flushAudio=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+const makeAudio=(options={})=>{
+ const audio={srcObject:{getAudioTracks:()=>[{readyState:'live',enabled:true,muted:false}]},paused:true,muted:false,volume:1,readyState:4,plays:0,
+  play(){this.plays++;this.paused=false;return Promise.resolve();},...options};
+ return audio;
+};
 const audioFixture=frameHarness();audioFixture.click();
 assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
 assert.match(audioFixture.button.title,/Connecting/);
 audioFixture.status('connected');
-let playCalls=0;audioFixture.audio({srcObject:{},paused:true,play(){playCalls++;return Promise.resolve();}});
-await Promise.resolve();await Promise.resolve();assert.equal(playCalls,1);
+const firstAudio=makeAudio({muted:true,volume:0});
+audioFixture.audio(firstAudio);await flushAudio();
+assert.equal(firstAudio.muted,false,'restore the headless player from mute');
+assert.equal(firstAudio.volume,1,'restore zero-volume player');
+assert.equal(firstAudio.plays,1);
 audioFixture.playing();assert.equal(audioFixture.button.dataset.audioPlaying,'true');
-audioFixture.pause();assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
-audioFixture.click();assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
+firstAudio.paused=true;audioFixture.pause();assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
+await flushAudio();audioFixture.playing();assert.equal(firstAudio.plays,2,'recover an unexpected pause');
+const replacement=makeAudio();audioFixture.audio(replacement);await flushAudio();
+assert.equal(replacement.plays,1,'negotiate playback for a replacement remote stream');
+audioFixture.playing();audioFixture.click();assert.equal(audioFixture.button.dataset.audioPlaying,undefined);
 const audioFailure=frameHarness();audioFailure.click();audioFailure.status('connected');
-audioFailure.audio({srcObject:{},paused:true,play(){return Promise.reject(new Error('private playback fixture'));}});
-for(let i=0;i<8;i++)await Promise.resolve();
+audioFailure.audio(makeAudio({play(){return Promise.reject(Object.assign(new Error('private playback fixture'),{name:'NotAllowedError'}));}}));
+await flushAudio();
 assert.equal(audioFailure.button.dataset.failure,'playback');assert.equal(audioFailure.events.at(-1).reason,'playback');
 assert.ok(!JSON.stringify(audioFailure.events).includes('private playback fixture'));
+const noAudio=frameHarness();noAudio.click();noAudio.status('connected');
+noAudio.audio(makeAudio({srcObject:{getAudioTracks:()=>[]},paused:false}));
+assert.equal(noAudio.button.dataset.audioPlaying,undefined,'empty stream must not animate the mouth');
+for(let i=0;i<24;i++)noAudio.audioTick();
+assert.equal(noAudio.button.dataset.failure,'noAudio','connected call without media must explain failure');
+assert.equal(noAudio.counts().ends,1);noAudio.assign('b'.repeat(64));assert.equal(noAudio.button.disabled,false);
+const retry=frameHarness();retry.click();retry.status('connected');
+const delayed=makeAudio({play(){this.plays++;if(this.plays===1)return Promise.reject(new Error('temporary media interruption'));this.paused=false;return Promise.resolve();}});
+retry.audio(delayed);await flushAudio();retry.audioTick();await flushAudio();retry.playing();
+assert.equal(delayed.plays,2,'transient playback error can recover without a new call');
+assert.equal(retry.button.dataset.audioPlaying,'true');retry.click();
 const providerFailed=frameHarness();providerFailed.click();providerFailed.status('failed');
 assert.equal(providerFailed.counts().ends,1,'provider failure must release the previous call before retry');
 const hung=frameHarness();hung.click();hung.timeout();

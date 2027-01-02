@@ -11,6 +11,8 @@
 @source "./components/AppUpdateManager.tsx";
 @source "./components/UpdateNotificationSettings.tsx";
 @source "./components/nexora-landing/NexoraEcosystemPage.tsx";
+@source "./components/nexora-landing/CommercialFacts.tsx";
+@source "./components/nexora-landing/NexoraSalonLandingPage.tsx";
 @source "./components/nexora-landing/NexoraAboutContent.tsx";
 @source "./components/nexora-landing/NexoraAiToolsOverview.tsx";
 

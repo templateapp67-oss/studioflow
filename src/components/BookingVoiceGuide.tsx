@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {useIsolatedVoiceFrame} from '../lib/useIsolatedVoiceFrame';
+import { createPortal } from 'react-dom';
 import { Mic, X } from 'lucide-react';
 import { activePublicBookingRoute,captureBookingView } from '../lib/bookingVoiceView';
 
@@ -22,7 +24,8 @@ const sendClose=(session:string,writer:string)=>void fetch('/api/booking-voice/c
 
 export function BookingVoiceGuide({tab='home',hindi=false}:{tab?:'home'|'explore';hindi?:boolean}) {
   const [open,setOpen] = useState(false);
-  const [expanded,setExpanded] = useState(false);
+  const [position,setPosition] = useState<{left:number;top:number}|null>(null);
+  const character = useRef<HTMLDivElement>(null);
   const [viewStatus,setViewStatus] = useState<'connecting'|'ready'|'failed'>('connecting');
   const bridge = useRef<{session:string;ready:boolean}|null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -32,7 +35,8 @@ export function BookingVoiceGuide({tab='home',hindi=false}:{tab?:'home'|'explore
   // document's restrictive policy. Never embed on an ineligible document.
   const policy = (document as Document & {featurePolicy?: {allowsFeature(name:string):boolean}}).featurePolicy;
   const canFrame = (bookingVoiceGuideEligible(window.location)||(open&&activePublicBookingRoute(window.location,tab))) && policy?.allowsFeature('microphone') !== false;
-  const sendSession=()=>{const current=bridge.current;if(current?.ready)frame.current?.contentWindow?.postMessage({type:'nexora-booking-session',session:current.session,tab},HOST);};
+  const isolated=useIsolatedVoiceFrame(frame,open&&canFrame);
+  const sendSession=()=>{const current=bridge.current;if(current?.ready&&isolated.isReady())frame.current?.contentWindow?.postMessage({type:'nexora-booking-session',session:current.session,tab},HOST);};
   useEffect(() => {
     if (!canFrame) return;
     try {
@@ -51,20 +55,28 @@ export function BookingVoiceGuide({tab='home',hindi=false}:{tab?:'home'|'explore
       window.location.assign(target);
       return;
     }
-    setExpanded(false);
     setViewStatus('connecting');
     setOpen(value=>!value);
   }
   useEffect(() => {
     if (!open||!canFrame) return;
+    const clamp = (left:number,top:number) => {
+      const navTop=launcher.current?.closest('nav')?.getBoundingClientRect().top ?? window.innerHeight;
+      return {left:Math.max(4,Math.min(window.innerWidth-68,left)),top:Math.max(4,Math.min(navTop-72,window.innerHeight-68,top))};
+    };
+    const resize=()=>setPosition(previous=>clamp(previous?.left??window.innerWidth-76,previous?.top??((launcher.current?.closest('nav')?.getBoundingClientRect().top??window.innerHeight)-76)));
+    resize();
+    window.addEventListener('resize',resize);
     const message = (event: MessageEvent) => {
       if (event.origin !== HOST || event.source !== frame.current?.contentWindow) return;
-      if (event.data === 'nexora-voice-expanded') setExpanded(true);
-      else if (event.data === 'nexora-voice-collapsed') setExpanded(false);
-      else if(event.data==='nexora-booking-ready')sendSession();
+      if(event.data==='nexora-booking-ready'||event.data==='nexora-voice-frame-ready')sendSession();
+      else if(event.data?.type==='khushi-drag'&&Number.isFinite(event.data.dx)&&Number.isFinite(event.data.dy)){
+        const rect=character.current?.getBoundingClientRect();
+        if(rect)setPosition(previous=>clamp((previous?.left??rect.left)+event.data.dx,(previous?.top??rect.top)+event.data.dy));
+      }
     };
     window.addEventListener('message',message);
-    return () => window.removeEventListener('message',message);
+    return () => {window.removeEventListener('message',message);window.removeEventListener('resize',resize);};
   },[open,canFrame,tab]);
   useEffect(()=>{
     if(!open||!canFrame)return;
@@ -76,7 +88,7 @@ export function BookingVoiceGuide({tab='home',hindi=false}:{tab?:'home'|'explore
     const tick=async()=>{
       if(stopped||busy)return;
       const view=captureBookingView(document,tab);
-      if(!view){if(state.ready){close();setOpen(false);setExpanded(false);}else setViewStatus('failed');return;}
+      if(!view){if(state.ready){close();setOpen(false);}else setViewStatus('failed');return;}
       const encoded=JSON.stringify(view),now=Date.now();
       if(encoded===last&&now-lastWritten<6000)return;
       busy=true;
@@ -85,28 +97,30 @@ export function BookingVoiceGuide({tab='home',hindi=false}:{tab?:'home'|'explore
         if(!response.ok||!(await response.json()).ok)throw Error('Booking safe view unavailable');
         if(stopped)return;
         last=encoded;lastWritten=Date.now();state.ready=true;setViewStatus('ready');sendSession();
-      }catch{if(!stopped){if(state.ready){close();setOpen(false);setExpanded(false);}else setViewStatus('failed');}}
+      }catch{if(!stopped){if(state.ready){close();setOpen(false);}else setViewStatus('failed');}}
       finally{busy=false;}
     };
     void tick();const timer=window.setInterval(()=>void tick(),2000);
-    const onHidden=()=>{if(document.visibilityState!=='visible'){close();setOpen(false);setExpanded(false);}};
+    const onHidden=()=>{if(document.visibilityState!=='visible'){close();setOpen(false);}};
     window.addEventListener('pagehide',close);document.addEventListener('visibilitychange',onHidden);
     return()=>{clearInterval(timer);window.removeEventListener('pagehide',close);document.removeEventListener('visibilitychange',onHidden);close();};
   },[open,canFrame,tab]);
   return <>
     <button data-tab="voice-guide" type="button" ref={launcher}
       aria-label={open?'Close AI Booking Guide':'AI Booking Guide'} aria-expanded={open&&canFrame}
+      title="Khushi reads visible public booking controls only while open. No private fields, payment or account data are shared."
+      aria-description="Khushi reads visible public booking controls only while open. No private fields, payment or account data are shared."
       onClick={toggleGuide} style={{color:'var(--cr-primary)',fontWeight:700,minHeight:44}}>
       <span>{open&&canFrame?<X size={21} aria-hidden="true"/>:<Mic size={21} aria-hidden="true"/>}</span>
       {hindi?'AI गाइड':'AI Guide'}
     </button>
-    {open&&canFrame&&<div role="region" aria-label="AI booking guide panel" style={{position:'absolute',bottom:'calc(100% + 8px)',right:'max(8px, env(safe-area-inset-right, 0px))',zIndex:1,width:'min(360px, calc(100vw - 32px))',maxHeight:'calc(100dvh - 150px - env(safe-area-inset-bottom, 0px))',overflowY:'auto',padding:12,borderRadius:16,background:'var(--cr-surface, #fff)',color:'var(--cr-ink, #242132)',border:'1px solid var(--cr-border, #d8d0e7)',boxShadow:'0 8px 32px #0005'}}>
-      <p style={{fontSize:13,margin:'0 0 6px'}}>Khushi can read visible public booking controls while this guide is open. No private fields, payment or account data are shared.</p>
-      {viewStatus!=='ready'&&<p role="status" style={{fontSize:12,margin:'0 0 6px'}}>{viewStatus==='failed'?'Safe booking view unavailable · retrying':'Connecting safe booking view…'}</p>}
-      <iframe ref={frame} onLoad={sendSession} title="NEXORA booking voice assistant" src={FRAME}
-        sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
+    {open&&canFrame&&createPortal(<div ref={character} role="region" aria-label="Movable AI booking guide" style={{position:'fixed',...(position??{right:12,bottom:84}),zIndex:60,width:64,height:64}}>
+      <span role="status" style={{position:'absolute',width:1,height:1,overflow:'hidden',clipPath:'inset(50%)',whiteSpace:'nowrap'}}>{viewStatus==='failed'?'Safe booking view unavailable · retrying':viewStatus==='ready'?'Safe booking view ready':'Connecting safe booking view…'}</span>
+      <iframe key={isolated.attempt} ref={frame} onLoad={isolated.onLoad} title="NEXORA booking voice assistant" src={FRAME}
+        sandbox="allow-scripts allow-same-origin" referrerPolicy="origin"
         allow="microphone https://www.nexorasalon.online https://app.dograh.com; autoplay https://www.nexorasalon.online https://app.dograh.com"
-        style={{display:'block',width:'100%',height:expanded?'min(520px, 65dvh, max(84px, calc(100dvh - 218px - env(safe-area-inset-bottom, 0px))))':'84px',border:0,background:'transparent'}}/>
-    </div>}
+        style={{display:'block',width:64,height:64,border:0,background:'transparent',borderRadius:'50%',opacity:isolated.status==='ready'?1:0,pointerEvents:isolated.status==='ready'?'auto':'none'}} tabIndex={isolated.status==='ready'?0:-1} aria-hidden={isolated.status!=='ready'}/>
+      {isolated.status!=='ready'&&<button type="button" aria-label="Retry Khushi booking voice" title="Khushi voice loading or unavailable. Tap to retry." onClick={isolated.retry} style={{position:'absolute',inset:0,width:64,height:64,borderRadius:'50%',border:'2px solid #ddd6fe',background:'#4338ca',color:'white',fontSize:24}}>🤖</button>}
+    </div>,document.body)}
   </>;
 }

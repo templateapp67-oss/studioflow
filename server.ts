@@ -1,3 +1,4 @@
+import { isPlatformRootHost } from './src/lib/resolveSite';
 import {sitemapHandler} from "./server/sitemap";
 import {bookingEmailHandler,emailStatusHandler} from "./server/bookingEmail";
 import {staffInviteEmailHandler,staffInviteStatus} from "./server/staffInviteEmail";
@@ -934,6 +935,14 @@ Return strictly valid JSON in this format:
     });
     app.get('/customer-app', (_req, res) => {
       res.sendFile(path.join(distPath, 'customer-app', 'index.html'));
+    });
+    // Short marketing aliases preserve the canonical pages and existing salon vanity paths.
+    app.get(/^\/(?:jobs|b2b|templates)\/?$/, (req, res, next) => {
+      if (!isPlatformRootHost({ hostname: req.hostname }) || req.originalUrl.includes('?')) return next();
+      res.redirect(308, req.path.startsWith('/jobs') ? '/salon-job-portal' : req.path.startsWith('/b2b') ? '/b2b-beauty-marketplace' : '/salon-onboarding#templates');
+    });
+    app.get(/^\/reviews\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "reviews", "index.html"));
     });
     // The SalonOS landing page ships as its own prerendered document.
     app.get(/^\/salon-os\/?$/, (_req, res) => {

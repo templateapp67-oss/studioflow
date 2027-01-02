@@ -160,8 +160,8 @@ assert.ok(
   'The companion route points at the canonical pricing page for the full comparison',
 );
 assert.ok(
-  !html.includes('scope="row"') && !html.includes('scope="colgroup"'),
-  'The companion route carries no comparison table (it lives on /pricing)',
+  html.includes('aria-label="Feature availability table"') && html.includes('Coming soon / not confirmed') && !html.includes('scope="colgroup"'),
+  'The companion route contains the feature availability summary, not the full per-plan comparison matrix',
 );
 assert.ok(
   !html.includes('aria-label="Feature comparison by plan.'),

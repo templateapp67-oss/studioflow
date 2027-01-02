@@ -98,7 +98,7 @@ const { GROWTH_PARTNER_QUALIFICATION_RULES, GROWTH_PARTNER_SHARE_RATES } = growt
 
 assert.deepEqual(
   [...NEXORA_ECOSYSTEM_ROUTES],
-  ['/about', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards', '/b2b-beauty-marketplace', '/salon-job-portal', '/growth-partner-network'],
+  ['/about', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards', '/b2b-beauty-marketplace', '/salon-job-portal', '/growth-partner-network', '/reviews'],
   'All routed NEXORA marketing pages are covered by the metadata source',
 );
 assert.equal(new URL(NEXORA_HOME_SEO.canonicalUrl).origin, NEXORA_PUBLIC_ORIGIN);
@@ -576,3 +576,30 @@ console.log(
 console.log(
   `PASS: ${NEXORA_ECOSYSTEM_ROUTES.length} NEXORA marketing routes ship their own prerendered documents with unique titles, descriptions and canonicals, route-correct structured data, explicit Cloudflare/Express document handlers and single sitemap entries; the existing public routes are unchanged.`,
 );
+
+// Commercial content and the review placeholder are intentional, without fabricated proof.
+const reviewPage = readFileSync('dist/reviews/index.html', 'utf8');
+assert.match(reviewPage, /No verified published reviews at present/);
+assert.doesNotMatch(reviewPage, /"@type":"Review"|"aggregateRating"/);
+const commercialPricing = readFileSync('dist/pricing/index.html', 'utf8').replace(/<!-- -->/g, '');
+assert.match(commercialPricing, /Yearly monthly-equivalent/);
+assert.match(commercialPricing, /Monthly price and yearly monthly-equivalent are different/);
+assert.match(commercialPricing, /₹832\.29/);
+assert.match(commercialPricing, /₹6,943\.06/);
+assert.match(commercialPricing, /planned split would be/);
+const commercialHome = readFileSync('dist/index.html', 'utf8');
+assert.match(commercialHome, /Website included/);
+const websiteOffer = commercialHome.indexOf('id="website-included"');
+const hero = commercialHome.indexOf('aria-labelledby="public-home-title"');
+const heroEnd = commercialHome.indexOf('</section>', hero);
+const features = commercialHome.indexOf('id="features"');
+assert.ok(hero >= 0 && heroEnd < websiteOffer && websiteOffer < features, 'Website offer appears immediately after the hero and before features');
+assert.equal((commercialHome.match(/id="website-included"/g) ?? []).length, 1, 'Website offer renders exactly once');
+assert.match(commercialHome, /Website \+ booking \+ billing, ek platform par/);
+assert.match(commercialHome, /nexora-bodhi-template-screenshot\.webp/);
+assert.match(commercialHome, /Kaun se plans mein website milegi/);
+assert.match(commercialHome, /Website value aur domain ka kharcha/);
+assert.match(commercialHome, /₹30,000 tak ki website value abhi confirmed nahi hai/);
+assert.match(commercialHome, /Customer stories — coming soon/);
+assert.match(commercialHome, /Eligible Marketplace Partner QR bookings/);
+console.log('PASS: commercial pricing disclosure, website entitlement summary and empty review page.');

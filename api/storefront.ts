@@ -130,7 +130,7 @@ const RESERVED_PATHS = new Set([
   'about', 'admin', 'api', 'app', 'assets', 'contact', 'customer-app', 'fonts', 'growth-partner-rewards', 'index.html',
   'invite', 'login', 'notifications', 'owner', 'partner-rewards', 'pricing', 'privacy', 'salon-growth',
   'salon-onboarding', 'salon-os', 'sign-in', 'sign-up', 'signup', 'staff', 'template-pages',
-  'templates', 'terms', 'why-nexora',
+  'templates', 'terms', 'why-nexora', 'reviews',
 ]);
 
 /**

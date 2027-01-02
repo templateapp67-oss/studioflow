@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type RefObject} from 'react';
+import {useIsolatedVoiceFrame} from '../lib/useIsolatedVoiceFrame';
 import {supabase} from '../lib/supabase';
 import {snapshotBuilder} from '../lib/captureBuilder';
 import {parseStepCompletion,type StepCompletion} from '../lib/builderFieldGuide';
@@ -31,13 +32,14 @@ export function LiveDograhBuilder(props:Options){
   const lastWriteAt=useRef(0);
   const lastStage=useRef<GuideStage|null>(null);
   const [available,setAvailable]=useState(false);
+  const isolated=useIsolatedVoiceFrame(frame,allowed&&available);
   const [notice,setNotice]=useState('Loading Khushi');
   const [calling,setCalling]=useState(false);
   const [pos,setPos]=useState<{left:number;top:number}|null>(null);
   const position=useRef<{left:number;top:number}|null>(null);
   const focused=useRef<HTMLElement|null>(null);
   const tickRef=useRef<()=>void>(()=>{});
-  const sendSession=()=>frame.current?.contentWindow?.postMessage({type:'khushi-session',session:session.current},FRAME_ORIGIN);
+  const sendSession=()=>{if(isolated.isReady())frame.current?.contentWindow?.postMessage({type:'khushi-session',session:session.current},FRAME_ORIGIN);};
   const stop=(failed=false)=>{
     const old=session.current;const wasActive=active.current;
     active.current=false;setCalling(false);inFlight.current?.abort();inFlight.current=null;
@@ -138,10 +140,11 @@ export function LiveDograhBuilder(props:Options){
     if(!available||!allowed)return;
     const onMessage=(e:MessageEvent)=>{
       if(e.origin!==FRAME_ORIGIN||e.source!==frame.current?.contentWindow||!e.data)return;
+      if(e.data==='nexora-voice-frame-ready'){sendSession();return;}
       const type=e.data.type;
       if(type==='khushi-ready'){sendSession();return;}
       if(type==='khushi-unavailable'){
-        const notices:Record<string,string>={view:'Builder screen connection failed. Tap Khushi to retry.',microphone:'Microphone unavailable. Allow access and tap Khushi to retry.',playback:'Audio playback unavailable. Check browser sound and tap Khushi to retry.',timeout:'Voice connection timed out. Tap Khushi to retry.',provider:'Voice connection failed. Tap Khushi to retry.',loading:'Voice service could not load. Tap Khushi to retry.'};
+        const notices:Record<string,string>={view:'Builder screen connection failed. Tap Khushi to retry.',microphone:'Microphone unavailable. Allow access and tap Khushi to retry.',playback:'Audio playback unavailable. Check browser sound and tap Khushi to retry.',noAudio:'Voice connected but no incoming audio. Tap Khushi to retry.',timeout:'Voice connection timed out. Tap Khushi to retry.',provider:'Voice connection failed. Tap Khushi to retry.',loading:'Voice service could not load. Tap Khushi to retry.'};
         setNotice(typeof e.data.reason==='string'&&Object.prototype.hasOwnProperty.call(notices,e.data.reason)?notices[e.data.reason]:'Voice temporarily unavailable');return;
       }
       if(type==='khushi-start'){
@@ -261,9 +264,10 @@ export function LiveDograhBuilder(props:Options){
     return()=>{observer.disconnect();root?.removeEventListener('focusin',focus);root?.removeEventListener('input',schedule);root?.removeEventListener('change',schedule);root?.removeEventListener('click',schedule);window.removeEventListener('scroll',schedule,true);window.removeEventListener('resize',schedule);clearInterval(heartbeat);if(scheduled)clearTimeout(scheduled);inFlight.current?.abort();inFlight.current=null;};
   },[stage,visualRoot,allowed,available]);
   if(!allowed)return null;
-  const placement=pos?{left:pos.left,top:pos.top}:{right:12,bottom:16};
+  const placement=pos?{left:pos.left,top:pos.top}:{right:'max(12px, env(safe-area-inset-right))',bottom:'max(16px, env(safe-area-inset-bottom))'};
   return <section data-testid="khushi-dograh-live" aria-label="Khushi" data-voice-state={calling?'active':'idle'} className="fixed z-50" style={placement}>
-    {available?<iframe ref={frame} title="Talk to Khushi — one click shares only approved NEXORA Builder view and starts voice" src={FRAME_ORIGIN+'/_nexora/builder-voice-frame'} sandbox="allow-scripts allow-same-origin" allow={'microphone '+FRAME_ORIGIN+' https://app.dograh.com; autoplay '+FRAME_ORIGIN+' https://app.dograh.com'} referrerPolicy="no-referrer" className="block h-16 w-16 border-0 bg-transparent" onLoad={sendSession}/>:<button type="button" onClick={()=>retryVoice.current()} title={notice} aria-label="Retry Khushi voice" className="h-14 w-14 rounded-full bg-slate-500 text-white">●</button>}
+    {available&&<iframe key={isolated.attempt} ref={frame} title="Talk to Khushi — one click shares only approved NEXORA Builder view and starts voice" src={FRAME_ORIGIN+'/_nexora/builder-voice-frame'} sandbox="allow-scripts allow-same-origin" allow={'microphone '+FRAME_ORIGIN+' https://app.dograh.com; autoplay '+FRAME_ORIGIN+' https://app.dograh.com'} referrerPolicy="origin" className="block h-16 w-16 border-0 bg-transparent" style={{display:'block',width:64,height:64,border:0,boxSizing:'border-box',borderRadius:'50%',opacity:isolated.status==='ready'?1:0,pointerEvents:isolated.status==='ready'?'auto':'none'}} tabIndex={isolated.status==='ready'?0:-1} aria-hidden={isolated.status!=='ready'} onLoad={isolated.onLoad}/>}
+    {(!available||isolated.status!=='ready')&&<button type="button" onClick={()=>{if(available){if(active.current)stopRef.current();isolated.retry();}else retryVoice.current();}} title={available?'Khushi voice loading or unavailable. Tap to retry.':notice} aria-label="Retry Khushi voice" className="h-16 w-16 rounded-full bg-slate-600 text-white" style={{position:available?'absolute':'relative',inset:0,width:64,height:64}}><span aria-hidden="true">🤖</span></button>}
     {notice&&<span className="sr-only" role="status">{notice}</span>}
   </section>;
 }

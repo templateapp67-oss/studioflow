@@ -30,6 +30,7 @@ const RESERVED_SITEMAP_SLUGS = new Set([
   "growth-partner-rewards",
   "b2b-beauty-marketplace",
   "salon-job-portal",
+  "reviews",
   "growth-partner-network",
 ]);
 

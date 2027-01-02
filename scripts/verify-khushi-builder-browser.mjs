@@ -53,8 +53,13 @@ export async function verifyKhushiLiveCharacterBrowser(browser) {
     frame.addEventListener('load',session);
     window.addEventListener('message',e=>{if(e.origin!=='https://www.nexorasalon.online'||e.source!==frame.contentWindow)return;
       window.__khushiFrameEvents.push(e.data.type);if(e.data.type==='khushi-ready'||e.data.type==='khushi-stop')session();});`;
-  const provider=`let cb;window.DograhWidget={setContext(ctx){if(!ctx.builder_session)throw Error('missing fixture session');},
-    start(){cb('connected');return Promise.resolve();},end(){cb('idle');return Promise.resolve();},
+  // Use real Chromium media playback with a silent local synthetic stream. No
+  // microphone, external provider, or recorded speech is involved.
+  const provider=`let cb,audio,ctx,stream;window.DograhWidget={setContext(data){if(!data.builder_session)throw Error('missing fixture session');},
+    start(){ctx=new AudioContext();stream=ctx.createMediaStreamDestination().stream;
+      audio=document.createElement('audio');audio.id='dograh-widget-audio';audio.autoplay=true;audio.muted=true;audio.volume=0;audio.srcObject=stream;document.body.appendChild(audio);
+      cb('connected');return ctx.resume();},
+    end(){audio?.remove();stream?.getTracks().forEach(track=>track.stop());void ctx?.close();cb('idle');return Promise.resolve();},
     onStatusChange(fn){cb=fn;},onCallEnd(){},onError(){}};`;
   for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     const context=await browser.newContext({viewport,serviceWorkers:'block'});
@@ -77,7 +82,12 @@ export async function verifyKhushiLiveCharacterBrowser(browser) {
       await frame.locator('#khushi-character:enabled').waitFor();
       assert.equal(await character.count(),1);
       await character.click();
-      await frame.locator('#khushi-character[data-state="active"]').waitFor();
+      await frame.locator('#khushi-character[data-state="active"][data-audio-playing="true"]').waitFor();
+      const player=frame.locator('#dograh-widget-audio');
+      assert.deepEqual(await player.evaluate(el=>({muted:el.muted,volume:el.volume,paused:el.paused,tracks:el.srcObject.getAudioTracks().length})),{muted:false,volume:1,paused:false,tracks:1});
+      await player.evaluate(el=>el.pause());
+      await frame.locator('#khushi-character[data-audio-playing="true"]').waitFor();
+      assert.equal(await player.evaluate(el=>el.paused),false,'unexpected pause recovers in Chromium');
       await character.click();
       await frame.locator('#khushi-character[data-state="idle"]:enabled').waitFor();
       await character.click();
