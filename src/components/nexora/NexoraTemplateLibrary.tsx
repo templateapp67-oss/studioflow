@@ -178,11 +178,12 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
   const [internalCategory, setInternalCategory] = useState('all');
   const useHomepageActions = appearance === 'public-homepage';
   const activeCategory = controlledCategory ?? activeCategoryId ?? internalCategory;
+  const categoryIsControlled = controlledCategory !== undefined || activeCategoryId !== undefined;
   const setActiveCategory = useCallback((categoryId: string) => {
-    setInternalCategory(categoryId);
+    if (!categoryIsControlled) setInternalCategory(categoryId);
     onCategoryChange?.(categoryId);
     onActiveCategoryChange?.(categoryId);
-  }, [onCategoryChange, onActiveCategoryChange]);
+  }, [categoryIsControlled, onCategoryChange, onActiveCategoryChange]);
   const [query, setQuery] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const filterRowRef = useRef<HTMLDivElement>(null);
@@ -213,10 +214,10 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
 
   const activeFilter = filtersWithSearchCounts.find((filter) => filter.id === activeCategory) || filtersWithSearchCounts[0];
   const trimmedQuery = query.trim();
-  const selectCategory = (id: string) => {
+  const selectCategory = useCallback((id: string) => {
     setActiveCategory(id);
     listRef.current?.scrollIntoView?.({ block: 'nearest' });
-  };
+  }, [setActiveCategory]);
 
   useEffect(() => {
     const row = filterRowRef.current;
@@ -226,7 +227,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     if (row.scrollWidth <= row.clientWidth) return;
     const left = chip.offsetLeft - (row.clientWidth - chip.clientWidth) / 2;
     row.scrollTo({ left: Math.max(0, left), behavior: reduceMotion ? 'auto' : 'smooth' });
-  }, [activeCategory, filtersWithSearchCounts]);
+  }, [activeCategory, filters]);
 
   const reset = () => {
     setActiveCategory('all');
