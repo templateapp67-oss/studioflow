@@ -489,7 +489,7 @@ const MARKUP = String.raw`
       </div>
       <nav class="rail" id="rail" aria-label="Primary navigation">
         <span class="rail-chip" id="railChip"></span>
-        <button type="button" class="rail-menu-trigger" id="platformMenuTrigger" aria-expanded="false" aria-controls="platformMegaMenu" aria-label="Open Platform menu">
+        <button type="button" class="rail-menu-trigger" id="platformMenuTrigger" aria-expanded="false" aria-controls="platformMegaMenu" aria-haspopup="true" aria-label="Platform menu">
           <span>Platform</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3 3.5-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <a href="/#nexora-template-library">Templates</a>
@@ -934,9 +934,12 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
       if (!nav.contains(document.activeElement)) closeOriginMenu();
     }, 140);
   };
-  const onOriginTriggerClick = () => {
-    if (originTrigger.getAttribute('aria-expanded') === 'true') closeOriginMenu();
-    else openOriginMenu(originTrigger);
+  const onOriginTriggerClick = () => openOriginMenu(originTrigger);
+  const onOriginTriggerPointerEnter = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse') openOriginMenu(originTrigger);
+  };
+  const onNavLinkClick = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('.rail a')) closeOriginMenu();
   };
   const onOriginTriggerKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'ArrowDown') {
@@ -953,8 +956,8 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
     scheduleOriginClose();
   };
   originTrigger.addEventListener('click', onOriginTriggerClick);
-  originTrigger.addEventListener('pointerenter', () => openOriginMenu(originTrigger));
-  originTrigger.addEventListener('focus', () => openOriginMenu(originTrigger));
+  originTrigger.addEventListener('pointerenter', onOriginTriggerPointerEnter);
+  nav.addEventListener('click', onNavLinkClick);
   originTrigger.addEventListener('keydown', onOriginTriggerKeyDown);
   originPanel.addEventListener('pointerenter', cancelOriginClose);
   originPanel.addEventListener('pointerleave', scheduleOriginClose);
@@ -1007,7 +1010,10 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
     }
   };
   const onOutsideMenuPointerDown = (event: PointerEvent) => {
-    if (event.target instanceof Node && !nav.contains(event.target)) setMenuOpen(false);
+    if (event.target instanceof Node && !nav.contains(event.target)) {
+      setMenuOpen(false);
+      closeOriginMenu();
+    }
   };
   const onMobileMenuKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return;
@@ -1035,7 +1041,9 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
   cleanups.push(() => {
     closeOriginMenu();
     originTrigger.removeEventListener('click', onOriginTriggerClick);
+    originTrigger.removeEventListener('pointerenter', onOriginTriggerPointerEnter);
     originTrigger.removeEventListener('keydown', onOriginTriggerKeyDown);
+    nav.removeEventListener('click', onNavLinkClick);
     originPanel.removeEventListener('pointerenter', cancelOriginClose);
     originPanel.removeEventListener('pointerleave', scheduleOriginClose);
     originPanel.removeEventListener('click', onOriginPanelClick);
