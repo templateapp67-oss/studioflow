@@ -14,6 +14,7 @@ import {
 import { NexoraLogo, NexoraBrandMark, CategoryIconTile } from './NexoraBrand';
 import { StarBorderWrap } from '../StarBorderWrap';
 import { nexoraPreviewImage, nexoraPreviewImageFallback } from '../../lib/nexoraPreviewImages';
+import './NexoraTemplateLibrary.css';
 
 export interface NexoraTemplateLibraryProps {
   /** Templates to show. Always re-sorted into the fixed NEXORA priority order. */
