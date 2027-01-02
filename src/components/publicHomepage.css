@@ -197,6 +197,52 @@
   outline-offset: 3px;
 }
 
+/* ----- Selection control (not an action variant) ------------------------ */
+
+.public-homepage .nx-home-filter {
+  border: 1px solid var(--nx-border);
+  background: var(--nx-surface);
+  color: var(--nx-ink-body);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.public-homepage .nx-home-filter:hover {
+  border-color: var(--nx-border-strong);
+  background: var(--nx-surface-tint);
+}
+
+.public-homepage .nx-home-filter-row {
+  scrollbar-width: thin;
+  scrollbar-color: var(--nx-border-strong) transparent;
+  overscroll-behavior-x: contain;
+}
+
+.public-homepage .nx-home-filter-row::-webkit-scrollbar { height: 6px; }
+.public-homepage .nx-home-filter-row::-webkit-scrollbar-track { background: transparent; }
+.public-homepage .nx-home-filter-row::-webkit-scrollbar-thumb {
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-border-strong);
+}
+
+.public-homepage .nx-home-filter[aria-pressed='true'] {
+  border-color: var(--nx-accent);
+  background: var(--nx-surface-tint);
+  color: var(--nx-ink);
+  box-shadow: 0 0 0 2px rgba(122, 78, 143, 0.15);
+}
+
+.public-homepage .nx-home-filter--pill {
+  display: inline-flex;
+  min-height: var(--nx-action-height);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--nx-radius-full);
+  font-size: var(--nx-text-small);
+  font-weight: 700;
+}
+
 /* The active category is a single measured pill that glides behind the
    existing buttons. It is absolutely positioned, so changing category never
    changes the row's layout or nudges the label text. */
@@ -264,52 +310,6 @@
   min-width: 1.5em;
   justify-content: center;
   font-variant-numeric: tabular-nums;
-}
-
-/* ----- Selection control (not an action variant) ------------------------ */
-
-.public-homepage .nx-home-filter {
-  border: 1px solid var(--nx-border);
-  background: var(--nx-surface);
-  color: var(--nx-ink-body);
-  cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
-}
-
-.public-homepage .nx-home-filter:hover {
-  border-color: var(--nx-border-strong);
-  background: var(--nx-surface-tint);
-}
-
-.public-homepage .nx-home-filter-row {
-  scrollbar-width: thin;
-  scrollbar-color: var(--nx-border-strong) transparent;
-  overscroll-behavior-x: contain;
-}
-
-.public-homepage .nx-home-filter-row::-webkit-scrollbar { height: 6px; }
-.public-homepage .nx-home-filter-row::-webkit-scrollbar-track { background: transparent; }
-.public-homepage .nx-home-filter-row::-webkit-scrollbar-thumb {
-  border-radius: var(--nx-radius-full);
-  background: var(--nx-border-strong);
-}
-
-.public-homepage .nx-home-filter[aria-pressed='true'] {
-  border-color: var(--nx-accent);
-  background: var(--nx-surface-tint);
-  color: var(--nx-ink);
-  box-shadow: 0 0 0 2px rgba(122, 78, 143, 0.15);
-}
-
-.public-homepage .nx-home-filter--pill {
-  display: inline-flex;
-  min-height: var(--nx-action-height);
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-  border-radius: var(--nx-radius-full);
-  font-size: var(--nx-text-small);
-  font-weight: 700;
 }
 
 .public-homepage .nx-home-icon-btn {
