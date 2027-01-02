@@ -1,0 +1,61 @@
+// Hosted preview migration evidence only. No migration is applied.
+// The shared session pooler supports IPv4-only GitHub runners; project-ref
+// direct connections can fail when the runner has no IPv6 route.
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { discoverSupabaseSessionPoolerUri } from './lib/supabaseProductionConnection.mjs';
+import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
+
+const protectedRefs = new Set([
+  'zilwgiuiygqqardzutxi', 'nuwhwhlbhirzcrwzquzg',
+  'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx',
+]);
+
+export async function previewDryRun(env, {
+  discover = discoverSupabaseSessionPoolerUri,
+  run = spawnSync,
+  log = console.log,
+} = {}) {
+  const projectRef = env.SUPABASE_PREVIEW_PROJECT_REF;
+  const accessToken = env.SUPABASE_ACCESS_TOKEN;
+  const password = env.SUPABASE_DB_PASSWORD;
+  if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REPOSITORY !== 'templateapp67-oss/studioflow' ||
+      !['pull_request', 'push', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) ||
+      !/^[a-z0-9]{20}$/.test(projectRef || '') || protectedRefs.has(projectRef) ||
+      !accessToken || !password) {
+    throw new Error('Hosted dry-run requires a configured, non-production preview in GitHub Actions');
+  }
+
+  const uri = await discover({ projectRef, accessToken, password });
+  const target = validateSupabaseDatabaseTarget(uri, projectRef);
+  if (!target.ok || target.mode !== 'session-pooler') {
+    throw new Error('Hosted dry-run requires the reviewed preview session pooler');
+  }
+  // The CLI may print the remote URL on failure. Never forward unredacted
+  // child output or error objects, even if Actions already masks the secrets.
+  const secrets = [uri, password, encodeURIComponent(password), accessToken]
+    .filter(Boolean).sort((a, b) => b.length - a.length);
+  const redact = value => secrets.reduce((out, secret) => out.split(secret).join('[redacted]'),
+    String(value || '').replace(/postgres(?:ql)?:\/\/[^\s'\"<>]+/gi, '[redacted database URL]'));
+  const result = run('supabase', ['db', 'push', '--dry-run', '--remote=' + uri], {
+    encoding: 'utf8', timeout: 120_000, maxBuffer: 4 * 1024 * 1024,
+    env: { ...env },
+  });
+  for (const output of [result.stdout, result.stderr]) {
+    if (output) log(redact(output).trim());
+  }
+  if (result.error || result.status !== 0) {
+    throw new Error('Hosted preview migration dry-run failed; migration evidence is not passed');
+  }
+  log('Hosted preview migration dry-run passed through the project-validated IPv4 session pooler.');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await previewDryRun(process.env);
+  } catch (error) {
+    // Discovery and CLI errors must not surface credentials, raw URLs or stack arguments.
+    console.error('Hosted preview migration dry-run did not pass.');
+    process.exitCode = 1;
+  }
+}

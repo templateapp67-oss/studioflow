@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { previewDryRun } from './supabase-preview-dry-run.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,7 +10,7 @@ const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[
 assert.match(workflow, /environment: supabase-preview/, 'hosted preview job must load the dedicated non-production Supabase preview environment');
 assert.ok(availability, 'preview configuration step has a shell body');
 assert.doesNotMatch(workflow, /supabase db pull\b/);
-assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
+assert.match(workflow, /node scripts\/supabase-preview-dry-run\.mjs/);
 // Missing credentials and protected project refs select offline-only
 // validation. Unsafe hosted targets must never run; hosted tests stay conditional.
 const requiredSteps = [
@@ -32,6 +33,65 @@ for (const script of ['verify-sql-migrations.mjs', 'verify-publish-e2e.mjs', 've
 const hosted = workflow.split('      - name: Dry-run migrations against the preview database\n')[1];
 assert.ok(hosted, 'hosted dry-run step must exist');
 assert.match(hosted, /if: steps\.availability\.outputs\.enabled == 'true'/);
+assert.doesNotMatch(hosted.split('\n      - ')[0], /continue-on-error:|\|\| true/);
+
+// The hosted step must use a project-validated session pooler, retain dry-run,
+// reject protected/foreign targets before the CLI, and propagate real failure.
+const dryEnv = {
+  GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'templateapp67-oss/studioflow',
+  GITHUB_EVENT_NAME: 'pull_request', SUPABASE_PREVIEW_PROJECT_REF: 'a'.repeat(20),
+  SUPABASE_ACCESS_TOKEN: 'fixture-token', SUPABASE_DB_PASSWORD: 'fixture @/#password',
+};
+const encodedPassword = encodeURIComponent(dryEnv.SUPABASE_DB_PASSWORD);
+const fixtureUri = 'postgresql://postgres.' + dryEnv.SUPABASE_PREVIEW_PROJECT_REF + ':' + encodedPassword
+  + '@aws-0-ap-south-1.pooler.supabase.com:5432/postgres';
+let dryRuns = 0;
+const logs = [];
+const dryDeps = {
+  discover: async input => {
+    assert.deepEqual(input, { projectRef: dryEnv.SUPABASE_PREVIEW_PROJECT_REF,
+      accessToken: dryEnv.SUPABASE_ACCESS_TOKEN, password: dryEnv.SUPABASE_DB_PASSWORD });
+    return fixtureUri;
+  },
+  run: (file, args) => {
+    ++dryRuns;
+    assert.equal(file, 'supabase');
+    assert.deepEqual(args, ['db', 'push', '--dry-run', '--remote=' + fixtureUri]);
+    return { status: 0, stdout: 'Target: ' + fixtureUri, stderr: dryEnv.SUPABASE_DB_PASSWORD };
+  },
+  log: line => logs.push(line),
+};
+await previewDryRun(dryEnv, dryDeps);
+assert.equal(dryRuns, 1);
+assert.ok(logs.some(line => line.includes('dry-run passed')));
+for (const secret of [fixtureUri, encodedPassword, dryEnv.SUPABASE_DB_PASSWORD, dryEnv.SUPABASE_ACCESS_TOKEN]) {
+  assert.ok(logs.every(line => !line.includes(secret)), 'credentials must never appear in diagnostics');
+}
+for (const overrides of [
+  { GITHUB_ACTIONS: 'false' }, { GITHUB_EVENT_NAME: 'schedule' }, { GITHUB_REPOSITORY: 'other/studioflow' },
+  ...['zilwgiuiygqqardzutxi', 'nuwhwhlbhirzcrwzquzg', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx', 'invalid']
+    .map(ref => ({ SUPABASE_PREVIEW_PROJECT_REF: ref })),
+  { SUPABASE_DB_PASSWORD: '' }, { SUPABASE_ACCESS_TOKEN: '' },
+]) {
+  await assert.rejects(previewDryRun({ ...dryEnv, ...overrides }, {
+    ...dryDeps, discover: () => assert.fail('unsafe input must not reach discovery'),
+    run: () => assert.fail('unsafe input must not reach CLI'),
+  }), /non-production preview/);
+}
+for (const uri of [
+  fixtureUri.replace('postgres.' + 'a'.repeat(20), 'postgres.' + 'b'.repeat(20)),
+  fixtureUri.replace(':5432/', ':6543/'),
+  'postgresql://postgres:password@db.' + 'a'.repeat(20) + '.supabase.co:5432/postgres',
+]) {
+  await assert.rejects(previewDryRun(dryEnv, { ...dryDeps, discover: async () => uri,
+    run: () => assert.fail('unsafe target must not reach CLI') }), /reviewed preview session pooler/);
+}
+await assert.rejects(previewDryRun(dryEnv, { ...dryDeps,
+  run: () => ({ status: 1, stderr: 'connection failed' }) }), /evidence is not passed/);
+await assert.rejects(previewDryRun(dryEnv, { ...dryDeps,
+  run: () => ({ status: null, error: new Error('timeout') }) }), /evidence is not passed/);
+console.log('PASS: IPv4 session pooler dry-run is project-pinned, protects credentials and fails closed.');
+
 const availabilityStep = workflow.split('      - name: Evaluate Supabase preview availability\n')[1]?.split('\n      - ')[0];
 assert.ok(availabilityStep, 'availability step must exist');
 const mappings = [
