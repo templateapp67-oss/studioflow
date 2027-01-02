@@ -76,8 +76,9 @@ assert.match(whatsappEdge, /if \(!disconnected\) return respond\(\{ error: 'This
 assert.match(hub, /HoldToConfirmDialog/);
 assert.match(hub, /\.from\("wa_agents"\)/);
 assert.match(hub, /\.match\(\{ owner_id: owner, agent_id: agentId \}\)/);
-assert.match(hubPolicy, /create policy own on public\.wa_agents/);
-assert.match(hubPolicy, /owner_id=\(select auth\.uid\(\)\)/);
+assert.match(hubPolicy, /foreach t in array array\[[^\]]*'wa_agents'[^\]]*\] loop/);
+assert.match(hubPolicy, /create policy own on public\.%I for all to authenticated using\(owner_id=\(select auth\.uid\(\)\)\) with check\(owner_id=\(select auth\.uid\(\)\)\)/);
+assert.match(hubPolicy, /create policy agent_self on public\.wa_agents for select to authenticated using\(agent_id=\(select auth\.uid\(\)\)\)/);
 
 assert.ok(packageJson.scripts['test:nexora-contracts'].includes('tests/holdToConfirm.test.tsx'));
 console.log('PASS NEXORA Task 09: hold progress, cancellation, keyboard and accessible alternative, retry semantics, owner/RLS authorization wiring.');

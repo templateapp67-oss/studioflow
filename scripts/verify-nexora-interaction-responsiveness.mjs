@@ -27,8 +27,11 @@ const syntheticSupabaseReads = [];
 const unexpectedSupabaseRequests = [];
 const vercelBypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const page = await browser.newPage({
+  baseURL: origin.origin,
   viewport: { width: 1365, height: 950 },
   reducedMotion: 'reduce',
+  hasTouch: false,
+  isMobile: false,
 });
 // Local offline browser runs cannot fetch Google Fonts. Return an empty CSS
 // fixture so network unavailability does not become a false application error;
@@ -562,7 +565,7 @@ async function waitForDocumentFonts(body) {
 }
 
 try {
-  const response = await page.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
+  const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
   assert.equal(response?.status(), 200, 'NEXORA homepage loads with HTTP 200');
   await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
   // The high-priority homepage hero is a real above-the-fold asset, not an
@@ -621,19 +624,27 @@ try {
   const platformTrigger = page.locator('#megaTriggerPlatform');
   const templatesTrigger = page.locator('#megaTriggerTemplates');
   const bookingTrigger = page.locator('#megaTriggerBooking');
-  const megaMetrics = async (triggerId) => megaMenu.evaluate((element, id) => {
-    const panel = element.getBoundingClientRect();
-    const trigger = document.getElementById(id).getBoundingClientRect();
+  const megaMetrics = async (triggerId) => {
+    const [panel, trigger, motion, viewport] = await Promise.all([
+      megaMenu.boundingBox(),
+      page.locator('#' + triggerId).boundingBox(),
+      megaMenu.evaluate((element) => ({
+        originX: Number.parseFloat(element.style.getPropertyValue('--mega-origin-x')),
+        originY: Number.parseFloat(element.style.getPropertyValue('--mega-origin-y')),
+        placement: element.dataset.placement,
+      })),
+      page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight })),
+    ]);
+    assert.ok(panel && trigger, 'mega menu and trigger have measurable geometry');
     return {
-      left: panel.left, right: panel.right, top: panel.top, bottom: panel.bottom,
-      width: window.innerWidth, height: window.innerHeight,
-      originX: Number.parseFloat(element.style.getPropertyValue('--mega-origin-x')),
-      originY: Number.parseFloat(element.style.getPropertyValue('--mega-origin-y')),
-      triggerX: trigger.left + trigger.width / 2,
-      triggerY: trigger.top + trigger.height / 2,
-      placement: element.dataset.placement,
+      left: panel.x, right: panel.x + panel.width, top: panel.y, bottom: panel.y + panel.height,
+      width: viewport.width, height: viewport.height,
+      originX: motion.originX, originY: motion.originY,
+      triggerX: trigger.x + trigger.width / 2,
+      triggerY: trigger.y + trigger.height / 2,
+      placement: motion.placement,
     };
-  }, triggerId);
+  };
   const assertMegaMenuInBounds = async (triggerId) => {
     const metrics = await megaMetrics(triggerId);
     assert.ok(metrics.left >= 8, 'mega menu remains inside the left viewport edge');
@@ -725,6 +736,7 @@ try {
   // A separate hasTouch context verifies that a real touch tap opens the drawer
   // and that following an existing link closes it and preserves its destination.
   const touchPage = await browser.newPage({
+    baseURL: origin.origin,
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     isMobile: true,
@@ -751,7 +763,7 @@ try {
       await route.continue({ headers });
     });
   }
-  const touchResponse = await touchPage.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
+  const touchResponse = await touchPage.goto('/', { waitUntil: 'domcontentloaded' });
   assert.equal(touchResponse?.status(), 200, 'touch-device homepage loads');
   await touchPage.locator('.hd-laneway[data-laneway-controls-ready]').waitFor({ state: 'attached' });
   const touchTiltCards = touchPage.locator('article[data-nexora-velocity-tilt="true"]');
@@ -1170,7 +1182,7 @@ try {
   // Product landing CTAs: check hero and closing conversion targets without
   // changing their destinations, then verify keyboard activation on the hero.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  const salonResponse = await page.goto(new URL('/salon-os', origin).toString(), { waitUntil: 'domcontentloaded' });
+  const salonResponse = await page.goto('/salon-os', { waitUntil: 'domcontentloaded' });
   assert.equal(salonResponse?.status(), 200, 'SalonOS product landing route loads');
   const productHeroMagnetic = page.locator('[data-nexora-magnetic="salonos-hero-create-website"]');
   await productHeroMagnetic.waitFor({ state: 'visible' });
@@ -1224,7 +1236,7 @@ try {
 
   // Pricing plan CTA: the existing selection callback still persists the
   // chosen plan and billing interval, then routes to account setup for guests.
-  const pricingResponse = await page.goto(new URL('/pricing', origin).toString(), { waitUntil: 'domcontentloaded' });
+  const pricingResponse = await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
   assert.equal(pricingResponse?.status(), 200, 'pricing page loads');
   const liteMagnetic = page.locator('[data-nexora-magnetic="pricing-plan-lite"]');
   await liteMagnetic.waitFor({ state: 'visible' });

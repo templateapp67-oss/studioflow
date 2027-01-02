@@ -2,9 +2,9 @@ name: Supabase Preview
 
 # Required offline validation works without hosted credentials.
 # An optional hosted dry-run is additional evidence, never a substitute.
-# To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply all three
-# environment secrets (SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, and
-# SUPABASE_DB_PASSWORD) in supabase-preview for a separate non-production project.
+# To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply the project ref,
+# access token, DB password and an IPv4-compatible session-pooler URL in the
+# supabase-preview environment. The pooler URL must target that same non-production project.
 
 on:
   pull_request:
@@ -51,6 +51,7 @@ jobs:
           SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SUPABASE_PREVIEW_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PREVIEW_DB_URL: ${{ secrets.SUPABASE_PREVIEW_DB_URL }}
         run: |
           set -euo pipefail
           offline_only() {
@@ -68,6 +69,7 @@ jobs:
               echo "- **SUPABASE_PROJECT_REF**"
               echo "- **SUPABASE_ACCESS_TOKEN**"
               echo "- **SUPABASE_DB_PASSWORD**"
+              echo "- **SUPABASE_PREVIEW_DB_URL** (IPv4-compatible session pooler URI for the same Preview project, port 5432)"
               echo ""
               echo "Use a separate Preview project, never production or staging. No hosted migration"
               echo "was applied or dry-run by this skipped job."
@@ -87,7 +89,7 @@ jobs:
             offline_only "repository variable SUPABASE_PREVIEW_ENABLED is not true"
           fi
           missing=()
-          for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
+          for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD SUPABASE_PREVIEW_DB_URL; do
             if [[ -z "${!name:-}" ]]; then
               missing+=("$name")
             fi
@@ -103,8 +105,19 @@ jobs:
               offline_only "configured project reference is a protected production/staging project"
               ;;
           esac
+          if ! SUPABASE_PREVIEW_PROJECT_REF="$SUPABASE_PREVIEW_PROJECT_REF" SUPABASE_PREVIEW_DB_URL="$SUPABASE_PREVIEW_DB_URL" node --input-type=module -e '
+            const url = new URL(process.env.SUPABASE_PREVIEW_DB_URL);
+            const projectRef = process.env.SUPABASE_PREVIEW_PROJECT_REF;
+            const username = decodeURIComponent(url.username);
+            if (!["postgres:", "postgresql:"].includes(url.protocol)
+              || !/^[a-z0-9-]+\.pooler\.supabase\.com$/i.test(url.hostname)
+              || url.port !== "5432"
+              || username !== `postgres.${projectRef}`) process.exit(1);
+          '; then
+            offline_only "SUPABASE_PREVIEW_DB_URL must be the same project's IPv4 session-pooler URI on port 5432"
+          fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
-          echo "Hosted Supabase Preview configuration is present."
+          echo "Hosted Supabase Preview configuration is present and targets the dedicated IPv4 session pooler."
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
@@ -165,9 +178,10 @@ jobs:
           SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PREVIEW_DB_URL: ${{ secrets.SUPABASE_PREVIEW_DB_URL }}
         run: |
           set -euo pipefail
-          supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --dry-run --db-url "$SUPABASE_PREVIEW_DB_URL"
           echo "Hosted preview migration dry-run passed." >> "$GITHUB_STEP_SUMMARY"
 
       # This optional operation is deliberately unavailable during PR/push CI.

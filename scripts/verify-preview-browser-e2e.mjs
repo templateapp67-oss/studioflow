@@ -1112,8 +1112,13 @@ try {
     const savings = ['1,997.48', '4,996.72', '10,710', '33,326.72'];
     const equivalents = ['666', '1,249', '2,083', '4,166'];
     const discounts = [20, 25, 30, 40];
+    const monthlyPaise = [83229, 166556, 297500, 694306];
+    const annualPaise = [799000, 1499000, 2499000, 4999000];
     for (const [i, amount] of yearlyAmounts.entries()) {
       const card = cards.nth(i);
+      const monthlyYearlyTotal = monthlyPaise[i] * 12;
+      assert.equal(Math.round(((monthlyYearlyTotal - annualPaise[i]) * 100) / monthlyYearlyTotal), discounts[i],
+        'yearly discount is calculated from the actual GST-inclusive monthly and annual prices');
       assert.equal(await card.locator('s').innerText(), '₹' + originalAmounts[i]);
       assert.ok(await card.getByText('SAVE ' + discounts[i] + '%', { exact: true }).isVisible());
       assert.ok(await card.getByText('Save ₹' + savings[i] + ' · ' + discounts[i] + '% OFF', { exact: true }).isVisible());
@@ -1141,9 +1146,16 @@ try {
     assert.match(await subscribe.getAttribute('aria-label') || '', /^Pay ₹[\d,.]+ with Razorpay$/);
     await pricing.getByRole('button', { name: 'Monthly', exact: true }).click();
     await subscribe.waitFor();
+    assert.equal(await pricing.getByRole('button', { name: 'Monthly', exact: true }).getAttribute('aria-pressed'), 'true');
     assert.equal(await pricing.locator('s, .sl-compact-card__discount, .sl-compact-card__saving').count(), 0);
+    const monthlyAmounts = ['832.29', '1,665.56', '2,975', '6,943.06'];
+    for (const [i, amount] of monthlyAmounts.entries()) {
+      const text = (await cards.nth(i).locator('.sl-compact-card__price').innerText()).replace(/\s+/g, ' ').trim();
+      assert.equal(text, '₹' + amount + ' /month', 'monthly toggle displays the correct monthly total');
+    }
     assert.ok(await standardCard.getByText('/month', { exact: true }).isVisible());
     await pricing.getByRole('button', { name: 'Yearly', exact: true }).click();
+    assert.equal(await pricing.getByRole('button', { name: 'Yearly', exact: true }).getAttribute('aria-pressed'), 'true');
     await subscribe.waitFor();
     assert.ok(await standardCard.getByText('SAVE 30%', { exact: true }).isVisible());
     report.pricingViewports.push({ width: viewport.width, yearly: true, monthly: true, layout: viewport.width === 1440 ? 'equal-height row' : 'stacked' });
