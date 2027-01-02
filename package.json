@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "lint:edge": "tsc -p tsconfig.edge.json --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.edge.json --noEmit",
-    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:dograh && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics && npm run test:nexora-contracts && npm run test:link-reveal",
+    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:dograh && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics && npm run test:nexora-contracts && npm run test:nexora-pricing && npm run test:link-reveal",
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:whatsapp-booking-reminder": "node scripts/verify-studioflow-whatsapp-booking-reminder.mjs",
@@ -65,6 +65,7 @@
     "test:booking-diagnostics": "node scripts/verify-booking-diagnostics.mjs && node scripts/verify-booking-email-parity.mjs && node --import tsx --test tests/bookingKnownPrice.test.ts",
     "test:link-reveal": "node --import tsx --test tests/linkReveal.test.tsx",
     "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
+    "test:nexora-pricing": "node --import tsx scripts/verify-nexora-pricing-landing.tsx && node --import tsx scripts/verify-nexora-pricing-compact.tsx && node --import tsx scripts/verify-nexora-pricing-compact.tsx interaction",
     "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs",
     "test:dograh": "node scripts/verify-dograh-agent-config.mjs && node scripts/verify-dograh-widget-loader.mjs && node scripts/verify-security-policy.mjs",
     "test:booking-advance-payment": "node scripts/verify-razorpay-checkout-readiness.mjs && node scripts/verify-marketplace-checkout-origin.mjs && node scripts/verify-marketplace-booking-accounting.mjs && node scripts/verify-payment-reliability.mjs"
