@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {useIsolatedVoiceFrame} from '../lib/useIsolatedVoiceFrame';
 import { createPortal } from 'react-dom';
 import { Mic, X } from 'lucide-react';
 import { activePublicBookingRoute,captureBookingView } from '../lib/bookingVoiceView';
@@ -34,7 +35,8 @@ export function BookingVoiceGuide({tab='home',hindi=false}:{tab?:'home'|'explore
   // document's restrictive policy. Never embed on an ineligible document.
   const policy = (document as Document & {featurePolicy?: {allowsFeature(name:string):boolean}}).featurePolicy;
   const canFrame = (bookingVoiceGuideEligible(window.location)||(open&&activePublicBookingRoute(window.location,tab))) && policy?.allowsFeature('microphone') !== false;
-  const sendSession=()=>{const current=bridge.current;if(current?.ready)frame.current?.contentWindow?.postMessage({type:'nexora-booking-session',session:current.session,tab},HOST);};
+  const isolated=useIsolatedVoiceFrame(frame,open&&canFrame);
+  const sendSession=()=>{const current=bridge.current;if(current?.ready&&isolated.isReady())frame.current?.contentWindow?.postMessage({type:'nexora-booking-session',session:current.session,tab},HOST);};
   useEffect(() => {
     if (!canFrame) return;
     try {
@@ -67,7 +69,7 @@ export function BookingVoiceGuide({tab='home',hindi=false}:{tab?:'home'|'explore
     window.addEventListener('resize',resize);
     const message = (event: MessageEvent) => {
       if (event.origin !== HOST || event.source !== frame.current?.contentWindow) return;
-      if(event.data==='nexora-booking-ready')sendSession();
+      if(event.data==='nexora-booking-ready'||event.data==='nexora-voice-frame-ready')sendSession();
       else if(event.data?.type==='khushi-drag'&&Number.isFinite(event.data.dx)&&Number.isFinite(event.data.dy)){
         const rect=character.current?.getBoundingClientRect();
         if(rect)setPosition(previous=>clamp((previous?.left??rect.left)+event.data.dx,(previous?.top??rect.top)+event.data.dy));
@@ -114,10 +116,11 @@ export function BookingVoiceGuide({tab='home',hindi=false}:{tab?:'home'|'explore
     </button>
     {open&&canFrame&&createPortal(<div ref={character} role="region" aria-label="Movable AI booking guide" style={{position:'fixed',...(position??{right:12,bottom:84}),zIndex:60,width:64,height:64}}>
       <span role="status" style={{position:'absolute',width:1,height:1,overflow:'hidden',clipPath:'inset(50%)',whiteSpace:'nowrap'}}>{viewStatus==='failed'?'Safe booking view unavailable · retrying':viewStatus==='ready'?'Safe booking view ready':'Connecting safe booking view…'}</span>
-      <iframe ref={frame} onLoad={sendSession} title="NEXORA booking voice assistant" src={FRAME}
-        sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
+      <iframe key={isolated.attempt} ref={frame} onLoad={isolated.onLoad} title="NEXORA booking voice assistant" src={FRAME}
+        sandbox="allow-scripts allow-same-origin" referrerPolicy="origin"
         allow="microphone https://www.nexorasalon.online https://app.dograh.com; autoplay https://www.nexorasalon.online https://app.dograh.com"
-        style={{display:'block',width:64,height:64,border:0,background:'transparent',borderRadius:'50%'}}/>
+        style={{display:'block',width:64,height:64,border:0,background:'transparent',borderRadius:'50%',opacity:isolated.status==='ready'?1:0,pointerEvents:isolated.status==='ready'?'auto':'none'}} tabIndex={isolated.status==='ready'?0:-1} aria-hidden={isolated.status!=='ready'}/>
+      {isolated.status!=='ready'&&<button type="button" aria-label="Retry Khushi booking voice" title="Khushi voice loading or unavailable. Tap to retry." onClick={isolated.retry} style={{position:'absolute',inset:0,width:64,height:64,borderRadius:'50%',border:'2px solid #ddd6fe',background:'#4338ca',color:'white',fontSize:24}}>🤖</button>}
     </div>,document.body)}
   </>;
 }

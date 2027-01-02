@@ -16,7 +16,7 @@ html[data-nexora-voice-tenant="true"] #nexora-voice-status { bottom:180px; }
 
 /* A separate-origin native voice launcher; no link, dialog or extra tab. */
 #nexora-home-voice-fallback {
- position:fixed;right:0;bottom:0;z-index:2147483000;
+ position:fixed;right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);z-index:2147483000;
  width:min(300px,100vw);height:84px;border:0;background:transparent;
 }
  #nexora-home-voice-fallback[data-call-expanded="true"] {
@@ -25,3 +25,15 @@ html[data-nexora-voice-tenant="true"] #nexora-voice-status { bottom:180px; }
 /* If the parent provider loads late, keep the frame as the sole call owner. */
 body:has(#nexora-home-voice-fallback) #dograh-widget-root,
 body:has(#nexora-home-voice-fallback) #nexora-voice-status { display:none !important; }
+
+/* A blocked cross-origin document must never cover mobile page content. */
+#nexora-home-voice-fallback:not([data-frame-ready="true"]) {
+ opacity:0;pointer-events:none;
+}
+#nexora-home-voice-retry {
+ position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:2147483001;
+ min-height:48px;max-width:calc(100vw - 24px);padding:0 16px;border:1px solid #ddd6fe;border-radius:999px;
+ background:#4338ca;color:#fff;font:600 13px system-ui,sans-serif;box-shadow:0 2px 7px #0005;
+}
+#nexora-home-voice-retry[hidden]{display:none!important}
+#nexora-home-voice-retry:focus-visible{outline:2px solid #f59e0b;outline-offset:3px}

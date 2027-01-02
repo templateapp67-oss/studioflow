@@ -11,12 +11,16 @@
     && Boolean(document.getElementById('public-home-title') && document.getElementById('public-main-content'))
     && !document.querySelector('meta[name="nexora-public-tenant-storefront"][content="true"]');
   const fallbackId = 'nexora-home-voice-fallback';
+  const retryId='nexora-home-voice-retry';
+  const origin='https://www.nexorasalon.online';
+  let frameTimer;
   let waitForNative = false;
   let waited = false;
   const syncHomeFallback = () => {
     const existing = document.getElementById(fallbackId);
-    if (!publicHome()) { existing?.remove(); return; }
-    if (existing || document.getElementById('dograh-widget-cta')) return;
+    if (!publicHome()) { existing?.remove(); document.getElementById(retryId)?.remove(); window.clearTimeout(frameTimer); return; }
+    if (existing) return;
+    if (document.getElementById('dograh-widget-cta')) {document.getElementById(retryId)?.remove();return;}
     if (document.getElementById('dograh-widget') && !waited) {
       if (!waitForNative) {
         waitForNative = true;
@@ -30,13 +34,40 @@
     frame.setAttribute('title', 'Talk to Khushi — NEXORA AI voice assistant');
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     frame.setAttribute('allow', 'microphone https://www.nexorasalon.online https://app.dograh.com; autoplay https://www.nexorasalon.online https://app.dograh.com');
-    frame.setAttribute('referrerpolicy', 'no-referrer');
+    frame.setAttribute('referrerpolicy', 'origin');
+    const retry=document.getElementById(retryId)||document.createElement('button');
+    retry.id=retryId;
+    retry.setAttribute('type','button');
+    retry.setAttribute('aria-label','Retry Khushi voice');
+    retry.textContent='Talk to Khushi';
+    retry.hidden=false;
+    const wait=()=>{
+      window.clearTimeout(frameTimer);
+      frame.setAttribute('data-frame-ready','false');
+      frame.setAttribute('aria-hidden','true');
+      frame.setAttribute('tabindex','-1');
+      retry.hidden=false;
+      retry.textContent='Loading Khushi…';
+      frameTimer=window.setTimeout(()=>{retry.textContent='Voice unavailable · Retry';},8000);
+    };
+    retry.onclick=()=>{window.clearTimeout(frameTimer);frame.remove();syncHomeFallback();};
+    frame.addEventListener('load',()=>{
+      wait();frame.contentWindow?.postMessage('nexora-voice-frame-ping',origin);
+    });
+    wait();
+    if(!document.getElementById(retryId))document.body.appendChild(retry);
     document.body.appendChild(frame);
   };
   if (typeof window.addEventListener === 'function') window.addEventListener('message', event => {
     const frame = document.getElementById(fallbackId);
     if (!frame || !publicHome() || event.origin !== 'https://www.nexorasalon.online' || event.source !== frame.contentWindow) return;
-    if (event.data === 'nexora-voice-expanded') frame.setAttribute('data-call-expanded', 'true');
+    if(event.data==='nexora-voice-frame-ready'){
+      window.clearTimeout(frameTimer);
+      frame.setAttribute('data-frame-ready','true');
+      frame.setAttribute('aria-hidden','false');
+      frame.setAttribute('tabindex','0');
+      const retry=document.getElementById(retryId);if(retry)retry.hidden=true;
+    }else if (event.data === 'nexora-voice-expanded') frame.setAttribute('data-call-expanded', 'true');
     else if (event.data === 'nexora-voice-collapsed') frame.removeAttribute('data-call-expanded');
   });
   if (window.location.pathname === '/' && !document.getElementById(fallbackId)) {
