@@ -14,6 +14,7 @@ const protectedRefs = new Set([
 export async function previewDryRun(env, {
   discover = discoverSupabaseSessionPoolerUri,
   run = spawnSync,
+  request = fetch,
   log = console.log,
 } = {}) {
   const projectRef = env.SUPABASE_PREVIEW_PROJECT_REF;
@@ -26,9 +27,37 @@ export async function previewDryRun(env, {
     throw new Error('Hosted dry-run requires a configured, non-production preview in GitHub Actions');
   }
 
-  const uri = await discover({ projectRef, accessToken, password });
-  const target = validateSupabaseDatabaseTarget(uri, projectRef);
-  if (!target.ok || target.mode !== 'session-pooler') {
+  let uri;
+  let httpStatus;
+  let mode = 'IPv4 session pooler';
+  try {
+    uri = await discover({ projectRef, accessToken, password }, async (...args) => {
+      const response = await request(...args);
+      httpStatus = response.status;
+      return response;
+    });
+  } catch (error) {
+    // The Management API can be unavailable to a restricted token. Never
+    // expose its response body or arbitrary exception text. Only retry the
+    // original project-ref dry-run for an unavailable discovery endpoint;
+    // malformed/ambiguous pooler data is an unsafe target and fails closed.
+    const unavailable = error?.message === 'Supabase pooler discovery request failed' ||
+      error?.message === 'Supabase pooler discovery returned an unsuccessful response';
+    if (!unavailable) {
+      log('Pooler discovery rejected the response or configuration (no connection attempted).');
+      throw new Error('Hosted preview pooler discovery could not validate the response');
+    }
+    const status = Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
+      ? 'HTTP ' + httpStatus : 'network unavailable';
+    log('Pooler discovery unavailable (' + status + '); trying the original project-ref dry-run.');
+    mode = 'direct project-ref connection';
+  }
+  if (uri) {
+    const target = validateSupabaseDatabaseTarget(uri, projectRef);
+    if (!target.ok || target.mode !== 'session-pooler') {
+      throw new Error('Hosted dry-run requires the reviewed preview session pooler');
+    }
+  } else if (mode !== 'direct project-ref connection') {
     throw new Error('Hosted dry-run requires the reviewed preview session pooler');
   }
   // The CLI may print the remote URL on failure. Never forward unredacted
@@ -37,7 +66,10 @@ export async function previewDryRun(env, {
     .filter(Boolean).sort((a, b) => b.length - a.length);
   const redact = value => secrets.reduce((out, secret) => out.split(secret).join('[redacted]'),
     String(value || '').replace(/postgres(?:ql)?:\/\/[^\s'\"<>]+/gi, '[redacted database URL]'));
-  const result = run('supabase', ['db', 'push', '--dry-run', '--remote=' + uri], {
+  const args = uri
+    ? ['db', 'push', '--dry-run', '--remote=' + uri]
+    : ['db', 'push', '--dry-run', '--remote=' + projectRef, '--password', password];
+  const result = run('supabase', args, {
     encoding: 'utf8', timeout: 120_000, maxBuffer: 4 * 1024 * 1024,
     env: { ...env },
   });
@@ -47,7 +79,7 @@ export async function previewDryRun(env, {
   if (result.error || result.status !== 0) {
     throw new Error('Hosted preview migration dry-run failed; migration evidence is not passed');
   }
-  log('Hosted preview migration dry-run passed through the project-validated IPv4 session pooler.');
+  log('Hosted preview migration dry-run passed through the project-validated ' + mode + '.');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -55,7 +87,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await previewDryRun(process.env);
   } catch (error) {
     // Discovery and CLI errors must not surface credentials, raw URLs or stack arguments.
-    console.error('Hosted preview migration dry-run did not pass.');
+    const safe = [
+      'Hosted dry-run requires a configured, non-production preview in GitHub Actions',
+      'Hosted dry-run requires the reviewed preview session pooler',
+      'Hosted preview pooler discovery could not validate the response',
+      'Hosted preview migration dry-run failed; migration evidence is not passed',
+    ];
+    console.error(safe.includes(error?.message) ? error.message : 'Hosted preview migration dry-run did not pass.');
     process.exitCode = 1;
   }
 }

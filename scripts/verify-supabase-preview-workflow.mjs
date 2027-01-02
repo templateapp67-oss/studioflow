@@ -90,6 +90,34 @@ await assert.rejects(previewDryRun(dryEnv, { ...dryDeps,
   run: () => ({ status: 1, stderr: 'connection failed' }) }), /evidence is not passed/);
 await assert.rejects(previewDryRun(dryEnv, { ...dryDeps,
   run: () => ({ status: null, error: new Error('timeout') }) }), /evidence is not passed/);
+// A restricted Management API token is not evidence of a successful dry-run.
+// The original reviewed project-ref path may succeed on an IPv6-capable runner;
+// its failure must still block the step. Never fallback for invalid discovery data.
+const directLogs = [];
+let directCount = 0;
+const unavailableDeps = {
+  request: async () => ({ ok: false, status: 403 }),
+  run: (file, args) => {
+    ++directCount;
+    assert.equal(file, 'supabase');
+    assert.deepEqual(args, ['db', 'push', '--dry-run', '--remote=' + dryEnv.SUPABASE_PREVIEW_PROJECT_REF,
+      '--password', dryEnv.SUPABASE_DB_PASSWORD]);
+    return { status: 0, stdout: 'direct passed' };
+  },
+  log: line => directLogs.push(line),
+};
+await previewDryRun(dryEnv, unavailableDeps);
+assert.equal(directCount, 1);
+assert.ok(directLogs.some(line => line.includes('HTTP 403')));
+assert.ok(directLogs.some(line => line.includes('direct project-ref connection')));
+await assert.rejects(previewDryRun(dryEnv, {
+  ...unavailableDeps, run: () => ({ status: 1, stderr: 'IPv6 is not supported' }),
+}), /evidence is not passed/);
+await assert.rejects(previewDryRun(dryEnv, {
+  ...unavailableDeps, request: async () => ({ ok: true, status: 200, json: async () => [] }),
+  run: () => assert.fail('malformed/unvalidated pooler data must fail closed'),
+}), /could not validate the response/);
+console.log('PASS: API-unavailable direct fallback remains a real dry-run; invalid discovery and failed connections block.');
 console.log('PASS: IPv4 session pooler dry-run is project-pinned, protects credentials and fails closed.');
 
 const availabilityStep = workflow.split('      - name: Evaluate Supabase preview availability\n')[1]?.split('\n      - ')[0];
