@@ -81,6 +81,10 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
 
 async function verifyBookingVoiceGuideBrowser(browser,loader) {
  const parent='https://nexorasalon.online/customer-app?tab=explore&voice_booking=1';
+ const defaultCustomerEntry='https://nexorasalon.online/customer-app';
+ // The full CustomerApp must mount the component on the bare default Home tab too.
+ const customerApp=readFileSync('src/components/CustomerApp.tsx','utf8');
+ assert.ok(customerApp.includes("(tab==='home'||tab==='explore')&&!slug&&!demo&&!auth&&!flow&&!locationOpen&&!linkedBooking&&<BookingVoiceGuide key={tab}/>"),'default Home and Explore must mount the same guarded guide');
  const frameURL='https://www.nexorasalon.online/_nexora/booking-voice-frame';
  const bundle=await build({stdin:{contents:"import React from 'react'; import { createRoot } from 'react-dom/client'; import { BookingVoiceGuide } from './src/components/BookingVoiceGuide'; createRoot(document.getElementById('root')).render(React.createElement(BookingVoiceGuide));",resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',define:{'process.env.NODE_ENV':'"production"'}});
  const context=await browser.newContext({viewport:{width:390,height:844}});
@@ -90,7 +94,7 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   await context.route('**/*',async route=>{
    const url=route.request().url();
    const fixtureHtml='<!doctype html><html><body><div id="root"></div><script src="/booking-voice-fixture.js"></script></body></html>';
-   if(url===parent)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowBookingVoiceFrame:true})},body:fixtureHtml});
+   if(url===parent||url===defaultCustomerEntry)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowBookingVoiceFrame:true})},body:fixtureHtml});
    if(url==='https://nexorasalon.online/customer-app?tab=profile&voice_booking=1')return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders()},body:fixtureHtml});
    if(url==='https://nexorasalon.online/booking-voice-fixture.js')return route.fulfill({contentType:'application/javascript',body:bundle.outputFiles[0].text});
    if(url===frameURL){
@@ -105,7 +109,7 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
    }
    return route.abort();
   });
-  await page.goto(parent);
+  await page.goto(defaultCustomerEntry);
   const launcher=page.getByRole('button',{name:'AI Booking Guide',exact:true});
   await launcher.waitFor();
   assert.equal(await launcher.count(),1);
@@ -124,9 +128,13 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   await page.getByRole('button',{name:'Close AI Booking Guide'}).click();
   assert.equal(await page.locator('iframe[title="NEXORA booking voice assistant"]').count(),0);
   assert.equal(providerRequests,1);
+  await page.goto(parent);
+  await launcher.waitFor();
+  assert.equal(await launcher.count(),1,'standard Book tab also shows exactly one guide');
+  assert.equal(providerRequests,1,'navigation alone never starts a second provider session');
   await page.goto(parent.replace('explore','profile'));
   await page.waitForLoadState('load');
   assert.equal(await page.getByRole('button',{name:'AI Booking Guide',exact:true}).count(),0);
-  console.log('PASS: booking voice launcher, click-to-load, isolated microphone, public-only context, close and private profile exclusion.');
+  console.log('PASS: default customer Home and Book voice launcher, click-to-load, isolated microphone, public-only context, close and private profile exclusion.');
  } finally { await context.close(); }
 }
