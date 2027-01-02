@@ -95,8 +95,85 @@ const CSS = String.raw`
 .hd-laneway .logo-word b { font-weight: 500; color: rgba(255,255,255,0.6); }
 .hd-laneway .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--go); box-shadow: 0 0 0 3px rgba(61,220,151,0.16); flex: none; }
 .hd-laneway .rail { position: relative; display: flex; height: 60px; align-items: stretch; }
-.hd-laneway .rail a { position: relative; z-index: 1; padding: 0 14px; display: grid; place-items: center; font-size: 14.5px; font-weight: 500; color: rgba(255,255,255,0.74); transition: color 0.25s; }
-.hd-laneway .rail a.is-hot { color: #fff; }
+.hd-laneway .rail a {
+  position: relative; z-index: 1; min-height: 44px; padding: 0 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  color: rgba(255,255,255,0.74); font-size: 14.5px; font-weight: 500;
+  white-space: nowrap; transition: color 0.25s;
+}
+.hd-laneway .rail a.is-hot,
+.hd-laneway .rail a[data-mega-trigger][aria-expanded="true"] { color: #fff; }
+.hd-laneway .rail a[data-mega-trigger]:focus-visible { outline: 2px solid var(--amber); outline-offset: -4px; border-radius: 8px; }
+.hd-laneway .rail .rail-caret {
+  width: 7px; height: 7px; flex: none; margin-top: -3px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg); transition: transform .2s var(--ease);
+}
+.hd-laneway .rail a[data-mega-trigger][aria-expanded="true"] .rail-caret { transform: translateY(3px) rotate(225deg); }
+.hd-laneway .mega-menu[hidden] { display: none; }
+.hd-laneway .mega-menu {
+  --mega-origin-x: 50%;
+  --mega-origin-y: 0px;
+  position: fixed; z-index: 70; width: min(760px, calc(100vw - 32px));
+  max-height: min(560px, calc(100vh - 24px)); overflow: auto; overscroll-behavior: contain;
+  padding: 20px; border: 1px solid rgba(255,255,255,.18); border-radius: 20px;
+  color: #20203b; background: linear-gradient(145deg, #fffdf9, #f5f0e8);
+  box-shadow: 0 28px 72px rgba(5,7,26,.46), inset 0 1px 0 rgba(255,255,255,.9);
+  opacity: 0; pointer-events: auto; transform: translateY(-5px) scale(.965);
+  transform-origin: var(--mega-origin-x) var(--mega-origin-y);
+  transition: opacity .18s ease, transform .24s cubic-bezier(.22,.78,.22,1.04);
+}
+.hd-laneway .mega-menu.is-visible { opacity: 1; transform: translateY(0) scale(1); }
+.hd-laneway .mega-menu.is-closing { opacity: 0; pointer-events: none; transform: translateY(-5px) scale(.965); }
+.hd-laneway .mega-menu__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.hd-laneway .mega-menu__eyebrow { display: block; color: #a65b1f; font: 600 10px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+.hd-laneway .mega-menu__title { margin-top: 5px; color: #191a36; font: 700 clamp(21px,2.3vw,27px)/1.08 var(--display); letter-spacing: -.035em; }
+.hd-laneway .mega-menu__close {
+  display: grid; place-items: center; flex: none; width: 38px; height: 38px;
+  border: 1px solid #e0d8cc; border-radius: 11px; color: #4b4d6b; background: #fff;
+  font-size: 21px; line-height: 1; cursor: pointer;
+}
+.hd-laneway .mega-menu__close:hover { color: #171832; background: #f2ece2; }
+.hd-laneway .mega-menu__close:focus-visible,
+.hd-laneway .mega-menu a:focus-visible { outline: 3px solid #9a6bd5; outline-offset: 3px; }
+.hd-laneway .mega-menu__body { display: grid; grid-template-columns: minmax(0,1fr) minmax(190px,.62fr); gap: 14px; align-items: stretch; }
+.hd-laneway .mega-menu__grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.hd-laneway .mega-menu__card {
+  display: grid; grid-template-columns: 38px minmax(0,1fr); gap: 11px; align-items: start;
+  min-width: 0; padding: 14px 13px; border: 1px solid #e7e0d6; border-radius: 13px;
+  color: #252542; background: rgba(255,255,255,.78); transition: border-color .18s, transform .18s, background .18s;
+}
+.hd-laneway .mega-menu__card:hover { transform: translateY(-2px); border-color: #c8b7e4; background: #fff; }
+.hd-laneway .mega-menu__icon {
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px;
+  color: #6243a7; background: #eee8f8; font: 700 12px/1 var(--mono);
+}
+.hd-laneway .mega-menu__icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.hd-laneway .mega-menu__card strong { display: block; color: #20203b; font: 700 13.5px/1.3 var(--sans); }
+.hd-laneway .mega-menu__card small { display: block; margin-top: 5px; color: #65657e; font: 400 12px/1.5 var(--sans); }
+.hd-laneway .mega-menu__cta {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 24px;
+  min-height: 100%; padding: 18px; border: 1px solid rgba(255,255,255,.12); border-radius: 15px;
+  color: #fff; background: radial-gradient(circle at 100% 0%, #514477 0, transparent 55%), linear-gradient(145deg,#22213f,#111229);
+}
+.hd-laneway .mega-menu__cta small { color: #e1d7f4; font: 600 10px/1.3 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.hd-laneway .mega-menu__cta strong { display: block; margin-top: 8px; color: #fff; font: 700 20px/1.15 var(--display); }
+.hd-laneway .mega-menu__cta p { margin-top: 8px; color: rgba(255,255,255,.72); font: 400 12px/1.5 var(--sans); }
+.hd-laneway .mega-menu__cta a {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 42px; padding: 0 13px; border-radius: 10px; color: #241b31;
+  background: linear-gradient(180deg,#ffd181,#ffb547); font: 700 12px/1 var(--sans);
+}
+.hd-laneway .mega-menu__cta a:hover { background: linear-gradient(180deg,#ffda98,#ffc36b); }
+@media (max-width: 1080px) { .hd-laneway .mega-menu { display: none !important; } }
+@media (max-width: 520px) {
+  .hd-laneway .mega-menu__body { grid-template-columns: minmax(0,1fr); }
+  .hd-laneway .mega-menu__grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hd-laneway .mega-menu,
+  .hd-laneway .mega-menu * { transition: none !important; animation: none !important; }
+}
 .hd-laneway .rail-chip {   
   position: absolute; bottom: 14px; height: 2px; left: 0; width: 0; opacity: 0;
   background: repeating-linear-gradient(90deg, var(--amber) 0 7px, transparent 7px 12px);
@@ -446,9 +523,9 @@ const MARKUP = String.raw`
       </div>
       <nav class="rail" id="rail" aria-label="Primary navigation">
         <span class="rail-chip" id="railChip"></span>
-        <a href="/salon-os#platform">Platform</a>
-        <a href="/#nexora-template-library">Templates</a>
-        <a href="/salon-os#platform">Booking &amp; POS</a>
+        <a href="/salon-os#platform" id="megaTriggerPlatform" data-mega-trigger="platform" aria-controls="megaMenu" aria-expanded="false">Platform <span class="rail-caret" aria-hidden="true"></span></a>
+        <a href="/#nexora-template-library" id="megaTriggerTemplates" data-mega-trigger="templates" aria-controls="megaMenu" aria-expanded="false">Templates <span class="rail-caret" aria-hidden="true"></span></a>
+        <a href="/salon-os#platform" id="megaTriggerBooking" data-mega-trigger="booking" aria-controls="megaMenu" aria-expanded="false">Booking &amp; POS <span class="rail-caret" aria-hidden="true"></span></a>
         <a href="/pricing">Pricing</a>
         <a href="/customer-app">Customer App</a>
       </nav>
@@ -483,6 +560,40 @@ const MARKUP = String.raw`
         </nav>
       </noscript>
     </header>
+    <div class="mega-menu" id="megaMenu" role="region" aria-label="Primary navigation details" aria-hidden="true" hidden>
+      <div class="mega-menu__top">
+        <div><span class="mega-menu__eyebrow">Explore NEXORA</span><h2 class="mega-menu__title" id="megaMenuTitle">Platform</h2></div>
+        <button type="button" class="mega-menu__close" id="megaMenuClose" aria-label="Close navigation menu">×</button>
+      </div>
+      <section class="mega-menu__panel" data-mega-panel="platform" aria-label="Platform links" hidden>
+        <div class="mega-menu__body">
+          <div class="mega-menu__grid">
+            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v14H4zM8 3v5M16 3v5M4 10h16M8 14h3M8 17h6"/></svg></span><span><strong>Salon Management Software</strong><small>Explore salon operations, staff, customer records and management tools.</small></span></a>
+            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span><span><strong>Salon Website Builder</strong><small>Browse the existing salon templates and preview the designs.</small></span></a>
+            <a class="mega-menu__card" href="/customer-app"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></svg></span><span><strong>Customer App</strong><small>Open the customer booking app and its salon discovery experience.</small></span></a>
+          </div>
+          <aside class="mega-menu__cta"><div><small>One connected workspace</small><strong>Bring your salon online.</strong><p>Start with your website and explore the SalonOS tools.</p></div><a href="/login?auth=signup">Join Nexora <span aria-hidden="true">→</span></a></aside>
+        </div>
+      </section>
+      <section class="mega-menu__panel" data-mega-panel="templates" aria-label="Template links" hidden>
+        <div class="mega-menu__body">
+          <div class="mega-menu__grid">
+            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5M16 4v5M7 14h4M7 17h7"/></svg></span><span><strong>Browse 16 Templates</strong><small>Explore the salon and beauty website designs already on the homepage.</small></span></a>
+            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/></svg></span><span><strong>Preview the Library</strong><small>Open the template library and inspect a design before signup.</small></span></a>
+          </div>
+          <aside class="mega-menu__cta"><div><small>Website setup</small><strong>Choose a design to get started.</strong><p>Browse the library first; create an account when you are ready.</p></div><a href="/#nexora-template-library">Browse templates <span aria-hidden="true">→</span></a></aside>
+        </div>
+      </section>
+      <section class="mega-menu__panel" data-mega-panel="booking" aria-label="Booking and point of sale links" hidden>
+        <div class="mega-menu__body">
+          <div class="mega-menu__grid">
+            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 9h18M8 13h3M8 17l2 2 5-5"/></svg></span><span><strong>Online Booking</strong><small>See the booking and appointment management tools in SalonOS.</small></span></a>
+            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg></span><span><strong>POS &amp; Billing</strong><small>Explore salon billing and point-of-sale capabilities.</small></span></a>
+          </div>
+          <aside class="mega-menu__cta"><div><small>Salon operations</small><strong>Manage bookings and billing in one place.</strong><p>Review the platform overview and compare the available plans.</p></div><a href="/pricing">View pricing <span aria-hidden="true">→</span></a></aside>
+        </div>
+      </section>
+    </div>
   </div>
   <div class="hero" id="hero">
     <h2 class="title" id="title">
@@ -818,7 +929,7 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
   // Use the live viewport width for the same inclusive breakpoint as the CSS.
   // This avoids a stale MediaQueryList snapshot when the page is resized/reloaded
   // between responsive browser checks.
-  const isMobileNavigationViewport = () => window.innerWidth <= 900;
+  const isMobileNavigationViewport = () => window.innerWidth <= 1080;
   function setMenuOpen(open: boolean, focusFirst = false) {
     const nextOpen = Boolean(open && isMobileNavigationViewport());
     mobileMenu.hidden = !nextOpen;
@@ -886,6 +997,220 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
     window.removeEventListener('resize', onNavViewportChange);
     window.removeEventListener('hashchange', onMenuHashChange);
     if (menuFocusFrame) cancelAnimationFrame(menuFocusFrame);
+  });
+
+  /* ---------- origin-aware desktop mega menu ---------- */
+  const megaMenu = $('#megaMenu');
+  const megaMenuTitle = $('#megaMenuTitle');
+  const megaMenuClose = $<HTMLButtonElement>('#megaMenuClose');
+  const megaTriggers = Array.from(rootEl.querySelectorAll<HTMLAnchorElement>('[data-mega-trigger]'));
+  const megaPanels = Array.from(megaMenu.querySelectorAll<HTMLElement>('[data-mega-panel]'));
+  let activeMegaTrigger: HTMLAnchorElement | null = null;
+  let megaPositionFrame = 0;
+  let megaCloseTimer: ReturnType<typeof globalThis.setTimeout> | number = 0;
+  let megaHideTimer: ReturnType<typeof globalThis.setTimeout> | number = 0;
+  const megaTriggerCleanups: Array<() => void> = [];
+  const isDesktopMegaMenuViewport = () => window.innerWidth > 1080;
+  const clearMegaCloseTimer = () => { if (megaCloseTimer) clearTimeout(megaCloseTimer); megaCloseTimer = 0; };
+  const clearMegaHideTimer = () => { if (megaHideTimer) clearTimeout(megaHideTimer); megaHideTimer = 0; };
+  function positionMegaMenu() {
+    if (!activeMegaTrigger || megaMenu.hidden || !isDesktopMegaMenuViewport()) return;
+    const triggerRect = activeMegaTrigger.getBoundingClientRect();
+    // The component scopes documentElement to its own root, so only window
+    // dimensions represent the visible viewport for fixed menu placement.
+    const viewportWidth = window.innerWidth || rootEl.clientWidth;
+    const viewportHeight = window.innerHeight || rootEl.clientHeight;
+    const safe = 12;
+    megaMenu.style.maxHeight = `min(560px, ${Math.max(180, viewportHeight - (safe * 2))}px)`;
+    // offsetWidth/Height are untransformed, so the entrance scale does not
+    // skew the viewport-space placement calculation.
+    const initialWidth = Math.min(megaMenu.offsetWidth || 760, viewportWidth - (safe * 2));
+    const initialHeight = Math.min(megaMenu.offsetHeight || 260, viewportHeight - (safe * 2));
+    const belowSpace = viewportHeight - triggerRect.bottom - safe - 4;
+    const aboveSpace = triggerRect.top - safe - 4;
+    const placeAbove = belowSpace < initialHeight && aboveSpace > belowSpace;
+    const availableHeight = Math.max(180, placeAbove ? aboveSpace : belowSpace);
+    megaMenu.style.maxHeight = `${Math.min(560, availableHeight)}px`;
+    const panelWidth = Math.min(megaMenu.offsetWidth || initialWidth, viewportWidth - (safe * 2));
+    const panelHeight = Math.min(megaMenu.offsetHeight || initialHeight, availableHeight);
+    const left = Math.max(safe, Math.min(triggerRect.left + (triggerRect.width / 2) - (panelWidth / 2), viewportWidth - panelWidth - safe));
+    const top = placeAbove
+      ? Math.max(safe, triggerRect.top - panelHeight - 10)
+      : Math.min(viewportHeight - panelHeight - safe, triggerRect.bottom + 10);
+    megaMenu.style.left = `${left}px`;
+    megaMenu.style.top = `${top}px`;
+    megaMenu.style.setProperty('--mega-origin-x', `${triggerRect.left + (triggerRect.width / 2) - left}px`);
+    megaMenu.style.setProperty('--mega-origin-y', `${triggerRect.top + (triggerRect.height / 2) - top}px`);
+    megaMenu.dataset.placement = placeAbove ? 'above' : 'below';
+  }
+  function requestMegaMenuPosition() {
+    if (megaPositionFrame) cancelAnimationFrame(megaPositionFrame);
+    megaPositionFrame = requestAnimationFrame(() => { megaPositionFrame = 0; positionMegaMenu(); });
+  }
+  function closeMegaMenu(restoreFocus = false) {
+    clearMegaCloseTimer();
+    if (!activeMegaTrigger) return;
+    const previousTrigger = activeMegaTrigger;
+    activeMegaTrigger = null;
+    megaTriggers.forEach((trigger) => trigger.setAttribute('aria-expanded', 'false'));
+    megaMenu.setAttribute('aria-hidden', 'true');
+    megaMenu.classList.remove('is-visible');
+    megaMenu.classList.add('is-closing');
+    clearMegaHideTimer();
+    megaHideTimer = setTimeout(() => {
+      megaHideTimer = 0;
+      if (activeMegaTrigger) return;
+      megaMenu.hidden = true;
+      megaMenu.classList.remove('is-closing');
+    }, reduced ? 0 : 190);
+    if (restoreFocus && previousTrigger.isConnected) previousTrigger.focus({ preventScroll: true });
+  }
+  function openMegaMenu(trigger: HTMLAnchorElement, focusTarget: 'first' | 'last' | 'none' = 'none') {
+    if (!isDesktopMegaMenuViewport()) return;
+    clearMegaCloseTimer();
+    clearMegaHideTimer();
+    const key = trigger.dataset.megaTrigger || '';
+    const changedTrigger = activeMegaTrigger !== trigger;
+    activeMegaTrigger = trigger;
+    megaTriggers.forEach((candidate) => candidate.setAttribute('aria-expanded', String(candidate === trigger)));
+    megaPanels.forEach((panel) => { panel.hidden = panel.dataset.megaPanel !== key; });
+    megaMenuTitle.textContent = trigger.dataset.megaTriggerLabel || trigger.textContent?.replace(/[⌄⌃]/g, '').trim() || 'Explore NEXORA';
+    megaMenu.setAttribute('aria-label', `${megaMenuTitle.textContent} navigation`);
+    megaMenu.setAttribute('aria-hidden', 'false');
+    megaMenu.hidden = false;
+    megaMenu.classList.remove('is-closing');
+    if (changedTrigger) {
+      megaMenu.classList.remove('is-visible');
+      requestAnimationFrame(() => {
+        if (!activeMegaTrigger || activeMegaTrigger !== trigger) return;
+        positionMegaMenu();
+        megaMenu.classList.add('is-visible');
+        if (focusTarget !== 'none') {
+          const links = megaMenu.querySelectorAll<HTMLAnchorElement>('[data-mega-panel]:not([hidden]) a[href]');
+          links[focusTarget === 'last' ? links.length - 1 : 0]?.focus({ preventScroll: true });
+        }
+      });
+    } else {
+      positionMegaMenu();
+      megaMenu.classList.add('is-visible');
+      if (focusTarget !== 'none') {
+        const links = megaMenu.querySelectorAll<HTMLAnchorElement>('[data-mega-panel]:not([hidden]) a[href]');
+        links[focusTarget === 'last' ? links.length - 1 : 0]?.focus({ preventScroll: true });
+      }
+    }
+  }
+  function toggleMegaMenu(trigger: HTMLAnchorElement, focusTarget: 'first' | 'last' | 'none' = 'none') {
+    if (activeMegaTrigger === trigger) closeMegaMenu(false);
+    else openMegaMenu(trigger, focusTarget);
+  }
+  const scheduleMegaMenuClose = () => {
+    clearMegaCloseTimer();
+    megaCloseTimer = setTimeout(() => {
+      megaCloseTimer = 0;
+      const focused = document.activeElement;
+      if (activeMegaTrigger && (megaMenu.contains(focused) || activeMegaTrigger === focused)) return;
+      closeMegaMenu(false);
+    }, 180);
+  };
+  megaTriggers.forEach((trigger, index) => {
+    const onTriggerClick = (event: MouseEvent) => {
+      if (!isDesktopMegaMenuViewport()) return;
+      event.preventDefault();
+      toggleMegaMenu(trigger);
+    };
+    const onTriggerKeyDown = (event: KeyboardEvent) => {
+      if (!isDesktopMegaMenuViewport()) return;
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        openMegaMenu(trigger, 'first');
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        openMegaMenu(trigger, 'last');
+      } else if (event.key === ' ') {
+        event.preventDefault();
+        toggleMegaMenu(trigger, 'first');
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        const delta = event.key === 'ArrowRight' ? 1 : -1;
+        const next = megaTriggers[(index + delta + megaTriggers.length) % megaTriggers.length];
+        const wasOpen = Boolean(activeMegaTrigger);
+        next.focus();
+        if (wasOpen) requestAnimationFrame(() => openMegaMenu(next));
+      } else if (event.key === 'Home' || event.key === 'End') {
+        event.preventDefault();
+        const wasOpen = Boolean(activeMegaTrigger);
+        const destination = megaTriggers[event.key === 'Home' ? 0 : megaTriggers.length - 1];
+        destination.focus();
+        if (wasOpen) requestAnimationFrame(() => openMegaMenu(destination));
+      } else if (event.key === 'Escape' && activeMegaTrigger) {
+        event.preventDefault();
+        closeMegaMenu(true);
+      }
+    };
+    const onTriggerPointerEnter = () => clearMegaCloseTimer();
+    const onTriggerPointerLeave = () => { if (activeMegaTrigger === trigger) scheduleMegaMenuClose(); };
+    trigger.addEventListener('click', onTriggerClick);
+    trigger.addEventListener('keydown', onTriggerKeyDown);
+    trigger.addEventListener('pointerenter', onTriggerPointerEnter);
+    trigger.addEventListener('pointerleave', onTriggerPointerLeave);
+    megaTriggerCleanups.push(() => {
+      trigger.removeEventListener('click', onTriggerClick);
+      trigger.removeEventListener('keydown', onTriggerKeyDown);
+      trigger.removeEventListener('pointerenter', onTriggerPointerEnter);
+      trigger.removeEventListener('pointerleave', onTriggerPointerLeave);
+    });
+  });
+  const onMegaMenuPointerEnter = () => clearMegaCloseTimer();
+  const onMegaMenuPointerLeave = () => scheduleMegaMenuClose();
+  const onMegaMenuFocusOut = () => {
+    requestAnimationFrame(() => {
+      if (!activeMegaTrigger) return;
+      const focused = document.activeElement;
+      if (!megaMenu.contains(focused) && focused !== activeMegaTrigger) closeMegaMenu(false);
+    });
+  };
+  const onMegaMenuCloseClick = () => closeMegaMenu(true);
+  const onMegaMenuOutsidePointerDown = (event: PointerEvent) => {
+    if (!activeMegaTrigger || !(event.target instanceof Node)) return;
+    if (!megaMenu.contains(event.target) && !activeMegaTrigger.contains(event.target)) closeMegaMenu(false);
+  };
+  const onMegaMenuFocusIn = (event: FocusEvent) => {
+    if (!activeMegaTrigger || !(event.target instanceof Node)) return;
+    if (!megaMenu.contains(event.target) && !activeMegaTrigger.contains(event.target)) closeMegaMenu(false);
+  };
+  const onMegaMenuEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !activeMegaTrigger) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeMegaMenu(true);
+  };
+  const onMegaMenuViewportChange = () => {
+    if (!isDesktopMegaMenuViewport()) closeMegaMenu(false);
+    else requestMegaMenuPosition();
+  };
+  megaMenu.addEventListener('pointerenter', onMegaMenuPointerEnter);
+  megaMenu.addEventListener('pointerleave', onMegaMenuPointerLeave);
+  megaMenu.addEventListener('focusout', onMegaMenuFocusOut);
+  megaMenuClose.addEventListener('click', onMegaMenuCloseClick);
+  document.addEventListener('pointerdown', onMegaMenuOutsidePointerDown, true);
+  document.addEventListener('focusin', onMegaMenuFocusIn, true);
+  document.addEventListener('keydown', onMegaMenuEscape, true);
+  window.addEventListener('resize', onMegaMenuViewportChange);
+  window.addEventListener('scroll', requestMegaMenuPosition, { capture: true, passive: true });
+  cleanups.push(() => {
+    megaTriggerCleanups.forEach((cleanup) => cleanup());
+    megaMenu.removeEventListener('pointerenter', onMegaMenuPointerEnter);
+    megaMenu.removeEventListener('pointerleave', onMegaMenuPointerLeave);
+    megaMenu.removeEventListener('focusout', onMegaMenuFocusOut);
+    megaMenuClose.removeEventListener('click', onMegaMenuCloseClick);
+    document.removeEventListener('pointerdown', onMegaMenuOutsidePointerDown, true);
+    document.removeEventListener('focusin', onMegaMenuFocusIn, true);
+    document.removeEventListener('keydown', onMegaMenuEscape, true);
+    window.removeEventListener('resize', onMegaMenuViewportChange);
+    window.removeEventListener('scroll', requestMegaMenuPosition, true);
+    clearMegaCloseTimer();
+    clearMegaHideTimer();
+    if (megaPositionFrame) cancelAnimationFrame(megaPositionFrame);
   });
 
   /* ---------- tabs ---------- */

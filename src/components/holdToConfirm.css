@@ -1,0 +1,229 @@
+.nx-hold-confirm__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 20px;
+  background: rgb(15 23 42 / 68%);
+  backdrop-filter: blur(5px);
+}
+.nx-hold-confirm {
+  width: min(100%, 480px);
+  max-height: min(92vh, 820px);
+  overflow-y: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 22px;
+  background: #fff;
+  padding: clamp(20px, 4vw, 28px);
+  box-shadow: 0 28px 90px rgb(0 0 0 / 30%);
+  color: #0f172a;
+}
+.nx-hold-confirm__icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 14px;
+  background: #fff1f2;
+  color: #be123c;
+  font-size: 24px;
+  font-weight: 900;
+}
+.nx-hold-confirm__eyebrow {
+  margin: 14px 0 4px;
+  color: #9f1239;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.nx-hold-confirm h2 {
+  margin: 0;
+  color: #111827;
+  font-size: 20px;
+  font-weight: 850;
+  line-height: 1.25;
+}
+.nx-hold-confirm__description {
+  margin-top: 10px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.nx-hold-confirm__hold-area {
+  margin-top: 22px;
+  border: 1px solid #fecdd3;
+  border-radius: 16px;
+  background: #fff7f7;
+  padding: 14px;
+}
+.nx-hold-confirm__hint {
+  margin: 0 0 10px;
+  color: #881337;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.nx-hold-confirm__hold-button {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid #9f1239;
+  border-radius: 12px;
+  background: #be123c;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 850;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.nx-hold-confirm__hold-button:focus-visible,
+.nx-hold-confirm__secondary:focus-visible,
+.nx-hold-confirm__alternative:focus-visible {
+  outline: 3px solid #7c3aed;
+  outline-offset: 3px;
+}
+.nx-hold-confirm__hold-button:disabled {
+  cursor: wait;
+  opacity: .72;
+}
+.nx-hold-confirm__progress {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgb(255 255 255 / 24%);
+  transition: width 70ms linear;
+  pointer-events: none;
+}
+.nx-hold-confirm__hold-label {
+  position: relative;
+  z-index: 1;
+}
+.nx-hold-confirm__progress-copy {
+  margin: 7px 0 0;
+  color: #881337;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.nx-hold-confirm__progress-track {
+  height: 5px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #ffe4e6;
+}
+.nx-hold-confirm__progress-track span {
+  display: block;
+  height: 100%;
+  background: #be123c;
+  transition: width 70ms linear;
+}
+.nx-hold-confirm__accessible {
+  display: grid;
+  gap: 9px;
+  margin-top: 16px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 14px;
+}
+.nx-hold-confirm__accessible > p {
+  margin: 0;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 750;
+}
+.nx-hold-confirm__accessible label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.nx-hold-confirm__accessible input {
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  accent-color: #9f1239;
+}
+.nx-hold-confirm__alternative,
+.nx-hold-confirm__secondary {
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  padding: 9px 13px;
+  color: #1e293b;
+  font-size: 12px;
+  font-weight: 800;
+}
+.nx-hold-confirm__alternative:disabled,
+.nx-hold-confirm__secondary:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+.nx-hold-confirm__error {
+  margin: 14px 0 0;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
+  padding: 11px 12px;
+  color: #991b1b;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.nx-hold-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.nx-hold-confirm__live {
+  margin: 10px 0 0;
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.4;
+}
+.nx-hold-confirm__result {
+  display: grid;
+  gap: 11px;
+  margin-top: 18px;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+  background: #f0fdf4;
+  padding: 14px;
+}
+.nx-hold-confirm__success-mark {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 999px;
+  background: #15803d;
+  color: #fff;
+  font-weight: 900;
+}
+.nx-hold-confirm__result p {
+  margin: 0;
+  color: #166534;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.nx-hold-confirm__result button {
+  justify-self: end;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-hold-confirm__progress,
+  .nx-hold-confirm__progress-track span {
+    transition: none;
+  }
+  .nx-hold-confirm__backdrop {
+    backdrop-filter: none;
+  }
+}

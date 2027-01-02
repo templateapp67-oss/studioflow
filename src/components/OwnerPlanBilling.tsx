@@ -13,6 +13,7 @@ import {
 import { formatNexoraMoney } from './nexora-pricing/ui';
 import { getRecurringPlan } from '../lib/recurringSubscription';
 import { downloadSubscriptionReceipt } from '../lib/subscriptionReceiptDownload';
+import { AsyncActionButton } from './loaders/NexoraLoaders';
 import './subscriptionConfirmation.css';
 import './nexora-landing/nexoraCommercePurchase.css';
 
@@ -612,6 +613,8 @@ export function OwnerPlanBilling({
     mode: 'unavailable',
   });
   const [savingProfile, setSavingProfile] = useState(false);
+  const profileSaveInFlightRef = useRef(false);
+  const [profileSaveStatus, setProfileSaveStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [profileMessage, setProfileMessage] = useState('');
   const [legalName, setLegalName] = useState('');
   const [gstin, setGstin] = useState('');
@@ -619,6 +622,8 @@ export function OwnerPlanBilling({
   const [stateCode, setStateCode] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [activatingTrial, setActivatingTrial] = useState(false);
+  const trialActivationInFlightRef = useRef(false);
+  const [trialStatus, setTrialStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [trialMessage, setTrialMessage] = useState('');
   const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState('');
@@ -646,6 +651,7 @@ export function OwnerPlanBilling({
   const [reminderPreferenceLoading, setReminderPreferenceLoading] = useState(false);
   const [reminderPreferenceLoaded, setReminderPreferenceLoaded] = useState(false);
   const [reminderPreferenceSaving, setReminderPreferenceSaving] = useState(false);
+  const reminderPreferenceInFlightRef = useRef(false);
   const [reminderPreferenceError, setReminderPreferenceError] = useState('');
   const [reminderPreferenceMessage, setReminderPreferenceMessage] = useState('');
   const confirmationDialogRef = useRef<HTMLElement | null>(null);
@@ -1184,42 +1190,58 @@ export function OwnerPlanBilling({
   }, [showPostPaymentConfirmation, confirmedTerm, refresh]);
 
   const saveBillingProfile = async () => {
+    if (savingProfile || profileSaveInFlightRef.current) return;
+    profileSaveInFlightRef.current = true;
     setSavingProfile(true);
+    setProfileSaveStatus('idle');
     setProfileMessage('');
-    const { error } = await supabase.rpc('studioflow_save_billing_profile', {
-      p_legal_name: legalName.trim(),
-      p_gstin: gstin.trim() || null,
-      p_billing_address: billingAddress.trim(),
-      p_state_code: stateCode.trim(),
-      p_postal_code: postalCode.trim(),
-    });
-    setSavingProfile(false);
-
-    if (error) {
-      setProfileMessage(getErrorMessage(error, 'Could not save the billing profile.'));
-      return;
+    try {
+      const { error } = await supabase.rpc('studioflow_save_billing_profile', {
+        p_legal_name: legalName.trim(),
+        p_gstin: gstin.trim() || null,
+        p_billing_address: billingAddress.trim(),
+        p_state_code: stateCode.trim(),
+        p_postal_code: postalCode.trim(),
+      });
+      if (error) throw error;
+      setProfileSaveStatus('success');
+      setProfileMessage('Billing details saved.');
+      void refresh();
+    } catch (error) {
+      setProfileSaveStatus('error');
+      setProfileMessage(getErrorMessage(error, 'Could not save the billing profile. Please retry.'));
+    } finally {
+      profileSaveInFlightRef.current = false;
+      setSavingProfile(false);
     }
-
-    setProfileMessage('Billing details saved.');
-    refresh();
   };
 
   const activateTrial = async () => {
+    if (activatingTrial || trialActivationInFlightRef.current) return;
+    trialActivationInFlightRef.current = true;
     setActivatingTrial(true);
+    setTrialStatus('idle');
     setTrialMessage('');
-
-    const { data, error } = await supabase.rpc('studioflow_activate_trial', {
-      p_plan: TRIAL_POLICY.planId,
-    });
-
-    setActivatingTrial(false);
-    if (error || !data) {
+    try {
+      const { data, error } = await supabase.rpc('studioflow_activate_trial', {
+        p_plan: TRIAL_POLICY.planId,
+      });
+      if (error) throw error;
+      // This RPC returns a structured result; truthy data alone is not proof.
+      const trialResult = data && typeof data === 'object' ? data as { success?: unknown } : null;
+      if (trialResult?.success !== true) {
+        throw new Error('The billing service did not confirm trial activation. Please retry or contact support.');
+      }
+      setTrialStatus('success');
+      setTrialMessage('Your 14-day trial is active. No card is stored and no automatic payment will be taken.');
+      void refresh();
+    } catch (error) {
+      setTrialStatus('error');
       setTrialMessage(getErrorMessage(error, 'Trial could not be activated. Check eligibility and try again.'));
-      return;
+    } finally {
+      trialActivationInFlightRef.current = false;
+      setActivatingTrial(false);
     }
-
-    setTrialMessage('Your 14-day trial is active. No card is stored and no automatic payment will be taken.');
-    refresh();
   };
 
   const startCheckout = useCallback(async (plan: PricingPlanId) => {
@@ -1566,7 +1588,8 @@ export function OwnerPlanBilling({
   };
 
   const saveRenewalReminderPreferences = async () => {
-    if (reminderPreferenceSaving || reminderPreferenceLoading) return;
+    if (reminderPreferenceSaving || reminderPreferenceLoading || reminderPreferenceInFlightRef.current) return;
+    reminderPreferenceInFlightRef.current = true;
     setReminderPreferenceSaving(true);
     setReminderPreferenceError('');
     setReminderPreferenceMessage('');
@@ -1595,10 +1618,9 @@ export function OwnerPlanBilling({
         : 'Renewal reminder settings saved to your owner account.');
       refresh();
     } catch {
-      setReminderDraftEnabled(reminderPreference === true);
-      setReminderDraftInApp(reminderInAppPreference === true);
       setReminderPreferenceError('Could not save renewal reminder settings. Your previous saved settings are unchanged; retry when available.');
     } finally {
+      reminderPreferenceInFlightRef.current = false;
       setReminderPreferenceSaving(false);
     }
   };
@@ -2087,11 +2109,16 @@ export function OwnerPlanBilling({
                 <h3>Start your free trial</h3>
                 <p className="muted">14 days · no credit card · no automatic deduction · one trial per owner/workspace</p>
                 <div className="flex flex-wrap items-center gap-3 mt-3">
-                  <button type="button" className="primary-action" disabled={activatingTrial} onClick={activateTrial}>
-                    {activatingTrial ? 'Activating…' : 'Start 14-day Standard trial'}
-                  </button>
+                  <AsyncActionButton type="button" className="primary-action"
+                    status={activatingTrial ? 'loading' : trialStatus}
+                    loadingLabel="Activating trial…"
+                    successLabel="Trial active"
+                    disabled={activatingTrial || trialStatus === 'success'}
+                    onClick={() => void activateTrial()}>
+                    Start 14-day Standard trial
+                  </AsyncActionButton>
                 </div>
-                {trialMessage && <p role="status" className="mt-2">{trialMessage}</p>}
+                {trialMessage && <p role={trialStatus === 'error' ? 'alert' : 'status'} className="mt-2">{trialMessage}</p>}
               </div>
             )}
           </>
@@ -2154,11 +2181,16 @@ export function OwnerPlanBilling({
             <span>In-app inbox <span className="muted">(currently the only configured renewal reminder channel)</span></span>
           </label>
           <p className="muted text-sm">Email and WhatsApp renewal reminders are not enabled here because no subscription reminder dispatcher/consent path is verified for those channels.</p>
-          <button type="button" className="primary-action justify-self-start" disabled={reminderPreferenceSaving || (reminderDraftEnabled === reminderPreference && reminderDraftInApp === reminderInAppPreference)} onClick={() => void saveRenewalReminderPreferences()}>
-            {reminderPreferenceSaving ? 'Saving…' : 'Save reminder settings'}
-          </button>
+          <AsyncActionButton type="button" className="primary-action justify-self-start"
+            status={reminderPreferenceSaving ? 'loading' : reminderPreferenceError ? 'error' : reminderPreferenceMessage ? 'success' : 'idle'}
+            loadingLabel="Saving settings…"
+            successLabel="Settings saved"
+            disabled={reminderPreferenceSaving || (reminderDraftEnabled === reminderPreference && reminderDraftInApp === reminderInAppPreference)}
+            onClick={() => void saveRenewalReminderPreferences()}>
+            Save reminder settings
+          </AsyncActionButton>
         </fieldset> : null}
-        {reminderPreferenceMessage ? <p role="status" className="mt-2">{reminderPreferenceMessage}</p> : null}
+        {reminderPreferenceError ? <p role="alert" className="mt-2">{reminderPreferenceError}</p> : reminderPreferenceMessage ? <p role="status" className="mt-2">{reminderPreferenceMessage}</p> : null}
         {snapshot?.current_term?.payment_mode === 'prepaid' ? <p className="muted mt-3">Autopay status: Off for this prepaid purchase. No recurring mandate is attached.</p> : null}
         {snapshot?.current_term?.recurring_mandate_verified ? <p className="muted mt-3">Autopay status: verified recurring mandate. Manage or cancel it separately below; reminder preferences do not change the mandate.</p> : null}
       </section>
@@ -2175,10 +2207,15 @@ export function OwnerPlanBilling({
               <label><span className="field-label">State code</span><input className="workspace-input" value={stateCode} onChange={event => setStateCode(event.target.value)} maxLength={2}/></label>
               <label><span className="field-label">Pincode</span><input className="workspace-input" value={postalCode} onChange={event => setPostalCode(event.target.value)} maxLength={6}/></label>
             </div>
-            <button type="button" className="secondary-action mt-3" disabled={savingProfile || loading || !legalName.trim() || !billingAddress.trim() || !stateCode.trim() || !postalCode.trim()} onClick={() => void saveBillingProfile()}>
-              {savingProfile ? 'Saving…' : 'Save billing details'}
-            </button>
-            {profileMessage && <p role="status" className="mt-2">{profileMessage}</p>}
+            <AsyncActionButton type="button" className="secondary-action mt-3"
+              status={savingProfile ? 'loading' : profileSaveStatus}
+              loadingLabel="Saving billing details…"
+              successLabel="Billing details saved"
+              disabled={savingProfile || loading || !legalName.trim() || !billingAddress.trim() || !stateCode.trim() || !postalCode.trim()}
+              onClick={() => void saveBillingProfile()}>
+              Save billing details
+            </AsyncActionButton>
+            {profileMessage && <p role={profileSaveStatus === 'error' ? 'alert' : 'status'} className="mt-2">{profileMessage}</p>}
           </div>
           {!showPostPaymentConfirmation && showCheckoutControls ? (
             <aside className="nx-commerce-purchase__summary" aria-label="Order summary">

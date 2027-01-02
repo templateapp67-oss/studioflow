@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 import { Search, X, ArrowRight, LayoutGrid } from 'lucide-react';
 import type { BusinessTypeId, CategoryTemplateConfig } from '../../types';
 import type { NexoraTemplateCardData } from '../../lib/nexoraPublicTemplates';
@@ -14,6 +16,7 @@ import {
 import { NexoraLogo, NexoraBrandMark, CategoryIconTile } from './NexoraBrand';
 import { StarBorderWrap } from '../StarBorderWrap';
 import { nexoraPreviewImage, nexoraPreviewImageFallback } from '../../lib/nexoraPreviewImages';
+import './NexoraVelocityTilt.css';
 
 export interface NexoraTemplateLibraryProps {
   /** Templates to show. Always re-sorted into the fixed NEXORA priority order. */
@@ -47,34 +50,112 @@ export const NexoraCategoryFilters: React.FC<{
   onSelect: (id: string) => void;
   rowRef?: React.RefObject<HTMLDivElement | null>;
   homepage?: boolean;
-}> = ({ filters, activeCategory, onSelect, rowRef, homepage = false }) => (
-  <div
-    ref={rowRef}
-    role="group"
-    aria-label="Filter templates by category"
-    tabIndex={0}
-    className="nx-home-filter-row flex gap-2 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)]"
-  >
-    {filters.map((filter) => {
-      const selected = filter.id === activeCategory;
-      return (
-        <button
-          key={filter.id}
-          type="button"
-          aria-pressed={selected}
-          data-category-filter={filter.id}
-          onClick={() => onSelect(filter.id)}
-          className={`nx-home-filter nx-home-filter--pill shrink-0 nx-t-small ${selected ? 'font-bold' : 'font-semibold'} ${
-            homepage ? '' : 'text-[var(--nx-ink-body)]'
-          }`}
-        >
-          <span className="nx-t-caption font-bold nx-muted" aria-hidden="true">{filter.count}</span>
-          <span>{filter.label}</span>
-        </button>
-      );
-    })}
-  </div>
-);
+}> = ({ filters, activeCategory, onSelect, rowRef, homepage = false }) => {
+  const localRowRef = useRef<HTMLDivElement>(null);
+  const resolvedRowRef = rowRef ?? localRowRef;
+  const [glideBox, setGlideBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+
+  const measureGlide = useCallback(() => {
+    const row = resolvedRowRef.current;
+    const selected = row?.querySelector<HTMLButtonElement>('[data-category-filter][aria-pressed="true"]');
+    if (!row || !selected) {
+      setGlideBox(null);
+      return;
+    }
+    const next = {
+      x: selected.offsetLeft,
+      y: selected.offsetTop,
+      width: selected.offsetWidth,
+      height: selected.offsetHeight,
+    };
+    setGlideBox((current) => current
+      && current.x === next.x
+      && current.y === next.y
+      && current.width === next.width
+      && current.height === next.height
+      ? current
+      : next);
+  }, [resolvedRowRef]);
+
+  useIsomorphicLayoutEffect(() => {
+    const row = resolvedRowRef.current;
+    if (!row) return;
+    measureGlide();
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(measureGlide)
+      : null;
+    observer?.observe(row);
+    row.querySelectorAll<HTMLButtonElement>('[data-category-filter]').forEach((button) => observer?.observe(button));
+    window.addEventListener('resize', measureGlide, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measureGlide);
+    };
+  }, [filters, activeCategory, measureGlide, resolvedRowRef]);
+
+  const handleFilterKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const key = event.key;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return;
+    const row = resolvedRowRef.current;
+    if (!row) return;
+    const buttons = Array.from(row.querySelectorAll<HTMLButtonElement>('[data-category-filter]'));
+    const currentIndex = buttons.indexOf(event.currentTarget);
+    if (currentIndex < 0 || buttons.length === 0) return;
+    const nextIndex = key === 'Home'
+      ? 0
+      : key === 'End'
+        ? buttons.length - 1
+        : (currentIndex + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    const nextButton = buttons[nextIndex];
+    if (!nextButton) return;
+    event.preventDefault();
+    nextButton.focus();
+    const nextCategory = nextButton.dataset.categoryFilter;
+    if (nextCategory) onSelect(nextCategory);
+  }, [onSelect, resolvedRowRef]);
+
+  return (
+    <div
+      ref={resolvedRowRef}
+      role="group"
+      aria-label="Filter templates by category"
+      className="nx-home-filter-row relative isolate flex gap-2 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)]"
+      data-category-glide-row
+    >
+      <span
+        aria-hidden="true"
+        data-category-glide
+        data-glide-ready={glideBox ? 'true' : 'false'}
+        className="nx-home-filter-glide"
+        style={{
+          width: glideBox?.width ?? 0,
+          height: glideBox?.height ?? 0,
+          transform: `translate3d(${glideBox?.x ?? 0}px, ${glideBox?.y ?? 0}px, 0)`,
+        }}
+      />
+      {filters.map((filter) => {
+        const selected = filter.id === activeCategory;
+        return (
+          <button
+            key={filter.id}
+            type="button"
+            aria-pressed={selected}
+            aria-label={`${filter.label}, ${filter.count} matching ${filter.count === 1 ? 'template' : 'templates'}`}
+            data-category-filter={filter.id}
+            onClick={() => onSelect(filter.id)}
+            onKeyDown={handleFilterKeyDown}
+            className={`nx-home-filter nx-home-filter--pill shrink-0 nx-t-small font-semibold ${
+              homepage ? '' : 'text-[var(--nx-ink-body)]'
+            }`}
+          >
+            <span className="nx-t-caption font-bold nx-muted nx-home-filter-count" aria-hidden="true">{filter.count}</span>
+            <span>{filter.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 /**
  * NEXORA Template Library: one category filter row, one search field and the
@@ -100,11 +181,12 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
   const [internalCategory, setInternalCategory] = useState('all');
   const useHomepageActions = appearance === 'public-homepage';
   const activeCategory = controlledCategory ?? activeCategoryId ?? internalCategory;
+  const categoryIsControlled = controlledCategory !== undefined || activeCategoryId !== undefined;
   const setActiveCategory = useCallback((categoryId: string) => {
-    setInternalCategory(categoryId);
+    if (!categoryIsControlled) setInternalCategory(categoryId);
     onCategoryChange?.(categoryId);
     onActiveCategoryChange?.(categoryId);
-  }, [onCategoryChange, onActiveCategoryChange]);
+  }, [categoryIsControlled, onCategoryChange, onActiveCategoryChange]);
   const [query, setQuery] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const filterRowRef = useRef<HTMLDivElement>(null);
@@ -115,6 +197,14 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     [ordered],
   );
   const filters = useMemo(() => nexoraCategoryFilters(ordered), [ordered]);
+  const filtersWithSearchCounts = useMemo(() => filters.map((filter) => {
+    const count = ordered.reduce((total, template) => {
+      const meta = nexoraTemplateMeta(template.id);
+      if (filter.id !== 'all' && meta?.categoryId !== filter.id) return total;
+      return total + (nexoraMatchesSearch(searchIndex.get(template.id) || '', query) ? 1 : 0);
+    }, 0);
+    return { ...filter, count };
+  }), [filters, ordered, searchIndex, query]);
 
   const visible = useMemo(
     () => ordered.filter((template) => {
@@ -125,21 +215,22 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     [ordered, activeCategory, query, searchIndex],
   );
 
-  const activeFilter = filters.find((filter) => filter.id === activeCategory) || filters[0];
+  const activeFilter = filtersWithSearchCounts.find((filter) => filter.id === activeCategory) || filtersWithSearchCounts[0];
   const trimmedQuery = query.trim();
-  const selectCategory = (id: string) => {
+  const selectCategory = useCallback((id: string) => {
     setActiveCategory(id);
     listRef.current?.scrollIntoView?.({ block: 'nearest' });
-  };
+  }, [setActiveCategory]);
 
   useEffect(() => {
     const row = filterRowRef.current;
     const chip = row?.querySelector<HTMLElement>('[data-category-filter][aria-pressed="true"]');
     if (!row || !chip || typeof window === 'undefined') return;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (row.scrollWidth <= row.clientWidth) return;
     const left = chip.offsetLeft - (row.clientWidth - chip.clientWidth) / 2;
     row.scrollTo({ left: Math.max(0, left), behavior: reduceMotion ? 'auto' : 'smooth' });
-  }, [activeCategory]);
+  }, [activeCategory, filters]);
 
   const reset = () => {
     setActiveCategory('all');
@@ -185,7 +276,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
 
       {showCategoryFilters && (
         <NexoraCategoryFilters
-          filters={filters}
+          filters={filtersWithSearchCounts}
           activeCategory={activeCategory}
           onSelect={selectCategory}
           rowRef={filterRowRef}
@@ -196,7 +287,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="nx-t-small font-bold nx-ink">Categories</p>
         <p className="nx-t-small nx-muted" role="status" aria-live="polite">
-          <span className="font-bold nx-accent">{activeFilter.label}</span> · showing {visible.length} of {ordered.length} templates
+          <span className="font-bold nx-accent">{activeFilter.label}</span> · showing {visible.length} of {filtersWithSearchCounts[0]?.count ?? ordered.length} matching templates
           {trimmedQuery ? ` · “${trimmedQuery}”` : ''}
         </p>
         {(activeCategory !== 'all' || trimmedQuery) && (
@@ -215,6 +306,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
             isActive={template.id === activeTemplateId}
             onPreview={onPreview}
             onCustomize={onCustomize}
+            useHomepageActions={useHomepageActions}
           />
         ))}
       </div>
@@ -249,16 +341,158 @@ export const NexoraTemplateCard: React.FC<{
   onCustomize: (id: BusinessTypeId) => void;
   compact?: boolean;
   useHomepageActions?: boolean;
-}> = ({ template, meta, isActive = false, onPreview, onCustomize }) => {
+}> = ({ template, meta, isActive = false, onPreview, onCustomize, useHomepageActions = false }) => {
   const articleId = `nexora-template-${meta.templateNumber}`;
+  const cardRef = useRef<HTMLElement>(null);
+  const tiltEnabledRef = useRef(false);
+  const pointerInsideRef = useRef(false);
+  const frameRef = useRef<number | null>(null);
+  const targetTiltRef = useRef({ x: 0, y: 0 });
+  const currentTiltRef = useRef({ x: 0, y: 0, velocityX: 0, velocityY: 0 });
+  const lastPointerRef = useRef<{ x: number; y: number; time: number } | null>(null);
+
+  useEffect(() => {
+    if (!useHomepageActions || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    const resetInstantly = () => {
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+      pointerInsideRef.current = false;
+      targetTiltRef.current = { x: 0, y: 0 };
+      currentTiltRef.current = { x: 0, y: 0, velocityX: 0, velocityY: 0 };
+      lastPointerRef.current = null;
+      const element = cardRef.current;
+      if (element) {
+        element.style.removeProperty('--nx-velocity-tilt-x');
+        element.style.removeProperty('--nx-velocity-tilt-y');
+        element.dataset.tiltActive = 'false';
+      }
+    };
+
+    const updateCapability = () => {
+      const enabled = finePointer.matches && !reducedMotion.matches;
+      tiltEnabledRef.current = enabled;
+      if (!enabled) resetInstantly();
+    };
+
+    updateCapability();
+    finePointer.addEventListener('change', updateCapability);
+    reducedMotion.addEventListener('change', updateCapability);
+    return () => {
+      finePointer.removeEventListener('change', updateCapability);
+      reducedMotion.removeEventListener('change', updateCapability);
+      tiltEnabledRef.current = false;
+      resetInstantly();
+    };
+  }, [useHomepageActions]);
+
+  const scheduleTiltFrame = useCallback(() => {
+    if (frameRef.current !== null) return;
+    const animate = () => {
+      frameRef.current = null;
+      const card = cardRef.current;
+      if (!card) return;
+
+      const current = currentTiltRef.current;
+      const target = targetTiltRef.current;
+      // Damped spring response with a strict 3.7° display bound.
+      current.velocityX = (current.velocityX + (target.x - current.x) * 0.18) * 0.72;
+      current.velocityY = (current.velocityY + (target.y - current.y) * 0.18) * 0.72;
+      current.x = Math.max(-3.7, Math.min(3.7, current.x + current.velocityX));
+      current.y = Math.max(-3.7, Math.min(3.7, current.y + current.velocityY));
+
+      const settled = Math.abs(target.x - current.x) < 0.012
+        && Math.abs(target.y - current.y) < 0.012
+        && Math.abs(current.velocityX) < 0.012
+        && Math.abs(current.velocityY) < 0.012;
+      if (settled) {
+        current.x = target.x;
+        current.y = target.y;
+        current.velocityX = 0;
+        current.velocityY = 0;
+      }
+
+      if (!settled || pointerInsideRef.current) {
+        card.style.setProperty('--nx-velocity-tilt-x', `${current.x.toFixed(3)}deg`);
+        card.style.setProperty('--nx-velocity-tilt-y', `${current.y.toFixed(3)}deg`);
+      }
+      if (settled && !pointerInsideRef.current && target.x === 0 && target.y === 0) {
+        card.style.removeProperty('--nx-velocity-tilt-x');
+        card.style.removeProperty('--nx-velocity-tilt-y');
+        card.dataset.tiltActive = 'false';
+        return;
+      }
+      if (!settled) frameRef.current = window.requestAnimationFrame(animate);
+    };
+    frameRef.current = window.requestAnimationFrame(animate);
+  }, []);
+
+  const handleCardPointerEnter = (event: React.PointerEvent<HTMLElement>) => {
+    if (!useHomepageActions || !tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    pointerInsideRef.current = true;
+    event.currentTarget.dataset.tiltActive = 'true';
+  };
+
+  const handleCardPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    if (!useHomepageActions || !tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    const element = cardRef.current;
+    if (!element) return;
+
+    const bounds = element.getBoundingClientRect();
+    const layoutWidth = element.offsetWidth;
+    const layoutHeight = element.offsetHeight;
+    if (layoutWidth <= 0 || layoutHeight <= 0) return;
+
+    // Use the visual center but untransformed layout dimensions. This avoids
+    // feeding the rotated bounding box back into the next pointer calculation.
+    const centerX = bounds.left + bounds.width / 2;
+    const centerY = bounds.top + bounds.height / 2;
+    const normalizedX = Math.max(-1, Math.min(1, (event.clientX - centerX) / (layoutWidth / 2)));
+    const normalizedY = Math.max(-1, Math.min(1, (event.clientY - centerY) / (layoutHeight / 2)));
+    const now = Number.isFinite(event.timeStamp) ? event.timeStamp : performance.now();
+    const previous = lastPointerRef.current;
+    let velocityX = 0;
+    let velocityY = 0;
+    if (previous) {
+      const elapsed = Math.max(1, now - previous.time);
+      velocityX = Math.max(-0.42, Math.min(0.42, ((event.clientX - previous.x) / elapsed) * 0.08));
+      velocityY = Math.max(-0.42, Math.min(0.42, ((event.clientY - previous.y) / elapsed) * 0.08));
+    }
+    lastPointerRef.current = { x: event.clientX, y: event.clientY, time: now };
+
+    // Position provides the primary angle; velocity adds a small, bounded bias.
+    targetTiltRef.current = {
+      x: Math.max(-3.6, Math.min(3.6, -normalizedY * 3.12 + velocityY)),
+      y: Math.max(-3.6, Math.min(3.6, normalizedX * 3.12 - velocityX)),
+    };
+    scheduleTiltFrame();
+  };
+
+  const handleCardPointerLeave = (event: React.PointerEvent<HTMLElement>) => {
+    if (!useHomepageActions || !tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    pointerInsideRef.current = false;
+    lastPointerRef.current = null;
+    targetTiltRef.current = { x: 0, y: 0 };
+    scheduleTiltFrame();
+  };
 
   return (
     <article
+      ref={cardRef}
       id={articleId}
       data-template-id={template.id}
       data-template-rank={meta.priorityRank}
+      data-nexora-velocity-tilt={useHomepageActions ? 'true' : undefined}
+      data-tilt-active={useHomepageActions ? 'false' : undefined}
+      onPointerEnter={handleCardPointerEnter}
+      onPointerMove={handleCardPointerMove}
+      onPointerLeave={handleCardPointerLeave}
       aria-labelledby={`${articleId}-title`}
-      className={`group flex flex-col overflow-hidden rounded-2xl border nx-surface motion-safe:transition-shadow motion-safe:duration-200 hover:shadow-lg ${
+      className={`${useHomepageActions ? 'nx-velocity-tilt' : ''} group flex flex-col overflow-hidden rounded-2xl border nx-surface motion-safe:transition-shadow motion-safe:duration-200 hover:shadow-lg ${
         isActive ? 'border-[var(--nx-accent)] ring-2 ring-[rgba(122,78,143,0.25)]' : 'nx-border'
       }`}
     >

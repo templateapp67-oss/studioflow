@@ -243,6 +243,76 @@
   font-weight: 700;
 }
 
+/* The active category is a single measured pill that glides behind the
+   existing buttons. It is absolutely positioned, so changing category never
+   changes the row's layout or nudges the label text. */
+.public-homepage .nx-home-filter-row {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.public-homepage .nx-home-filter-glide {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  display: block;
+  border: 1px solid var(--nx-action-primary-bg);
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-action-primary-bg);
+  box-shadow: 0 2px 10px rgba(62, 42, 99, 0.16);
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: top left;
+  transition:
+    transform 240ms cubic-bezier(0.22, 0.72, 0.22, 1),
+    width 240ms cubic-bezier(0.22, 0.72, 0.22, 1),
+    height 240ms cubic-bezier(0.22, 0.72, 0.22, 1),
+    opacity 120ms ease;
+  will-change: transform, width, height;
+}
+
+.public-homepage .nx-home-filter-glide[data-glide-ready='true'] {
+  opacity: 1;
+}
+
+.public-homepage .nx-home-filter {
+  position: relative;
+  z-index: 1;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--nx-ink-body);
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+
+.public-homepage .nx-home-filter:not([aria-pressed='true']):hover {
+  border-color: transparent;
+  background: var(--nx-surface-tint);
+}
+
+.public-homepage .nx-home-filter[aria-pressed='true'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--nx-on-dark);
+  box-shadow: none;
+}
+
+.public-homepage .nx-home-filter[aria-pressed='true'] .nx-home-filter-count {
+  color: color-mix(in srgb, var(--nx-on-dark) 78%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.public-homepage .nx-home-filter-count {
+  display: inline-flex;
+  min-width: 1.5em;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .public-homepage .nx-home-icon-btn {
   display: inline-flex;
   width: var(--nx-action-height);
@@ -264,6 +334,10 @@
   .public-homepage .nx-home-btn,
   .public-homepage .nx-home-filter {
     transition: none;
+  }
+  .public-homepage .nx-home-filter-glide {
+    transition: none;
+    will-change: auto;
   }
 }
 

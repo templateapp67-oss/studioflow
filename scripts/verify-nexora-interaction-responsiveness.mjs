@@ -571,6 +571,219 @@ try {
   await page.locator('.public-hero-photo img').evaluate((image) => image.decode());
   await installInteractionObserver(page);
 
+  // Selected conversion CTAs use a bounded mouse-only magnetic wrapper.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const homepageExploreMagnetic = page.locator('[data-nexora-magnetic="homepage-explore-templates"]');
+  const homepageCreateMagnetic = page.locator('[data-nexora-magnetic="homepage-create-website"]').first();
+  assert.equal(await homepageExploreMagnetic.count(), 1, 'homepage Explore Templates CTA has one magnetic wrapper');
+  assert.ok(await homepageCreateMagnetic.count() === 1, 'homepage Create Website CTA has one magnetic wrapper');
+  assert.ok(await homepageExploreMagnetic.locator('a[href="#nexora-template-library"]').count() >= 1,
+    'magnetic wrapper preserves the real Explore Templates anchor and destination');
+  const createHref = await homepageCreateMagnetic.locator('a[href]').getAttribute('href');
+  assert.ok(['/login', '/login?auth=signup'].includes(createHref),
+    'magnetic wrapper preserves the existing authenticated/signup destination');
+  const exploreBox = await homepageExploreMagnetic.boundingBox();
+  assert.ok(exploreBox, 'Explore Templates magnetic target is measurable');
+  await page.mouse.move(exploreBox.x + exploreBox.width / 2, exploreBox.y + exploreBox.height / 2);
+  await page.mouse.move(exploreBox.x + exploreBox.width - 2, exploreBox.y + exploreBox.height / 2, { steps: 4 });
+  await page.waitForTimeout(30);
+  const exploreOffset = await homepageExploreMagnetic.evaluate(element => {
+    const transform = getComputedStyle(element).transform;
+    const matrix = new DOMMatrixReadOnly(transform);
+    return { x: matrix.m41, y: matrix.m42, active: element.dataset.magneticActive };
+  });
+  assert.ok(Math.abs(exploreOffset.x) > 0.2 || Math.abs(exploreOffset.y) > 0.2,
+    'mouse movement within the button hotspot moves the selected CTA');
+  assert.ok(Math.abs(exploreOffset.x) <= 8.1 && Math.abs(exploreOffset.y) <= 8.1,
+    'magnetic movement stays within the configured 8px bound');
+  assert.equal(exploreOffset.active, 'true', 'subtle scale feedback activates with pointer proximity');
+  await page.mouse.move(8, 8);
+  await page.waitForTimeout(230);
+  const resetTransform = await homepageExploreMagnetic.evaluate(element => ({
+    transform: getComputedStyle(element).transform,
+    active: element.dataset.magneticActive,
+  }));
+  assert.ok(resetTransform.transform === 'none' || new DOMMatrixReadOnly(resetTransform.transform).m41 === 0,
+    'the CTA smoothly returns to its original position after pointer leave');
+  assert.equal(resetTransform.active, 'false');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await homepageExploreMagnetic.hover();
+  await page.mouse.move(exploreBox.x + exploreBox.width - 2, exploreBox.y + exploreBox.height / 2);
+  await page.waitForTimeout(30);
+  assert.equal(await homepageExploreMagnetic.getAttribute('data-magnetic-active'), 'false',
+    'reduced motion prevents magnetic pointer movement');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  // Desktop origin-aware mega menu: route destinations, positioning, switching,
+  // pointer travel, outside click, Escape and keyboard focus restoration.
+  const megaMenu = page.locator('#megaMenu');
+  const platformTrigger = page.locator('#megaTriggerPlatform');
+  const templatesTrigger = page.locator('#megaTriggerTemplates');
+  const bookingTrigger = page.locator('#megaTriggerBooking');
+  const megaMetrics = async (triggerId) => megaMenu.evaluate((element, id) => {
+    const panel = element.getBoundingClientRect();
+    const trigger = document.getElementById(id).getBoundingClientRect();
+    return {
+      left: panel.left, right: panel.right, top: panel.top, bottom: panel.bottom,
+      width: window.innerWidth, height: window.innerHeight,
+      originX: Number.parseFloat(element.style.getPropertyValue('--mega-origin-x')),
+      originY: Number.parseFloat(element.style.getPropertyValue('--mega-origin-y')),
+      triggerX: trigger.left + trigger.width / 2,
+      triggerY: trigger.top + trigger.height / 2,
+      placement: element.dataset.placement,
+    };
+  }, triggerId);
+  const assertMegaMenuInBounds = async (triggerId) => {
+    const metrics = await megaMetrics(triggerId);
+    assert.ok(metrics.left >= 8, 'mega menu remains inside the left viewport edge');
+    assert.ok(metrics.right <= metrics.width - 8, 'mega menu remains inside the right viewport edge');
+    assert.ok(metrics.top >= 8, 'mega menu remains inside the top viewport edge');
+    assert.ok(metrics.bottom <= metrics.height - 8, 'mega menu remains inside the bottom viewport edge');
+    assert.ok(Math.abs(metrics.left + metrics.originX - metrics.triggerX) < 3,
+      'the horizontal animation origin follows the selected navigation item');
+    assert.ok(Math.abs(metrics.top + metrics.originY - metrics.triggerY) < 3,
+      'the vertical animation origin follows the selected navigation item');
+    assert.ok(['above', 'below'].includes(metrics.placement), 'menu records its available-space placement');
+  };
+  assert.equal(await megaMenu.getAttribute('aria-hidden'), 'true', 'the desktop mega menu starts hidden');
+  for (const [trigger, panel] of [
+    [platformTrigger, 'platform'],
+    [templatesTrigger, 'templates'],
+    [bookingTrigger, 'booking'],
+  ]) {
+    await trigger.click();
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'true', `${panel} trigger expands its panel`);
+    assert.equal(await megaMenu.getAttribute('aria-hidden'), 'false');
+    assert.equal(await megaMenu.locator('[data-mega-panel]:not([hidden])').count(), 1,
+      'only one mega-menu panel is visible at a time');
+    assert.equal(await megaMenu.locator(`[data-mega-panel="${panel}"]`).isVisible(), true);
+    await assertMegaMenuInBounds(await trigger.getAttribute('id'));
+    await trigger.click();
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false', `${panel} trigger toggles closed`);
+    await page.waitForTimeout(210);
+  }
+
+  await platformTrigger.click();
+  const platformMenuBox = await megaMenu.boundingBox();
+  assert.ok(platformMenuBox, 'Platform menu receives a measurable fixed position');
+  await page.mouse.move(platformMenuBox.x + platformMenuBox.width / 2, platformMenuBox.y + 28);
+  await page.waitForTimeout(220);
+  assert.equal(await megaMenu.isVisible(), true, 'moving from trigger to the menu keeps the menu open across its gap');
+  await templatesTrigger.click();
+  assert.equal(await platformTrigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(await templatesTrigger.getAttribute('aria-expanded'), 'true', 'rapid switching closes the old menu and opens the new one');
+  assert.equal(await megaMenu.locator('[data-mega-panel]:not([hidden])').count(), 1);
+  await bookingTrigger.click();
+  assert.equal(await templatesTrigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(await bookingTrigger.getAttribute('aria-expanded'), 'true');
+  await assertMegaMenuInBounds('megaTriggerBooking');
+
+  await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+  await assertMegaMenuInBounds('megaTriggerBooking');
+  await page.setViewportSize({ width: 1100, height: 620 });
+  await page.waitForTimeout(50);
+  await assertMegaMenuInBounds('megaTriggerBooking');
+  await page.locator('#hero').click({ position: { x: 8, y: 8 } });
+  await page.waitForTimeout(210);
+  assert.equal(await megaMenu.isVisible(), false, 'clicking outside closes the desktop mega menu');
+  assert.equal(await bookingTrigger.getAttribute('aria-expanded'), 'false');
+
+  await platformTrigger.focus();
+  await platformTrigger.press('ArrowDown');
+  assert.equal(await platformTrigger.getAttribute('aria-expanded'), 'true', 'ArrowDown opens a focused navigation dropdown');
+  assert.equal(await page.locator(':focus').getAttribute('class'), 'mega-menu__card',
+    'ArrowDown moves keyboard focus to the first menu link');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(10);
+  assert.equal(await megaMenu.isVisible(), false, 'Escape closes an open desktop dropdown');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'megaTriggerPlatform',
+    'Escape restores focus to the active navigation trigger');
+
+  // Existing mobile drawer is reused below the same 1080px CSS breakpoint.
+  await page.setViewportSize({ width: 1024, height: 850 });
+  await page.waitForTimeout(50);
+  const burger = page.locator('#burger');
+  const mobileMenu = page.locator('#mobileMenu');
+  assert.equal(await burger.isVisible(), true, 'mobile/tablet view uses the existing navigation drawer trigger');
+  await burger.click();
+  assert.equal(await burger.getAttribute('aria-expanded'), 'true', 'the mobile drawer opens');
+  for (const href of ['/salon-os#platform', '/#nexora-template-library', '/pricing', '/customer-app', '/login', '/login?auth=signup']) {
+    assert.ok(await mobileMenu.locator(`a[href="${href}"]`).count() > 0, `mobile drawer preserves ${href}`);
+  }
+  await page.keyboard.press('Escape');
+  assert.equal(await burger.getAttribute('aria-expanded'), 'false', 'Escape closes the mobile drawer');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'burger',
+    'closing the mobile drawer restores focus to its trigger');
+  await burger.click();
+  await page.locator('#hero').click({ position: { x: 8, y: 8 } });
+  assert.equal(await burger.getAttribute('aria-expanded'), 'false', 'outside click closes the mobile drawer');
+
+  await page.setViewportSize({ width: 1365, height: 950 });
+  await page.waitForTimeout(50);
+
+  // A separate hasTouch context verifies that a real touch tap opens the drawer
+  // and that following an existing link closes it and preserves its destination.
+  const touchPage = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  });
+  if (localAudit) {
+    await touchPage.route('https://fonts.googleapis.com/**', (route) => route.fulfill({
+      status: 200, contentType: 'text/css; charset=utf-8', body: '',
+    }));
+  }
+  await touchPage.route(
+    'https://embed.tawk.to/6af928650ca0f03c41f84ba9/1k7ekbjg3',
+    (route) => route.fulfill(tawkLoaderPreviewFixture),
+  );
+  if (vercelBypassSecret) {
+    await touchPage.route('**/*', async (route) => {
+      const requestUrl = new URL(route.request().url());
+      const headers = { ...route.request().headers() };
+      if (requestUrl.origin === origin.origin) {
+        headers['x-vercel-protection-bypass'] = vercelBypassSecret;
+        headers['x-vercel-set-bypass-cookie'] = 'true';
+      }
+      await route.continue({ headers });
+    });
+  }
+  const touchResponse = await touchPage.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(touchResponse?.status(), 200, 'touch-device homepage loads');
+  await touchPage.locator('.hd-laneway[data-laneway-controls-ready]').waitFor({ state: 'attached' });
+  const touchTiltCards = touchPage.locator('article[data-nexora-velocity-tilt="true"]');
+  assert.equal(await touchTiltCards.count(), 16, 'touch homepage renders the same sixteen template cards');
+  const touchTiltCard = touchPage.locator('article[data-template-id="hair_salon"]');
+  assert.equal(await touchPage.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches), false,
+    'touch device does not advertise a fine hover pointer');
+  assert.equal(await touchTiltCard.evaluate(element => getComputedStyle(element).transform), 'none',
+    'touch device keeps template cards static');
+  await touchPage.setViewportSize({ width: 768, height: 1024 });
+  assert.equal(await touchPage.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches), false,
+    'tablet-sized touch viewport remains coarse-pointer: tilt follows input capability, not viewport width');
+  assert.equal(await touchTiltCard.evaluate(element => getComputedStyle(element).transform), 'none',
+    'tablet-sized touch viewport also keeps template cards static');
+  await touchPage.setViewportSize({ width: 390, height: 844 });
+  await touchTiltCard.locator('button[aria-label^="Open full preview"]').tap();
+  const touchTemplatePreview = touchPage.locator('dialog[data-preview-mode]');
+  await touchTemplatePreview.waitFor({ state: 'visible' });
+  await touchTemplatePreview.getByRole('button', { name: 'Close template preview' }).tap();
+  await touchTemplatePreview.waitFor({ state: 'hidden' });
+  const touchMagnetic = touchPage.locator('[data-nexora-magnetic="homepage-explore-templates"]');
+  assert.equal(await touchMagnetic.count(), 1, 'touch homepage has the same selected CTA wrapper');
+  assert.equal(await touchMagnetic.getAttribute('data-magnetic-active'), 'false',
+    'touch navigation does not enable magnetic movement');
+  await touchPage.locator('#burger').tap();
+  assert.equal(await touchPage.locator('#burger').getAttribute('aria-expanded'), 'true',
+    'touch tap opens the mobile navigation drawer');
+  await touchPage.locator('#mobileMenu a[href="/pricing"]').tap();
+  await touchPage.waitForURL(url => url.pathname === '/pricing');
+  assert.equal(new URL(touchPage.url()).pathname, '/pricing', 'touch navigation follows the existing Pricing destination');
+  await touchPage.close();
+
   const cards = page.locator('article[data-template-id]');
   assert.equal(await cards.count(), 16, 'homepage exposes all 16 template cards');
   const imageStats = [];
@@ -628,24 +841,214 @@ try {
     assert.match(result.contentType, /^image\/webp(?:;|$)/i, image.templateId + ' is served with image/webp content type');
   }
 
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // Velocity Tilt: every template (including the featured/first card) opts in,
+  // but its artwork, dimensions and clickable preview/customize actions remain.
+  const tiltCards = page.locator('article[data-nexora-velocity-tilt="true"]');
+  assert.equal(await tiltCards.count(), 16, 'all sixteen template cards, including the featured card, use the tilt interaction');
+  const tiltCard = page.locator('article[data-template-id="hair_salon"]');
+  await tiltCard.scrollIntoViewIfNeeded();
+  const layoutBeforeTilt = await tiltCard.evaluate(element => ({
+    width: element.offsetWidth,
+    height: element.offsetHeight,
+    parentWidth: element.parentElement?.clientWidth || 0,
+  }));
+  const tiltBox = await tiltCard.boundingBox();
+  assert.ok(tiltBox, 'featured template card has a measurable hit area');
+  await page.mouse.move(tiltBox.x + tiltBox.width / 2, tiltBox.y + tiltBox.height / 2);
+  await page.mouse.move(tiltBox.x + tiltBox.width * 0.9, tiltBox.y + tiltBox.height * 0.16, { steps: 8 });
+  await page.waitForFunction(() => {
+    const card = document.querySelector('article[data-template-id="hair_salon"]');
+    return Boolean(card?.style.getPropertyValue('--nx-velocity-tilt-x')
+      && card?.style.getPropertyValue('--nx-velocity-tilt-y'));
+  }, null, { timeout: 3000 });
+  const tiltAngles = await tiltCard.evaluate(element => ({
+    x: Number.parseFloat(element.style.getPropertyValue('--nx-velocity-tilt-x')),
+    y: Number.parseFloat(element.style.getPropertyValue('--nx-velocity-tilt-y')),
+    active: element.getAttribute('data-tilt-active'),
+    width: element.offsetWidth,
+    height: element.offsetHeight,
+    parentWidth: element.parentElement?.clientWidth || 0,
+    transform: getComputedStyle(element).transform,
+  }));
+  assert.ok(Number.isFinite(tiltAngles.x) && Math.abs(tiltAngles.x) > 0.2,
+    'vertical pointer position contributes to rotateX');
+  assert.ok(Number.isFinite(tiltAngles.y) && Math.abs(tiltAngles.y) > 0.2,
+    'horizontal pointer position and velocity contribute to rotateY');
+  assert.ok(Math.abs(tiltAngles.x) <= 3.71 && Math.abs(tiltAngles.y) <= 3.71,
+    'both rotation axes remain within the 3.7-degree cap');
+  assert.equal(tiltAngles.active, 'true', 'tilt activation is exposed on the active card');
+  assert.notEqual(tiltAngles.transform, 'none', 'fine-pointer desktop receives a real 3D transform');
+  assert.equal(tiltAngles.width, layoutBeforeTilt.width, 'tilt does not change card layout width');
+  assert.equal(tiltAngles.height, layoutBeforeTilt.height, 'tilt does not change card layout height');
+  assert.equal(tiltAngles.parentWidth, layoutBeforeTilt.parentWidth,
+    'tilt does not change the template grid width or cause a layout shift');
+  assert.equal(await tiltCard.locator('button[aria-label^="Open full preview"]').isEnabled(), true,
+    'the existing template preview action remains clickable while tilted');
+  await page.mouse.move(8, 8);
+  await page.waitForFunction(() => {
+    const card = document.querySelector('article[data-template-id="hair_salon"]');
+    return card?.getAttribute('data-tilt-active') === 'false'
+      && !card.style.getPropertyValue('--nx-velocity-tilt-x')
+      && !card.style.getPropertyValue('--nx-velocity-tilt-y')
+      && getComputedStyle(card).transform === 'none';
+  }, null, { timeout: 3000 });
+  // Keyboard activation must continue to use the existing real preview button.
+  const keyboardPreviewButton = tiltCard.locator('button[aria-label^="Open full preview"]');
+  await keyboardPreviewButton.focus();
+  assert.equal(await tiltCard.getAttribute('data-tilt-active'), 'false',
+    'keyboard focus does not activate pointer tilt');
+  assert.equal(await tiltCard.evaluate(element => element.style.getPropertyValue('--nx-velocity-tilt-x')), '',
+    'keyboard navigation leaves the card transform unchanged');
+  await page.keyboard.press('Enter');
+  const keyboardPreview = page.locator('dialog[data-preview-mode]');
+  await keyboardPreview.waitFor({ state: 'visible' });
+  await keyboardPreview.getByRole('button', { name: 'Close template preview' }).click();
+  await keyboardPreview.waitFor({ state: 'hidden' });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tiltCard.hover({ position: { x: 12, y: 12 } });
+  await page.mouse.move(tiltBox.x + tiltBox.width * 0.88, tiltBox.y + tiltBox.height * 0.18, { steps: 4 });
+  assert.equal(await tiltCard.evaluate(element => element.style.getPropertyValue('--nx-velocity-tilt-x')), '',
+    'reduced motion leaves the card static');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.mouse.move(8, 8);
+
   const search = page.getByRole('searchbox', { name: /search templates/i });
+  const categoryButtons = page.locator('[data-category-filter]');
+  const categoryButton = (id) => page.locator(`[data-category-filter="${id}"]`);
+  const assertGlideAligned = async (categoryId) => {
+    await page.waitForFunction((id) => {
+      const row = document.querySelector('[data-category-glide-row]');
+      const selected = row?.querySelector(`[data-category-filter="${id}"][aria-pressed="true"]`);
+      const glide = row?.querySelector('[data-category-glide]');
+      if (!selected || !glide || glide.getAttribute('data-glide-ready') !== 'true') return false;
+      const pill = selected.getBoundingClientRect();
+      const indicator = glide.getBoundingClientRect();
+      return Math.abs(pill.left - indicator.left) < 1
+        && Math.abs(pill.top - indicator.top) < 1
+        && Math.abs(pill.width - indicator.width) < 1
+        && Math.abs(pill.height - indicator.height) < 1;
+    }, categoryId, { timeout: 5000 });
+  };
+
   await search.fill('barber');
-  await assert.doesNotReject(async () => {
-    await page.locator('article[data-template-id="barber"]').waitFor({ state: 'visible' });
-  });
+  await page.locator('article[data-template-id="barber"]').waitFor({ state: 'visible' });
   assert.equal(await page.locator('article[data-template-id]:visible').count(), 1,
     'template search filters the visible cards without blocking the page');
   assert.equal(await page.locator('article[data-template-id="barber"]').count(), 1,
     'search returns the matching Barber template');
+  assert.equal(Number(await page.locator('[data-category-filter="all"] .nx-home-filter-count').innerText()), 1,
+    'All Templates count reflects the active search');
+  assert.equal(Number(await page.locator('[data-category-filter="barber-shop"] .nx-home-filter-count').innerText()), 1,
+    'Barber Shop count reflects the active search');
 
-  await page.locator('[data-category-filter="barber-shop"]').click();
-  assert.equal(await page.locator('[data-category-filter="barber-shop"]').getAttribute('aria-pressed'), 'true',
+  const barberPillWidthBefore = await categoryButton('barber-shop').evaluate((element) => element.offsetWidth);
+  await categoryButton('barber-shop').click();
+  const barberPillWidthAfter = await categoryButton('barber-shop').evaluate((element) => element.offsetWidth);
+  assert.equal(barberPillWidthAfter, barberPillWidthBefore,
+    'selecting a category does not change its text/pill width');
+  assert.equal(await categoryButton('barber-shop').getAttribute('aria-pressed'), 'true',
     'category filter exposes its selected state to assistive technology');
   assert.equal(await page.locator('article[data-template-id]:visible').count(), 1,
-    'category filtering retains the expected template');
-  await page.getByRole('button', { name: /reset filters/i }).click();
+    'search and category filtering work together');
+  await assertGlideAligned('barber-shop');
+
+  await search.fill('nails');
+  assert.equal(await categoryButton('barber-shop').getAttribute('aria-pressed'), 'true',
+    'search changes do not reset the selected category');
+  assert.equal(Number(await categoryButton('barber-shop').locator('.nx-home-filter-count').innerText()), 0,
+    'a category pill reports zero when the active search has no matching template');
+  assert.equal(Number(await page.locator('[data-category-filter="all"] .nx-home-filter-count').innerText()), 2,
+    'All Templates reports the actual matching result count');
+  assert.equal(await page.locator('article[data-template-id]:visible').count(), 0,
+    'search/category intersection does not leak other-category cards');
+  await categoryButton('all').click();
+  assert.equal(await page.locator('article[data-template-id]:visible').count(), 2,
+    'switching categories keeps the search query and restores its matching cards');
+
+  await search.fill('');
+  const totalFilters = await categoryButtons.count();
+  assert.equal(totalFilters, 16, 'the filter bar uses the single All Templates + 15 category catalogue');
+  for (let index = 0; index < totalFilters; index += 1) {
+    const pill = categoryButtons.nth(index);
+    const categoryId = await pill.getAttribute('data-category-filter');
+    assert.ok(categoryId, 'every category is a real filter button');
+    await pill.click();
+    assert.equal(await pill.getAttribute('aria-pressed'), 'true',
+      categoryId + ' exposes the selected state');
+    const visibleCount = await page.locator('article[data-template-id]:visible').count();
+    const matchingCount = Number(await pill.locator('.nx-home-filter-count').innerText());
+    assert.equal(matchingCount, visibleCount,
+      categoryId + ' count equals its actual visible templates');
+    await assertGlideAligned(categoryId);
+  }
+
+  const glide = page.locator('[data-category-glide]');
+  const glideTransition = await glide.evaluate((element) => getComputedStyle(element).transitionDuration);
+  assert.match(glideTransition, /0\.24s/,
+    'the active pill uses the requested 200–300 ms glide transition');
+
+  // Arrow/Home/End keys move focus and selection using the existing category buttons.
+  await categoryButtons.first().focus();
+  await page.keyboard.press('End');
+  const lastCategoryId = await categoryButtons.last().getAttribute('data-category-filter');
+  assert.equal(await categoryButtons.last().getAttribute('aria-pressed'), 'true',
+    'End selects the final category from the keyboard');
+  await assertGlideAligned(lastCategoryId);
+  await page.keyboard.press('Home');
+  assert.equal(await categoryButtons.first().getAttribute('aria-pressed'), 'true',
+    'Home returns selection to All Templates');
+  await assertGlideAligned('all');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await categoryButtons.nth(1).getAttribute('aria-pressed'), 'true',
+    'ArrowRight advances to the next category');
+  await assertGlideAligned(await categoryButtons.nth(1).getAttribute('data-category-filter'));
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await categoryButtons.first().getAttribute('aria-pressed'), 'true',
+    'ArrowLeft returns to the previous category');
+  await assertGlideAligned('all');
+
+  // Tablet: keep the row adaptive without forcing a second wrapped category list.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const tabletFilterGeometry = await page.locator('[data-category-glide-row]').evaluate((row) => ({
+    clientWidth: row.clientWidth,
+    scrollWidth: row.scrollWidth,
+  }));
+  assert.ok(tabletFilterGeometry.scrollWidth >= tabletFilterGeometry.clientWidth,
+    'tablet category filters remain contained in their adaptive horizontal row');
+
+  // Mobile: the selected final pill is scrolled into the horizontal filter viewport.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await categoryButtons.last().click();
+  await page.waitForFunction(() => {
+    const row = document.querySelector('[data-category-glide-row]');
+    const selected = row?.querySelector('[data-category-filter][aria-pressed="true"]');
+    if (!row || !selected || row.scrollWidth <= row.clientWidth) return false;
+    const rowBox = row.getBoundingClientRect();
+    const pillBox = selected.getBoundingClientRect();
+    return row.scrollLeft > 0 && pillBox.left >= rowBox.left - 1 && pillBox.right <= rowBox.right + 1;
+  }, null, { timeout: 5000 });
+  await assertGlideAligned(lastCategoryId);
+
+  // A same-document hash/back navigation must not discard the selected category.
+  await page.setViewportSize({ width: 1365, height: 950 });
+  await page.locator('a[href="#nexora-template-library"]').first().click();
+  await page.waitForFunction(() => location.hash === '#nexora-template-library');
+  await page.goBack();
+  await page.waitForFunction(() => location.hash === '');
+  assert.equal(await categoryButton(lastCategoryId).getAttribute('aria-pressed'), 'true',
+    'browser Back preserves the selected category in the still-mounted homepage');
+  await assertGlideAligned(lastCategoryId);
+
+  await categoryButton('all').click();
+  await search.fill('');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reducedGlideTransition = await glide.evaluate((element) => getComputedStyle(element).transitionDuration);
+  assert.ok(reducedGlideTransition.split(',').every((duration) => Number.parseFloat(duration) < 0.001),
+    'reduced-motion preference disables the glide transition');
   assert.equal(await page.locator('article[data-template-id]:visible').count(), 16,
-    'reset filters restores all 16 cards');
+    'resetting to All Templates restores all 16 cards');
 
   const ziyaCard = page.locator('article[data-template-id="hair_salon"]');
   // The card carries exactly one preview control. Its accessible name is
@@ -763,6 +1166,84 @@ try {
   await drainVersionReads();
   await waitForDocumentFonts(page.locator('body'));
   const homepageEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
+
+  // Product landing CTAs: check hero and closing conversion targets without
+  // changing their destinations, then verify keyboard activation on the hero.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const salonResponse = await page.goto(new URL('/salon-os', origin).toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(salonResponse?.status(), 200, 'SalonOS product landing route loads');
+  const productHeroMagnetic = page.locator('[data-nexora-magnetic="salonos-hero-create-website"]');
+  await productHeroMagnetic.waitFor({ state: 'visible' });
+  const productHeroLink = productHeroMagnetic.locator('a[href]');
+  assert.equal(await productHeroLink.getAttribute('href'), '/login?auth=signup',
+    'product hero CTA keeps the original sign-up destination');
+  const assertMagneticMotion = async (target, label) => {
+    const box = await target.boundingBox();
+    assert.ok(box, label + ' wrapper is measurable');
+    const beforeSize = await target.evaluate(element => ({ width: element.offsetWidth, height: element.offsetHeight }));
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 4 });
+    await page.waitForTimeout(35);
+    const moved = await target.evaluate(element => {
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+      return { x: matrix.m41, y: matrix.m42, active: element.dataset.magneticActive };
+    });
+    assert.ok(Math.abs(moved.x) > .2 || Math.abs(moved.y) > .2, label + ' responds to mouse proximity');
+    assert.ok(Math.abs(moved.x) <= 8.1 && Math.abs(moved.y) <= 8.1, label + ' stays inside the 8px movement cap');
+    assert.equal(moved.active, 'true', label + ' exposes subtle active feedback');
+    const afterSize = await target.evaluate(element => ({ width: element.offsetWidth, height: element.offsetHeight }));
+    assert.deepEqual(afterSize, beforeSize, label + ' keeps its original width and height while moving');
+    await page.mouse.move(8, 8);
+    await page.waitForTimeout(210);
+    const reset = await target.evaluate(element => ({
+      matrix: new DOMMatrixReadOnly(getComputedStyle(element).transform),
+      active: element.dataset.magneticActive,
+    }));
+    assert.ok(Math.abs(reset.matrix.m41) < .01 && Math.abs(reset.matrix.m42) < .01,
+      label + ' returns to its origin when the pointer leaves');
+    assert.equal(reset.active, 'false');
+  };
+  await assertMagneticMotion(productHeroMagnetic, 'SalonOS hero conversion CTA');
+
+  const productFinalMagnetic = page.locator('[data-nexora-magnetic="salonos-final-create-website"]');
+  await productFinalMagnetic.scrollIntoViewIfNeeded();
+  await productFinalMagnetic.waitFor({ state: 'visible' });
+  assert.equal(await productFinalMagnetic.locator('a[href]').getAttribute('href'), '/login?auth=signup',
+    'product closing CTA keeps the original sign-up destination');
+  await assertMagneticMotion(productFinalMagnetic, 'SalonOS closing conversion CTA');
+
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.mouse.move(8, 8);
+  await productHeroLink.focus();
+  assert.equal(await productHeroLink.getAttribute('href'), '/login?auth=signup',
+    'keyboard focus remains on the real native product CTA link');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('auth') === 'signup');
+  assert.equal(new URL(page.url()).searchParams.get('auth'), 'signup',
+    'keyboard activation follows the existing product CTA destination');
+
+  // Pricing plan CTA: the existing selection callback still persists the
+  // chosen plan and billing interval, then routes to account setup for guests.
+  const pricingResponse = await page.goto(new URL('/pricing', origin).toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(pricingResponse?.status(), 200, 'pricing page loads');
+  const liteMagnetic = page.locator('[data-nexora-magnetic="pricing-plan-lite"]');
+  await liteMagnetic.waitFor({ state: 'visible' });
+  assert.equal(await page.locator('[data-nexora-magnetic^="pricing-plan-"]').count(), 4,
+    'all four existing plan selection actions are opted into the magnetic wrapper');
+  const liteButton = liteMagnetic.locator('button');
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-nexora-magnetic="pricing-plan-lite"] button');
+    return Boolean(button && !button.disabled);
+  }, null, { timeout: 10000 });
+  await assertMagneticMotion(liteMagnetic, 'pricing Lite plan selection CTA');
+  await liteButton.click();
+  await page.waitForURL(url => url.pathname === '/login'
+    && url.searchParams.get('auth') === 'signup'
+    && url.searchParams.get('pricing_plan') === 'lite');
+  assert.equal(new URL(page.url()).searchParams.get('pricing_plan'), 'lite',
+    'the existing plan selection callback keeps the chosen plan');
+  assert.equal(new URL(page.url()).searchParams.get('billing_interval'), 'annual',
+    'the current yearly billing interval is preserved through plan selection');
 
   // Exercise both owner and customer registration forms without submitting.
   // Synthetic values remain in the browser only; no authentication or database

@@ -258,13 +258,37 @@ export async function markInviteSentOnWhatsApp(inviteId: string): Promise<void> 
 }
 
 export async function revokeStaffInvite(inviteId: string): Promise<void> {
-  const { error } = await supabase.rpc('studioflow_staff_invite_revoke', { p_invite_id: inviteId });
-  if (error) throw new Error(error.message);
+  const { data, error } = await supabase.rpc('studioflow_staff_invite_revoke', { p_invite_id: inviteId });
+  if (error) {
+    // A lost response may mean the owner-scoped RPC committed before the
+    // network failed. Verify the current owner-visible state before retrying.
+    try {
+      const current = await loadStaffInvites();
+      if (current.some(invite => invite.inviteId === inviteId && invite.status === 'revoked')) return;
+    } catch { /* Preserve the original RPC error; do not infer success offline. */ }
+    throw new Error(error.message);
+  }
+  if (data?.status === 'revoked' && data.inviteId === inviteId) return;
+  const current = await loadStaffInvites();
+  if (current.some(invite => invite.inviteId === inviteId && invite.status === 'revoked')) return;
+  throw new Error('The server did not confirm that this staff invite was revoked. Refresh the access list and retry.');
 }
 
 export async function deactivateStaffMember(memberId: string): Promise<void> {
-  const { error } = await supabase.rpc('studioflow_staff_member_deactivate', { p_member_id: memberId });
-  if (error) throw new Error(error.message);
+  const { data, error } = await supabase.rpc('studioflow_staff_member_deactivate', { p_member_id: memberId });
+  if (error) {
+    // Resolve ambiguous network outcomes only from the authenticated owner's
+    // current account list. A different account or missing record stays denied.
+    try {
+      const current = await loadStaffAccounts();
+      if (current.some(account => account.memberId === memberId && account.isActive === false)) return;
+    } catch { /* Preserve the original RPC error; do not infer success offline. */ }
+    throw new Error(error.message);
+  }
+  if (data?.isActive === false && data.memberId === memberId) return;
+  const current = await loadStaffAccounts();
+  if (current.some(account => account.memberId === memberId && account.isActive === false)) return;
+  throw new Error('The server did not confirm that this staff login was deactivated. Refresh the access list and retry.');
 }
 
 export async function loadStaffInvites(): Promise<StaffInviteRecord[]> {

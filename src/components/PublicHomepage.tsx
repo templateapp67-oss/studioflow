@@ -19,6 +19,7 @@ import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
 import ScrollStack, { ScrollStackItem } from './scroll-stack/ScrollStack';
 import './scroll-stack/nexoraPlatformScroll.css';
 import { StarBorderWrap } from './StarBorderWrap';
+import { NexoraMagneticWrap } from './nexora-landing/NexoraMagneticWrap';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
 import { RogentaraSocialLinks } from './nexora-landing/sections/RogentaraSocialLinks';
 import { HoverCard } from './nexora-pricing/table/FeatureInfoTooltip';
@@ -185,8 +186,9 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 {/* The library action keeps its accessible link preview: the
                     trigger stays an ordinary anchor, and the rich card opens on
                     hover, on focus, and on ArrowDown. */}
-                <StarBorderWrap radius={14}>
-                  <HoverCard
+                <NexoraMagneticWrap target="homepage-explore-templates">
+                  <StarBorderWrap radius={14}>
+                    <HoverCard
                     label="NEXORA Template Library link preview"
                     className="public-homepage__template-preview"
                     trigger={(
@@ -213,20 +215,25 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                         Browse the library <ArrowRight size={14} aria-hidden="true" />
                       </a>
                     </div>
-                  </HoverCard>
-                </StarBorderWrap>
+                    </HoverCard>
+                  </StarBorderWrap>
+                </NexoraMagneticWrap>
                 {authenticated ? (
-                  <StarBorderWrap radius={12}>
-                    <a href="/login" className="nx-home-btn nx-home-btn--primary">
+                  <NexoraMagneticWrap target="homepage-create-website">
+                    <StarBorderWrap radius={12}>
+                      <a href="/login" className="nx-home-btn nx-home-btn--primary">
                       Open Workspace <ArrowRight size={17} aria-hidden="true" />
-                    </a>
-                  </StarBorderWrap>
+                      </a>
+                    </StarBorderWrap>
+                  </NexoraMagneticWrap>
                 ) : (
-                  <StarBorderWrap radius={12}>
-                    <a href={signupHref} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'homepage_hero', destination: signupHref })} className="nx-home-btn nx-home-btn--secondary">
-                      {signupLabel} <ArrowRight size={16} aria-hidden="true" />
-                    </a>
-                  </StarBorderWrap>
+                  <NexoraMagneticWrap target="homepage-create-website">
+                    <StarBorderWrap radius={12}>
+                      <a href={signupHref} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'homepage_hero', destination: signupHref })} className="nx-home-btn nx-home-btn--secondary">
+                        {signupLabel} <ArrowRight size={16} aria-hidden="true" />
+                      </a>
+                    </StarBorderWrap>
+                  </NexoraMagneticWrap>
                 )}
               </div>
               <p className="mt-3 nx-t-small nx-muted">Preview a template before signup. Creating an account does not charge a NEXORA subscription.</p>

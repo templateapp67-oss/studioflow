@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AddStaffModal } from './AddStaffModal';
+import { HoldToConfirmDialog } from './HoldToConfirmDialog';
 
 interface TeamManagementProps {
   stylists: Stylist[];
@@ -45,6 +46,7 @@ interface TeamManagementProps {
   setServices?:React.Dispatch<React.SetStateAction<SalonService[]>>;
   businessType?:BusinessTypeId;
   onNavigateToPreview?: () => void;
+  onRemoveStylist: (staffId: string) => Promise<string>;
 }
 
 // Curated high quality avatar presets for Indian salon specialists
@@ -104,7 +106,8 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
   services = [],
   setServices,
   businessType='hair_salon' as BusinessTypeId,
-  onNavigateToPreview
+  onNavigateToPreview,
+  onRemoveStylist
 }) => {
   const avatarPresets=businessType==='mens_hair_studio'?MENS_STAFF.map(s=>({label:s.name,url:s.avatarUrl})):AVATAR_PRESETS;
   const [maleConfirmed,setMaleConfirmed]=useState(false);
@@ -114,13 +117,14 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
   const [editError,setEditError]=useState('');
   const [confirmAllServices,setConfirmAllServices]=useState(false);
   const saveLock=useRef(false);
+  const deleteLock=useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecialtyFilter, setSelectedSpecialtyFilter] = useState<string>('all');
   
   // Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingStylist, setEditingStylist] = useState<Stylist | null>(null);
-  const [deletingStylistId, setDeletingStylistId] = useState<string | null>(null);
+  const [deletingStylist, setDeletingStylist] = useState<Stylist | null>(null);
 
   // Form states for Add / Edit
   const [formData, setFormData] = useState<{
@@ -293,11 +297,17 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
   };
 
-  const handleDeleteStylist = (id: string) => {
-    const st = stylists.find((s) => s.id === id);
-    setStylists((prev) => prev.filter((s) => s.id !== id));
-    setDeletingStylistId(null);
-    showNotification(`Stylist "${st?.name || 'Member'}" removed from team.`);
+  const handleDeleteStylist = async (id: string) => {
+    if(deleteLock.current)throw new Error('A staff profile removal is already running. Please retry.');
+    if(!stylists.some((candidate)=>candidate.id===id))throw new Error('This staff profile is no longer in the team list. Refresh and try again.');
+    deleteLock.current=true;
+    try{
+      const result=await onRemoveStylist(id);
+      showNotification(result);
+      return result;
+    }finally{
+      deleteLock.current=false;
+    }
   };
 
   // Collect all unique specialties across all existing stylists
@@ -611,7 +621,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                   </button>
 
                   <button
-                    onClick={() => setDeletingStylistId(st.id)}
+                    onClick={() => setDeletingStylist(st)}
                     className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                     title="Delete Stylist"
                   >
@@ -624,38 +634,17 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deletingStylistId && (
-        <div className="sf-staff-editor-overlay fixed inset-0 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl p-5 max-w-sm w-full border border-gray-200 shadow-2xl flex flex-col gap-4">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center shrink-0">
-                <AlertCircle className="w-5 h-5 text-rose-600" />
-              </div>
-              <div>
-                <h3 className="font-bold text-sm text-gray-900">Remove Stylist?</h3>
-                <p className="text-xs text-gray-500">This member will no longer appear on the live booking page.</p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
-              <button
-                onClick={() => setDeletingStylistId(null)}
-                className="px-3.5 py-2 text-xs font-bold rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleDeleteStylist(deletingStylistId)}
-                className="px-4 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 text-white cursor-pointer shadow-xs"
-              >
-                Confirm Delete
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* Staff profile removal uses the owner-authorized access and workspace save flow. */}
+      {deletingStylist && (
+        <HoldToConfirmDialog
+          title={`Remove ${deletingStylist.name} from the salon team?`}
+          description={<>This removes the staff profile from the saved salon workspace roster. Any outstanding invite is revoked, and any linked active salon login is deactivated through the existing owner-authorized database functions first. This does not delete historical bookings, customer records, payment records or financial history. Publishing the updated website remains under the existing publish workflow.</>}
+          actionLabel="remove this staff profile and linked login access"
+          successMessage="The staff profile and linked access were removed."
+          onConfirm={() => handleDeleteStylist(deletingStylist.id)}
+          onCancel={() => setDeletingStylist(null)}
+        />
       )}
-
       {/* PIXEL-PERFECT ADD NEW STAFF MODAL */}
       {isAddModalOpen&&<AddStaffModal
         key={String(isAddModalOpen)}

@@ -3,6 +3,7 @@ import { CheckCircle2, Crown, LoaderCircle, Scissors, Sparkles, Store } from 'lu
 import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
 import { StarBorderWrap } from '../../StarBorderWrap';
+import { NexoraMagneticWrap } from '../NexoraMagneticWrap';
 
 const icons = { lite: Scissors, grow: Sparkles, standard: Store, premium: Crown };
 const money = (value: number) => new Intl.NumberFormat('en-IN').format(value);
@@ -41,7 +42,7 @@ export function PricingPlansSection({
         <p className="sl-compact-pricing__intro">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.</p>
         <RubberSegment<BillingInterval> className="nx-pricing-segment" role="group" aria-label="Billing interval"
           items={[{value:'monthly',label:'Monthly'},{value:'annual',label:'Yearly'}]}
-          value={interval} onChange={onIntervalChange} disabled={subscriptionLocked || verificationBlocked} minSlotWidth={100}/>
+          value={interval} onChange={onIntervalChange} disabled={subscriptionLocked || verificationBlocked} minSlotWidth={100} selectionLockMs={260}/>
         <div className="sl-compact-pricing__grid">
           {plans.map((plan) => {
             const Icon = icons[plan.id];
@@ -87,12 +88,13 @@ export function PricingPlansSection({
                 <div className="sl-compact-card__footer">
                   <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Billed monthly'} · GST inclusive</p>
                   {yearly && <p className="sl-compact-card__total">₹{money(plan.annualMonthlyEquivalent)}/mo equivalent</p>}
-                  <StarBorderWrap
-                    radius={12}
-                    className="nx-star-border-wrap--block"
-                    disabled={busyPlanId !== null || verificationBlocked || subscriptionLocked}
-                  >
-                    <button
+                  <NexoraMagneticWrap target={`pricing-plan-${plan.id}`} block>
+                    <StarBorderWrap
+                      radius={12}
+                      className="nx-star-border-wrap--block"
+                      disabled={busyPlanId !== null || verificationBlocked || subscriptionLocked}
+                    >
+                      <button
                       type="button"
                       className={`sl-btn sl-btn--primary sl-compact-card__cta${lockedClass}`}
                       aria-busy={busyPlanId === plan.id || subscriptionStatusLoading}
@@ -106,8 +108,9 @@ export function PricingPlansSection({
                           ? <CheckCircle2 size={16} aria-hidden="true" />
                           : null}
                       {ctaLabel}
-                    </button>
-                  </StarBorderWrap>
+                      </button>
+                    </StarBorderWrap>
+                  </NexoraMagneticWrap>
                 </div>
               </article>
             );

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
 
 export type NexoraLoaderSize = "sm" | "md" | "lg";
 
@@ -55,6 +55,58 @@ export function SmartButtonLoader({ loading, label = "Please wait…", children 
     {loading && <span className="nx-loader-button__spinner" aria-hidden="true" />}
     {loading ? <span role="status" aria-live="polite">{label}</span> : children}
   </>;
+}
+
+export type AsyncActionStatus = "idle" | "loading" | "success" | "error";
+
+export type AsyncActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  /** Reflects the real request lifecycle; callers own success/error decisions. */
+  status?: AsyncActionStatus;
+  loadingLabel?: string;
+  successLabel?: string;
+};
+
+/**
+ * A native button with a dimension-preserving status overlay.
+ * This component never starts a request or decides that a request succeeded.
+ */
+export function AsyncActionButton({
+  status = "idle",
+  loadingLabel = "Please wait…",
+  successLabel = "Done",
+  children,
+  className = "",
+  disabled = false,
+  "aria-label": ariaLabel,
+  "aria-busy": ariaBusy,
+  ...buttonProps
+}: AsyncActionButtonProps) {
+  const loading = status === "loading";
+  const successful = status === "success";
+  const overlayLabel = loading ? loadingLabel : successLabel;
+
+  return (
+    <button
+      {...buttonProps}
+      className={`nx-async-action-button ${className}`.trim()}
+      disabled={disabled || loading}
+      aria-busy={loading || ariaBusy || undefined}
+      aria-label={loading ? loadingLabel : successful ? successLabel : ariaLabel}
+      data-async-action-status={status}
+    >
+      <span className="nx-async-action-button__content" data-overlay-active={loading || successful ? "true" : undefined}>
+        {children}
+      </span>
+      {(loading || successful) && (
+        <span className="nx-async-action-button__overlay" role="status" aria-live="polite">
+          {loading
+            ? <span className="nx-loader-button__spinner" aria-hidden="true" />
+            : <span className="nx-async-action-button__success-icon" aria-hidden="true">✓</span>}
+          <span>{overlayLabel}</span>
+        </span>
+      )}
+    </button>
+  );
 }
 
 export function SmartFullScreenLoader({ label = "Loading your workspace" }: { label?: string }) {

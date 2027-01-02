@@ -1,4 +1,5 @@
 import { FoldSend, useFoldSend } from './FoldSend';
+import { HoldToConfirmDialog } from './HoldToConfirmDialog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
@@ -277,6 +278,7 @@ async function functionError(error: unknown, fallback: string) {
 export const NexoraWhatsAppPanel: React.FC<{ portalUrl?: string; onBookingsChanged?: () => Promise<void> | void }> = ({ onBookingsChanged, portalUrl }) => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
   const [preparedSignup, setPreparedSignup] = useState<PreparedSignup | null>(null);
   const [registrationPin, setRegistrationPin] = useState('');
   const [status, setStatus] = useState<PanelStatus | null>(null);
@@ -414,17 +416,22 @@ export const NexoraWhatsAppPanel: React.FC<{ portalUrl?: string; onBookingsChang
   };
 
   const disconnect = async () => {
-    if (!window.confirm('Disconnect this salon’s WhatsApp number? New WhatsApp messages will no longer reach this dashboard.')) return;
+    if (busy) throw new Error('Another WhatsApp action is still running. Please retry.');
     setBusy(true);
     setNotice(null);
     try {
       const result = await supabase.functions.invoke('nexora-whatsapp-connect', { body: { action: 'disconnect' } });
-      if (result.error || !result.data?.ok) throw new Error(result.data?.error || result.error?.message || 'Could not disconnect WhatsApp.');
+      if (result.error || result.data?.ok !== true || result.data?.disconnected !== true) {
+        throw new Error(result.data?.error || result.error?.message || 'The server did not confirm this WhatsApp disconnection.');
+      }
       setNotice({ kind: 'success', text: 'WhatsApp has been disconnected from this salon.' });
-      await onBookingsChanged?.();
-      await refresh();
+      try { await onBookingsChanged?.(); } catch { /* The server already confirmed disconnection. */ }
+      try { await refresh(); } catch { /* The connection status will refresh on the next dashboard load. */ }
+      return 'The server confirmed that this salon WhatsApp number was disconnected. New WhatsApp messages will no longer reach this dashboard.';
     } catch (error) {
-      setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Could not disconnect WhatsApp.' });
+      const message = error instanceof Error ? error.message : 'Could not disconnect WhatsApp. Check your connection and retry.';
+      setNotice({ kind: 'error', text: message });
+      throw new Error(message);
     } finally {
       setBusy(false);
     }
@@ -467,7 +474,7 @@ export const NexoraWhatsAppPanel: React.FC<{ portalUrl?: string; onBookingsChang
                 <p className="mt-1 text-xs text-slate-500">{connection?.webhook_subscribed ? 'Meta webhook subscribed' : 'Webhook subscription needs attention'}</p>
                 <p className="mt-1 text-xs text-slate-600">{connection?.is_on_biz_app ? 'WhatsApp Business app + Cloud API coexistence is enabled.' : 'Cloud API sender is active.'}</p>
               </div>
-              <button type="button" className="secondary-action" disabled={busy} onClick={disconnect}>{busy ? 'Please wait…' : 'Disconnect number'}</button>
+              <button type="button" className="secondary-action" disabled={busy} onClick={() => setConfirmDisconnectOpen(true)}>{busy ? 'Please wait…' : 'Disconnect number'}</button>
             </div>
           </div>
         ) : pending ? (
@@ -633,6 +640,16 @@ export const NexoraWhatsAppPanel: React.FC<{ portalUrl?: string; onBookingsChang
           <div><strong className="block text-slate-900">3. Verified payment</strong><p className="muted mt-1 text-sm">Payment confirmation is sent only after Razorpay verifies the payment on the server.</p></div>
         </div>
       </section>
+      {confirmDisconnectOpen && (
+        <HoldToConfirmDialog
+          title="Disconnect this salon’s WhatsApp number?"
+          description={<>New WhatsApp messages and automated delivery for this salon will stop until a number is connected again. This does not delete salon bookings, customer records, payment records or historical messages.</>}
+          actionLabel="disconnect the salon WhatsApp integration"
+          successMessage="The WhatsApp integration was disconnected."
+          onConfirm={disconnect}
+          onCancel={() => setConfirmDisconnectOpen(false)}
+        />
+      )}
     </div>
   );
 };

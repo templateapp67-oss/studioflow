@@ -7,6 +7,7 @@ import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import { NexoraBreadcrumbs } from './NexoraBreadcrumbs';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 import { StarBorderWrap } from '../../StarBorderWrap';
+import { NexoraMagneticWrap } from '../NexoraMagneticWrap';
 
 const HERO_POINTS = [
   'Appointments from your own salon website',
@@ -43,16 +44,18 @@ export function HeroSection({
           <h1 id="sl-hero-title">{NEXORA_LANDING_COPY.heroTitle}</h1>
           <p className="sl-hero__lead">{NEXORA_LANDING_COPY.heroDescription}</p>
           <div className="sl-hero__actions">
-            <StarBorderWrap radius={14}>
-              <a className="sl-btn sl-btn--primary" href={primaryHref ?? cta.signup}
+            <NexoraMagneticWrap target="salonos-hero-create-website">
+              <StarBorderWrap radius={14}>
+                <a className="sl-btn sl-btn--primary" href={primaryHref ?? cta.signup}
                 onClick={() => trackNexoraFunnel('cta_click', {
                   cta_id: 'create_salon_website',
                   placement: 'salonos_hero',
                   destination: primaryHref ?? cta.signup,
                 })}>
-                {heroPrimary} <ArrowRight size={16} aria-hidden="true" />
-              </a>
-            </StarBorderWrap>
+                  {heroPrimary} <ArrowRight size={16} aria-hidden="true" />
+                </a>
+              </StarBorderWrap>
+            </NexoraMagneticWrap>
             {secondaryAction === 'demo' ? (
               <button type="button" className="sl-btn sl-btn--secondary" onClick={() => {
                 trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', placement: 'salonos_hero', destination: 'walkthrough_enquiry' });

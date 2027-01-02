@@ -77,6 +77,7 @@ import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './li
 import { CUSTOMER_APP_PUBLIC_PATH, isCustomerAppPath } from './lib/customerApp';
 
 import { supabase, captureReferral, websiteLink } from './lib/supabase';
+import { deactivateStaffMember, loadStaffAccounts, loadStaffInvites, revokeStaffInvite } from './lib/staffInvites';
 import { applyNoIndexMetadata, applyPublicSeoMetadata, hasNoIndexPathPrefix, hasNoIndexQueryParams, NEXORA_HOME_SEO, NEXORA_LOGIN_SEO } from './lib/publicSeo';
 import { loadApplicationFonts } from './lib/loadApplicationFonts';
 import type { SalonWebsitePreviewProps } from './components/SalonWebsitePreview';
@@ -799,6 +800,41 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   void pending.then(release,release);
   return pending;
  },[session.user.id,applySnapshot,cacheKey,persistLocal]);
+ const removeStylistFromWorkspace = useCallback(async (staffId: string): Promise<string> => {
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)throw new Error('Connect to the internet before removing a staff profile so the change can be securely saved.');
+  const initialIndex=latest.current.stylists.findIndex(stylist=>stylist.id===staffId);
+  if(initialIndex<0)throw new Error('This staff profile is no longer in the salon workspace. Refresh and try again.');
+
+  const [accounts,invites]=await Promise.all([loadStaffAccounts(),loadStaffInvites()]);
+  const revocableInvites=invites.filter(invite=>invite.staffId===staffId&&(invite.status==='pending'||invite.status==='accepted'));
+  for(const invite of revocableInvites)await revokeStaffInvite(invite.inviteId);
+  const activeAccount=accounts.find(account=>account.staffId===staffId&&account.isActive);
+  if(activeAccount&&revocableInvites.length===0)await deactivateStaffMember(activeAccount.memberId);
+
+  const target=latest.current.stylists.find(stylist=>stylist.id===staffId);
+  if(!target)throw new Error('This staff profile changed while access was being checked. Refresh the team list before retrying.');
+  const updated={...latest.current,stylists:latest.current.stylists.filter(stylist=>stylist.id!==staffId)};
+  latest.current=updated;
+  setStylists(updated.stylists);
+  try{
+   await flush();
+   if(!sameWorkspace(latest.current,JSON.parse(lastSaved.current)))await flush();
+   if(!sameWorkspace(latest.current,JSON.parse(lastSaved.current)))throw new Error('The latest workspace revision has not been saved yet. Retry the removal.');
+  }catch(caught){
+   const latestDraft=latest.current;
+   if(!latestDraft.stylists.some(stylist=>stylist.id===staffId)){
+    const restored=[...latestDraft.stylists];
+    restored.splice(Math.max(0,Math.min(initialIndex,restored.length)),0,target);
+    latest.current={...latestDraft,stylists:restored};
+    setStylists(restored);
+   }
+   const reason=caught instanceof Error?caught.message:'The workspace save failed.';
+   throw new Error((revocableInvites.length||activeAccount?.isActive?'Staff access was revoked, but the profile removal did not save. The profile has been restored. ':'The profile removal did not save and the original profile remains. ')+reason);
+  }
+  return activeAccount?.isActive||revocableInvites.length
+   ? 'The staff profile was removed from the saved salon workspace. Its outstanding invite or login access was revoked through the existing owner-authorized functions. Historical bookings, customer records and financial records were preserved.'
+   : 'The staff profile was removed from the saved salon workspace. No active login or revocable invite was linked; historical bookings, customer records and financial records were preserved.';
+ },[flush]);
  const dirty=unverifiedBaseline.current||!sameWorkspace(snapshot,JSON.parse(lastSaved.current));
  useEffect(()=>{
   if(!dirty&&!recoveryNotice)try{localStorage.removeItem(`${cacheKey}_conflict`);}catch{}
@@ -1094,7 +1130,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   </div>
   </>}
   <AppErrorBoundary resetKey={currentView} onRecover={()=>setCurrentView('owner')}>
-  {(currentView==='owner'||(clientPreview&&previewReturnView.current==='owner'))&&<div hidden={clientPreview}><OwnerWorkspace guideEnabled={!clientPreview&&!archCustomizer&&!vedaCustomizer} ownerId={account.user_id} defaultOwnerModule={canCreateWebsite?2:OWNER_OVERVIEW_MODULE} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} extras={extras} setExtras={setExtras} published={published} onPublish={publish} onPublishProblem={setPublishError} sessionEmail={session.user.email||''} templates={templates} onOpenPreview={()=>{previewGuideMode.current='editor';setCurrentView('preview');}} onOpenDashboard={openDashboard} onOpenWizard={()=>setCurrentView('wizard')} onRefreshBookings={refreshBookings} sync={sync} syncError={syncError} /></div>}
+  {(currentView==='owner'||(clientPreview&&previewReturnView.current==='owner'))&&<div hidden={clientPreview}><OwnerWorkspace guideEnabled={!clientPreview&&!archCustomizer&&!vedaCustomizer} ownerId={account.user_id} defaultOwnerModule={canCreateWebsite?2:OWNER_OVERVIEW_MODULE} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} extras={extras} setExtras={setExtras} published={published} onPublish={publish} onPublishProblem={setPublishError} sessionEmail={session.user.email||''} templates={templates} onOpenPreview={()=>{previewGuideMode.current='editor';setCurrentView('preview');}} onOpenDashboard={openDashboard} onOpenWizard={()=>setCurrentView('wizard')} onRefreshBookings={refreshBookings} sync={sync} syncError={syncError} onRemoveStylist={removeStylistFromWorkspace} /></div>}
 
   {currentView==='landing'&&<LandingPage setCurrentView={setCurrentView} onSelectCategory={chooseTemplate} onCustomizeTemplate={customizeTemplate} />}
   {(currentView==='wizard'||(clientPreview&&previewReturnView.current==='wizard'))&&<div hidden={clientPreview}><OnboardingWizard guideEnabled={!clientPreview&&!archCustomizer&&!vedaCustomizer} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} templates={templates} draftNameKey={`${cacheKey}_salon_name`} stepStorageKey={`${cacheKey}_wizard_step`} gallery={extras.gallery} setGallery={gallery=>setExtras(prev=>({...prev,gallery}))} onComplete={()=>{try{localStorage.removeItem(`${cacheKey}_wizard_step`);}catch{}setOnboardingComplete(true);previewGuideMode.current='wizard';setCurrentView('preview');void markOwnerOnboardingComplete(session.user.id);}} /></div>}
@@ -1119,7 +1155,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   </OwnerDraftBookingPreview.Provider>}
   {archCustomizer&&isArchFlutterTemplate(profile.businessType)&&<Suspense fallback={<p role="status" className="p-8 text-center">Loading the Template 13 customizer…</p>}><ArchFlutterCustomizerGate siteId={published?.slug||''} draftStorageKey={`${cacheKey}_arch_customizer`} profile={profile} services={services} stylists={stylists} extras={extras} loyaltyConfig={loyaltyConfig} publishedSlug={published?.slug||null} initialTab="brand" onApply={applyCustomizerWorkspace} onPublish={async()=>{await publish();}} onOpenPayments={()=>{setArchCustomizer(false);setCurrentView('owner');}} onClose={()=>setArchCustomizer(false)} /></Suspense>}
   {vedaCustomizer&&isVedaTemplate(profile.businessType)&&<Suspense fallback={<p role="status" className="p-8 text-center">Loading the Template 14 customizer…</p>}><VedaCustomizerGate siteId={published?.slug||''} draftStorageKey={`${cacheKey}_veda_customizer`} profile={profile} services={services} stylists={stylists} publishedSlug={published?.slug||null} initialTab="launch" onApply={next=>{setProfile(next.profile);setServiceState(next.services);setStylists(next.stylists);void flush().catch(()=>{});}} onPublish={async()=>{await publish();}} onClose={()=>setVedaCustomizer(false)} /></Suspense>}
-  {(currentView==='dashboard'||(clientPreview&&previewReturnView.current==='dashboard'))&&<div hidden={clientPreview}><SaaSDashboard draftStorageKey={marketingDraftKey} onTabChange={setDashboardTab} publishedSlug={published?.slug} templates={templates} onPreviewTemplate={id=>{location.assign(`/?template=${encodeURIComponent(id)}`);}} onCustomizeTemplate={id=>customizeTemplate(id)} ownerId={session.user.id} gallery={extras.gallery} setGallery={images=>setExtras(prev=>({...prev,gallery:images}))} initialTab={dashboardTab} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} setAppointments={updateAppointments} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} onNavigateToPreview={()=>{previewGuideMode.current='editor';setCurrentView('preview');}} onRefreshBookings={refreshBookings} /></div>}
+  {(currentView==='dashboard'||(clientPreview&&previewReturnView.current==='dashboard'))&&<div hidden={clientPreview}><SaaSDashboard draftStorageKey={marketingDraftKey} onTabChange={setDashboardTab} publishedSlug={published?.slug} templates={templates} onPreviewTemplate={id=>{location.assign(`/?template=${encodeURIComponent(id)}`);}} onCustomizeTemplate={id=>customizeTemplate(id)} ownerId={session.user.id} gallery={extras.gallery} setGallery={images=>setExtras(prev=>({...prev,gallery:images}))} initialTab={dashboardTab} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} setAppointments={updateAppointments} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} onNavigateToPreview={()=>{previewGuideMode.current='editor';setCurrentView('preview');}} onRefreshBookings={refreshBookings} onRemoveStylist={removeStylistFromWorkspace} /></div>}
   </AppErrorBoundary>
  </div>;
 }
