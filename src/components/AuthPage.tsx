@@ -229,7 +229,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     setResendAvailableAt(Date.now() + RESEND_DELAY_SECONDS * 1000);
   };
   const updateOtp = (value: string) => {
-    setOtpToken(value.replace(/\D/g, '').slice(0, 6));
+    setOtpToken(value.replace(/\D/g, '').slice(0, 8));
     if (verificationError) {
       setVerificationError(false);
       setMessage('');
@@ -309,7 +309,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     setBusy(true); setMessage(''); setVerificationError(false); setResendError(false);
     try {
       if (otpPending) {
-        if (!/^\d{6}$/.test(otpToken)) throw new Error('Enter the six-digit verification code.');
+        if (!/^\d{8}$/.test(otpToken)) throw new Error('Enter the eight-digit verification code.');
         const { data, error } = await supabase.auth.verifyOtp({
           email: verificationEmail,
           token: otpToken,
@@ -685,7 +685,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         aria-busy={busy}
       >
         {otpPending ? <>
-          <p className="break-words text-sm text-slate-700">Enter the six-digit code for <strong>{verificationEmail}</strong>.</p>
+          <p className="break-words text-sm text-slate-700">Enter the eight-digit code for <strong>{verificationEmail}</strong>.</p>
           <div>
             <label htmlFor={otpId} className="block font-semibold">Verification code</label>
             <input
@@ -698,7 +698,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
               autoComplete="one-time-code"
               autoFocus
               pattern="[0-9]{6}"
-              maxLength={6}
+              maxLength={8}
               required
               readOnly={busy}
               value={otpToken}
@@ -712,7 +712,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
             />
           </div>
           {message && <p id={`${otpId}-message`} data-testid="auth-message" role={verificationError || resendError ? 'alert' : 'status'} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
-          <button data-testid="auth-submit" type="submit" disabled={busy || !/^\d{6}$/.test(otpToken)} className="primary-action min-h-11 w-full justify-center disabled:opacity-60">{busy && !resending ? 'Verifying…' : 'Verify email'}</button>
+          <button data-testid="auth-submit" type="submit" disabled={busy || !/^\d{8}$/.test(otpToken)} className="primary-action min-h-11 w-full justify-center disabled:opacity-60">{busy && !resending ? 'Verifying…' : 'Verify email'}</button>
           <div className="space-y-1 border-t border-slate-200 pt-3">
             <p id={`${otpId}-help`} className="text-sm text-slate-600">No email yet? Check Inbox, Spam and Promotions for NEXORA SalonOS. Use the newest code or request another after the timer.</p>
             <div className="flex flex-wrap gap-x-5">
