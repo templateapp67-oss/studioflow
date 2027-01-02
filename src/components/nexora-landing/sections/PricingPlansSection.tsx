@@ -41,7 +41,7 @@ export function PricingPlansSection({
         <p className="sl-compact-pricing__intro">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.</p>
         <RubberSegment<BillingInterval> className="nx-pricing-segment" role="group" aria-label="Billing interval"
           items={[{value:'monthly',label:'Monthly'},{value:'annual',label:'Yearly'}]}
-          value={interval} onChange={onIntervalChange} disabled={subscriptionLocked || verificationBlocked} minSlotWidth={100}/>
+          value={interval} onChange={onIntervalChange} disabled={subscriptionLocked || verificationBlocked} minSlotWidth={100} selectionLockMs={260}/>
         <div className="sl-compact-pricing__grid">
           {plans.map((plan) => {
             const Icon = icons[plan.id];

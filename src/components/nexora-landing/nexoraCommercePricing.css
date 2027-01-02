@@ -278,3 +278,66 @@
     transition: none;
   }
 }
+
+
+/* Premium squash-and-glide treatment for the Monthly / Yearly selector only. */
+.nx-commerce .nx-rubber-segment.nx-pricing-segment {
+  --nx-rs-well: var(--nc-surface-soft);
+  --nx-rs-thumb: var(--nc-primary);
+  --nx-rs-text: var(--nc-ink);
+  max-width: min(280px, 100%);
+  border-radius: var(--nc-radius-pill);
+  box-shadow: var(--nc-shadow-card);
+}
+
+.nx-commerce .nx-pricing-segment .nx-rubber-track {
+  min-width: 0;
+}
+
+.nx-commerce .nx-pricing-segment .nx-rubber-overlay,
+.nx-commerce .nx-pricing-segment .nx-rubber-thumb,
+.nx-commerce .nx-pricing-segment .nx-rubber-thumb span {
+  border-radius: var(--nc-radius-pill);
+}
+
+.nx-commerce .nx-pricing-segment .nx-rubber-thumb {
+  transition: transform 260ms cubic-bezier(.22, .78, .22, 1.04);
+}
+
+.nx-commerce .nx-pricing-segment .nx-rubber-thumb span {
+  animation: nx-pricing-toggle-squash 260ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.nx-commerce .nx-pricing-segment .nx-rubber-slot {
+  min-height: 44px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+@keyframes nx-pricing-toggle-squash {
+  0% { transform: scale(1); }
+  24% { transform: scale(.965, .93); }
+  66% { transform: scale(1.012, 1.015); }
+  100% { transform: scale(1); }
+}
+
+@media (max-width: 520px) {
+  .nx-commerce .nx-rubber-segment.nx-pricing-segment {
+    max-width: min(280px, 100%);
+    margin: 0 auto var(--nc-space-6);
+  }
+
+  .nx-commerce .nx-pricing-segment .nx-rubber-track {
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-commerce .nx-pricing-segment .nx-rubber-thumb {
+    transition: none;
+  }
+
+  .nx-commerce .nx-pricing-segment .nx-rubber-thumb span {
+    animation: none;
+  }
+}
