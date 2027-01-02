@@ -35,6 +35,7 @@ import {
   sendJson,
 } from "./server/httpSafety";
 import { registerKhushiLiveRoutes, type LiveStore } from "./server/khushiLiveView";
+import { registerBookingVoiceRoutes } from "./server/bookingVoiceView";
 import { rateLimit, rateLimitLocalProbe } from "./server/rateLimit";
 import { clientErrorHandler } from "./server/clientError";
 import {
@@ -228,6 +229,7 @@ export async function startServer(options: ServerStartOptions = {}) {
   const requireSignedIn = requireVerifiedUser();
   const identifyCustomer = optionalVerifiedUser();
   registerKhushiLiveRoutes(app, requireSignedIn, options.khushiLiveStore);
+  registerBookingVoiceRoutes(app, options.khushiLiveStore);
 
   // Optional demo/preview entry: when PREVIEW_TEMPLATE is set (e.g. "prism-chroma"),
   // the site root opens that template directly. Off by default — no effect in production.
@@ -947,6 +949,18 @@ Return strictly valid JSON in this format:
     });
     app.get(/^\/partner-rewards\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "partner-rewards", "index.html"));
+    });
+    app.get(/^\/faq\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "faq", "index.html"));
+    });
+    app.get(/^\/b2b-beauty-marketplace\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "b2b-beauty-marketplace", "index.html"));
+    });
+    app.get(/^\/salon-job-portal\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "salon-job-portal", "index.html"));
+    });
+    app.get(/^\/growth-partner-network\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "growth-partner-network", "index.html"));
     });
     app.get("*", (req, res, next) => {
       const url = new URL(req.originalUrl, 'http://localhost');

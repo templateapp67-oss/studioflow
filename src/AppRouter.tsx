@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { PublicHomepage } from './components/PublicHomepage';
 import { NexoraTawkWidget } from './components/NexoraTawkWidget';
+import { NexoraPrivacyControls } from './components/NexoraPrivacyControls';
 import { loadScreen } from './lib/loadScreen';
 import { capturePublicReferral } from './lib/publicReferral';
 import { inviteTokenFrom } from './lib/staffRoutes';
@@ -34,6 +35,13 @@ const NexoraPricingLandingPage: typeof import('./components/nexora-landing/Nexor
   return Component ? <Component /> : withApplicationLoading(<LazyNexoraPricingLandingPage />);
 };
 const loadNexoraPrivacyNoticePage = () => loadScreen(() => import('./components/nexora-landing/NexoraPrivacyNoticePage'));
+const loadNexoraWebsiteFaqPage = () => loadScreen(() => import('./components/nexora-landing/NexoraWebsiteFaqPage'));
+let ReadyNexoraWebsiteFaqPage: typeof import('./components/nexora-landing/NexoraWebsiteFaqPage').NexoraWebsiteFaqPage | undefined;
+const LazyNexoraWebsiteFaqPage = lazy(() => loadNexoraWebsiteFaqPage().then((module) => ({ default: module.NexoraWebsiteFaqPage })));
+const NexoraWebsiteFaqPage: typeof import('./components/nexora-landing/NexoraWebsiteFaqPage').NexoraWebsiteFaqPage = () => {
+  const Component = ReadyNexoraWebsiteFaqPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraWebsiteFaqPage />);
+};
 let ReadyNexoraPrivacyNoticePage: typeof import('./components/nexora-landing/NexoraPrivacyNoticePage').NexoraPrivacyNoticePage | undefined;
 const LazyNexoraPrivacyNoticePage = lazy(() => loadNexoraPrivacyNoticePage().then((module) => ({ default: module.NexoraPrivacyNoticePage })));
 const NexoraPrivacyNoticePage: typeof import('./components/nexora-landing/NexoraPrivacyNoticePage').NexoraPrivacyNoticePage = () => {
@@ -77,8 +85,9 @@ export async function preparePublicRoute(pathname: string, prerenderedModule?: s
     case '/why-nexora': ReadyNexoraWhyPage = await resolveRoute(loadNexoraWhyPage, 'NexoraWhyPage'); break;
     case '/pricing': ReadyNexoraPricingLandingPage = await resolveRoute(loadNexoraPricingLandingPage, 'NexoraPricingLandingPage'); break;
     case '/privacy': ReadyNexoraPrivacyNoticePage = await resolveRoute(loadNexoraPrivacyNoticePage, 'NexoraPrivacyNoticePage'); break;
+    case '/faq': ReadyNexoraWebsiteFaqPage = await resolveRoute(loadNexoraWebsiteFaqPage, 'NexoraWebsiteFaqPage'); break;
     case '/partner-rewards': ReadyNexoraPartnerRewardsPage = await resolveRoute(loadNexoraPartnerRewardsPage, 'NexoraPartnerRewardsPage'); break;
-    case '/about': case '/salon-onboarding': case '/salon-growth': case '/growth-partner-rewards':
+    case '/about': case '/salon-onboarding': case '/salon-growth': case '/growth-partner-rewards': case '/b2b-beauty-marketplace': case '/salon-job-portal': case '/growth-partner-network':
       ReadyNexoraEcosystemPage = await resolveRoute(loadNexoraEcosystemPage, 'NexoraEcosystemPage'); break;
   }
 }
@@ -126,6 +135,7 @@ function withNexoraPublicSupport(content: React.ReactNode) {
   return (
     <>
       {content}
+      <NexoraPrivacyControls />
       <NexoraTawkWidget />
     </>
   );
@@ -181,8 +191,9 @@ export function AppRouter() {
   if (publicPath === '/why-nexora') return withNexoraPublicSupport(<NexoraWhyPage />);
   if (publicPath === '/pricing') return withNexoraPublicSupport(<NexoraPricingLandingPage />);
   if (publicPath === '/privacy') return withNexoraPublicSupport(<NexoraPrivacyNoticePage />);
+  if (publicPath === '/faq') return withNexoraPublicSupport(<NexoraWebsiteFaqPage />);
   if (publicPath === '/partner-rewards') return withNexoraPublicSupport(<NexoraPartnerRewardsPage />);
-  if (publicPath === '/about' || publicPath === '/salon-onboarding' || publicPath === '/salon-growth' || publicPath === '/growth-partner-rewards') {
+  if (publicPath === '/about' || publicPath === '/salon-onboarding' || publicPath === '/salon-growth' || publicPath === '/growth-partner-rewards' || publicPath === '/b2b-beauty-marketplace' || publicPath === '/salon-job-portal' || publicPath === '/growth-partner-network') {
     return withNexoraPublicSupport(<NexoraEcosystemPage path={publicPath} />);
   }
   if (publicPath === '/owner/security-center') return withApplicationLoading(<StudioFlowSecurityCenterRoute mode="owner" />);

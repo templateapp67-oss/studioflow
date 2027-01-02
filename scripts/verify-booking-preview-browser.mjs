@@ -254,9 +254,16 @@ try {
     // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
     return page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
   }
-  auditStage = 'template library homepage';
+  auditStage = 'template library';
   const homepage = await openPreview('/');
   assert.equal(homepage?.status(), 200, 'homepage loads');
+  // Wait for initial version reconciliation before leaving the homepage.
+  await page.waitForLoadState('load');
+  const templatesLink = page.locator('.hd-laneway .rail a[href="/salon-onboarding#templates"]');
+  await templatesLink.click();
+  await page.waitForURL(url => url.origin === base && url.pathname.replace(/\/$/, '') === '/salon-onboarding' && url.hash === '#templates');
+  assert.equal(await page.locator('#templates article').count(), 16);
+  await page.getByRole('button', { name: 'Search and filter templates' }).click();
   await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
   const ids = await page.locator('article[data-template-id]').evaluateAll(nodes => nodes.map(node => node.dataset.templateId));
   assert.deepEqual([...ids].sort(), expectedIds, 'all 16 known template cards are tested');

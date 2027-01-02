@@ -1,3 +1,4 @@
+import { NEXORA_HOME_ANSWERS, NEXORA_HOME_FAQS } from '../src/lib/nexoraHomeContent';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import React from 'react';
@@ -18,7 +19,6 @@ import { CATEGORY_TEMPLATES } from '../src/categoryTemplates';
 import { NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from '../src/lib/nexoraTemplateCatalogue';
 import { NEXORA_ECOSYSTEM_ROUTES } from '../src/lib/nexoraEcosystemSeo';
 import { NEXORA_HOME_JSONLD_ID, nexoraHomeSchema } from '../src/lib/nexoraHomeSchema';
-import { nexoraPreviewImage } from '../src/lib/nexoraPreviewImages';
 import { resolveSiteSlug } from '../src/lib/resolveSite';
 import { generateSitemap, isEphemeralOrigin, sitemapOrigin, sitemapXml } from '../server/sitemap';
 import { robotsTagForRequest } from '../server/robotsHeaders';
@@ -69,46 +69,7 @@ assert.equal(NEXORA_PUBLIC_ORIGIN, 'https://nexorasalon.online', 'SEO must use t
 const homeHtml = renderToStaticMarkup(<PublicHomepage />);
 const authenticatedHomeHtml = renderToStaticMarkup(<PublicHomepage authenticated />);
 const homepageCss = readFileSync('src/components/publicHomepage.css', 'utf8');
-const homeDocument = parseDocument(homeHtml, { decodeEntities: true });
-const findNodeById = (nodes: any[], id: string): any => {
-  for (const node of nodes) {
-    if (node.type === 'tag' && node.attribs?.id === id) return node;
-    const found = findNodeById(node.children || [], id);
-    if (found) return found;
-  }
-  return null;
-};
-const exploreSection = findNodeById(homeDocument.children, 'explore-nexora');
-assert.ok(exploreSection, 'the Explore NEXORA SalonOS section renders');
-assert.equal(exploreSection.parent.attribs?.id, 'public-main-content', 'Explore stays inside the homepage main landmark');
-const mainChildren = exploreSection.parent.children.filter((node: any) => node.type === 'tag');
-assert.equal(mainChildren.at(-1), exploreSection, 'Explore is immediately before the end of main and the existing footer');
-const exploreLabels = [
-  'Explore NEXORA SalonOS',
-  'Products', 'Salon Management Software', 'Salon Website Builder', 'Customer Booking App',
-  'Templates by business type', 'Hair salon', 'Barbershop', 'Beauty parlour', 'Nail studio', 'Hair spa',
-  'Help choosing a plan', 'Compare pricing', 'Request a demo', 'Customer retention and growth',
-  'Company and partners', 'About Nexora', 'Growth Partner programme', 'Jaipur Salon Awards',
-];
-const exploreText = textContent(exploreSection).replace(/\s+/g, ' ');
-for (const label of exploreLabels) assert.ok(exploreText.includes(label), `Explore section includes "${label}"`);
-const exploreLinks: any[] = [];
-const collectExploreLinks = (nodes: any[]) => {
-  for (const node of nodes) {
-    if (node.type === 'tag' && node.name === 'a') exploreLinks.push(node.attribs?.href);
-    collectExploreLinks(node.children || []);
-  }
-};
-collectExploreLinks(exploreSection.children || []);
-assert.deepEqual(exploreLinks, [
-  '/salon-os', '/salon-onboarding', '/salon-os#customer-app-experience',
-  '/template-pages/hair-salon.html', '/template-pages/barber.html', '/template-pages/beauty-parlour.html',
-  '/template-pages/nail-studio.html', '/template-pages/hair-spa.html', '/pricing', '/salon-os#product-demo',
-  '/salon-growth', '/about', '/growth-partner-rewards', '/partner-rewards',
-], 'Explore points to published product, template, pricing and partner destinations');
-assert.match(homeHtml, /public-explore__grid[^\"]*grid-cols-1[^\"]*sm:grid-cols-2[^\"]*lg:grid-cols-4/, 'Explore stacks on mobile, uses two columns at tablet widths and four on desktop');
-assert.match(homepageCss, /\.public-homepage \.public-explore__link:hover/, 'Explore links have subtle hover styling');
-assert.match(homepageCss, /\.public-homepage \.public-explore__link:focus-visible/, 'Explore links have a visible keyboard focus style');
+
 const whatsappLinks: any[] = [];
 const collectWhatsappLinks = (node: any) => {
   if (node.type === 'tag' && node.name === 'a' && node.attribs?.['data-nexora-whatsapp-cta']) whatsappLinks.push(node.attribs);
@@ -125,6 +86,15 @@ for (const link of whatsappLinks) {
   assert.equal(link.target, '_blank', 'every WhatsApp action opens a new tab');
   assert.ok(link.rel.includes('noopener') && link.rel.includes('noreferrer'), 'every new-tab WhatsApp link is isolated from its opener');
 }
+
+// Issue 21: the hero breadcrumb keeps clear space above the display H1.
+assert.ok(homeHtml.includes('class="public-hero-copy min-w-0"'));
+assert.ok(homeHtml.indexOf('nx-breadcrumbs') < homeHtml.indexOf('id="public-home-title"'));
+assert.match(
+  homepageCss,
+  /\.public-homepage \.public-hero-copy \.nx-breadcrumbs \{[^}]*margin-bottom: 1\.25rem;/,
+  'hero breadcrumb gets 20px of separation from the headline',
+);
 
 // Live Chat is a hosted tawk.to widget on the public NEXORA homepage only.
 assert.equal(
@@ -226,101 +196,21 @@ assert.ok(signedOutRootHtml.includes('Login'), 'the routed homepage offers sign-
 assert.equal((homeHtml.match(/<h1\b/g) || []).length, 1, 'homepage has exactly one H1');
 assert.ok(homeHtml.includes('<h1 id="public-home-title"'), 'homepage H1 is the marketing headline');
 assert.match(homeHtml, /<nav class="nx-breadcrumbs" aria-label="Breadcrumb">[\s\S]*?aria-current="page"[\s\S]*?<\/nav>/, 'homepage exposes its current breadcrumb as a labeled navigation landmark');
-assert.ok(homeHtml.includes('All-in-one salon software for India'), 'homepage renders the approved website-builder and salon-management headline');
-assert.ok(authenticatedHomeHtml.includes('Open Workspace'), 'signed-in owners receive the current workspace action');
-assert.ok(authenticatedHomeHtml.includes('Open Workspace'), 'signed-in owners can open the full workspace');
-assert.ok(!authenticatedHomeHtml.includes('Create My Salon Website'), 'signed-in owners do not see the signup CTA');
 
-/* ------------------------------------------------------------------ *
- * The single-screen contract after the Floto/SAGE remediation.
- *
- * The audited page carried two competing category systems (six shortcut cards
- * in three buckets plus a 16-chip row), spec-sheet template cards, 9–11px
- * labels and 44 text colours. These assertions pin the merged design: one
- * filter system, cards that only carry what the choice needs, a five-radius and
- * twelve-colour scale, and the GEO/AEO sections that answer engines quote.
- * ------------------------------------------------------------------ */
-
-// Issue 20: one primary and one supporting action per auth state, in the hero.
-assert.ok(
-  /class="nx-home-btn nx-home-btn--primary"[^>]*>\s*Explore 16 Templates/.test(homeHtml),
-  'the signed-out hero leads with Explore 16 Templates',
-);
-assert.ok(
-  /class="nx-home-btn nx-home-btn--secondary"[^>]*>\s*Create My Salon Website/.test(homeHtml),
-  'Create My Salon Website is the supporting hero action',
-);
-assert.ok(
-  /class="nx-home-btn nx-home-btn--primary"[^>]*>\s*Open Workspace/.test(authenticatedHomeHtml),
-  'signed-in owners get the dark primary workspace action',
-);
-assert.ok(
-  /nx-home-btn--secondary[^>]*>\s*Explore 16 Templates/.test(authenticatedHomeHtml),
-  'signed-in owners see Explore 16 Templates demoted to the supporting style',
-);
-assert.equal((homeHtml.match(/nx-home-btn--primary/g) || []).length <= 4, true, 'primary actions stay rare: hero, FAQ and closing band only');
-assert.ok(!/class="[^"]*\bbg-primary\b[^"]*"/.test(homeHtml), 'no brand-red primary button appears on the homepage');
-
-// Issue 21: the hero breadcrumb keeps clear space above the display H1.
-assert.ok(homeHtml.includes('class="public-hero-copy min-w-0"'));
-assert.ok(homeHtml.indexOf('nx-breadcrumbs') < homeHtml.indexOf('id="public-home-title"'));
-assert.match(
-  homepageCss,
-  /\.public-homepage \.public-hero-copy \.nx-breadcrumbs \{[^}]*margin-bottom: 1\.25rem;/,
-  'hero breadcrumb gets 20px of separation from the headline',
-);
-
-// The duplicate category systems are gone: one labelled, scrollable chip row.
-assert.equal((homeHtml.match(/data-category-filter="/g) || []).length, 16, 'All Templates plus the 15 category filters');
-assert.equal((homeHtml.match(/data-category-shortcut="/g) || []).length, 0, 'the duplicate category shortcut cards are gone');
-assert.ok(!homeHtml.includes('salon-category-group-'), 'no second grouping of the same categories remains');
-assert.ok(!homeHtml.includes('Show all 15 categories'), 'the duplicate disclosure is gone with the shortcut grid');
-assert.ok(homeHtml.includes('nx-home-filter-row'), 'library filters render as a single scrollable row');
-assert.ok(
-  homeHtml.includes('role="group" aria-label="Filter templates by category" tabindex="0"'),
-  'the filter row is a labelled, keyboard-focusable scroll region',
-);
-assert.match(
-  homepageCss,
-  // The action height token is shared by the header, chips and icon buttons.
-  /\.public-homepage \.nx-home-filter--pill \{[^}]*min-height: var\(--nx-(?:home-)?action-height\)/,
-  'filter chips use the 44px action height',
-);
-assert.ok(!homepageCss.includes('min-height: 38px'), 'the 38px chip target is gone');
-assert.match(
-  homepageCss,
-  /\.public-homepage \.nx-home-icon-btn \{[^}]*width: var\(--nx-(?:home-)?action-height\);[^}]*height: var\(--nx-(?:home-)?action-height\)/,
-  'icon-only controls use the 44px action height',
-);
-
-// Issue 27: one source of search guidance — the field itself.
-assert.ok(
-  /aria-label="Search templates by name, category, salon type, service or keyword"/.test(homeHtml),
-  'the input label names the search scope',
-);
-assert.ok(homeHtml.includes('placeholder="Name, category or keyword"'), 'the placeholder is a short prompt');
-assert.ok(!homeHtml.includes('nexora-template-search-hint'), 'search guidance is not duplicated in a second block');
-assert.equal((homeHtml.match(/type="search"/g) || []).length, 1, 'exactly one search field remains');
-assert.ok(homeHtml.includes('role="status" aria-live="polite"'), 'the live result count announces filtering');
-
-// Issue 19: cards stay short. Metadata lives on the template preview page.
-const cardArticles = [...homeHtml.matchAll(/<article[^>]*data-template-id="[^"]+"[\s\S]*?<\/article>/g)].map((match) => match[0]);
-assert.equal(cardArticles.length, 16, 'sixteen template cards render');
-for (const card of cardArticles) {
-  assert.ok(!card.includes('Best for'), 'template cards no longer print "best for" prose');
-  assert.ok(!card.includes('From ₹'), 'template cards no longer print a price range');
-  assert.ok(!card.includes('All main services:'), 'template cards no longer print the service list');
-  assert.ok(!/absolute[^"]*top-3/.test(card), 'no chip is pinned over the card artwork');
-  assert.match(card, /Open full preview of NEXORA/, 'each card names the preview it opens');
-  assert.match(card, /Customize NEXORA/, 'each card names the template it customises');
-  assert.match(card, /width="280" height="176"/, 'card artwork reserves its box, so the grid does not shift');
-  assert.match(card, /href="\/template-pages\//, 'each card links its preview page for the full metadata');
-  assert.match(card, /loading="lazy"/, 'card artwork below the fold loads lazily');
+// The interactive catalogue now lives on the onboarding route. Its cards,
+// categories and filtering are exercised by verify-nexora-templates.
+assert.ok(homeHtml.includes('Run Your Beauty Business. Build Your Brand. Grow with NEXORA.'));
+assert.ok(!homeHtml.includes('data-template-id='));
+for (const html of [homeHtml, authenticatedHomeHtml]) {
+  assert.ok(html.includes('href="/salon-onboarding#templates"'));
+  assert.ok(html.includes('href="/pricing"'));
+  assert.ok(html.includes('href="/faq"'));
 }
-assert.ok(
-  cardArticles.every((card) => (card.match(/<p /g) || []).length <= 2),
-  'a card carries at most a category line and one description paragraph',
-);
+assert.ok(homeHtml.includes('href="/login?auth=signup&amp;pricing_entry=free"'));
+const signedInHeader = authenticatedHomeHtml.split('class="hd-laneway"')[1].split('aria-labelledby="public-home-title"')[0];
+assert.equal((signedInHeader.match(/href="\/login">(?:<span>)?Open Workspace/g) || []).length, 4);
+assert.doesNotMatch(signedInHeader, /auth=signup|>Login</);
+assert.doesNotMatch(authenticatedHomeHtml, /Join Nexora|Start Free Forever|Create My Salon Website/);
 
 // Use only the shared radius scale.
 const radiusUtilities = new Set(homeHtml.match(/rounded(?:-[a-z0-9]+)?/g) || []);
@@ -365,49 +255,25 @@ assert.deepEqual([...rawHexTextColours], [], 'homepage text colours come from --
 const actionClasses = new Set([...homeHtml.matchAll(/nx-home-btn(--[a-z]+)?/g)].map((match) => match[1] || 'base'));
 assert.deepEqual([...actionClasses].sort(), ['--primary', '--quiet', '--secondary', 'base'], 'exactly three action variants are used');
 
-// Issue 15/16: the hero media bar carries only the next step.
-assert.ok(
-  homeHtml.includes('Preview the real design before you create an account.'),
-  'the hero bar carries only the next step',
-);
-assert.ok(homeHtml.includes('Open the interactive preview of NEXORA'), 'the hero preview action names what it opens');
-
 // GEO/AEO: the sections answer engines quote are present, in reading order.
-for (const anchor of ['straight-answers', 'salon-categories', 'how-it-works', 'features', 'home-faq', 'jaipur-awards']) {
+for (const anchor of ['straight-answers', 'how-it-works', 'features', 'home-faq', 'jaipur-awards']) {
   assert.ok(homeHtml.includes(`id="${anchor}"`), `the ${anchor} section renders`);
 }
-assert.ok(homeHtml.indexOf('id="straight-answers"') < homeHtml.indexOf('id="salon-categories"'));
-assert.ok(homeHtml.indexOf('id="salon-categories"') < homeHtml.indexOf('id="how-it-works"'));
-assert.ok(homeHtml.indexOf('id="features"') < homeHtml.indexOf('id="salon-categories"'));
-assert.match(homeHtml, /Free Forever covers the basic business profile/);
+assert.match(homeHtml, /Free Forever is separate from the one-time 14-day Standard Trial/);
 assert.doesNotMatch(homeHtml, /Monthly subscription billing is not available/i);
 assert.ok(homeHtml.indexOf('id="features"') < homeHtml.indexOf('id="home-faq"'));
 assert.ok(homeHtml.indexOf('id="home-faq"') < homeHtml.indexOf('id="jaipur-awards"'));
 assert.ok(homeHtml.indexOf('id="jaipur-awards"') < homeHtml.indexOf('<footer'));
 assert.ok(homeHtml.includes('data-answer-snippet'), 'the straight-answer paragraphs are marked for answer engines');
-assert.ok((homeHtml.match(/data-answer-snippet/g) || []).length >= 4, 'at least four quotable answers render');
+assert.equal((homeHtml.match(/data-answer-snippet/g) || []).length, NEXORA_HOME_ANSWERS.length);
 assert.ok(homeHtml.includes('data-faq-item'), 'the visible FAQ uses disclosure items');
-assert.ok((homeHtml.match(/data-faq-item/g) || []).length >= 8, 'at least eight FAQ answers render');
+assert.equal((homeHtml.match(/data-faq-item/g) || []).length, NEXORA_HOME_FAQS.length);
 assert.ok(homeHtml.includes('data-howto-step'), 'the three-step HowTo is marked up for structured data');
 
 // The awards band links the partner programme and shows the poster.
 assert.ok(homeHtml.includes('NEXORA TOP SALON JAIPUR AWARDS'), 'the Jaipur awards band names the awards');
 assert.ok(homeHtml.includes('href="/partner-rewards"'), 'the awards band links the partner programme');
 assert.ok(homeHtml.includes('top-salon-jaipur-awards.svg'), 'the awards poster is part of the page');
-
-// Feature and category coverage survives the redesign.
-for (const meta of NEXORA_TEMPLATE_META) {
-  assert.ok(homeHtml.includes(`data-template-id="${meta.templateId}"`), `${meta.templateId} card exists`);
-  assert.ok(homeHtml.includes(esc(meta.displayName)), `${meta.templateId} keeps its existing name`);
-  assert.ok(homeHtml.includes(esc(meta.categoryName)), `${meta.templateId} keeps its existing category`);
-  assert.ok(homeHtml.includes(esc(nexoraPreviewImage(CATEGORY_TEMPLATES[meta.templateId]))), `${meta.templateId} has reliable preview artwork`);
-}
-for (const text of ['Categories', '16 Templates', 'How it works', 'FAQ', 'Pricing', 'Login', 'Create My Salon Website', 'Explore 16 Templates', 'Choose a template', 'Add your salon details', 'Publish and manage']) {
-  assert.ok(homeHtml.includes(text), `homepage includes ${text}`);
-}
-for (const feature of ['16 salon website templates', 'No-code customisation', 'Services and INR pricing', 'Staff profiles', 'Online appointment booking', 'Customers and recall', 'Billing and inventory', 'WhatsApp updates']) {
-  assert.ok(homeHtml.includes(feature), `supported feature: ${feature}`);
-}
 
 assert.equal(PUBLIC_SIGNUP_PATH, '/login?auth=signup');
 for (const id of Object.keys(CATEGORY_TEMPLATES) as BusinessTypeId[]) {
@@ -719,6 +585,7 @@ const expectedPublicLocations = [
   `${NEXORA_PUBLIC_ORIGIN}/pricing`,
   `${NEXORA_PUBLIC_ORIGIN}/why-nexora`,
   `${NEXORA_PUBLIC_ORIGIN}/privacy`,
+  `${NEXORA_PUBLIC_ORIGIN}/faq`,
   ...NEXORA_ECOSYSTEM_ROUTES.map((path) => `${NEXORA_PUBLIC_ORIGIN}${path}`),
   ...NEXORA_TEMPLATE_META.map((meta) => `${NEXORA_PUBLIC_ORIGIN}${nexoraTemplatePagePath(meta.templateId)}`),
 ];
@@ -780,4 +647,4 @@ assert.ok(!/[?&]app=/i.test(llmsTxt), 'llms.txt contains no ?app= session links'
 assert.equal(existsSync('public/sitemap.xml'), false, 'no static public/sitemap.xml overrides the dynamic /api/sitemap rewrite');
 assert.ok(![indexHtml, loginDocument, robotsTxt, llmsTxt].some(source => source.includes('studioflow-ashen-pi.vercel.app')), 'static SEO files contain no preview-domain URLs');
 
-console.log('PASS: public homepage hierarchy/content, 16 templates/15 categories, signup template handoff, exact login H1, distinct home/login SEO, social images, canonical URLs and sitemap.');
+console.log('PASS: public homepage hierarchy/content, signup template handoff, exact login H1, distinct home/login SEO, social images, canonical URLs and sitemap.');

@@ -17,9 +17,11 @@ export function MobileActionBar() {
   useEffect(() => {
     const targets = [document.getElementById('get-started'), document.querySelector('.sl-footer')]
       .filter((node): node is HTMLElement => Boolean(node));
+    const intersecting = new Map(targets.map(target => [target, false]));
     const observer = targets.length && typeof IntersectionObserver !== 'undefined'
       ? new IntersectionObserver((entries) => {
-          setVisible(entries.length > 0 && entries.every((entry) => !entry.isIntersecting));
+          for (const entry of entries) intersecting.set(entry.target as HTMLElement, entry.isIntersecting);
+          setVisible(targets.every(target => !intersecting.get(target)));
         }, { threshold: 0.12 })
       : null;
     targets.forEach((target) => observer?.observe(target));

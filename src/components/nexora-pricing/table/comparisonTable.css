@@ -106,9 +106,11 @@
 .nx-planhead__flag {
   display: block;
   margin-top: 3px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.08em;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-transform: uppercase;
   color: var(--nx-table-primary);
 }

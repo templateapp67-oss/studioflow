@@ -108,7 +108,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
   await verifyKhushiLiveCharacterBrowser(browser);
   const evidence = [];
   for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
-    const context = await browser.newContext({viewport, serviceWorkers:'block'});
+    const context = await browser.newContext({viewport, serviceWorkers:'block', reducedMotion:'reduce'});
     let revision=0;
     let draft={profile:{businessName:'',tagline:'',city:'',address:'',subdomain:'',ownerPhotoUrl:'',ownerName:'',phone:'',whatsapp:'',email:''},onboardingComplete:false};
     const unexpectedWrites=[];
@@ -119,6 +119,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
     try {
       await context.addInitScript(({user,issuer})=>{
         if(location.protocol!=='http:' && location.protocol!=='https:')return;
+        localStorage.setItem('nexora.analytics-consent.v1', 'rejected');
         const now=Math.floor(Date.now()/1000);
         const enc=v=>btoa(JSON.stringify(v)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
         const access_token=enc({alg:'HS256',typ:'JWT'})+'.'+enc({iss:issuer,sub:user.id,aud:'authenticated',
@@ -227,7 +228,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         root.prepend(area);
       });
       await page.getByTestId('vision-swatch').locator('img').first().evaluate(img=>img.decode());
-      await salon.evaluate(el=>{el.scrollIntoView({block:'center'});});
+      await salon.evaluate(el=>{el.scrollIntoView({block:'center',behavior:'instant'});});
       await salon.click();
       phase='one click welcome, field awareness and live voice';
       assert.match(await launcher.getAttribute('aria-label'),/share only approved visible NEXORA builder/);
@@ -247,7 +248,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       assert.equal(guideRequests.length,2);assert.equal(JSON.parse(guideRequests[1].history).length,2);
       assert.ok(JSON.parse(guideRequests[1].context).fields.some(f=>f[0]===1&&f[1]===1),'live empty field status');
       phase='automatic approved design vision from same single call';
-      await page.getByTestId('vision-swatch').evaluate(el=>el.scrollIntoView({block:'center'}));
+      await page.getByTestId('vision-swatch').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
       await page.waitForFunction(()=>window.__khushiVoiceEvents.filter(v=>v==='start').length>=4&&typeof window.__khushiFeed==='function');
       await page.evaluate(()=>window.__khushiFeed('Logo ka color kaisa hai?'));
       await page.waitForFunction(()=>window.__khushiSpeech.some(s=>s.includes('laal rang')));
@@ -281,7 +282,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
         if(label==='Public business phone')await control.fill('9876543210');
         else if(label==='Business email (optional)')await control.fill('private-value@example.invalid');
         else if(label!=='Upload public profile photo')await control.fill('');
-        await control.evaluate(el=>el.scrollIntoView({block:'center'}));
+        await control.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
         const before=guideRequests.length;
         await launcher.click();
         await page.waitForFunction(()=>typeof window.__khushiFeed==='function'&&document.querySelector('[data-testid="website-screen-guide"]')?.getAttribute('data-voice-state')==='listening');

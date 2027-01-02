@@ -1,3 +1,5 @@
+import { hasNexoraAnalyticsConsent } from './nexoraPrivacyConsent';
+
 export type NexoraFunnelEventName =
   | 'cta_click'
   | 'plan_selection'
@@ -19,6 +21,26 @@ type NexoraAnalyticsWindow = Window & {
   gtag?: (command: 'event', eventName: string, parameters: Record<string, unknown>) => void;
 };
 
+const PRIVATE_ANALYTICS_KEY = /(^|_)(?:name|full_name|first_name|last_name|email|phone|mobile|otp|password|secret|token|message|address|booking|appointment|payment|transaction|invoice|customer|user|slot|service|notes|reference|order|card|upi|dob|birth|credential)(_|$)/i;
+
+/** Remove properties that could contain private customer or transaction data. */
+function safeAnalyticsDetails(details: NexoraFunnelEventDetails): NexoraFunnelEventDetails {
+  return Object.fromEntries(
+    Object.entries(details).filter(([key, value]) =>
+      !PRIVATE_ANALYTICS_KEY.test(key) && value !== undefined &&
+      (typeof value !== 'string' || value.length <= 120),
+    ),
+  );
+}
+
+function maySendAnalytics(): boolean {
+  try {
+    return hasNexoraAnalyticsConsent();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Sends privacy-conscious, structured funnel events to whichever analytics
  * integration is configured. Never pass customer names, email addresses,
@@ -36,7 +58,7 @@ export function trackNexoraFunnel(
   if (typeof window === 'undefined' || typeof window.location?.pathname !== 'string') return;
 
   const payload: Record<string, unknown> = {
-    ...details,
+    ...safeAnalyticsDetails(details),
     event_name: eventName,
     event_version: 1,
     occurred_at: new Date().toISOString(),
@@ -46,18 +68,79 @@ export function trackNexoraFunnel(
   const integrationEventName = `nexora_${eventName}`;
 
   try {
-    if (typeof analyticsWindow.gtag === 'function') {
-      analyticsWindow.gtag('event', integrationEventName, payload);
-    } else if (Array.isArray(analyticsWindow.dataLayer)) {
-      analyticsWindow.dataLayer.push({ event: integrationEventName, ...payload });
+    if (maySendAnalytics()) {
+      if (typeof analyticsWindow.gtag === 'function') {
+        analyticsWindow.gtag('event', integrationEventName, payload);
+      } else if (Array.isArray(analyticsWindow.dataLayer)) {
+        analyticsWindow.dataLayer.push({ event: integrationEventName, ...payload });
+      }
     }
   } catch {
     // Analytics must never interrupt a booking, enquiry, signup, or payment flow.
   }
 
   try {
-    window.dispatchEvent(new CustomEvent('nexora:funnel', { detail: payload }));
+    if (maySendAnalytics()) {
+      window.dispatchEvent(new CustomEvent('nexora:funnel', { detail: payload }));
+    }
   } catch {
-    // CustomEvent may be unavailable in unusual embedded environments.
+    // Analytics event delivery must not interrupt a booking, enquiry, signup, or payment flow.
+  }
+}
+/** Event names defined by the public NEXORA website enhancement PRD. */
+export type NexoraMarketingEventName =
+  | 'homepage_cta_click'
+  | 'free_forever_click'
+  | 'trial_start_click'
+  | 'pricing_plan_view'
+  | 'pricing_plan_select'
+  | 'template_preview_open'
+  | 'customer_app_open'
+  | 'voice_booking_page_view'
+  | 'marketplace_open'
+  | 'job_portal_open'
+  | 'growth_partner_open'
+  | 'faq_search'
+  | 'faq_question_expand'
+  | 'contact_form_submit';
+
+/**
+ * Sends public marketing events through the already configured analytics
+ * integration. Event properties must remain anonymous and must never contain
+ * names, email addresses, phone numbers, OTPs, booking details or payment data.
+ */
+export function trackNexoraMarketingEvent(
+  eventName: NexoraMarketingEventName,
+  details: NexoraFunnelEventDetails = {},
+): void {
+  if (typeof window === 'undefined' || typeof window.location?.pathname !== 'string') return;
+
+  const payload: Record<string, unknown> = {
+    ...safeAnalyticsDetails(details),
+    event_name: eventName,
+    event_version: 1,
+    occurred_at: new Date().toISOString(),
+    page_path: window.location.pathname,
+  };
+  const analyticsWindow = window as NexoraAnalyticsWindow;
+
+  try {
+    if (maySendAnalytics()) {
+      if (typeof analyticsWindow.gtag === 'function') {
+        analyticsWindow.gtag('event', eventName, payload);
+      } else if (Array.isArray(analyticsWindow.dataLayer)) {
+        analyticsWindow.dataLayer.push({ event: eventName, ...payload });
+      }
+    }
+  } catch {
+    // Analytics must never interrupt navigation, registration or checkout.
+  }
+
+  try {
+    if (maySendAnalytics()) {
+      window.dispatchEvent(new CustomEvent('nexora:marketing', { detail: payload }));
+    }
+  } catch {
+    // Analytics event delivery must not interrupt navigation, registration or checkout.
   }
 }

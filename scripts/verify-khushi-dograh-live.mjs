@@ -5,8 +5,8 @@ import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import { homepageVoiceFrame } from '../worker/homepageVoiceFrame.js';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
-const [source,visualSource,fieldsSource,guideSource,designSource,designProtocol,frameSource,ui,wrapper,headers]=await Promise.all([
-'server/khushiLiveView.ts','src/lib/visualGuide.ts','src/lib/builderFieldGuide.ts','src/lib/websiteGuide.ts','server/designGuideFrame.ts','src/lib/designGuideProtocol.js','worker/homepageVoiceFrame.js','src/components/LiveDograhBuilder.tsx','src/components/WebsiteScreenGuide.tsx','server/httpSecurityHeadersShared.js'].map(read));
+const [source,visualSource,fieldsSource,guideSource,designSource,designProtocol,frameSource,ui,wrapper,headers,bookingSource,bookingRoutes]=await Promise.all([
+'server/khushiLiveView.ts','src/lib/visualGuide.ts','src/lib/builderFieldGuide.ts','src/lib/websiteGuide.ts','server/designGuideFrame.ts','src/lib/designGuideProtocol.js','worker/homepageVoiceFrame.js','src/components/LiveDograhBuilder.tsx','src/components/WebsiteScreenGuide.tsx','server/httpSecurityHeadersShared.js','src/lib/bookingVoiceView.ts','server/bookingVoiceView.ts'].map(read));
 function moduleInVM(code, bindings={}, env={KHUSHI_DOGRAH_LIVE_ENABLED:'1'}){
  const names=[...code.matchAll(/^export (?:async )?(?:const|function|class)\s+(\w+)/gm)].map(m=>m[1]);
  const cleaned=code.replace(/^import .*;$/gm,'').replace(/^export /gm,'');
@@ -16,8 +16,9 @@ function moduleInVM(code, bindings={}, env={KHUSHI_DOGRAH_LIVE_ENABLED:'1'}){
  return context.exports;
 }
 const visual=moduleInVM(visualSource),fields=moduleInVM(fieldsSource),guide=moduleInVM(guideSource),protocol=moduleInVM(designProtocol),design=moduleInVM(designSource,protocol);
+const booking=moduleInVM(bookingSource);
 const limiterHits=[];
-const live=moduleInVM(source,{...visual,...fields,...guide,...protocol,...design,asyncHandler:x=>x,rateLimit:({name})=>(_req,res,next)=>{
+const live=moduleInVM(source,{...visual,...fields,...guide,...protocol,...design,...booking,asyncHandler:x=>x,rateLimit:({name})=>(_req,res,next)=>{
  limiterHits.push(name);
  if(name==='khushi-live-view-write')return res.status(429).json({error:'fixture write budget exhausted'});
  next();
@@ -262,7 +263,7 @@ passed=false;await middlewares.get(endpoint)({body:{...closeReq.body,view}},resp
 assert.equal(passed,false,'malformed close cannot use the separate close budget');
 assert.equal(limiterHits.at(-1),'khushi-live-view-write');
 // A runtime kill switch must reject new views, but still permit authenticated revocation.
-const disabledLive=moduleInVM(source,{...visual,...fields,...guide,...protocol,...design,asyncHandler:x=>x,rateLimit:()=>()=>{}},{});
+const disabledLive=moduleInVM(source,{...visual,...fields,...guide,...protocol,...design,...booking,asyncHandler:x=>x,rateLimit:()=>()=>{}},{});
 current=step(null,{kind:'write',owner:'owner-A',revision:1,view},1000).next;
 disabledLive.registerKhushiLiveRoutes(app,()=>{},store,adapter);
 await handlers.get(endpoint)(writeReq,response);
@@ -504,3 +505,59 @@ assert.match(policy['Content-Security-Policy'],/frame-src[^;]+https:\/\/www\.nex
 assert.doesNotMatch(policy['Content-Security-Policy'].split(';').find(s=>s.includes('script-src ')),/app\.dograh\.com/);
 console.log('PASS: live Dograh scoped session, exact safe fields, fresh revisions, expiry, cross-owner rejection, stop/replay guard and isolated character/call wiring (provider not contacted).');
 
+
+// Dedicated booking directory capability: no builder view, selections, input values,
+// other sessions or expired/revoked data ever come back through the tool.
+const bookingApi=moduleInVM(bookingRoutes,{...booking,asyncHandler:x=>x,rateLimit:()=> (_req,_res,next)=>next()});
+const bookingView={scope:'booking_directory',tab:'explore',controls:['explore_search','date','slot','sort'],view:'list'};
+assert.ok(booking.parseBookingView(bookingView));
+for(const bad of [{...bookingView,controls:['PRIVATE_PHONE']},{...bookingView,controls:['home_search']},{...bookingView,controls:['date','date']},{...bookingView,customerName:'private'}, {...bookingView,tab:'profile'}])assert.equal(booking.parseBookingView(bad),null);
+assert.notEqual(bookingApi.bookingVoiceKey('a'.repeat(64)),live.liveSessionKey('a'.repeat(64)));
+const records=new Map(),bookingHandlers=new Map(),bookingMiddleware=new Map();
+let bookingNow=10000;
+const bookingStore=async(key,op)=>{const result=step(records.get(key)||null,op,bookingNow);records.set(key,result.next);return result.result;};
+bookingApi.registerBookingVoiceRoutes({post(path,...fns){bookingHandlers.set(path,fns.at(-1));bookingMiddleware.set(path,fns[0]);}},bookingStore);
+const session='a'.repeat(64),writer='b'.repeat(64),write={session,writer,revision:1,view:bookingView};
+const send=(path,body)=>bookingHandlers.get(path)({body},response);
+const readBooking=()=>send('/api/booking-voice/tool',{session,operation:'read'});
+await readBooking();assert.equal(output.status,'unavailable');
+let allowed=false;
+bookingMiddleware.get('/api/booking-voice/view')({get:k=>k==='Origin'?'https://attacker.invalid':'same-origin',is:()=>true},response,()=>{allowed=true;});assert.equal(allowed,false);assert.equal(response.statusCode,403);
+bookingMiddleware.get('/api/booking-voice/view')({get:k=>k==='Origin'?'https://nexorasalon.online':'same-origin',is:()=>true},response,()=>{allowed=true;});assert.equal(allowed,true);
+await send('/api/booking-voice/view',write);assert.equal(output.ok,true);
+await readBooking();assert.equal(output.status,'current');assert.match(output.section,/Explore & Discover Salons/);assert.ok(output.visibleControls.some(x=>x.includes('Slot:')));
+assert.ok(!JSON.stringify(output).includes(session)&&!JSON.stringify(output).includes(writer));
+await send('/api/booking-voice/tool',{session,operation:'select'});assert.equal(output.status,'unavailable');
+await send('/api/booking-voice/view',{...write,writer:'c'.repeat(64),revision:2});assert.equal(output.ok,false);
+await send('/api/booking-voice/view',{...write,revision:2,view:{...bookingView,view:'map',controls:['explore_views']}});assert.equal(output.ok,true);
+await readBooking();assert.equal(output.view,'map');assert.equal(output.visibleControls.length,1);
+await send('/api/booking-voice/tool',{session:'d'.repeat(64),operation:'read'});assert.equal(output.status,'unavailable');
+await send('/api/booking-voice/close',{session,writer:'c'.repeat(64)});assert.equal(output.ok,false);
+await send('/api/booking-voice/close',{session,writer});assert.equal(output.ok,true);
+await readBooking();assert.equal(output.status,'unavailable');
+await send('/api/booking-voice/view',{...write,revision:3});assert.equal(output.ok,false);
+const fresh='e'.repeat(64);
+await send('/api/booking-voice/view',{...write,session:fresh});assert.equal(output.ok,true);
+bookingNow+=live.LIVE_VIEW_TTL_MS+1;
+await send('/api/booking-voice/tool',{session:fresh,operation:'read'});assert.equal(output.status,'unavailable');
+const bookingResponse=await homepageVoiceFrame(request('/_nexora/booking-voice-frame'),async()=>{throw Error('Booking must never load homepage embed');});
+assert.equal(bookingResponse.status,200);const bookingHtml=await bookingResponse.text();
+assert.match(bookingHtml,/nexora-booking-session/);assert.match(bookingHtml,/booking_session:data.session/);assert.doesNotMatch(bookingHtml,/emb_fixture_public/);
+console.log('PASS: dedicated booking provider, fixed public labels, key isolation, origin, read-only tool, revisions, revoke, replay and expiry.');
+
+// Exercise the real viewport capture against a finite synthetic DOM. No text or
+// input value getters are permitted; unknown modals fail closed.
+const publicRect={width:200,height:30,top:10,left:10,right:210,bottom:40};
+const makeElement=(attrs={})=>({getBoundingClientRect:()=>publicRect,matches:selector=>attrs.advanced&&selector.includes('Advanced Salon Filters'),get value(){throw Error('private input read');},get textContent(){throw Error('private text read');}});
+const domNodes=new Map([['.cr-explore',makeElement()],['.cr-main .cr-explore-search',makeElement()],['.cr-main .cr-explore-filter-row > div:nth-child(2)',makeElement()]]);
+let dialogs=[];
+const dom={visibilityState:'visible',defaultView:{location:{origin:'https://nexorasalon.online',pathname:'/customer-app',search:'?tab=explore&e_query=PRIVATE',hash:''},innerWidth:390,innerHeight:844,getComputedStyle:()=>({display:'block',visibility:'visible'})},querySelector:s=>domNodes.get(s)||null,querySelectorAll:()=>dialogs};
+let snapshot=booking.captureBookingView(dom,'explore');
+assert.ok(snapshot.controls.includes('explore_search')&&snapshot.controls.includes('slot'));
+assert.doesNotMatch(JSON.stringify(snapshot),/PRIVATE/);
+domNodes.set('.cr-explore-views button:nth-child(2)[aria-pressed="true"]',makeElement());
+assert.equal(booking.captureBookingView(dom,'explore').view,'map');
+dialogs=[makeElement()];assert.equal(booking.captureBookingView(dom,'explore'),null);
+dialogs=[makeElement({advanced:true})];assert.equal(JSON.stringify(booking.captureBookingView(dom,'explore').controls),JSON.stringify(['advanced']));
+dialogs=[];dom.defaultView.location.search='?tab=profile';assert.equal(booking.captureBookingView(dom,'explore'),null);
+console.log('PASS: booking viewport snapshot, filters, no text/value getters, private dialog exclusion and advanced-filter-only context.');

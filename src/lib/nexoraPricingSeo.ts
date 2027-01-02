@@ -9,12 +9,12 @@ import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraSt
  * two never drift apart. Only verifiable facts are described.
  */
 export const NEXORA_PRICING_SEO = {
-  title: 'SalonOS Pricing & 10% Partner QR Commission | Nexora',
+  title: 'SalonOS Plans, Pricing & Booking Commission | NEXORA',
   description:
-    'Compare Nexora SalonOS subscription prices and the partner QR model: 10% Nexora commission, 90% salon share and a ₹1,000 daily qualification benchmark.',
+    'Compare SalonOS subscription plans, Free Forever and the Standard Trial. Paid direct bookings have 0% commission; Marketplace Partner is Coming Soon.',
   canonicalPath: '/pricing',
-  ogImagePath: '/nexora-pricing-qr-commission-og.jpg',
-  ogImageAlt: 'Nexora SalonOS partner QR payments: 10% Nexora, 90% salon and a ₹1,000 daily QR benchmark.',
+  ogImagePath: '/nexora-salon-software-og.jpg',
+  ogImageAlt: 'NEXORA SalonOS salon management software',
   ogImageWidth: 1200,
   ogImageHeight: 630,
   themeColor: '#0B0A1F',

@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "lint:edge": "tsc -p tsconfig.edge.json --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.edge.json --noEmit",
-    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:dograh && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics && npm run test:nexora-contracts && npm run test:link-reveal",
+    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:dograh && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics && npm run test:nexora-contracts && npm run test:nexora-phase03 && npm run test:nexora-product-visibility && npm run test:link-reveal",
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:whatsapp-booking-reminder": "node scripts/verify-studioflow-whatsapp-booking-reminder.mjs",
@@ -67,7 +67,13 @@
     "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
     "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs",
     "test:dograh": "node scripts/verify-dograh-agent-config.mjs && node scripts/verify-dograh-widget-loader.mjs && node scripts/verify-security-policy.mjs",
-    "test:booking-advance-payment": "node scripts/verify-razorpay-checkout-readiness.mjs && node scripts/verify-marketplace-checkout-origin.mjs && node scripts/verify-marketplace-booking-accounting.mjs && node scripts/verify-payment-reliability.mjs"
+    "test:booking-advance-payment": "node scripts/verify-razorpay-checkout-readiness.mjs && node scripts/verify-marketplace-checkout-origin.mjs && node scripts/verify-marketplace-booking-accounting.mjs && node scripts/verify-payment-reliability.mjs",
+    "test:nexora-phase03-browser": "node scripts/verify-nexora-phase03-browser.mjs",
+    "test:nexora-section": "bash scripts/test-nexora-section.sh",
+    "test:nexora-design-browser": "node scripts/verify-nexora-design-browser.mjs",
+    "test:technical-seo": "node scripts/verify-technical-seo.mjs && node scripts/verify-nexora-public-seo.mjs",
+    "test:nexora-phase03": "node scripts/verify-nexora-phase03.mjs && node --import tsx scripts/verify-nexora-privacy-consent.mjs",
+    "test:nexora-product-visibility": "node scripts/verify-nexora-product-visibility.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

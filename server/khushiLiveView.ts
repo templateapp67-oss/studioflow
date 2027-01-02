@@ -7,6 +7,7 @@ import { parseBuilderContext, FIELDS, SECTIONS, PLACEHOLDERS, fieldTarget, field
 import { isGuideStage, WEBSITE_GUIDE, safeGuideQuestion, safeConversationAnswer } from '../src/lib/websiteGuide.js';
 import { parseDesignFrame } from './designGuideFrame.js';
 import { isDesignGuideStage } from '../src/lib/designGuideProtocol.js';
+import { parseBookingView,type BookingView } from '../src/lib/bookingVoiceView.js';
 
 export const LIVE_VIEW_TTL_MS = 18_000;
 export const LIVE_VIEW_MAX_MS = 30 * 60_000;
@@ -29,12 +30,12 @@ export type LiveRecord = {
   created: number;
   expires: number;
   revision: number;
-  view: LiveView | null;
+  view: LiveView | BookingView | null;
   reads: number;
   closed: boolean;
 };
 export type LiveOperation =
-  | { kind: 'write'; owner: string; revision: number; view: LiveView }
+  | { kind: 'write'; owner: string; revision: number; view: LiveView | BookingView }
   | { kind: 'close'; owner: string }
   | { kind: 'read' }
   | { kind: 'check'; revision: number };
@@ -67,7 +68,7 @@ export function parseLiveView(raw: unknown): LiveView | null {
 export function transitionLiveView(previous: LiveRecord | null, op: LiveOperation, now: number): { result: LiveResult; next: LiveRecord | null } {
   const fail={result:{ok:false},next:previous};
   if (op.kind==='write') {
-    if (!op.owner || !Number.isSafeInteger(op.revision) || op.revision<1 || !parseLiveView(op.view)) return fail;
+    if (!op.owner || !Number.isSafeInteger(op.revision) || op.revision<1 || (!parseLiveView(op.view)&&!parseBookingView(op.view))) return fail;
     if (previous && (previous.owner!==op.owner || previous.closed || previous.expires<=now || previous.created+LIVE_VIEW_MAX_MS<=now || previous.revision>op.revision || (previous.revision===op.revision && JSON.stringify(previous.view)!==JSON.stringify(op.view)))) return fail;
     const created=previous?.created??now;
     const next:LiveRecord={owner:op.owner,created,expires:Math.min(now+LIVE_VIEW_TTL_MS,created+LIVE_VIEW_MAX_MS),revision:op.revision,view:op.view,reads:previous?.reads??0,closed:false};
@@ -215,13 +216,15 @@ export function registerKhushiLiveRoutes(app:Express, requireSignedIn:RequestHan
     const result=await store(key,{kind:'read'});
     const record=result.record;
     if(!result.ok||!record?.view)return res.json(unavailable);
-    const description=describeView(record.view,question);
+    const view=parseLiveView(record.view);
+    if(!view)return res.json(unavailable);
+    const description=describeView(view,question);
     if(!description)return res.json(unavailable);
     // This is the only provider-visible result; it never includes an image, owner, session or raw form value.
-    const design=record.view.stage!=='workspace'&&needsDesignVision(question)?await readVision(record.view,question,description):{status:'not_needed',advice:null};
+    const design=view.stage!=='workspace'&&needsDesignVision(question)?await readVision(view,question,description):{status:'not_needed',advice:null};
     // A step change, stop or expiry during vision processing invalidates the response.
     if(!(await store(key,{kind:'check',revision:record.revision})).ok)return res.json(unavailable);
-    return res.json({status:'current',...description,designSeen:design.status==='seen',designAdvice:design.advice,designStatus:design.status,instruction:record.view.stage==='workspace'?'The user is in Business overview, not an editor step. Share only static navigation advice: click Start website editing · Step 1 or choose a numbered website step. Do not claim to see business metrics, account details, customer records, images, or field values. Do not recommend publishing or claim completion. Speak naturally in short Hinglish.':'Use current structured controls, emptyFields and filledFields as authoritative screen facts even when designSeen is false (DOM context is available). For blank-field questions name the exact visible empty fields including empty photo uploads; distinguish optional fields. NEVER recommend Next, Continue, Preview or Publish unless stepReady is true. If false and missingRequiredFields is nonempty, say EVERY exact label in missingRequiredFields first, including off-screen fields, without omitting any or substituting design advice. Use nextAction to give that list and the first correction once, then wait for the user; do not repeat the list. Do not call an invalid optional value required to be filled; it can be corrected or cleared. Never claim the step is complete. If completion is busy wait; if unknown ask user to review the current page. When stepReady is true, speak nextAction and let the user click. Optional fields can remain blank when explicitly optional; do not invent data. If targetField is asked about, use fieldAdvice. Design advice describes appearance only, never overrides field status. Speak naturally in short Hinglish, let the user respond. Never claim to see private values, hidden content, desktop or other websites. User must perform all edits and publishing.'});
+    return res.json({status:'current',...description,designSeen:design.status==='seen',designAdvice:design.advice,designStatus:design.status,instruction:view.stage==='workspace'?'The user is in Business overview, not an editor step. Share only static navigation advice: click Start website editing · Step 1 or choose a numbered website step. Do not claim to see business metrics, account details, customer records, images, or field values. Do not recommend publishing or claim completion. Speak naturally in short Hinglish.':'Use current structured controls, emptyFields and filledFields as authoritative screen facts even when designSeen is false (DOM context is available). For blank-field questions name the exact visible empty fields including empty photo uploads; distinguish optional fields. NEVER recommend Next, Continue, Preview or Publish unless stepReady is true. If false and missingRequiredFields is nonempty, say EVERY exact label in missingRequiredFields first, including off-screen fields, without omitting any or substituting design advice. Use nextAction to give that list and the first correction once, then wait for the user; do not repeat the list. Do not call an invalid optional value required to be filled; it can be corrected or cleared. Never claim the step is complete. If completion is busy wait; if unknown ask user to review the current page. When stepReady is true, speak nextAction and let the user click. Optional fields can remain blank when explicitly optional; do not invent data. If targetField is asked about, use fieldAdvice. Design advice describes appearance only, never overrides field status. Speak naturally in short Hinglish, let the user respond. Never claim to see private values, hidden content, desktop or other websites. User must perform all edits and publishing.'});
   }));
 }
 
