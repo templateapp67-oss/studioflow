@@ -35,6 +35,7 @@ import {
   sendJson,
 } from "./server/httpSafety";
 import { registerKhushiLiveRoutes, type LiveStore } from "./server/khushiLiveView";
+import { registerBookingVoiceRoutes } from "./server/bookingVoiceView";
 import { rateLimit, rateLimitLocalProbe } from "./server/rateLimit";
 import { clientErrorHandler } from "./server/clientError";
 import {
@@ -228,6 +229,7 @@ export async function startServer(options: ServerStartOptions = {}) {
   const requireSignedIn = requireVerifiedUser();
   const identifyCustomer = optionalVerifiedUser();
   registerKhushiLiveRoutes(app, requireSignedIn, options.khushiLiveStore);
+  registerBookingVoiceRoutes(app, options.khushiLiveStore);
 
   // Optional demo/preview entry: when PREVIEW_TEMPLATE is set (e.g. "prism-chroma"),
   // the site root opens that template directly. Off by default — no effect in production.
