@@ -1077,6 +1077,84 @@ try {
   await waitForDocumentFonts(page.locator('body'));
   const homepageEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
+  // Product landing CTAs: check hero and closing conversion targets without
+  // changing their destinations, then verify keyboard activation on the hero.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const salonResponse = await page.goto(new URL('/salon-os', origin).toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(salonResponse?.status(), 200, 'SalonOS product landing route loads');
+  const productHeroMagnetic = page.locator('[data-nexora-magnetic="salonos-hero-create-website"]');
+  await productHeroMagnetic.waitFor({ state: 'visible' });
+  const productHeroLink = productHeroMagnetic.locator('a[href]');
+  assert.equal(await productHeroLink.getAttribute('href'), '/login?auth=signup',
+    'product hero CTA keeps the original sign-up destination');
+  const assertMagneticMotion = async (target, label) => {
+    const box = await target.boundingBox();
+    assert.ok(box, label + ' wrapper is measurable');
+    const beforeSize = await target.evaluate(element => ({ width: element.offsetWidth, height: element.offsetHeight }));
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 4 });
+    await page.waitForTimeout(35);
+    const moved = await target.evaluate(element => {
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+      return { x: matrix.m41, y: matrix.m42, active: element.dataset.magneticActive };
+    });
+    assert.ok(Math.abs(moved.x) > .2 || Math.abs(moved.y) > .2, label + ' responds to mouse proximity');
+    assert.ok(Math.abs(moved.x) <= 8.1 && Math.abs(moved.y) <= 8.1, label + ' stays inside the 8px movement cap');
+    assert.equal(moved.active, 'true', label + ' exposes subtle active feedback');
+    const afterSize = await target.evaluate(element => ({ width: element.offsetWidth, height: element.offsetHeight }));
+    assert.deepEqual(afterSize, beforeSize, label + ' keeps its original width and height while moving');
+    await page.mouse.move(8, 8);
+    await page.waitForTimeout(210);
+    const reset = await target.evaluate(element => ({
+      matrix: new DOMMatrixReadOnly(getComputedStyle(element).transform),
+      active: element.dataset.magneticActive,
+    }));
+    assert.ok(Math.abs(reset.matrix.m41) < .01 && Math.abs(reset.matrix.m42) < .01,
+      label + ' returns to its origin when the pointer leaves');
+    assert.equal(reset.active, 'false');
+  };
+  await assertMagneticMotion(productHeroMagnetic, 'SalonOS hero conversion CTA');
+
+  const productFinalMagnetic = page.locator('[data-nexora-magnetic="salonos-final-create-website"]');
+  await productFinalMagnetic.scrollIntoViewIfNeeded();
+  await productFinalMagnetic.waitFor({ state: 'visible' });
+  assert.equal(await productFinalMagnetic.locator('a[href]').getAttribute('href'), '/login?auth=signup',
+    'product closing CTA keeps the original sign-up destination');
+  await assertMagneticMotion(productFinalMagnetic, 'SalonOS closing conversion CTA');
+
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.mouse.move(8, 8);
+  await productHeroLink.focus();
+  assert.equal(await productHeroLink.getAttribute('href'), '/login?auth=signup',
+    'keyboard focus remains on the real native product CTA link');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('auth') === 'signup');
+  assert.equal(new URL(page.url()).searchParams.get('auth'), 'signup',
+    'keyboard activation follows the existing product CTA destination');
+
+  // Pricing plan CTA: the existing selection callback still persists the
+  // chosen plan and billing interval, then routes to account setup for guests.
+  const pricingResponse = await page.goto(new URL('/pricing', origin).toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(pricingResponse?.status(), 200, 'pricing page loads');
+  const liteMagnetic = page.locator('[data-nexora-magnetic="pricing-plan-lite"]');
+  await liteMagnetic.waitFor({ state: 'visible' });
+  assert.equal(await page.locator('[data-nexora-magnetic^="pricing-plan-"]').count(), 4,
+    'all four existing plan selection actions are opted into the magnetic wrapper');
+  const liteButton = liteMagnetic.locator('button');
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-nexora-magnetic="pricing-plan-lite"] button');
+    return Boolean(button && !button.disabled);
+  }, null, { timeout: 10000 });
+  await assertMagneticMotion(liteMagnetic, 'pricing Lite plan selection CTA');
+  await liteButton.click();
+  await page.waitForURL(url => url.pathname === '/login'
+    && url.searchParams.get('auth') === 'signup'
+    && url.searchParams.get('pricing_plan') === 'lite');
+  assert.equal(new URL(page.url()).searchParams.get('pricing_plan'), 'lite',
+    'the existing plan selection callback keeps the chosen plan');
+  assert.equal(new URL(page.url()).searchParams.get('billing_interval'), 'annual',
+    'the current yearly billing interval is preserved through plan selection');
+
   // Exercise both owner and customer registration forms without submitting.
   // Synthetic values remain in the browser only; no authentication or database
   // mutation is initiated by this audit.
