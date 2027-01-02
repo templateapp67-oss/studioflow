@@ -21,8 +21,6 @@ import { safeOutboundFetch } from './httpValidation.js';
  * per-process budget and say so in the logs.
  */
 
-export const DEFAULT_SUPABASE_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
-
 export interface ServiceRoleConfiguration {
   url: string;
   serviceKey: string;
@@ -37,7 +35,7 @@ export interface ServiceRoleConfiguration {
 export function resolveServiceRoleConfiguration(
   source: NodeJS.ProcessEnv = process.env,
 ): ServiceRoleConfiguration {
-  const urlRaw = (source.SUPABASE_URL || source.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL)
+  const urlRaw = (source.SUPABASE_URL || source.VITE_SUPABASE_URL || '')
     .trim()
     .replace(/\/+$/, '');
   const serviceKey = (source.SUPABASE_SERVICE_ROLE_KEY || source.SUPABASE_SECRET_KEY || '')

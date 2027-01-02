@@ -1,3 +1,4 @@
+import { requestInkReferenceUpload } from './referenceUpload';
 import { z } from 'zod';
 import { supabase } from '../../lib/supabase';
 import { isMissingRpc } from '../../lib/missingRpc';
@@ -76,6 +77,14 @@ export async function uploadInkReference(siteId:string,file:File){
  const check=await validateUploadFile(file,{maxBytes:5*1024*1024,allowed:['jpeg','png','webp']});
  const path=buildStorageFileName(check.signature,siteId);
  const contentType=check.signature==='jpeg'?'image/jpeg':`image/${check.signature}`;
+ // Guests upload with a short-lived signed token from our rate-limited endpoint.
+ // The direct upload remains only for legacy hosts without the endpoint; denial never falls back.
+ const signed=await requestInkReferenceUpload(siteId,contentType);
+ if(signed?.token){
+  const {error:signedError}=await supabase.storage.from('ink-references').uploadToSignedUrl(signed.path,signed.token,file,{contentType});
+  if(signedError)throw signedError;
+  return signed.path;
+ }
  const {error}=await supabase.storage.from('ink-references').upload(path,file,{contentType,upsert:false});
   if(error)throw error;
   return path;

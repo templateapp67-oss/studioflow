@@ -26,3 +26,5 @@ a37805e7c9d3d82561cd5795e2f25a54380ac186:supabase/migrations/20261219193000_mark
 # Exact historical false positive: the mocked OpenWA key in the registration
 # HTTP fixture never belonged to a real provider. Fixture now generates it.
 747d6db985032acb8ca87c812cdb9b14af24a0a4:scripts/verify-openwa-registration-request.mjs:generic-api-key:50
+# Supabase publishable (browser-safe) key in the Worker vars; also in src and server history.
+8c42f8f9c676093a32ee897280288cf965155fa9:wrangler.jsonc:generic-api-key:34

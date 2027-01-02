@@ -1,6 +1,7 @@
 // NEXORA per-salon WhatsApp connection service.
 // The browser submits Meta's short-lived code and session identifiers.
 // The code exchange, business access token and app secret stay server-side.
+import { safeLogger } from '../_shared/safeLogger.ts';
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 
@@ -545,6 +546,8 @@ Deno.serve(async (req: Request) => {
 
     return respond({ error: 'Unknown WhatsApp connection action.' }, 400);
   } catch (error) {
-    return respond({ error: error instanceof Error ? error.message : 'WhatsApp connection could not be completed.' }, 400);
+    safeLogger.error('[whatsapp-connect] request failed', { error: error instanceof Error ? error.message : String(error) });
+    return respond({ error: error instanceof Error && error.message.startsWith('Meta Graph API rejected ')
+      ? error.message : 'Request could not be completed.' }, 400);
   }
 });

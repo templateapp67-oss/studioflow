@@ -72,13 +72,13 @@ requires('base-uri', ["'self'"]);
 requires('object-src', ["'none'"]);
 requires('frame-ancestors', ["'none'"]);
 requires('form-action', ["'self'", 'https://*.supabase.co', 'https://*.razorpay.com']);
-requires('script-src', ["'self'", 'https://checkout.razorpay.com', 'https://unpkg.com', 'https://embed.tawk.to', 'https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js']);
+requires('script-src', ["'self'", 'https://checkout.razorpay.com', 'https://unpkg.com/leaflet@1.9.4/dist/', 'https://embed.tawk.to', 'https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js']);
 forbids('script-src', ["'unsafe-inline'", "'unsafe-eval'", '*', 'https:', 'https://cdn.jsdelivr.net']);
 requires('script-src-attr', ["'none'"]);
-requires('style-src', ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://unpkg.com', 'https://embed.tawk.to/_s/v4/app/']);
+requires('style-src', ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://unpkg.com/leaflet@1.9.4/dist/', 'https://embed.tawk.to/_s/v4/app/']);
 forbids('style-src', ['https:', '*', 'https://*.tawk.to', 'https://embed.tawk.to']);
 requires('style-src-attr', ["'unsafe-inline'"]);
-requires('font-src', ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://unpkg.com', 'https://embed.tawk.to/_s/v4/assets/fonts/']);
+requires('font-src', ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://unpkg.com/leaflet@1.9.4/dist/', 'https://embed.tawk.to/_s/v4/assets/fonts/']);
 forbids('font-src', ['https:', '*', 'https://*.tawk.to', 'https://embed.tawk.to']);
 requires('connect-src', [
   "'self'", 'https://*.supabase.co', 'wss://*.supabase.co', 'https://*.razorpay.com',
@@ -90,7 +90,7 @@ requires('img-src', [
   "'self'", 'data:', 'blob:', 'https://*.supabase.co', 'https://images.unsplash.com',
   'https://raw.githubusercontent.com', 'https://*.pexels.com', 'https://img.youtube.com',
   'https://i.ytimg.com', 'https://*.fbcdn.net', 'https://*.cdninstagram.com', 'https://*.instagram.com',
-  'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org', 'https://unpkg.com',
+  'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org', 'https://unpkg.com/leaflet@1.9.4/dist/',
   'https://www.google.com', 'https://maps.google.com', 'https://*.tawk.to', 'https://cdn.jsdelivr.net/emojione/assets/png/', 'https://tawk.link',
 ]);
 forbids('img-src', ['https:', '*', 'https://cdn.jsdelivr.net', 'https://*.tawk.link', 'https://s3.amazonaws.com']);

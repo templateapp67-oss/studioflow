@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import { resolve } from 'node:path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -28,9 +28,22 @@ const splitStorefrontTemplates = {
   },
 };
 
+/** A production bundle without its own project settings must not be built. */
+const requireSupabaseEnv = {
+  name: 'require-supabase-env',
+  apply: 'build' as const,
+  config(_config: unknown, { mode }: { mode: string }) {
+    const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
+    const missing = [];
+    if (!env.VITE_SUPABASE_URL) missing.push('VITE_SUPABASE_URL');
+    if (!env.VITE_SUPABASE_PUBLISHABLE_KEY && !env.VITE_SUPABASE_ANON_KEY) missing.push('VITE_SUPABASE_PUBLISHABLE_KEY');
+    if (missing.length) throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+  },
+};
+
 export default defineConfig({
   define: { __APP_BUILD_ID__: JSON.stringify(getAppBuildId()) },
-  plugins: [splitStorefrontTemplates, react(), tailwindcss()],
+  plugins: [requireSupabaseEnv, splitStorefrontTemplates, react(), tailwindcss()],
   // The hosted preview proxy serves the app from a *.e2b.app host.
   server: { host: '0.0.0.0', allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'] },
   preview: { host: '0.0.0.0', allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'] },

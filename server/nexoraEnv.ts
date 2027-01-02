@@ -9,7 +9,6 @@ import { safeLogger } from './safeLogger.js';
  */
 
 export const NEXORA_PROJECT_REF = 'zilwgiuiygqqardzutxi';
-export const DEFAULT_SUPABASE_URL = `https://${NEXORA_PROJECT_REF}.supabase.co`;
 
 export interface ServerEnvironmentReport {
   /** Project URL the server talks to. */
@@ -54,12 +53,19 @@ export function readServerEnvironment(
   source: NodeJS.ProcessEnv = process.env,
   strict = true,
 ): ServerEnvironmentReport {
-  const configuredUrl = readValue(source, 'SUPABASE_URL');
-  const supabaseUrl = configuredUrl || DEFAULT_SUPABASE_URL;
+  const configuredUrl = readValue(source, 'SUPABASE_URL') || readValue(source, 'VITE_SUPABASE_URL');
+  const supabaseUrl = configuredUrl;
+
+  // No production fallback: an unset URL must never silently reach another environment.
+  if (!configuredUrl) {
+    const message = 'SUPABASE_URL is not set.';
+    if (strict) throw new ServerConfigurationError(message);
+    safeLogger.warn(`[nexora-env] ${message}`);
+  }
 
   if (configuredUrl && !isHttpsUrl(configuredUrl)) {
     const message =
-      `SUPABASE_URL must be an HTTPS project URL without credentials. Expected host: ${DEFAULT_SUPABASE_URL.replace('https://', '')}.`;
+      `SUPABASE_URL must be an HTTPS project URL without credentials. Expected host: <project-ref>.supabase.co.`;
     if (strict) throw new ServerConfigurationError(message);
     safeLogger.warn(`[nexora-env] ${message}`);
   }
@@ -81,7 +87,7 @@ export function readServerEnvironment(
 
   return {
     supabaseUrl,
-    supabaseRef: new URL(supabaseUrl).hostname.split('.')[0] ?? '',
+    supabaseRef: supabaseUrl ? new URL(supabaseUrl).hostname.split('.')[0] ?? '' : '',
     hasServiceRoleKey: Boolean(serviceKey),
     crmConfigured,
     crmEndpointInvalid,

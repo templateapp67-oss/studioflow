@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project_ref": "zilwgiuiygqqardzutxi",
-  "observed_at": "2026-12-26",
+  "observed_at": "2027-01-02",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 Production #389 reported 329 matching local and remote versions and zero local-only versions; independent read-only queries verified the four legacy pre-hotfix versions 20261217110000, 20261217120000, 20261217130000, 20261217140000 including recorded names and statement counts (17, 6, 6, 37). No migration or owner-approval state was changed in the database. On 2026-12-27 the ledger was completed: 20261221130000 salon_wa_hub added (51 stored statements, matching blob, 11 live wa_* tables), and the four legacy pre-hotfix versions gained the owner attestation fields recorded from the PR #388 merge. On 2026-12-27 the seven dependency-repair migrations were added here after a read-only production ledger query showed them applied (29/54/87/45/37/14/12 statements) and the protected Production run completed; they were removed from the pending ledger. On 2026-12-28 main advanced with 20261222100000 customer_profile_verified_hydration; the branch was synced and the applied version recorded here. On 2027-01-01 read-only exact-version and SQL-source comparisons confirmed the three PR #415 OTP versions already present in Production; the full migration count is 351. The release records are reconciled without altering the database or enabling OTP. Five earlier approved-pending versions were also independently verified against stored SQL and reconciled to preserve chronological ordering.",
+  "provenance": "Read-only production checks confirm the 41 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity. On 2026-12-26 Production #389 reported 329 matching local and remote versions and zero local-only versions; independent read-only queries verified the four legacy pre-hotfix versions 20261217110000, 20261217120000, 20261217130000, 20261217140000 including recorded names and statement counts (17, 6, 6, 37). No migration or owner-approval state was changed in the database. On 2026-12-27 the ledger was completed: 20261221130000 salon_wa_hub added (51 stored statements, matching blob, 11 live wa_* tables), and the four legacy pre-hotfix versions gained the owner attestation fields recorded from the PR #388 merge. On 2026-12-27 the seven dependency-repair migrations were added here after a read-only production ledger query showed them applied (29/54/87/45/37/14/12 statements) and the protected Production run completed; they were removed from the pending ledger. On 2026-12-28 main advanced with 20261222100000 customer_profile_verified_hydration; the branch was synced and the applied version recorded here. On 2027-01-01 read-only exact-version and SQL-source comparisons confirmed the three PR #415 OTP versions already present in Production; the full migration count is 351. The release records are reconciled without altering the database or enabling OTP. Five earlier approved-pending versions were also independently verified against stored SQL and reconciled to preserve chronological ordering. On 2027-01-02, Production #438 detected five remote-only security versions. Exact stored SQL and name/statement counts were recovered read-only and recorded with source hashes. The previous approved Google sign-in migration was also verified present and reconciled without altering its SQL. The separate replay guard remains pending owner review.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -981,6 +981,79 @@
       "observed_at": "2027-01-01",
       "validation": "Read-only Production SELECT on 2027-01-01 returned the exact version/name and 1 stored statements. Stored SQL statements matched canonical local SQL after normalizing whitespace, top-level semicolon delimiters and line comments. Local source hashes match PR #415's pending ledger. Production workflow 53088057516 independently observed these versions on both local and remote sides; this reconciliation records history only and does not authorize any additional apply or feature activation.",
       "prior_release_state": "pending_owner_review"
+    },
+    {
+      "version": "20270101142259",
+      "name": "nexora_google_signin_precheck",
+      "file": "20270101142259_nexora_google_signin_precheck.sql",
+      "git_blob_sha": "2e618ae074c7961b709693e039451115d7f9e23d",
+      "sha256": "0cea5de8b1bcff017e425c13d49b63e5f7c63b98c33170abd5fcf25a4ab29b56",
+      "database_statement_count": 7,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-02",
+      "validation": "Exact version and name plus all seven stored SQL statements verified by read-only Production SELECT; the stored statements match prior approved local source after normalizing whitespace and statement delimiters. No database writes.",
+      "prior_release_state": "approved_pending_apply"
+    },
+    {
+      "version": "20270102082446",
+      "name": "secure_loyalty_tables_owner_only_access",
+      "file": "20270102082446_secure_loyalty_tables_owner_only_access.sql",
+      "git_blob_sha": "853d3cae27f6158cbfc6f6587febe967761f3d5d",
+      "sha256": "7e5c5e12eb863380f719e981bf08f77629ee0d7bf9a31f0f7f4314e35fe4d3d9",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-02",
+      "validation": "Exact source recovered byte-for-byte from the single recorded statement in the Production schema_migrations table, read-only. Production run 53283776484 independently reported the version as already applied; source restoration does not reapply SQL or authorize a new migration."
+    },
+    {
+      "version": "20270102091413",
+      "name": "production_rls_backend_policies_and_private_loyalty",
+      "file": "20270102091413_production_rls_backend_policies_and_private_loyalty.sql",
+      "git_blob_sha": "6852019eec0730e9a7f4ae8fafe4ca64f19ac22e",
+      "sha256": "ddb8d761d04a081f8217b069fe4bd349f04e4bc2fe46b3b86bca3bb7780b3ef6",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-02",
+      "validation": "Exact source recovered byte-for-byte from the single recorded statement in the Production schema_migrations table, read-only. Production run 53283776484 independently reported the version as already applied; source restoration does not reapply SQL or authorize a new migration."
+    },
+    {
+      "version": "20270102091801",
+      "name": "restrict_growth_milestones_and_tattoo_settings",
+      "file": "20270102091801_restrict_growth_milestones_and_tattoo_settings.sql",
+      "git_blob_sha": "1261367591dac3277ecc3c54b2614cc9f5731d53",
+      "sha256": "70fe7f404132a22c08e0927f1792ba21066f590a836aaa61004df01e6471c431",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-02",
+      "validation": "Exact source recovered byte-for-byte from the single recorded statement in the Production schema_migrations table, read-only. Production run 53283776484 independently reported the version as already applied; source restoration does not reapply SQL or authorize a new migration."
+    },
+    {
+      "version": "20270102091843",
+      "name": "production_security_definer_functions_and_public_rpc_hardening",
+      "file": "20270102091843_production_security_definer_functions_and_public_rpc_hardening.sql",
+      "git_blob_sha": "ff906ffe0bf97e3f68340d746f95260014ec76be",
+      "sha256": "c98e5814a6f991df22b2e59cd7b8ebc329774d5765169728782fedb54d42598c",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-02",
+      "validation": "Exact source recovered byte-for-byte from the single recorded statement in the Production schema_migrations table, read-only. Production run 53283776484 independently reported the version as already applied; source restoration does not reapply SQL or authorize a new migration."
+    },
+    {
+      "version": "20270102091944",
+      "name": "production_security_definer_search_path_cleanup",
+      "file": "20270102091944_production_security_definer_search_path_cleanup.sql",
+      "git_blob_sha": "1a1cc24a1c44716fa2dd25924d6c6f2bc592c726",
+      "sha256": "7a7d72664eb614cbee520acaec2721cd7302709d271a961611643984a3aae392",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2027-01-02",
+      "validation": "Exact source recovered byte-for-byte from the single recorded statement in the Production schema_migrations table, read-only. Production run 53283776484 independently reported the version as already applied; source restoration does not reapply SQL or authorize a new migration."
     }
   ]
 }

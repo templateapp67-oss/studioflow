@@ -1,0 +1,22 @@
+
+begin;
+alter function public.af_create_site(text,text) set search_path=pg_catalog,auth,public;
+alter function public.enroll_submitted_growth_partner() set search_path=pg_catalog,auth,public;
+alter function public.ensure_my_growth_partner() set search_path=pg_catalog,auth,public;
+alter function public.ensure_owner_workspace() set search_path=pg_catalog,auth,public;
+alter function public.get_my_growth_referral() set search_path=pg_catalog,auth,public;
+alter function public.get_my_onboarding_status() set search_path=pg_catalog,auth,public;
+alter function public.get_my_owner_workspace() set search_path=pg_catalog,auth,public;
+alter function public.get_owner_editor_state() set search_path=pg_catalog,auth,public;
+alter function public.gp_audit_change() set search_path=pg_catalog,auth,public;
+alter function public.handle_new_user() set search_path=pg_catalog,auth,public;
+alter function public.is_my_salon(uuid) set search_path=pg_catalog,auth,public;
+alter function public.link_my_growth_referral(text) set search_path=pg_catalog,auth,public;
+alter function public.nexora_owner_salon_ids() set search_path=pg_catalog,auth,public;
+alter function public.nexora_save_owner_workspace(jsonb) set search_path=pg_catalog,auth,public;
+alter function public.provision_growth_partner(uuid,text,boolean) set search_path=pg_catalog,auth,public;
+alter function public.provision_my_website(text,text) set search_path=pg_catalog,auth,public;
+alter function public.save_owner_editor_state(jsonb) set search_path=pg_catalog,auth,public;
+alter function public.seed_demo_data(uuid,text,text) set search_path=pg_catalog,auth,public;
+alter function public.staff_payroll_owner_staff(uuid) set search_path=pg_catalog,auth,public;
+commit;

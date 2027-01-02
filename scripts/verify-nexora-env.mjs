@@ -7,6 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// No production fallback exists, so name an offline project.
+process.env.SUPABASE_URL ||= 'https://zilwgiuiygqqardzutxi.supabase.co';
+
 /**
  * Environment validation and secret-hygiene checks.
  *

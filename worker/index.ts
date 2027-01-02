@@ -1,4 +1,5 @@
 import { httpServerHandler } from 'cloudflare:node';
+import { isIP } from 'node:net';
 import { env } from 'cloudflare:workers';
 import storefrontRenderer from '../dist/storefront-renderer.cjs';
 import { configureStorefrontRenderer, configureWorkerPublicStorefrontLookup } from '../api/storefront';
@@ -25,7 +26,7 @@ await startServer({ port, assets: env.ASSETS, khushiLiveStore: khushiNamespace ?
 const nodeHandler = httpServerHandler({ port });
 
 export default {
-  fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, _env?: unknown, ctx?: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
     // The Node HTTP adapter uses an internal HTTP connection even when
     // the visitor connected over HTTPS. Forward the actual Worker URL
     // scheme, replacing any client-supplied value, so the Express canonical
@@ -34,7 +35,7 @@ export default {
     // Never serve synthetic data to a non-loopback URL, even if a test binding
     // were accidentally configured on a deployed Worker.
     if (localAudit && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
-      return Promise.resolve(new Response('Local audit is loopback only', { status: 403 }));
+      return new Response('Local audit is loopback only', { status: 403 });
     }
     const voiceFrame = homepageVoiceFrame(request, async () => {
       const asset = await env.ASSETS.fetch(new Request('https://www.nexorasalon.online/dograh-widget-loader.js'));
@@ -44,7 +45,37 @@ export default {
     if (voiceFrame) return Promise.resolve(voiceFrame);
     const headers = new Headers(request.headers);
     headers.set('x-forwarded-proto', url.protocol.slice(0, -1));
+    // Cloudflare does not set this header, so a visitor-supplied value is dropped.
+    headers.delete('x-forwarded-host');
+    // Rate limits key on the visitor, so forward only Cloudflare's verified address.
+    const visitor = request.headers.get('cf-connecting-ip');
+    headers.delete('x-forwarded-for');
+    if (visitor && isIP(visitor)) headers.set('x-forwarded-for', visitor);
+    const edgeCache = (globalThis as { caches?: { default?: { match(r: Request): Promise<Response | undefined>; put(r: Request, s: Response): Promise<void> } } }).caches?.default;
+    const cacheable = !localAudit && Boolean(edgeCache && ctx) && request.method === 'GET' && url.pathname === '/'
+      && [...url.searchParams.keys()].join() === 'site'
+      && !['authorization', 'cookie', 'range'].some(name => request.headers.has(name));
+    if (cacheable) {
+      // Cache availability must never determine whether a storefront works.
+      try {
+        const hit = await edgeCache!.match(request);
+        if (hit) return hit;
+      } catch { /* Fall through to the origin. */ }
+    }
     const response = nodeHandler.fetch(new Request(request, { headers }));
+    if (cacheable) {
+      const fresh = await response;
+      const control = fresh.headers.get('cache-control') ?? '';
+      const directives = control.toLowerCase().split(',').map(value => value.trim());
+      const positiveSharedAge = directives.some(value => /^s-maxage=[1-9]\d*$/.test(value));
+      const unsafeDirectives = directives.some(value => /^(private|no-store|no-cache)(?:=|$)/.test(value));
+      const vary = (fresh.headers.get('vary') ?? '').toLowerCase().split(',').map(value => value.trim()).filter(Boolean);
+      if (fresh.status === 200 && directives.includes('public') && positiveSharedAge && !unsafeDirectives
+          && !fresh.headers.has('set-cookie') && vary.every(value => value === 'host')) {
+        ctx!.waitUntil(edgeCache!.put(request, fresh.clone()).catch(() => undefined));
+      }
+      return fresh;
+    }
     if (!localAudit || url.pathname !== '/api/health') return response;
     // CI must establish that the isolated mode actually started before it
     // sends any storefront request (otherwise that request could hit live DB).

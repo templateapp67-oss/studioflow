@@ -1,3 +1,4 @@
+process.env.SUPABASE_URL ||= 'https://zilwgiuiygqqardzutxi.supabase.co';
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 const result = await build({ entryPoints: ['scripts/verify-onboarding-copy.tsx'], bundle: true, platform: 'node', format: 'esm', packages: 'external', write: false, plugins: [{ name: 'asset-stubs', setup(b) { b.onLoad({ filter: /\.(png|jpe?g|webp|css)$/ }, () => ({ contents: 'export default ""', loader: 'js' })); } }] });

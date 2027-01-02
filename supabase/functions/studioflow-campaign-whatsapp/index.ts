@@ -1,9 +1,9 @@
+import { safeLogger } from '../_shared/safeLogger.ts';
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 // @ts-ignore Supabase Edge runtime pinned npm import.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { sendCampaign, type CampaignJob } from './core.ts';
 import { campaignCorsHeaders, campaignPreflight, isCampaignOriginAllowed } from './cors.ts';
-import { safeLogger } from '../_shared/safeLogger.ts';
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get('origin');

@@ -5,6 +5,9 @@ import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 
+// No production fallback exists, so name an offline project.
+process.env.SUPABASE_URL ||= 'https://zilwgiuiygqqardzutxi.supabase.co';
+
 /**
  * Rate limiting (distributed, Postgres-backed) and MFA/AAL2 enforcement.
  *

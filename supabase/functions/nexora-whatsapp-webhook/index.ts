@@ -1,9 +1,10 @@
 // NEXORA salon-owned WhatsApp webhook and booking assistant.
 // Meta's signature is checked over the exact raw body before parsing.
+import { readTextLimited } from '../_shared/bodyLimit.ts';
+import { safeLogger } from '../_shared/safeLogger.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
 import { claimWebhookEvent, finishWebhookEvent, resolveWebhookEventId, webhookReplayToleranceSeconds } from '../_shared/webhookSecurity.ts';
-import { safeLogger } from '../_shared/safeLogger.ts';
 
 type Json = Record<string, any>;
 const GRAPH_VERSION = (Deno.env.get('META_GRAPH_API_VERSION') || 'v27.0').trim();
@@ -866,8 +867,8 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST required.' }, 405);
 
   try {
-    const raw = await req.text();
-    if (raw.length > 1024 * 1024) return json({ error: 'Webhook payload too large.' }, 413);
+    const raw = await readTextLimited(req, 1024 * 1024);
+    if (raw === null) return json({ error: 'Webhook payload too large.' }, 413);
     const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     if (constantTimeEqual(bearer, serviceKey)) {
       const body = raw ? JSON.parse(raw) as Json : {};

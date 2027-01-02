@@ -125,7 +125,7 @@ function backend({
     return Response.json(subscriptionResult ?? { success: true });
   };
   let handler;
-  evaluate(edgePath, { ...web, ...sessionProtection, fetch, createClient: () => db, Deno: { env: { get: (name) => env[name] }, serve: (fn) => { handler = fn; } } }, 'null');
+  evaluate(edgePath, { ...web, ...sessionProtection, fetch, safeLogger: { error() {}, warn() {}, info() {}, log() {} }, createClient: () => db, Deno: { env: { get: (name) => env[name] }, serve: (fn) => { handler = fn; } } }, 'null');
   const call = (body, session = 'fixture-session') => handler(new Request(base, {
     method: 'POST', headers: { Authorization: 'Bearer ' + session, Origin: 'https://nexorasalon.online' },
     body: typeof body === 'string' ? body : JSON.stringify(body),
