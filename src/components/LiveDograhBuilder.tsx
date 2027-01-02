@@ -141,7 +141,7 @@ export function LiveDograhBuilder(props:Options){
       const type=e.data.type;
       if(type==='khushi-ready'){sendSession();return;}
       if(type==='khushi-unavailable'){
-        const notices:Record<string,string>={view:'Builder screen connection failed. Tap Khushi to retry.',microphone:'Microphone unavailable. Allow access and tap Khushi to retry.',playback:'Audio playback unavailable. Check browser sound and tap Khushi to retry.',timeout:'Voice connection timed out. Tap Khushi to retry.',provider:'Voice connection failed. Tap Khushi to retry.',loading:'Voice service could not load. Tap Khushi to retry.'};
+        const notices:Record<string,string>={view:'Builder screen connection failed. Tap Khushi to retry.',microphone:'Microphone unavailable. Allow access and tap Khushi to retry.',playback:'Audio playback unavailable. Check browser sound and tap Khushi to retry.',noAudio:'Voice connected but no incoming audio. Tap Khushi to retry.',timeout:'Voice connection timed out. Tap Khushi to retry.',provider:'Voice connection failed. Tap Khushi to retry.',loading:'Voice service could not load. Tap Khushi to retry.'};
         setNotice(typeof e.data.reason==='string'&&Object.prototype.hasOwnProperty.call(notices,e.data.reason)?notices[e.data.reason]:'Voice temporarily unavailable');return;
       }
       if(type==='khushi-start'){
