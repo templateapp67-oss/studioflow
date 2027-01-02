@@ -1,5 +1,5 @@
 import { FEATURE_CATEGORIES, PRICING_PLANS, TRIAL_POLICY, type FeatureItem } from './nexoraPricing';
-import { NEXORA_STAFF_SEAT_LIMITS } from './nexoraComparisonMatrix';
+import { NEXORA_STAFF_SEAT_LIMITS, NEXORA_EXTRA_SEAT_DISCLOSURE } from './nexoraComparisonMatrix';
 import { nexoraBreadcrumbListSchema, nexoraBreadcrumbsForPath } from './nexoraBreadcrumbs';
 import { nexoraOrganizationSchema } from './nexoraOrganization';
 import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData';
@@ -472,7 +472,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'Can I manage multiple staff members?',
     answer:
-      'Staff profiles, access, scheduling and staff-management tools start with Grow under the approved matrix. Total team seats include the salon owner: Free Forever ' + NEXORA_STAFF_SEAT_LIMITS.free + ', Lite ' + NEXORA_STAFF_SEAT_LIMITS.lite + ', Grow ' + NEXORA_STAFF_SEAT_LIMITS.grow + ', Standard ' + NEXORA_STAFF_SEAT_LIMITS.standard + ' and Premium ' + NEXORA_STAFF_SEAT_LIMITS.premium + '. Additional-seat add-on pricing is not configured.',
+      'Staff profiles, access, scheduling and staff-management tools start with Grow under the approved matrix. Total team seats include the salon owner: Free Forever ' + NEXORA_STAFF_SEAT_LIMITS.free + ', Lite ' + NEXORA_STAFF_SEAT_LIMITS.lite + ', Grow ' + NEXORA_STAFF_SEAT_LIMITS.grow + ', Standard ' + NEXORA_STAFF_SEAT_LIMITS.standard + ' and Premium ' + NEXORA_STAFF_SEAT_LIMITS.premium + '. ' + NEXORA_EXTRA_SEAT_DISCLOSURE,
   },
   {
     question: 'Does Nexora support online bookings?',

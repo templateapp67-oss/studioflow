@@ -378,6 +378,7 @@ assert.equal(NEXORA_ANDROID_APP_OFFERS.length, 2, 'Ready-made Android app and An
 assert.equal(NEXORA_ANDROID_APP_OFFERS[0].pricePaise, 2_500_000, 'Ready-made Android app enquiry price remains ₹25,000');
 assert.equal(NEXORA_ANDROID_APP_OFFERS[1].pricePaise, 2_000_000, 'Android Studio source-code enquiry price remains ₹20,000');
 assert.ok(appOfferSource.includes('not SalonOS subscription fees') && appOfferSource.includes('source-code licence'), 'Android offers disclose separate product pricing and written scope');
+assert.ok(phase2WebsiteFaqsSource.includes('they are not automatically included in the listed enquiry price'), 'Android FAQ does not promise unspecified branding or customisation in the enquiry price');
 assert.ok(aboutSource.includes('CUSTOMER_APP_AVAILABILITY') && aboutSource.includes('Android Studio source-code project'), 'About separates Customer Web App, branded Android app and source code');
 assert.ok(customerAppSource.includes('CUSTOMER_APP_AVAILABILITY') && customerAppSource.includes('different from a salon-specific branded Android app'), 'SalonOS Customer App section explains the shared PWA separately');
 assert.ok(customerAppHelperSource.includes('/customer-app') && customerAppHelperSource.includes('Add to Home screen') && customerAppHelperSource.includes('Play Store'), 'Customer Web App availability uses the existing PWA route and install instructions');
@@ -394,7 +395,7 @@ assert.deepEqual(GROWTH_PARTNER_SHARE_RATES, [['Months 1–6','10%'],['Months 7�
 assert.ok(ecosystemPageSource.includes('GROWTH_PARTNER_QUALIFICATION_RULES') && ecosystemPageSource.includes('GROWTH_PARTNER_SHARE_RATES'), 'Growth Partner page derives thresholds and share schedule from shared constants');
 assert.ok(ecosystemPageSource.includes('claim-review window on days') && ecosystemPageSource.includes('not a guaranteed payout date'), 'Growth Partner distinguishes claim review from a guaranteed payout');
 assert.ok(ecosystemPageSource.includes('Who can apply?') && ecosystemPageSource.includes('portal is a live destination for partner registration') && ecosystemPageSource.includes('Registration alone is not approval or an earning event') && ecosystemPageSource.includes('Portal access does not itself approve an account or create an earning entitlement'), 'Growth Partner explains live registration portal, current eligibility and no automatic approval or earnings');
-assert.ok(phase2WebsiteFaqsSource.includes('does not confirm that sign-up is open'), 'Growth Partner FAQ does not claim external enrolment is open');
+assert.ok(phase2WebsiteFaqsSource.includes('The Growth Partner portal is open for registration') && phase2WebsiteFaqsSource.includes('registration does not establish an entitlement to rewards'), 'Owner-confirmed registration is separate from approved reward eligibility');
 assert.ok(ecosystemPageSource.includes('not the salon\'s total sales') && ecosystemPageSource.includes('tax/TDS rate') && ecosystemPageSource.includes('Cash Growth Share is not enabled through this website'), 'Growth Partner explains commission base, cash availability and unknown tax treatment');
 assert.ok(gpnRulesSource.includes('cash Growth Share is not enabled through this website') || gpnRulesSource.includes('Cash Growth Share is not enabled through this website'), 'Growth Partner FAQ retains the cash-payout availability caveat');
 assert.ok(phase2WebsiteFaqsSource.includes('CUSTOMER_APP_AVAILABILITY') && phase2WebsiteFaqsSource.includes('readyAndroidAppPrice') && phase2WebsiteFaqsSource.includes('growthShareSchedule'), 'FAQ source reuses the Customer App, app pricing and Growth Partner rule sources');
@@ -467,7 +468,7 @@ assert.deepEqual(NEXORA_STAFF_SEAT_LIMITS, { free: 1, lite: 4, grow: 8, standard
 assert.ok(entryPricingSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard'), 'The trial card states the verified Standard team-seat limit');
 assert.ok(!entryPricingSource.includes('subject to usage limits'), 'Trial copy does not publish an unverified additional quota');
 assert.ok(comparisonSectionSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard') && comparisonSectionSource.includes('salon owner counts as one seat'), 'Pricing comparison shows exact staff seats and owner treatment');
-assert.ok(comparisonMatrixSource.includes("return 'Not confirmed'") && comparisonMatrixSource.includes("key === 'priority-support' || key === 'premium-support'"), 'Unconfigured branch add-on and support entitlements fail closed');
+assert.ok(comparisonMatrixSource.includes('A Standard branch add-on is not currently available') && comparisonMatrixSource.includes("key === 'priority-support' || key === 'premium-support'"), 'Owner-approved branch add-on and support exclusions fail closed');
 assert.ok(featureSectionsSource.includes('AI Voice Booking') && featureSectionsSource.includes('AI Offer Creator and AI Poster Creator') && featureSectionsSource.includes('AI Business Assistant'), 'SalonOS overview describes AI capabilities and their approved plan status');
 assert.ok(homepageSource.includes("title: 'AI Voice Booking'") && homepageSource.includes("href: '/salon-os#ai-voice-booking'"), 'Homepage provides a tracked route to the AI Voice Booking section');
 assert.ok(commissionSectionSource.includes('{directBookingCommissionPercent}%') && commissionSectionSource.includes('{commissionPercent}%') && commissionSectionSource.includes('{salonPercent}%'), 'Commission section derives both booking models from approved constants');
@@ -479,7 +480,7 @@ assert.equal(NEXORA_WEBSITE_FAQ_CATEGORIES.length, 8, 'FAQ includes all eight ca
 assert.ok(NEXORA_WEBSITE_FAQ_CATEGORIES.every((category) => Array.isArray(category.relatedLinks) && category.relatedLinks.length > 0), 'Every FAQ category includes relevant internal links');
 assert.ok(websiteFaqPageSource.includes('category.relatedLinks.map') && websiteFaqPageSource.includes('id={item.id}'), 'FAQ renders contextual links and stable question deep links');
 assert.ok(websiteFaqsSource.includes('NEXORA_STAFF_SEAT_LIMITS.standard') && websiteFaqsSource.includes('include the salon owner as one seat'), 'FAQ pricing answers source staff limits from the approved comparison constants');
-assert.ok(websiteFaqsSource.includes('The approved feature matrix includes Multi-Branch Management with Premium') && websiteFaqsSource.includes('Standard add-on availability'), 'FAQ explains the confirmed Premium branch entitlement without promising an unconfigured Standard add-on');
+assert.ok(websiteFaqsSource.includes('answer: NEXORA_BRANCH_DISCLOSURE') && comparisonMatrixSource.includes('A Standard branch add-on is not currently available'), 'FAQ explains Premium branches and the unavailable Standard add-on');
 assert.ok(salonLandingContentSource.includes('Total team seats include the salon owner') && !salonLandingContentSource.includes('Numeric staff-seat limits for each paid plan'), 'SalonOS FAQ has no stale unknown-seat statement');
 assert.match(authPageSource, /if \(signup && result\.data\.session\) \{\s*trackNexoraFunnel\('form_completion', \{[\s\S]*?outcome: 'session_created'/, 'Account signup completion is emitted only after an authenticated session is created');
 assert.ok(pricingSource.includes("{ label: 'Website templates', href: '/salon-onboarding#templates' }"), 'Pricing navigation opens the dedicated templates page');
@@ -550,7 +551,7 @@ const salonOsDocument = readFileSync('dist/salon-os/index.html', 'utf8');
 assert.match(salonOsDocument, /public voice assistant is informational; it cannot check live slots or create, reserve, cancel or reschedule appointments/);
 assert.match(salonOsDocument, /Lite CRM level: Not confirmed/);
 assert.match(salonOsDocument, /Grow access: Not confirmed/);
-assert.match(salonOsDocument, /Standard add-on availability: Not confirmed/);
+assert.match(salonOsDocument, /A Standard branch add-on is not currently available/);
 const whyDocument = readFileSync('dist/why-nexora/index.html', 'utf8');
 assert.match(whyDocument, /Marketplace Partner is Coming Soon/);
 assert.match(whyDocument, /View planned Partner terms/);

@@ -12,7 +12,7 @@ import {
 } from "./nexoraPricing";
 import { NEXORA_PUBLIC_ORIGIN } from "./publicSeo";
 import { nexoraFaqPageSchema, type NexoraFaqEntry } from "./nexoraStructuredData";
-import { NEXORA_STAFF_SEAT_LIMITS } from "./nexoraComparisonMatrix";
+import { NEXORA_STAFF_SEAT_LIMITS, NEXORA_EXTRA_SEAT_DISCLOSURE, NEXORA_BRANCH_DISCLOSURE } from "./nexoraComparisonMatrix";
 import { NEXORA_ANDROID_APP_OFFERS, NEXORA_ANDROID_APP_OFFER_DISCLOSURE } from "./nexoraAppOffers";
 import { CUSTOMER_APP_AVAILABILITY } from "./customerApp";
 import { GROWTH_PARTNER_QUALIFICATION_RULES, GROWTH_PARTNER_SHARE_RATES } from "./nexoraGrowthPartnerFaqs";
@@ -258,7 +258,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "staff-seats",
         question: "How many staff seats are included in each plan?",
-        answer: "The approved team limits include the salon owner as one seat: Free Forever " + NEXORA_STAFF_SEAT_LIMITS.free + ", Lite " + NEXORA_STAFF_SEAT_LIMITS.lite + ", Grow " + NEXORA_STAFF_SEAT_LIMITS.grow + ", Standard " + NEXORA_STAFF_SEAT_LIMITS.standard + " and Premium " + NEXORA_STAFF_SEAT_LIMITS.premium + ". Additional-seat add-on pricing is not configured.",
+        answer: "The approved team limits include the salon owner as one seat: Free Forever " + NEXORA_STAFF_SEAT_LIMITS.free + ", Lite " + NEXORA_STAFF_SEAT_LIMITS.lite + ", Grow " + NEXORA_STAFF_SEAT_LIMITS.grow + ", Standard " + NEXORA_STAFF_SEAT_LIMITS.standard + " and Premium " + NEXORA_STAFF_SEAT_LIMITS.premium + ". " + NEXORA_EXTRA_SEAT_DISCLOSURE,
       },
       {
         id: "inventory-plans",
@@ -283,7 +283,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "multiple-branches",
         question: "Can I manage multiple branches?",
-        answer: "The approved feature matrix includes Multi-Branch Management with Premium. Standard add-on availability and exact branch limits are not configured, so do not assume Standard access or a purchasable branch add-on until NEXORA confirms the terms in writing.",
+        answer: NEXORA_BRANCH_DISCLOSURE,
       },
       {
         id: "cancel-renew-refund",
@@ -324,7 +324,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "custom-app-branding",
         question: "Can I customise my app branding?",
-        answer: "Branding and customisation are part of the separate app offer. Discuss the app name, logo, colours, screens, service categories and any additional workflows. " + NEXORA_ANDROID_APP_OFFER_DISCLOSURE,
+        answer: "Branding and customisation can be scoped in the separate written app offer; they are not automatically included in the listed enquiry price. Discuss the app name, logo, colours, screens, service categories and any additional workflows. " + NEXORA_ANDROID_APP_OFFER_DISCLOSURE,
       },
     ],
   },
@@ -362,7 +362,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "growth-partner-network",
         question: "What is the Growth Partner Network?",
-        answer: "The NEXORA Growth Partner Network is a referral and eligible reward programme for people who want to introduce salon businesses. Partner identity, region, account/KYC requirements and current enrolment availability are controlled by the external partner portal and current written offer; this FAQ does not confirm that sign-up is open. Rewards depend on attribution, verified salon status, genuine settled collections and the current programme conditions. It is separate from the B2B Beauty Marketplace and from the Marketplace Partner appointment-booking programme.",
+        answer: "The NEXORA Growth Partner Network is a referral and eligible reward programme for people who want to introduce salon businesses. The Growth Partner portal is open for registration. Partner identity, region, account/KYC requirements and eligibility are determined through the portal and current written offer; registration does not establish an entitlement to rewards. Rewards depend on attribution, verified salon status, genuine settled collections and the current programme conditions. It is separate from the B2B Beauty Marketplace and from the Marketplace Partner appointment-booking programme.",
       },
       {
         id: "growth-partner-register",
@@ -372,7 +372,7 @@ export const NEXORA_WEBSITE_FAQ_CATEGORIES: NexoraWebsiteFaqCategory[] = [
       {
         id: "growth-partner-qualify",
         question: "What are the qualifying conditions for partner rewards?",
-        answer: "The published programme material describes a qualifying salon as verified, KYC-approved and QR-active, with at least ₹" + GROWTH_PARTNER_QUALIFICATION_RULES.minDailySettledQrRupees.toLocaleString("en-IN") + " in genuine settled QR collections after refunds and at least ₹" + GROWTH_PARTNER_QUALIFICATION_RULES.minDailyClearedNexoraCommissionRupees + " in cleared NEXORA commission on each of " + GROWTH_PARTNER_QUALIFICATION_RULES.consecutiveQualifyingDays + " consecutive qualifying days. Programme material describes a claim-review window on days " + GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowStartDay + "–" + GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowEndDay + "; that is not a guaranteed payout date. " + GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent + "% activation bonus and Growth Share (" + growthShareSchedule + ") are based on eligible NEXORA commission, not salon sales. The programme material describes a " + GROWTH_PARTNER_QUALIFICATION_RULES.describedPayoutCycleDays + "-day payout cycle; cash Growth Share is not enabled through this website. Tax/TDS and final claims require current written terms and approval.",
+        answer: "The published programme material describes a qualifying salon as verified, KYC-approved and QR-active, with at least ₹" + GROWTH_PARTNER_QUALIFICATION_RULES.minDailySettledQrRupees.toLocaleString("en-IN") + " in genuine settled QR collections after refunds and at least ₹" + GROWTH_PARTNER_QUALIFICATION_RULES.minDailyClearedNexoraCommissionRupees + " in cleared NEXORA commission on each of " + GROWTH_PARTNER_QUALIFICATION_RULES.consecutiveQualifyingDays + " consecutive qualifying days. Programme material describes a claim-review window on days " + GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowStartDay + "–" + GROWTH_PARTNER_QUALIFICATION_RULES.claimReviewWindowEndDay + "; that is not a guaranteed payout date. " + GROWTH_PARTNER_QUALIFICATION_RULES.activationBonusPercent + "% activation bonus and Growth Share (" + growthShareSchedule + ") are based on eligible NEXORA commission, not salon sales. The programme material describes a " + GROWTH_PARTNER_QUALIFICATION_RULES.describedPayoutCycleDays + "-day payout cycle; cash Growth Share is not enabled through this website. Tax/TDS and final claims require current signed programme terms and approval.",
       },
       {
         id: "marketplace-partner-open",

@@ -221,12 +221,29 @@ try {
   console.log('PASS: SalonOS CTA separate from support/privacy; suppressed while a panel is open.');
 
   await go('/pricing');
+  const staffQuestion = page.getByRole('button', { name: 'How many staff seats are included?', exact: true });
+  await staffQuestion.click();
+  const staffAnswer = page.locator('#' + await staffQuestion.getAttribute('aria-controls'));
+  await staffAnswer.waitFor({ state: 'visible' });
+  assert.equal(await staffQuestion.getAttribute('aria-expanded'), 'true');
+  const staffText = staffAnswer.locator('p');
+  await staffText.waitFor({ state: 'visible' });
+  const staffContent = (await staffText.textContent()).replace(/\s+/g, ' ').trim();
+  for (const term of ['Free Forever 1', 'Lite 4', 'Grow 8', 'Standard 15', 'Premium Unlimited', 'include the salon owner', 'Additional-seat add-ons are not currently available']) {
+    assert.ok(staffContent.includes(term), 'Opened pricing FAQ displays ' + term + ': ' + staffContent);
+  }
+  console.log('PASS: Pricing FAQ exposes configured owner-inclusive seat counts without promising extra seats.');
   await page.getByText('Read planned payment terms', { exact: true }).click();
   assert.ok(await page.getByText('Enrollment is not open. These terms are shown for information only.').isVisible());
   assert.equal(await page.locator('#marketplace-partner-agreement form').count(), 0);
   console.log('PASS: closed Marketplace Partner programme exposes terms but no enrollment form.');
 
   await go('/faq');
+  const brandingQuestion = page.locator('#custom-app-branding');
+  await brandingQuestion.locator('summary').click();
+  assert.ok(await brandingQuestion.locator('.nwf-question__answer').isVisible());
+  assert.match(await brandingQuestion.locator('.nwf-question__answer').innerText(), /not automatically included in the listed enquiry price/);
+  console.log('PASS: Android branding FAQ discloses separately scoped deliverables.');
   const search = page.getByRole('searchbox');
   await search.fill('trial');
   await page.getByRole('button', { name: 'Search', exact: true }).click();

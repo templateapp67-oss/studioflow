@@ -1,6 +1,6 @@
 import { FeatureComparisonTable } from '../../nexora-pricing/table/FeatureComparisonTable';
 import type { BillingInterval } from '../../../lib/nexoraPricing';
-import { NEXORA_STAFF_SEAT_LIMITS } from '../../../lib/nexoraComparisonMatrix';
+import { NEXORA_STAFF_SEAT_LIMITS, NEXORA_EXTRA_SEAT_DISCLOSURE, NEXORA_BRANCH_DISCLOSURE } from '../../../lib/nexoraComparisonMatrix';
 import { usePublicCommercialCatalog } from '../../../lib/usePublicCommercialCatalog';
 import '../../nexora-pricing/table/comparisonTable.css';
 
@@ -20,7 +20,7 @@ export function ComparisonSection({ id = 'comparison', interval }: { id?: string
           <dl className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
               <dt className="font-bold text-[#312347]">Staff seats (owner included)</dt>
-              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Free Forever: {NEXORA_STAFF_SEAT_LIMITS.free}; Lite: {NEXORA_STAFF_SEAT_LIMITS.lite}; Grow: {NEXORA_STAFF_SEAT_LIMITS.grow}; Standard: {NEXORA_STAFF_SEAT_LIMITS.standard}; Premium: {NEXORA_STAFF_SEAT_LIMITS.premium}. The salon owner counts as one seat. Additional-seat add-on pricing is not configured.</dd>
+              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Free Forever: {NEXORA_STAFF_SEAT_LIMITS.free}; Lite: {NEXORA_STAFF_SEAT_LIMITS.lite}; Grow: {NEXORA_STAFF_SEAT_LIMITS.grow}; Standard: {NEXORA_STAFF_SEAT_LIMITS.standard}; Premium: {NEXORA_STAFF_SEAT_LIMITS.premium}. The salon owner counts as one seat. {NEXORA_EXTRA_SEAT_DISCLOSURE}</dd>
             </div>
             <div>
               <dt className="font-bold text-[#312347]">Custom domain</dt>
@@ -32,7 +32,7 @@ export function ComparisonSection({ id = 'comparison', interval }: { id?: string
             </div>
             <div>
               <dt className="font-bold text-[#312347]">Multi-branch management</dt>
-              <dd className="mt-1 text-sm leading-6 text-[#685f70]">Premium includes the approved multi-branch entitlement. Standard add-on availability and exact branch limits are not configured, so the comparison marks Standard as Not confirmed rather than promising a purchasable add-on.</dd>
+              <dd className="mt-1 text-sm leading-6 text-[#685f70]">{NEXORA_BRANCH_DISCLOSURE}</dd>
             </div>
             <div>
               <dt className="font-bold text-[#312347]">WhatsApp Business API</dt>

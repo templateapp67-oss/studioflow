@@ -54,6 +54,15 @@ assert.ok(
 );
 assert.ok(pricing.PRICING_ADD_ONS.every(addOn => addOn.price === null && addOn.availability === 'unconfigured'));
 assert.equal(pricing.PRICING_FAQS.length, 22);
+const staffFaq = pricing.PRICING_FAQS.find(([question]) => question === 'How many staff seats are included?')?.[1];
+assert.ok(staffFaq, 'Pricing explains active team seats');
+for (const label of ['Free Forever 1', 'Lite 4', 'Grow 8', 'Standard 15', 'Premium Unlimited']) {
+  assert.ok(staffFaq.includes(label), `Pricing FAQ states the approved team capacity: ${label}`);
+}
+assert.match(staffFaq, /include the salon owner/);
+assert.match(staffFaq, /Additional-seat add-ons are not currently available/);
+assert.doesNotMatch(staffFaq, /single-operator|numeric seat limit/i, 'Do not confuse feature access with seat count');
+
 
 const storage = new Map();
 globalThis.sessionStorage = {

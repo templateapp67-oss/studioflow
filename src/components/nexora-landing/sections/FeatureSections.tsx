@@ -1,7 +1,7 @@
 import { LandingIcon } from '../icons';
 import { SectionHeading } from '../ui';
 import { FEATURE_CATEGORIES, FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, type FeatureItem } from '../../../lib/nexoraPricing';
-import { NEXORA_STAFF_SEAT_LIMITS } from '../../../lib/nexoraComparisonMatrix';
+import { NEXORA_STAFF_SEAT_LIMITS, NEXORA_EXTRA_SEAT_DISCLOSURE, NEXORA_BRANCH_DISCLOSURE } from '../../../lib/nexoraComparisonMatrix';
 import { useLandingModel } from '../LandingContentProvider';
 
 const FEATURE_AUDIENCES: Record<string, string> = {
@@ -32,7 +32,7 @@ function featureEligibility(featureId: string): string {
   // cells in the public comparison. Do not alter approved entitlements.
   if (featureId === 'crm') return confirmed + '. Lite CRM level: Not confirmed.';
   if (featureId === 'attendance' || featureId === 'retention') return confirmed + '. Grow access: Not confirmed.';
-  if (featureId === 'branches') return confirmed + '. Standard add-on availability: Not confirmed.';
+  if (featureId === 'branches') return NEXORA_BRANCH_DISCLOSURE;
   return confirmed;
 }
 
@@ -75,7 +75,7 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
                 </ul>
                 {category.id === 'staff' && (
                   <p className="mt-3 text-xs leading-5 text-[#5e4269]">
-                    Total team seats, including the salon owner: Free {NEXORA_STAFF_SEAT_LIMITS.free}, Lite {NEXORA_STAFF_SEAT_LIMITS.lite}, Grow {NEXORA_STAFF_SEAT_LIMITS.grow}, Standard {NEXORA_STAFF_SEAT_LIMITS.standard}, Premium {NEXORA_STAFF_SEAT_LIMITS.premium}. Extra-seat add-on pricing is not configured.
+                    Total team seats, including the salon owner: Free {NEXORA_STAFF_SEAT_LIMITS.free}, Lite {NEXORA_STAFF_SEAT_LIMITS.lite}, Grow {NEXORA_STAFF_SEAT_LIMITS.grow}, Standard {NEXORA_STAFF_SEAT_LIMITS.standard}, Premium {NEXORA_STAFF_SEAT_LIMITS.premium}. {NEXORA_EXTRA_SEAT_DISCLOSURE}
                   </p>
                 )}
                 <a href="/pricing#comparison" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">See plan eligibility</a>
