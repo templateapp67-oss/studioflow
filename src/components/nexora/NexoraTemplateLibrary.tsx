@@ -86,10 +86,10 @@ export const NexoraCategoryFilters: React.FC<{
     };
   }, [activeCategory, filters]);
 
-  const assignRowRef = (node: HTMLDivElement | null) => {
+  const assignRowRef = useCallback((node: HTMLDivElement | null) => {
     localRowRef.current = node;
     if (rowRef) (rowRef as { current: HTMLDivElement | null }).current = node;
-  };
+  }, [rowRef]);
 
   return (
     <div
