@@ -250,6 +250,7 @@
   position: relative;
   isolation: isolate;
   min-width: 0;
+  -webkit-overflow-scrolling: touch;
 }
 
 .public-homepage .nx-home-filter-glide {
