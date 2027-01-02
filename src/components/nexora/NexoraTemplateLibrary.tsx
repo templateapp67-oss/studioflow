@@ -47,34 +47,89 @@ export const NexoraCategoryFilters: React.FC<{
   onSelect: (id: string) => void;
   rowRef?: React.RefObject<HTMLDivElement | null>;
   homepage?: boolean;
-}> = ({ filters, activeCategory, onSelect, rowRef, homepage = false }) => (
-  <div
-    ref={rowRef}
-    role="group"
-    aria-label="Filter templates by category"
-    tabIndex={0}
-    className="nx-home-filter-row flex gap-2 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)]"
-  >
-    {filters.map((filter) => {
-      const selected = filter.id === activeCategory;
-      return (
-        <button
-          key={filter.id}
-          type="button"
-          aria-pressed={selected}
-          data-category-filter={filter.id}
-          onClick={() => onSelect(filter.id)}
-          className={`nx-home-filter nx-home-filter--pill shrink-0 nx-t-small ${selected ? 'font-bold' : 'font-semibold'} ${
-            homepage ? '' : 'text-[var(--nx-ink-body)]'
-          }`}
-        >
-          <span className="nx-t-caption font-bold nx-muted" aria-hidden="true">{filter.count}</span>
-          <span>{filter.label}</span>
-        </button>
-      );
-    })}
-  </div>
-);
+}> = ({ filters, activeCategory, onSelect, rowRef, homepage = false }) => {
+  const localRowRef = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+
+  useEffect(() => {
+    const row = localRowRef.current;
+    if (!row) return;
+    const measure = () => {
+      const active = row.querySelector<HTMLButtonElement>('[data-category-filter][aria-pressed="true"]');
+      if (!active) {
+        setPill(null);
+        return;
+      }
+      const next = {
+        left: active.offsetLeft,
+        top: active.offsetTop,
+        width: active.offsetWidth,
+        height: active.offsetHeight,
+      };
+      setPill((current) => current
+        && current.left === next.left
+        && current.top === next.top
+        && current.width === next.width
+        && current.height === next.height
+        ? current
+        : next);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(row);
+    row.querySelectorAll('[data-category-filter]').forEach((button) => observer?.observe(button));
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [activeCategory, filters]);
+
+  const assignRowRef = (node: HTMLDivElement | null) => {
+    localRowRef.current = node;
+    if (rowRef) (rowRef as { current: HTMLDivElement | null }).current = node;
+  };
+
+  return (
+    <div
+      ref={assignRowRef}
+      role="group"
+      aria-label="Filter templates by category"
+      tabIndex={0}
+      data-tab-pill-glide
+      className="nx-home-filter-row nx-template-filter-row relative flex gap-2 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)]"
+    >
+      <span
+        className="nx-template-filter-indicator"
+        aria-hidden="true"
+        style={pill ? {
+          opacity: 1,
+          width: pill.width,
+          height: pill.height,
+          transform: `translate3d(${pill.left}px, ${pill.top}px, 0)`,
+        } : { opacity: 0 }}
+      />
+      {filters.map((filter) => {
+        const selected = filter.id === activeCategory;
+        return (
+          <button
+            key={filter.id}
+            type="button"
+            aria-pressed={selected}
+            data-category-filter={filter.id}
+            onClick={() => onSelect(filter.id)}
+            className={`nx-home-filter nx-home-filter--pill shrink-0 nx-t-small ${selected ? 'font-bold' : 'font-semibold'} ${
+              homepage ? '' : 'text-[var(--nx-ink-body)]'
+            }`}
+          >
+            <span className="nx-t-caption font-bold nx-muted" aria-hidden="true">{filter.count}</span>
+            <span>{filter.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 /**
  * NEXORA Template Library: one category filter row, one search field and the
