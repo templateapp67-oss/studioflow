@@ -42,6 +42,7 @@ assert.match(demo, /lead\.name/);
 assert.match(auth, /<form[\s\S]*?onSubmit=\{submit\}/);
 assert.match(auth, /submitInFlightRef\.current = true/);
 assert.match(auth, /googleInFlightRef\.current = true/);
+assert.match(auth, /if \(ownerSignup && !await validateOwnerNames\(\)\) \{ setBusy\(false\); return; \}/);
 assert.match(auth, /supabase\.auth\.(signUp|signInWithPassword)/);
 assert.match(auth, /verificationError \? 'error'/);
 assert.match(auth, /type="submit"/);

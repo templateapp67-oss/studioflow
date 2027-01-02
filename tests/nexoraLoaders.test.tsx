@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
+import { act, create } from "react-test-renderer";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   SmartSpinner, SmartSkeleton, SmartProgressBar, SmartPulsing, SmartButtonLoader,
   SmartFullScreenLoader, SmartPullToRefresh, SmartInfiniteScroll, AsyncActionButton,
+  type AsyncActionStatus,
 } from "../src/components/loaders/NexoraLoaders";
 
 test("all eight Smart Loaders render accessible UI", () => {
@@ -57,9 +59,6 @@ test("async action button renders idle, loading, success and error without repla
   assert.doesNotMatch(loading, /aria-valuenow|100%|setTimeout/);
 });
 
-import { act, create } from "react-test-renderer";
-import { AsyncActionButton as AsyncButtonForHarness, type AsyncActionStatus } from "../src/components/loaders/NexoraLoaders";
-
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 function AsyncActionHarness({ request }: { request: () => Promise<void> }) {
@@ -84,11 +83,11 @@ function AsyncActionHarness({ request }: { request: () => Promise<void> }) {
   };
   return <section>
     <input required value={draft} onChange={event => setDraft(event.currentTarget.value)} />
-    <AsyncButtonForHarness type="button" status={status}
+    <AsyncActionButton type="button" status={status}
       loadingLabel="Saving salon…" successLabel="Saved"
       disabled={status === "success"} onClick={submit}>
       Save salon
-    </AsyncButtonForHarness>
+    </AsyncActionButton>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

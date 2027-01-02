@@ -524,7 +524,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           if (error) throw new Error(error.message);
           if (!data) throw new Error('Referral code is invalid or inactive. Check it or leave it empty.');
         }
-        if (ownerSignup && !await validateOwnerNames()) return;
+        if (ownerSignup && !await validateOwnerNames()) { setBusy(false); return; }
         if (customer) {
           // Keep Google signup referrals only in the short-lived OAuth intent.
           // CustomerReferralBridge must not claim it before we know this is a new user.
