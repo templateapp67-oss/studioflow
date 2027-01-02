@@ -1,0 +1,83 @@
+/*
+ * NEXORA tactile controls — visual-only, palette-preserving.
+ * Use established component classes or opt in with nx-tactile. Never target
+ * bare buttons, plain navigation links, form inputs or salon template themes.
+ * Geometry, accessibility state and all handlers stay with existing components.
+ */
+:root {
+  --nx-tactile-rim: inset 0 1px 0 rgba(255, 255, 255, .55);
+  --nx-tactile-lip: inset 0 -2px 0 rgba(18, 12, 26, .18);
+  --nx-tactile-shadow: 0 2px 5px rgba(25, 15, 33, .13);
+  --nx-tactile-gradient: linear-gradient(180deg, transparent 18%, rgba(18, 12, 26, .065) 100%);
+  --nx-tactile-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* Only actual interactive elements: header measurement clones stay untouched.
+   Skip disabled, busy and keyboard-focused controls so their existing cues win. */
+#root :is(a, button):is(
+  .nx-tactile, .sl-btn, .sl-compact-card__cta, .nx-home-btn,
+  .nexora-site-header__primary, .nexora-site-header__secondary, .nexora-site-header__login,
+  .nxh-btn, .nwf-button, .why-button, .ngr-btn, .npa-button
+):not(:disabled, [aria-disabled="true"], [aria-busy="true"], :focus-visible, .nx-admin__toolbar *, .nx-admin__actions *, .sl-dialog *),
+#root .hd-laneway :is(a.sbtn, button.tab.is-on):not(:disabled, :focus-visible),
+#root .nwf-page :is(.nwf-search__control button, .nwf-empty button, .nwf-categories button):not(:disabled, :focus-visible),
+#root .cr-app .cr-explore-card-action :is(a, button):is(.cr-primary, .cr-outline):not(:disabled, [aria-disabled="true"], :focus-visible) {
+  box-shadow: var(--nx-tactile-rim), var(--nx-tactile-lip), var(--nx-tactile-shadow);
+}
+
+/* Only known solid-colour variants get the tonal overlay. Existing gold and
+   metallic gradients (e.g. Laneway and partner rewards) retain their colours. */
+#root :is(a, button):is(
+  .sl-btn--primary, .sl-btn--accent, .sl-btn--secondary,
+  .sl-compact-card__cta, .nwf-button, .why-button, .nx-tactile
+):not(:disabled, [aria-disabled="true"], [aria-busy="true"], .nx-admin__toolbar *, .nx-admin__actions *, .sl-dialog *),
+#root .nwf-page :is(.nwf-search__control button, .nwf-empty button, .nwf-categories button):not(:disabled),
+#root .cr-app .cr-explore-card-action :is(a, button).cr-primary:not(:disabled) {
+  background-image: var(--nx-tactile-gradient);
+}
+
+#root .nx-rubber-thumb span {
+  /* Retain the existing sliding pill, drag mechanics and theme variables. */
+  background-image: var(--nx-tactile-gradient);
+  box-shadow: var(--nx-tactile-rim), var(--nx-tactile-lip);
+}
+
+/* Existing sticky mobile conversion controls keep their original blur,
+   position, stacking and safe-area layout. */
+#root .sl-mobile-bar {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 -3px 14px rgba(25, 15, 33, .09);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Short press without layout movement or a moving hit target on hover. */
+  #root :is(a, button):is(.nx-tactile, .sl-btn, .sl-compact-card__cta, .nx-home-btn,
+    .nexora-site-header__primary, .nexora-site-header__secondary, .nexora-site-header__login,
+    .nxh-btn, .nwf-button, .why-button, .ngr-btn, .npa-button
+  ):not(:disabled, [aria-disabled="true"], [aria-busy="true"], :focus-visible, .nx-admin__toolbar *, .nx-admin__actions *, .sl-dialog *):active,
+  #root .hd-laneway a.sbtn:active:not(:focus-visible) {
+    translate: 0 1px;
+    scale: .985;
+  }
+}
+
+/* A single, user-triggered sheen on the lightweight home hero CTA. No timers,
+   canvas, continuously rotating gradients or per-pointer JS. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #root .hd-laneway .hero-actions a.sbtn-amber {
+    overflow: clip;
+  }
+  #root .hd-laneway .hero-actions a.sbtn-amber::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.22) 48%, transparent 58%);
+    transform: translateX(-115%) skewX(-24deg);
+  }
+  #root .hd-laneway .hero-actions a.sbtn-amber:hover::after {
+    animation: nx-tactile-sheen 650ms var(--nx-tactile-ease) 1 both;
+  }
+  @keyframes nx-tactile-sheen {
+    to { transform: translateX(115%) skewX(-24deg); }
+  }
+}

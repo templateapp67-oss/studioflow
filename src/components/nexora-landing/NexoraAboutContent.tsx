@@ -283,7 +283,7 @@ export function NexoraAboutContent() {
                 <h3 className="text-xl font-extrabold">{title}</h3>
                 <p className="mt-2 text-4xl font-extrabold tracking-tight text-[#f4d99d]">{new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(pricePaise / 100)}</p>
                 <p className="mb-6 mt-3 flex-1 leading-6 text-[#e7dbed]">{description}</p>
-                <a href={appWhatsApp(message)} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#f4d99d] px-4 py-3 text-center text-sm font-extrabold text-[#23192b] hover:bg-[#ffe7b4] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+                <a href={appWhatsApp(message)} className="nx-tactile inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#f4d99d] px-4 py-3 text-center text-sm font-extrabold text-[#23192b] hover:bg-[#ffe7b4] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
                   <MessageCircle size={16} aria-hidden="true" />{action}
                 </a>
               </article>

@@ -94,6 +94,24 @@ try {
         assert.ok(await photo.isVisible());
         assert.equal(await page.locator('.hero-actions a:visible').count(), 2);
       }
+      // Existing CTA links retain size and native semantics; the shared skin
+      // must actually reach both dark hero and light marketing surfaces.
+      const tactileSelector = {
+        '/': '.hd-laneway .hero-actions a.sbtn-amber',
+        '/pricing': '.sl-btn--primary:not(:disabled)',
+        '/faq': '.nwf-button--primary',
+        '/about': '.nxh-btn--primary',
+        '/growth-partner-network': 'a.nx-tactile',
+      }[path];
+      if (tactileSelector) {
+        const control = page.locator(tactileSelector).first();
+        assert.ok(await control.isVisible(), path + ' native CTA visible');
+        assert.match(await control.evaluate(el => getComputedStyle(el).boxShadow), /inset/, path + ' tactile rim applied');
+        assert.equal(await control.evaluate(el => getComputedStyle(el).scale), 'none', path + ' reduced motion has no applied scale');
+        if (path === '/') {
+          assert.equal(await control.evaluate(el => getComputedStyle(el, '::after').animationName), 'none', 'reduced motion disables sheen');
+        }
+      }
       const metrics = await page.evaluate(() => ({
         h1: document.querySelectorAll('h1').length,
         overflow: document.documentElement.scrollWidth - innerWidth,
@@ -219,6 +237,19 @@ try {
   await page.locator('summary[aria-label="Contact NEXORA support options"]').click();
   await actionBar.waitFor({ state: 'visible' });
   console.log('PASS: SalonOS CTA separate from support/privacy; suppressed while a panel is open.');
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await go('/');
+  const tactileHero = page.locator('.hd-laneway .hero-actions a.sbtn-amber');
+  const originalHref = await tactileHero.getAttribute('href');
+  await tactileHero.hover();
+  assert.equal(await tactileHero.evaluate(el => getComputedStyle(el, '::after').animationName), 'nx-tactile-sheen', 'desktop hover activates the single-pass sheen');
+  assert.equal(await tactileHero.getAttribute('href'), originalHref, 'decoration preserves native destination');
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 375, height: 900 });
+  console.log('PASS: theme-aware tactile controls, reduced-motion and desktop hover-only sheen.');
 
   await go('/pricing');
   const staffQuestion = page.getByRole('button', { name: 'How many staff seats are included?', exact: true });
