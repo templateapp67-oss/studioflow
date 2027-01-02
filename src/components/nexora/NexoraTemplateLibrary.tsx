@@ -106,8 +106,13 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     onActiveCategoryChange?.(categoryId);
   }, [onCategoryChange, onActiveCategoryChange]);
   const [query, setQuery] = useState('');
+  const [searchExpanded, setSearchExpanded] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const filterRowRef = useRef<HTMLDivElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const restoreSearchFocusRef = useRef(false);
 
   const ordered = useMemo(() => sortTemplatesByPriority(templates), [templates]);
   const searchIndex = useMemo(
@@ -141,6 +146,40 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     row.scrollTo({ left: Math.max(0, left), behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [activeCategory]);
 
+  useEffect(() => {
+    if (searchExpanded) {
+      searchInputRef.current?.focus();
+      return;
+    }
+    if (restoreSearchFocusRef.current) {
+      restoreSearchFocusRef.current = false;
+      searchTriggerRef.current?.focus();
+    }
+  }, [searchExpanded]);
+
+  useEffect(() => {
+    if (!searchExpanded) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const container = searchContainerRef.current;
+      if (container?.contains(event.target as Node)) return;
+      if (!query.trim()) setSearchExpanded(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [searchExpanded, query]);
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (query.trim()) {
+      setQuery('');
+      return;
+    }
+    restoreSearchFocusRef.current = true;
+    setSearchExpanded(false);
+  };
+
   const reset = () => {
     setActiveCategory('all');
     setQuery('');
@@ -159,27 +198,50 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
             before you open it. Previews are free and need no account.
           </p>
         </div>
-        <div className="flex w-full flex-col gap-1.5 lg:w-72">
-          <label htmlFor="nexora-template-search" className="nx-t-small font-semibold nx-ink">Search templates</label>
-          <div className="relative w-full">
-            <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 nx-muted" />
-            <input
-              id="nexora-template-search"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Name, category or keyword"
-              aria-label="Search templates by name, category, salon type, service or keyword"
-              enterKeyHint="search"
-              autoComplete="off"
-              className="h-11 w-full rounded-xl border nx-border nx-surface pl-9 pr-12 nx-t-body nx-ink outline-none focus:border-[var(--nx-accent)] focus:ring-4 focus:ring-[rgba(122,78,143,0.12)]"
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery('')} aria-label="Clear template search" className="nx-home-icon-btn absolute right-0 top-1/2 -translate-y-1/2">
-                <X size={16} aria-hidden="true" />
-              </button>
-            )}
-          </div>
+        <div
+          ref={searchContainerRef}
+          data-nexora-search
+          data-search-expanded={searchExpanded ? 'true' : 'false'}
+          onKeyDown={handleSearchKeyDown}
+          className={`flex w-full flex-col gap-1.5 transition-[width] duration-200 ease-out motion-reduce:transition-none ${searchExpanded ? 'lg:w-72' : 'lg:w-11'}`}
+        >
+          {!searchExpanded ? (
+            <button
+              ref={searchTriggerRef}
+              type="button"
+              aria-label="Open template search"
+              aria-expanded="false"
+              onClick={() => setSearchExpanded(true)}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border nx-border nx-surface nx-ink transition-colors hover:nx-surface-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)] lg:w-11"
+            >
+              <Search size={17} aria-hidden="true" />
+              <span className="nx-t-small font-semibold lg:sr-only">Search templates</span>
+            </button>
+          ) : (
+            <div id="nexora-template-search-panel" role="search" className="flex w-full flex-col gap-1.5">
+              <label htmlFor="nexora-template-search" className="nx-t-small font-semibold nx-ink">Search templates</label>
+              <div className="relative w-full">
+                <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 nx-muted" />
+                <input
+                  ref={searchInputRef}
+                  id="nexora-template-search"
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Name, category or keyword"
+                  aria-label="Search templates by name, category, salon type, service or keyword"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  className="h-11 w-full rounded-xl border nx-border nx-surface pl-9 pr-12 nx-t-body nx-ink outline-none focus:border-[var(--nx-accent)] focus:ring-4 focus:ring-[rgba(122,78,143,0.12)]"
+                />
+                {query && (
+                  <button type="button" onClick={() => setQuery('')} aria-label="Clear template search" className="nx-home-icon-btn absolute right-0 top-1/2 -translate-y-1/2">
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
