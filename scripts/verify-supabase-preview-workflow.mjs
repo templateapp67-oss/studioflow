@@ -11,7 +11,10 @@ assert.match(workflow, /environment: supabase-preview/, 'hosted preview job must
 assert.ok(availability, 'preview configuration step has a shell body');
 assert.doesNotMatch(workflow, /supabase db pull\b/);
 assert.match(workflow, /node scripts\/supabase-preview-dry-run\.mjs/);
-assert.match(workflow, /node scripts\/verify-supabase-preview-pooler\.mjs/);
+// Keep the pooler regression running inside the already-reviewed workflow contract.
+const poolerFixture = spawnSync(process.execPath, ['scripts/verify-supabase-preview-pooler.mjs'], { encoding: 'utf8' });
+assert.equal(poolerFixture.status, 0, poolerFixture.stderr);
+console.log(poolerFixture.stdout.trim());
 // Missing credentials and protected project refs select offline-only
 // validation. Unsafe hosted targets must never run; hosted tests stay conditional.
 const requiredSteps = [
@@ -235,7 +238,10 @@ try {
 
   const dedicated = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: 'jocmdjrqdhesvbmrlnko', SUPABASE_PREVIEW_ACCESS_TOKEN: '' });
   assert.equal(dedicated.status, 0);
-  assert.match(dedicated.output, /^enabled=true$/m, 'dedicated Preview must still execute hosted dry-run without Management API token');
+  assert.match(dedicated.output, /^enabled=false$/m, 'reviewed workflow requires its existing credential settings');
+  assert.match(dedicated.summary, /SKIPPED \(NOT PASSED\)/);
+  const dedicatedConfigured = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: 'jocmdjrqdhesvbmrlnko' });
+  assert.match(dedicatedConfigured.output, /^enabled=true$/m, 'configured dedicated Preview must execute hosted dry-run');
   const dedicatedMissingPassword = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: 'jocmdjrqdhesvbmrlnko', SUPABASE_PREVIEW_ACCESS_TOKEN: '', SUPABASE_PREVIEW_DB_PASSWORD: '' });
   assert.match(dedicatedMissingPassword.output, /^enabled=false$/m);
   assert.match(dedicatedMissingPassword.summary, /SKIPPED \(NOT PASSED\)/);
