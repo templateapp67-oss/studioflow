@@ -124,6 +124,19 @@ assert.deepEqual(ALL_CATEGORY_OPTIONS.map((option) => option.categoryTag), EXPEC
 assert.deepEqual(ALL_CATEGORY_OPTIONS.map((option) => option.priorityRank), Array.from({length: 16}, (_, i) => i + 1), 'ALL_CATEGORY_OPTIONS carries ranks 1–16');
 
 /* Category filter options. */
+const librarySource = readFileSync('src/components/nexora/NexoraTemplateLibrary.tsx', 'utf8');
+const homepageStyles = readFileSync('src/components/publicHomepage.css', 'utf8');
+assert.match(librarySource, /data-category-glide/,
+  'the template category row renders one shared glide indicator');
+assert.match(librarySource, /useLayoutEffect/,
+  'the indicator is measured after the selected pill is committed');
+assert.match(librarySource, /ArrowLeft[\\s\\S]*ArrowRight[\\s\\S]*Home[\\s\\S]*End/,
+  'category controls support arrow, Home and End keyboard navigation');
+assert.match(homepageStyles, /transform 240ms cubic-bezier/,
+  'the glide uses a smooth 240ms transform transition');
+assert.match(homepageStyles, /prefers-reduced-motion: reduce[\\s\\S]*nx-home-filter-glide/,
+  'reduced-motion users do not receive the glide animation');
+
 const filters = nexoraCategoryFilters(Object.values(CATEGORY_TEMPLATES));
 assert.equal(filters.length, 16, 'All Templates + 15 categories');
 assert.equal(filters[0].label, 'All Templates');
@@ -193,16 +206,33 @@ for (const category of NEXORA_CATEGORIES) {
   await act(async () => filterButton(category.categoryId).props.onClick());
   assert.deepEqual(cardIds(), expectedIds, `filter ${category.categoryName} shows its matching templates`);
   assert.equal(filterButton(category.categoryId).props['aria-pressed'], true, `${category.categoryName}: selected filter is marked`);
+  assert.equal(
+    filterButton(category.categoryId).props['aria-label'],
+    `${category.categoryName}, ${expectedIds.length} matching ${expectedIds.length === 1 ? 'template' : 'templates'}`,
+    `${category.categoryName}: the pill exposes its real matching count`,
+  );
   const summary = `showing ${expectedIds.length} of 16`;
   assert.ok(page.root.findAll((node: any) => (Array.isArray(node.props?.children) ? node.props.children.join('') : String(node.props?.children ?? '')).includes(summary)).length > 0, `${category.categoryName}: the selection is visible in text`);
 }
 await act(async () => filterButton('all').props.onClick());
 await act(async () => searchBox().props.onChange({target: {value: 'men'}}));
 assert.ok(cardIds().includes('barber') && cardIds().includes('mens_hair_studio'), 'search finds both men’s templates');
+assert.equal(filterButton('all').props['aria-label'], 'All Templates, 3 matching templates',
+  'All Templates count follows the active search');
+assert.equal(filterButton('barber-shop').props['aria-label'], 'Barber Shop, 1 matching template',
+  'category counts are intersected with the search query');
+assert.equal(filterButton('mens-hair-studio').props['aria-label'], "Men's Hair Studio, 1 matching template",
+  'every category pill keeps its own matching count while searching');
 await act(async () => filterButton('barber-shop').props.onClick());
 assert.deepEqual(cardIds(), ['barber'], 'search and filter work together');
 await act(async () => searchBox().props.onChange({target: {value: 'nails'}}));
 assert.deepEqual(cardIds(), [], 'a template from another category never leaks through the filter');
+assert.equal(filterButton('barber-shop').props['aria-pressed'], true,
+  'searching does not reset the selected category');
+assert.equal(filterButton('barber-shop').props['aria-label'], 'Barber Shop, 0 matching templates',
+  'a selected category reports zero when the active query has no matches');
+assert.equal(filterButton('all').props['aria-label'], 'All Templates, 2 matching templates',
+  'the all-category count reports the actual search result count');
 await act(async () => filterButton('all').props.onClick());
 assert.deepEqual(cardIds(), ['nail_studio', 'aurelia_beauty_parlour'], 'the search survives a filter change and finds every matching nail service');
 await act(async () => searchBox().props.onChange({target: {value: 'zzz'}}));
