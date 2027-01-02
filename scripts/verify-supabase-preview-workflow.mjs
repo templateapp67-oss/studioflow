@@ -9,7 +9,7 @@ const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[
 assert.match(workflow, /environment: supabase-preview/, 'hosted preview job must load the dedicated non-production Supabase preview environment');
 assert.ok(availability, 'preview configuration step has a shell body');
 assert.doesNotMatch(workflow, /supabase db pull\b/);
-assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
+assert.match(workflow, /supabase db push --dry-run --db-url "\$SUPABASE_PREVIEW_DB_URL"/);
 // Missing credentials and protected project refs select offline-only
 // validation. Unsafe hosted targets must never run; hosted tests stay conditional.
 const requiredSteps = [
@@ -38,6 +38,7 @@ const mappings = [
   ['SUPABASE_PREVIEW_PROJECT_REF', 'SUPABASE_PROJECT_REF', 'SUPABASE_PREVIEW_PROJECT_REF'],
   ['SUPABASE_PREVIEW_ACCESS_TOKEN', 'SUPABASE_ACCESS_TOKEN', 'SUPABASE_ACCESS_TOKEN'],
   ['SUPABASE_PREVIEW_DB_PASSWORD', 'SUPABASE_DB_PASSWORD', 'SUPABASE_DB_PASSWORD'],
+  ['SUPABASE_PREVIEW_DB_URL', 'SUPABASE_PREVIEW_DB_URL', 'SUPABASE_PREVIEW_DB_URL'],
 ];
 for (const [availabilityKey, secret, hostedKey] of mappings) {
   const mappingLine = key => '          ' + key + ': $' + '{{ secrets.' + secret + ' }}';
@@ -73,6 +74,7 @@ const ready = {
   SUPABASE_PREVIEW_PROJECT_REF: 'a'.repeat(20),
   SUPABASE_PREVIEW_ACCESS_TOKEN: 'fixture-token',
   SUPABASE_PREVIEW_DB_PASSWORD: 'fixture-password',
+  SUPABASE_PREVIEW_DB_URL: `postgresql://postgres.${'a'.repeat(20)}:fixture-password@aws-0-ap-south-1.pooler.supabase.com:5432/postgres`,
 };
 
 try {
@@ -108,6 +110,12 @@ try {
     assert.match(excluded.summary, /offline validation/);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
+
+  const invalidPooler = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_DB_URL: `postgresql://postgres.${'a'.repeat(20)}:fixture-password@db.${'a'.repeat(20)}.supabase.co:5432/postgres` });
+  assert.equal(invalidPooler.status, 0, 'a direct IPv6-only database host must select offline-only validation');
+  assert.match(invalidPooler.output, /^enabled=false$/m);
+  assert.match(invalidPooler.summary, /IPv4 session-pooler URI/);
+  assert.doesNotMatch(invalidPooler.output, /enabled=true/);
 
   const configured = evaluateConfiguration(ready);
   assert.equal(configured.status, 0);
