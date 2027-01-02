@@ -96,7 +96,7 @@ const CSS = String.raw`
 .hd-laneway .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--go); box-shadow: 0 0 0 3px rgba(61,220,151,0.16); flex: none; }
 .hd-laneway .rail { position: relative; display: flex; height: 60px; align-items: stretch; }
 .hd-laneway .rail a { position: relative; z-index: 1; padding: 0 14px; display: grid; place-items: center; font-size: 14.5px; font-weight: 500; color: rgba(255,255,255,0.74); transition: color 0.25s; }
-.hd-laneway .rail a.is-hot { color: #fff; }
+.hd-laneway .rail a.is-hot, .hd-laneway .rail-menu-trigger.is-hot { color: #fff; }
 .hd-laneway .rail-chip {   
   position: absolute; bottom: 14px; height: 2px; left: 0; width: 0; opacity: 0;
   background: repeating-linear-gradient(90deg, var(--amber) 0 7px, transparent 7px 12px);
@@ -2003,6 +2003,7 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
         const rail = $('#rail'), chip = $('#railChip');
         // Convert the NodeList to an array because the handlers below use forEach.
         const railLinks = Array.from(rail.querySelectorAll('a')) as HTMLAnchorElement[];
+        const railItems = Array.from(rail.querySelectorAll('a, .rail-menu-trigger')) as HTMLElement[];
         const updateRailCurrent = () => {
           railLinks.forEach((a) => {
             const target = new URL(a.href, location.href);
@@ -2011,13 +2012,13 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
             else a.removeAttribute('aria-current');
           });
         };
-        railLinks.forEach((a) => {
-          a.addEventListener('mouseenter', () => {
-            railLinks.forEach((x) => x.classList.toggle('is-hot', x === a));
-            chip.style.left = a.offsetLeft + 'px'; chip.style.width = a.offsetWidth + 'px'; chip.style.opacity = '1';
+        railItems.forEach((item) => {
+          item.addEventListener('mouseenter', () => {
+            railItems.forEach((other) => other.classList.toggle('is-hot', other === item));
+            chip.style.left = item.offsetLeft + 'px'; chip.style.width = item.offsetWidth + 'px'; chip.style.opacity = '1';
           });
         });
-        rail.addEventListener('mouseleave', () => { chip.style.opacity = '0'; railLinks.forEach((x) => x.classList.remove('is-hot')); });
+        rail.addEventListener('mouseleave', () => { chip.style.opacity = '0'; railItems.forEach((item) => item.classList.remove('is-hot')); });
         window.addEventListener('hashchange', updateRailCurrent);
         window.addEventListener('popstate', updateRailCurrent);
         updateRailCurrent();
