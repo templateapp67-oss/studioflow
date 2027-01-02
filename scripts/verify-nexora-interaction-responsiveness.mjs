@@ -754,6 +754,18 @@ try {
   const touchResponse = await touchPage.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(touchResponse?.status(), 200, 'touch-device homepage loads');
   await touchPage.locator('.hd-laneway[data-laneway-controls-ready]').waitFor({ state: 'attached' });
+  const touchTiltCards = touchPage.locator('article[data-nexora-velocity-tilt="true"]');
+  assert.equal(await touchTiltCards.count(), 16, 'touch homepage renders the same sixteen template cards');
+  const touchTiltCard = touchPage.locator('article[data-template-id="hair_salon"]');
+  assert.equal(await touchPage.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches), false,
+    'touch device does not advertise a fine hover pointer');
+  assert.equal(await touchTiltCard.evaluate(element => getComputedStyle(element).transform), 'none',
+    'touch device keeps template cards static');
+  await touchTiltCard.locator('button[aria-label^="Open full preview"]').tap();
+  const touchTemplatePreview = touchPage.locator('dialog[data-preview-mode]');
+  await touchTemplatePreview.waitFor({ state: 'visible' });
+  await touchTemplatePreview.getByRole('button', { name: 'Close template preview' }).tap();
+  await touchTemplatePreview.waitFor({ state: 'hidden' });
   const touchMagnetic = touchPage.locator('[data-nexora-magnetic="homepage-explore-templates"]');
   assert.equal(await touchMagnetic.count(), 1, 'touch homepage has the same selected CTA wrapper');
   assert.equal(await touchMagnetic.getAttribute('data-magnetic-active'), 'false',
@@ -850,6 +862,7 @@ try {
     active: element.getAttribute('data-tilt-active'),
     width: element.offsetWidth,
     height: element.offsetHeight,
+    parentWidth: element.parentElement?.clientWidth || 0,
     transform: getComputedStyle(element).transform,
   }));
   assert.ok(Number.isFinite(tiltAngles.x) && Math.abs(tiltAngles.x) > 0.2,
@@ -862,6 +875,8 @@ try {
   assert.notEqual(tiltAngles.transform, 'none', 'fine-pointer desktop receives a real 3D transform');
   assert.equal(tiltAngles.width, layoutBeforeTilt.width, 'tilt does not change card layout width');
   assert.equal(tiltAngles.height, layoutBeforeTilt.height, 'tilt does not change card layout height');
+  assert.equal(tiltAngles.parentWidth, layoutBeforeTilt.parentWidth,
+    'tilt does not change the template grid width or cause a layout shift');
   assert.equal(await tiltCard.locator('button[aria-label^="Open full preview"]').isEnabled(), true,
     'the existing template preview action remains clickable while tilted');
   await page.mouse.move(8, 8);
@@ -871,6 +886,19 @@ try {
       && !card.style.getPropertyValue('--nx-velocity-tilt-x')
       && !card.style.getPropertyValue('--nx-velocity-tilt-y');
   }, null, { timeout: 3000 });
+  // Keyboard activation must continue to use the existing real preview button.
+  const keyboardPreviewButton = tiltCard.locator('button[aria-label^="Open full preview"]');
+  await keyboardPreviewButton.focus();
+  assert.equal(await tiltCard.getAttribute('data-tilt-active'), 'false',
+    'keyboard focus does not activate pointer tilt');
+  assert.equal(await tiltCard.evaluate(element => element.style.getPropertyValue('--nx-velocity-tilt-x')), '',
+    'keyboard navigation leaves the card transform unchanged');
+  await page.keyboard.press('Enter');
+  const keyboardPreview = page.locator('dialog[data-preview-mode]');
+  await keyboardPreview.waitFor({ state: 'visible' });
+  await keyboardPreview.getByRole('button', { name: 'Close template preview' }).click();
+  await keyboardPreview.waitFor({ state: 'hidden' });
+
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await tiltCard.hover({ position: { x: 12, y: 12 } });
   await page.mouse.move(tiltBox.x + tiltBox.width * 0.88, tiltBox.y + tiltBox.height * 0.18, { steps: 4 });
