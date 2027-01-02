@@ -39,6 +39,38 @@ export function SmartProgressBar({ progress, label = "Progress", indeterminate =
   </div>;
 }
 
+export type SmartSkeletonCardVariant = "salon" | "appointment";
+
+/** Content-shaped placeholder for real catalogue and booking data that is not available yet. */
+export function SmartSkeletonCard({ variant = "salon" }: { variant?: SmartSkeletonCardVariant }) {
+  return <article className={`nx-loader-card nx-loader-card--${variant}`} aria-hidden="true">
+    <span className="nx-loader-card__media" />
+    <span className="nx-loader-card__body">
+      <span className="nx-loader-card__line nx-loader-card__line--eyebrow" />
+      <span className="nx-loader-card__line nx-loader-card__line--title" />
+      <span className="nx-loader-card__line nx-loader-card__line--detail" />
+      {variant === "appointment" && <span className="nx-loader-card__line nx-loader-card__line--detail-short" />}
+      <span className="nx-loader-card__footer">
+        <span className="nx-loader-card__line nx-loader-card__line--price" />
+        <span className="nx-loader-card__action" />
+      </span>
+    </span>
+  </article>;
+}
+
+/** A labelled group of placeholders; the real records remain in the DOM below it. */
+export function SmartSkeletonGrid({ count = 3, variant = "salon", label = "Loading content" }: {
+  count?: number;
+  variant?: SmartSkeletonCardVariant;
+  label?: string;
+}) {
+  const total = Math.max(1, Math.min(6, Math.floor(count)));
+  return <div className="nx-loader-grid" role="status" aria-live="polite" aria-busy="true" aria-label={label}>
+    <span className="sr-only">{label}</span>
+    {Array.from({ length: total }, (_, index) => <SmartSkeletonCard key={index} variant={variant} />)}
+  </div>;
+}
+
 export function SmartPulsing({ label, children }: { label?: string; children?: React.ReactNode }) {
   return <span className="nx-loader-pulsing" role="status" aria-live="polite">
     <span className="nx-loader-pulsing__dot" aria-hidden="true" />
