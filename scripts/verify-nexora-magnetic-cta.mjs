@@ -47,6 +47,8 @@ assert.ok(homepage.includes('href={PRIMARY_CTA_HREF}') && homepage.includes('hre
   'homepage destinations stay bound to the original CTA variables');
 assert.ok(hero.includes('href={primaryHref ?? cta.signup}'), 'product hero keeps its original signup destination');
 assert.ok(finalCta.includes('href={cta.signup}'), 'product closing CTA keeps its original signup destination');
+const landingStyles = await read('src/components/nexora-landing/nexoraLanding.css');
+assert.ok(landingStyles.includes('.sl-hero__actions > .nx-magnetic-wrap') && landingStyles.includes('.sl-final__actions > .nx-magnetic-wrap > .nx-star-border-wrap'), 'mobile hero and final conversion CTAs retain their original full-width layout');
 assert.ok(pricing.includes('onClick={() => onSelect(plan)}'), 'pricing buttons keep their original plan-selection handler');
 assert.ok(browser.includes('configured 8px bound') && browser.includes('touch navigation does not enable magnetic movement')
   && browser.includes('reduced motion prevents magnetic pointer movement'),

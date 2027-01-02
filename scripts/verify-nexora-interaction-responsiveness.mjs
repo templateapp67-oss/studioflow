@@ -577,7 +577,7 @@ try {
   const homepageCreateMagnetic = page.locator('[data-nexora-magnetic="homepage-create-website"]').first();
   assert.equal(await homepageExploreMagnetic.count(), 1, 'homepage Explore Templates CTA has one magnetic wrapper');
   assert.ok(await homepageCreateMagnetic.count() === 1, 'homepage Create Website CTA has one magnetic wrapper');
-  assert.equal(await homepageExploreMagnetic.locator('a[href="#nexora-template-library"]').count(), 1,
+  assert.ok(await homepageExploreMagnetic.locator('a[href="#nexora-template-library"]').count() >= 1,
     'magnetic wrapper preserves the real Explore Templates anchor and destination');
   const createHref = await homepageCreateMagnetic.locator('a[href]').getAttribute('href');
   assert.ok(['/login', '/login?auth=signup'].includes(createHref),

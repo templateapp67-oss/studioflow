@@ -3300,13 +3300,23 @@
 /* StarBorder wrapper preserves the original stacked CTA sizing at mobile widths. */
 @media (max-width: 640px) {
   .sl-hero__actions > .nx-star-border-wrap,
-  .sl-final__actions > .nx-star-border-wrap {
+  .sl-final__actions > .nx-star-border-wrap,
+  .sl-hero__actions > .nx-magnetic-wrap,
+  .sl-final__actions > .nx-magnetic-wrap {
+    display: flex;
+    width: 100%;
+  }
+
+  .sl-hero__actions > .nx-magnetic-wrap > .nx-star-border-wrap,
+  .sl-final__actions > .nx-magnetic-wrap > .nx-star-border-wrap {
     display: flex;
     width: 100%;
   }
 
   .sl-hero__actions > .nx-star-border-wrap > .sl-btn,
-  .sl-final__actions > .nx-star-border-wrap > .sl-btn {
+  .sl-final__actions > .nx-star-border-wrap > .sl-btn,
+  .sl-hero__actions > .nx-magnetic-wrap > .nx-star-border-wrap > .sl-btn,
+  .sl-final__actions > .nx-magnetic-wrap > .nx-star-border-wrap > .sl-btn {
     width: 100%;
   }
 }

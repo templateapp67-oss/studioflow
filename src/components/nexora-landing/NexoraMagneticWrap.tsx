@@ -101,9 +101,7 @@ export function NexoraMagneticWrap({
       }, 140);
     };
     const onResize = () => reset();
-    const onMotionPreferenceChange = (event: MediaQueryListEvent) => {
-      if (event.matches) reset();
-    };
+    const onMotionPreferenceChange = () => reset();
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
