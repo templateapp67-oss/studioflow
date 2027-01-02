@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 import { Search, X, ArrowRight, LayoutGrid } from 'lucide-react';
 import type { BusinessTypeId, CategoryTemplateConfig } from '../../types';
 import type { NexoraTemplateCardData } from '../../lib/nexoraPublicTemplates';
@@ -74,7 +76,7 @@ export const NexoraCategoryFilters: React.FC<{
       : next);
   }, [resolvedRowRef]);
 
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const row = resolvedRowRef.current;
     if (!row) return;
     measureGlide();
