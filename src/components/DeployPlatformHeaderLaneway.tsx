@@ -931,7 +931,8 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
   const scheduleOriginClose = () => {
     cancelOriginClose();
     originCloseTimer = setTimeout(() => {
-      if (!nav.contains(document.activeElement)) closeOriginMenu();
+      const focused = document.activeElement;
+      if (!originTrigger.contains(focused) && !originPanel.contains(focused)) closeOriginMenu();
     }, 140);
   };
   const onOriginTriggerClick = () => openOriginMenu(originTrigger);
@@ -952,7 +953,8 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
     if (event.target instanceof Element && event.target.closest('a[href]')) closeOriginMenu();
   };
   const onOriginFocusOut = (event: FocusEvent) => {
-    if (event.relatedTarget instanceof Node && nav.contains(event.relatedTarget)) return;
+    if (event.relatedTarget instanceof Node
+      && (originTrigger.contains(event.relatedTarget) || originPanel.contains(event.relatedTarget))) return;
     scheduleOriginClose();
   };
   originTrigger.addEventListener('click', onOriginTriggerClick);
