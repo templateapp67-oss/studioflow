@@ -137,7 +137,7 @@ assert.ok(
 assert.match(homepageStyles, /transform 240ms cubic-bezier/,
   'the glide uses a smooth 240ms transform transition');
 assert.ok(
-  homepageStyles.includes('.nx-home-filter-glide {\n    transition: none;'),
+  homepageStyles.includes('.public-homepage .nx-home-filter-glide {\n    transition: none;'),
   'reduced-motion users do not receive the glide animation',
 );
 
