@@ -80,7 +80,7 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
 }
 
 async function verifyBookingVoiceGuideBrowser(browser,loader) {
- const parent='https://nexorasalon.online/customer-app?tab=explore&voice_booking=1';
+ const parent='https://nexorasalon.online/customer-app?tab=explore';
  const defaultCustomerEntry='https://nexorasalon.online/customer-app';
  // The full CustomerApp must mount the component on the bare default Home tab too.
  const customerApp=readFileSync('src/components/CustomerApp.tsx','utf8');
@@ -93,9 +93,10 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   let frameRequests=0,providerRequests=0;
   await context.route('**/*',async route=>{
    const url=route.request().url();
-   const fixtureHtml='<!doctype html><html><body><div id="root"></div><script src="/booking-voice-fixture.js"></script></body></html>';
+   const fixtureHtml='<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/booking-voice-fixture.css"></head><body><div class="cr-app cr-zip-ui cr-dark"><main class="cr-main"><div id="root"></div><div class="booking-scroll-fixture">Salon listings</div></main><nav class="cr-bottom-nav" aria-label="Customer app navigation"><button aria-current="page">Home</button><button>Book</button><button>My Bookings</button><button>Profile</button></nav></div><script src="/booking-voice-fixture.js"></script></body></html>';
+   if(url==='https://nexorasalon.online/booking-voice-fixture.css')return route.fulfill({contentType:'text/css',body:['src/components/customer-app.css','src/components/customer/booking-first.css','src/components/customer/zip-ui.css','src/components/customer/reference-layout.css','src/components/customer/touch-targets.css'].map(path=>readFileSync(path,'utf8')).join('\n')+'\n.booking-scroll-fixture{min-height:2200px}'});
    if(url===parent||url===defaultCustomerEntry)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowBookingVoiceFrame:true})},body:fixtureHtml});
-   if(url==='https://nexorasalon.online/customer-app?tab=profile&voice_booking=1')return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders()},body:fixtureHtml});
+   if(url==='https://nexorasalon.online/customer-app?tab=profile')return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders()},body:fixtureHtml});
    if(url==='https://nexorasalon.online/booking-voice-fixture.js')return route.fulfill({contentType:'application/javascript',body:bundle.outputFiles[0].text});
    if(url===frameURL){
     frameRequests++;
@@ -113,8 +114,26 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   const launcher=page.getByRole('button',{name:'AI Booking Guide',exact:true});
   await launcher.waitFor();
   assert.equal(await launcher.count(),1);
+  const nav=page.getByRole('navigation',{name:'Customer app navigation'});
+  const assertFloating=async()=>{
+   assert.equal(await launcher.evaluate(el=>getComputedStyle(el.closest('section')).position),'fixed');
+   const initial=await launcher.boundingBox();
+   const bar=await nav.boundingBox();
+   assert.ok(initial&&bar&&initial.width>=44&&initial.height>=44);
+   assert.ok(initial.y+initial.height<=bar.y-4,'voice launcher stays above bottom navigation');
+   assert.ok(initial.x>=0&&initial.x+initial.width<=page.viewportSize().width,'voice launcher fits viewport');
+   await page.evaluate(()=>window.scrollTo(0,1000));
+   assert.ok(await page.evaluate(()=>scrollY)>0,'fixture actually scrolls');
+   const scrolled=await launcher.boundingBox();
+   assert.ok(scrolled&&Math.abs(scrolled.y-initial.y)<1&&Math.abs(scrolled.x-initial.x)<1,'voice launcher remains visible while scrolling');
+   await page.evaluate(()=>window.scrollTo(0,0));
+  };
+  await assertFloating();
   assert.equal(frameRequests,0,'no iframe/provider until deliberate click');
   await launcher.click();
+  const panel=await page.locator('iframe[title="NEXORA booking voice assistant"]').boundingBox();
+  const closeButton=await page.getByRole('button',{name:'Close AI Booking Guide'}).boundingBox();
+  assert.ok(panel&&closeButton&&panel.y>=0&&panel.y+panel.height<=closeButton.y,'voice panel opens upwards without covering launcher');
   const frame=page.frameLocator('iframe[title="NEXORA booking voice assistant"]');
   await frame.getByRole('button',{name:'Talk to Nexora'}).waitFor();
   const child=page.frames().find(f=>f.url()===frameURL);
@@ -128,8 +147,10 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   await page.getByRole('button',{name:'Close AI Booking Guide'}).click();
   assert.equal(await page.locator('iframe[title="NEXORA booking voice assistant"]').count(),0);
   assert.equal(providerRequests,1);
+  await page.setViewportSize({width:868,height:631});
   await page.goto(parent);
   await launcher.waitFor();
+  await assertFloating();
   assert.equal(await launcher.count(),1,'standard Book tab also shows exactly one guide');
   assert.equal(providerRequests,1,'navigation alone never starts a second provider session');
   await page.goto(parent.replace('explore','profile'));
