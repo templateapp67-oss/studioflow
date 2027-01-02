@@ -57,7 +57,7 @@ const dryDeps = {
   run: (file, args) => {
     ++dryRuns;
     assert.equal(file, 'supabase');
-    assert.deepEqual(args, ['db', 'push', '--dry-run', '--remote=' + fixtureUri]);
+    assert.deepEqual(args, ['db', 'push', '--dry-run', '--remote=' + fixtureUri + '?sslmode=require']);
     return { status: 0, stdout: 'Target: ' + fixtureUri, stderr: dryEnv.SUPABASE_DB_PASSWORD };
   },
   log: line => logs.push(line),
@@ -79,13 +79,15 @@ const reviewedDeps = {
   run: (file, args) => {
     ++reviewedRuns;
     assert.equal(file, 'supabase');
-    assert.deepEqual(args, ['db', 'push', '--dry-run', '--remote=' + reviewedUri]);
+    assert.deepEqual(args, ['db', 'push', '--dry-run', '--remote=' + reviewedUri + '?sslmode=require']);
     return { status: 0, stdout: 'Target: ' + reviewedUri, stderr: reviewedEnv.SUPABASE_DB_PASSWORD };
   },
   log: line => reviewedLogs.push(line),
 };
 await previewDryRun(reviewedEnv, reviewedDeps);
 assert.equal(reviewedRuns, 1);
+await previewDryRun({ ...reviewedEnv, SUPABASE_ACCESS_TOKEN: '' }, reviewedDeps);
+assert.equal(reviewedRuns, 2, 'dedicated Preview dry-run must not require a Management API token');
 assert.ok(reviewedLogs.some(line => line.includes('owner-confirmed IPv4 session pooler')));
 for (const secret of [reviewedUri, encodedPassword, reviewedEnv.SUPABASE_DB_PASSWORD, reviewedEnv.SUPABASE_ACCESS_TOKEN]) {
   assert.ok(reviewedLogs.every(line => !line.includes(secret)));
