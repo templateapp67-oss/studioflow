@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowRight, Check, Crown, Scissors, ShieldCheck, Sparkles } from 'lucide-react';
 import { FEATURE_CATEGORIES, FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, PLAN_PRICE_PAISE, ENTRY_PLANS, TRIAL_POLICY, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 import { formatNexoraMoney as money } from '../ui';
@@ -28,9 +29,24 @@ export function PricingCard({ plan, interval, onSelect, isSelecting }: { plan: P
 }
 
 export function PricingGrid({ interval, onIntervalChange, onSelect, isSelecting, selectionMessage }: { interval: BillingInterval; onIntervalChange: (interval: BillingInterval)=>void; onSelect: (plan: PricingPlan)=>void; isSelecting: boolean; selectionMessage: string }) {
+  const [squashInterval, setSquashInterval] = useState<BillingInterval | null>(null);
+  const squashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (squashTimer.current) clearTimeout(squashTimer.current);
+  }, []);
+  const changeInterval = (next: BillingInterval) => {
+    if (next === interval) return;
+    onIntervalChange(next);
+    setSquashInterval(next);
+    if (squashTimer.current) clearTimeout(squashTimer.current);
+    squashTimer.current = setTimeout(() => setSquashInterval(null), 360);
+  };
   return <section className="np-section np-plans-section" id="plans"><div className="np-container">
     <div className="np-billing-row"><div><span className="np-section-kicker">MONTHLY & YEARLY PRICING</span><h2>Plans that fit your next chapter.</h2><p>Prices include GST and are billed once for the full year for annual plans. Monthly prices are shown separately.</p></div></div>
-    <div role="group" aria-label="Billing interval"><button type="button" aria-pressed={interval==='monthly'} onClick={()=>onIntervalChange('monthly')}>Monthly</button><button type="button" aria-pressed={interval==='annual'} onClick={()=>onIntervalChange('annual')}>Yearly · Save up to 40%</button></div>
+    <div className="np-billing-control np-billing-control--squash" data-toggle-squash role="group" aria-label="Billing interval">
+      <button type="button" aria-pressed={interval==='monthly'} data-squash={squashInterval==='monthly'?'true':undefined} onClick={()=>changeInterval('monthly')}>Monthly</button>
+      <button type="button" aria-pressed={interval==='annual'} data-squash={squashInterval==='annual'?'true':undefined} onClick={()=>changeInterval('annual')}>Yearly · Save up to 40%</button>
+    </div>
     {selectionMessage&&<p className="np-matrix-note" role="status">{selectionMessage}</p>}
     <div className="np-plan-grid">{PRICING_PLANS.map(plan=><PricingCard key={plan.id} plan={plan} interval={interval} onSelect={onSelect} isSelecting={isSelecting}/>)}</div>
     <div className="np-plan-grid">{ENTRY_PLANS.map(plan=><article className="np-plan-card" key={plan.id}><h3>{plan.name}</h3><p>₹{money(plan.fixedPricePaise/100)} fixed fee · No company booking commission</p><p>Enrollment pending configuration.</p></article>)}<article className="np-plan-card"><h3>{TRIAL_POLICY.days}-day Standard trial</h3><p>No card required or automatic charge. Trial activation pending configuration.</p></article></div><p className="np-tax-note"><ShieldCheck size={15}/> Monthly and yearly rates are published for comparison. Online subscription checkout is not yet configured. Selecting a plan does not charge or activate it. Cancellation, renewal and refund terms for a paid subscription are not published here; obtain written terms before any separate payment.</p>

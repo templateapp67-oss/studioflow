@@ -29,3 +29,24 @@
 
 .np-recurring-preview{border:1px solid #d9dfe8;border-radius:11px;background:#f8f9fb;padding:14px;margin:14px 0;color:#394352;font-size:10px;line-height:1.6}.np-recurring-preview h3{font:700 13px Poppins,sans-serif;color:#18202b;margin:0 0 8px}.np-recurring-amount{font-size:12px;font-weight:800;color:#1b2430;margin:0 0 8px}.np-recurring-amount span{font-size:9px;font-weight:500;color:#687384}.np-recurring-preview ul{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin:8px 0;padding-left:17px}.np-recurring-preview p{margin:8px 0 0}.np-recurring-preview .np-recurring-pending{border-top:1px solid #e1e5eb;padding-top:8px;color:#725717;font-weight:600}.np-recurring-consent{display:grid;gap:8px;margin:10px 0 0;padding:9px;border:1px solid #e1e5eb;border-radius:8px}.np-recurring-consent legend{padding:0 4px;font-weight:700;color:#263140}.np-recurring-consent label{display:flex;gap:8px;align-items:flex-start}.np-recurring-consent input{flex:none;margin-top:2px;accent-color:#ad8b17}.np-recurring-consent button{min-height:38px;border:0;border-radius:7px;padding:7px 10px;background:#192233;color:#fff;font:700 10px Poppins,sans-serif}.np-recurring-consent button:disabled{opacity:.55;cursor:not-allowed}.np-recurring-error{color:#a12b2b;font-weight:700}.np-dialog .np-recurring-preview{max-height:34vh;overflow:auto}
 @media(max-width:480px){.np-recurring-preview{padding:11px}.np-recurring-preview ul{grid-template-columns:1fr}}
+
+/* Billing Toggle Squash — state change is driven by the real interval selection. */
+.np-billing-control--squash button{
+  transform-origin:center;
+  transition:transform 180ms cubic-bezier(.2,.8,.2,1),background-color 180ms ease,box-shadow 180ms ease;
+}
+.np-billing-control--squash button[data-squash='true']{
+  animation:np-billing-toggle-squash 340ms cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes np-billing-toggle-squash{
+  0%{transform:scale(1,1)}
+  22%{transform:scale(.94,.88)}
+  52%{transform:scale(1.025,1.06)}
+  76%{transform:scale(.995,1)}
+  100%{transform:scale(1,1)}
+}
+@media(prefers-reduced-motion:reduce){
+  .np-billing-control--squash button{transition:none}
+  .np-billing-control--squash button[data-squash='true']{animation:none}
+}
+.reduce-motion .np-billing-control--squash button[data-squash='true']{animation:none}
