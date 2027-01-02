@@ -12,4 +12,5 @@ export {
   isDograhLandingRequest,
   isKhushiBuilderVoiceRequest,
   isBuilderVoiceFrameRequest,
+  isBookingVoiceFrameRequest,
 } from './httpSecurityHeadersShared.js';

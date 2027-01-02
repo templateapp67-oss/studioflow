@@ -88,7 +88,7 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
  const onward=nextStepLabel&&stepReady(readCompletion())?(language==='hi'?` Sab zaroori details check karke agle step '${nextStepLabel}' par jaayein.`:` After reviewing the required details, go to the next step: '${nextStepLabel}'.`):'';
  function clearVisual(){setDesignSeen(false);visualElements.current=[];highlighted.current=null;focused.current=null;}
  function refreshVisual(){
-   if(!canShare||!visualRoot?.current||isHidden())return null;
+   if(stage==='workspace'||!canShare||!visualRoot?.current||isHidden())return null;
    const snap=snapshotBuilder(visualRoot.current,focused.current);
    visualElements.current=snap.elements;
    return snap;
@@ -97,7 +97,7 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
    if(!canShare||!visualRoot?.current||isHidden())return false;
    setSharing(true);setNotice('');
    const snap=refreshVisual();
-   if(!snap?.layout.length){setNotice(language==='hi'?'Builder ke fields tak scroll karein, safe view apne aap update hoga.':'Scroll to the builder fields; the safe view updates automatically.');}
+   if(stage!=='workspace'&&!snap?.layout.length){setNotice(language==='hi'?'Builder ke fields tak scroll karein, safe view apne aap update hoga.':'Scroll to the builder fields; the safe view updates automatically.');}
    const queued=pending.current;pending.current=null;
    if(queued&&snap){
       const chosen=fieldTarget(snap.context,queued,i=>validVisualTarget(snap.layout,i),stepReady(readCompletion()));
@@ -108,7 +108,7 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
    return true;
  }
  useEffect(()=>{
-   if(!open||!sharing||!canShare||!visualRoot?.current)return;
+   if(stage==='workspace'||!open||!sharing||!canShare||!visualRoot?.current)return;
    const root=visualRoot.current;
    let frame=0;
    const schedule=()=>{if(frame)return;frame=requestAnimationFrame(()=>{frame=0;refreshVisual();});};
@@ -189,6 +189,7 @@ function LocalFixtureWebsiteScreenGuide({stage, status = 'ready', visualRoot, st
    if(!text){if(fromVoice)queueListening();setNotice('Ask a short website-building question. Do not include private details, OTPs, URLs or credentials.');return;}
    if(isGuideClosing(text)){active.current=false;voiceSession.current=false;history.current=[];clearVisual();setSharing(false);setDesignConsent(false);pending.current=null;setOpen(false);setQuestion('');setNotice('');setAnswer(KHUSHI_GUIDE_CLOSING[language]);setSource('local');if(voice||fromVoice)speak(KHUSHI_GUIDE_CLOSING[language]);return;}
    if(canShare&&!sharing)return;
+   if(stage==='workspace'){const intent=localGuideIntent(text,stage).intent;const message=guideAnswer(stage,intent,language,stage,status);setAnswer(message);setSource('local');if(voice||fromVoice)speak(message,fromVoice);return;}
    setNotice('');setQuestion('');highlighted.current=null;setBusy(true);
    request.current?.abort();const controller=new AbortController();request.current=controller;
    const id=++epoch.current;
@@ -316,3 +317,4 @@ export function WebsiteScreenGuide(props:Parameters<typeof LocalFixtureWebsiteSc
  if(typeof window!=='undefined' && window.location.origin==='https://nexorasalon.online') return <LiveDograhBuilder {...props}/>;
  return <LocalFixtureWebsiteScreenGuide {...props}/>;
 }
+

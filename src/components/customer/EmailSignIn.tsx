@@ -4,6 +4,8 @@ import { supabase } from '../../lib/supabase';
 import { normalizeCustomerPhone } from '../../lib/customerPhoneIdentity';
 import { normalizeCustomerLoginIdentifier, type CustomerLoginIdentifier } from '../../lib/customerIdentity';
 import { AuthPage } from '../AuthPage';
+import {RegistrationOtpField} from '../RegistrationOtpField';
+import {registrationUiEnabled,registrationMetadata,type RegistrationProof} from '../../lib/customerRegistrationOtp';
 import { customerBookingReturnPath } from '../../lib/bookingDeepLink';
 
 const RESEND_WAIT = 60;
@@ -27,6 +29,7 @@ export function CustomerEmailSignIn({
 
   const [phone, setPhone] = useState('');
   const [phoneName, setPhoneName] = useState('');
+  const [registrationProof,setRegistrationProof]=useState<RegistrationProof|null>(null);
   const [phoneSignup, setPhoneSignup] = useState(false);
   const [phoneRecipient, setPhoneRecipient] = useState('');
   const [phoneCode, setPhoneCode] = useState('');
@@ -191,11 +194,12 @@ export function CustomerEmailSignIn({
       if (await reuseCurrentSession()) return;
       if (createUser && phoneName.trim().length < 2) throw new Error('Enter your full name to create a new customer account.');
 
+      const whatsappFields=createUser&&registrationUiEnabled?{whatsapp_number:normalized,...registrationMetadata({kind:'phone',phone:normalized},registrationProof)}:{};
       const { error } = await supabase.auth.signInWithOtp({
         phone: normalized,
         options: {
           shouldCreateUser: createUser,
-          ...(createUser ? { data: { full_name: phoneName.trim(), role: 'customer', source: 'studioflow' } } : {}),
+          ...(createUser ? { data: { full_name: phoneName.trim(), role: 'customer', source: 'studioflow', ...whatsappFields } } : {}),
         },
       });
       if (error) {
@@ -270,6 +274,7 @@ export function CustomerEmailSignIn({
       </>}
       {phoneRecipient && <label>6-digit code<input ref={input} value={phoneCode} disabled={busy} onChange={event => setPhoneCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required /></label>}
       {error && <p role="alert" className="cr-email-error">{error}</p>}
+      {registrationUiEnabled&&phoneSignup&&!phoneRecipient&&<RegistrationOtpField intent={{kind:'phone',phone:normalizeCustomerPhone(phone)||''}} proof={registrationProof} onProof={setRegistrationProof}/>}
       <button className="cr-primary cr-wide" disabled={busy || (phoneRecipient ? phoneCode.length !== 6 : !phone.trim() || phoneSignup && phoneName.trim().length < 2)}>
         {busy ? 'Please wait…' : phoneRecipient ? 'Verify and continue' : phoneSignup ? 'Send sign-up code' : 'Send sign-in code'}
       </button>
@@ -280,7 +285,7 @@ export function CustomerEmailSignIn({
         setPhoneCode('');
         setError('');
       }}>Change number</button>
-      <button type="button" className="cr-text-button" disabled={busy || phoneRemaining > 0} onClick={() => void sendPhoneCode(phoneSignup)}>{phoneRemaining ? `Resend in ${phoneRemaining}s` : 'Resend code'}</button>
+      <button type="button" className="cr-text-button" disabled={busy || phoneRemaining > 0} onClick={() => void sendPhoneCode(registrationUiEnabled?false:phoneSignup)}>{phoneRemaining ? `Resend in ${phoneRemaining}s` : 'Resend code'}</button>
     </div> : <div className="cr-email-actions">
       {!phoneSignup
         ? <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setPhoneSignup(true); setError(''); }}>Create account with phone</button>

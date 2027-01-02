@@ -65,6 +65,7 @@ const CUSTOMER_FACING = new Map([
   ['studioflow-welcome-whatsapp', 'customer welcome WhatsApp'],
   ['studioflow-campaign-whatsapp', 'customer marketing campaign'],
   ['studioflow-auth-email-hook', 'account security email to the signing-in user'],
+  ['nexora-registration-otp', 'one-time consented WhatsApp verification for first-time customer registration; not a booking notification'],
   ['resend-webhook', 'delivery status webhook, no recipient (no outbound alert)'],
   ['nexora-whatsapp-webhook', 'customer WhatsApp reply and payment receipt'],
   // Senders with no book/reminder/payment alert to the owner at all.
@@ -99,6 +100,11 @@ for (const fn of functions) {
   }
 }
 
+const registration = functions.find(fn => fn.name === 'nexora-registration-otp').source;
+assert.match(registration,/createRegistrationRequestHandler/,'registration sender uses its dedicated request boundary');
+const registrationRequest=readFileSync('supabase/functions/_shared/openwaRegistrationRequest.ts','utf8');
+assert.match(registrationRequest,/body\.consent!==true/,'registration OTP must have affirmative consent');
+assert.match(registrationRequest,/deps\.eligible\(subject,phone\)/,'registration OTP checks new customer eligibility');
 const hub = functions.find(fn => fn.name === 'salon-wa-hub').source;
 assert.match(hub, /if \(j\.event === "summary"\) \{[^}]*resolveOwnerBookingAlerts\(preferenceStore, owner\)/,
   'check the device preference only for the daily booking count');

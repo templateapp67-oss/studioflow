@@ -1,5 +1,5 @@
 import {BookingCoupon,useBookingCoupon} from '../BookingCoupon';
-import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import type {Session} from '@supabase/supabase-js';
 import {X,ArrowLeft,CalendarDays,Clock,User,Phone,Scissors,MapPin,Pencil} from 'lucide-react';
 import {supabase} from '../../lib/supabase';
@@ -17,8 +17,6 @@ import {Photo,ServiceCard,Notice} from './Parts';
 import { createBookingAdapter } from '../../contracts/booking.contract';
 import { localEligibleSpecialists } from '../../lib/bookingSelection';
 import { SmartButtonLoader } from '../loaders/NexoraLoaders';
-import type {BookingVoiceChoice,BookingVoiceModel} from './BookingVoiceCharacter';
-export type BookingVoiceBinding={slug:string;model:BookingVoiceModel};
 
 type BookingBranchOption = {id:string;name:string;city?:string;address?:string;phone?:string;isActive?:boolean;operatingHours?:unknown[]};
 
@@ -54,14 +52,12 @@ function slotPeriod(slot:Slot){
 }
 export function useCustomerDialog(close:()=>void){const ref=useRef<HTMLElement>(null);const closeRef=useRef(close);closeRef.current=close;useEffect(()=>{if(typeof document==='undefined')return;const previous=document.activeElement as HTMLElement|null;const old=document.body.style.overflow;document.body.style.overflow='hidden';ref.current?.querySelector<HTMLElement>('button,input')?.focus();const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();closeRef.current();}if(e.key==='Tab'){const controls=Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]')||[]) as HTMLElement[];const visible=controls.filter(x=>x.getClientRects().length);if(!visible.length)return;if(e.shiftKey&&document.activeElement===visible[0]){e.preventDefault();visible.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===visible.at(-1)){e.preventDefault();visible[0]?.focus()}}};document.addEventListener('keydown',key);return()=>{document.body.style.overflow=old;document.removeEventListener('keydown',key);previous?.focus()};},[]);return ref;}
 async function qrRequest(action:string,id:string){const {data,error}=await supabase.functions.invoke('nexora-mobile-qr',{body:{action,bookingId:id}});if(error){let text=error.message;try{text=(await (error as any).context?.json())?.error||text}catch{}throw new Error(text)}if(data?.error)throw new Error(data.error);return data;}
-export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',initialDate,initialSlot,initialBranchId='',initialNotes='',initialStage,session,customerProfile,close,onCreated,onConfirmed,existing,demo=false,marketplace=false,voiceAdvance:initialVoiceAdvance=false,voiceModelRef,onVoiceSafeChange}:{key?:React.Key;salon:Salon;initialIds?:string[];initialStylist?:string;initialDate?:string;initialSlot?:Slot;initialBranchId?:string;initialNotes?:string;initialStage?:'select'|'summary';session:Session|null;demo?:boolean;marketplace?:boolean;voiceAdvance?:boolean;voiceModelRef?:React.RefObject<BookingVoiceBinding|null>;onVoiceSafeChange?:(safe:boolean)=>void;customerProfile?:{full_name:string;phone:string};close:()=>void;onCreated:()=>void;onConfirmed:()=>void;existing?:Booking}){
+export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',initialDate,initialSlot,initialBranchId='',initialNotes='',initialStage,session,customerProfile,close,onCreated,onConfirmed,existing,demo=false,marketplace=false,voiceAdvance=false}:{key?:React.Key;salon:Salon;initialIds?:string[];initialStylist?:string;initialDate?:string;initialSlot?:Slot;initialBranchId?:string;initialNotes?:string;initialStage?:'select'|'summary';session:Session|null;demo?:boolean;marketplace?:boolean;voiceAdvance?:boolean;customerProfile?:{full_name:string;phone:string};close:()=>void;onCreated:()=>void;onConfirmed:()=>void;existing?:Booking}){
  const services=Array.from(new Map(menu(salon).filter(s=>typeof s.id==='string'&&s.id.trim()).map(s=>[s.id,s] as const)).values());const stylists=Array.from(new Map(staff(salon).filter(s=>typeof s.id==='string'&&s.id.trim()).map(s=>[s.id,s] as const)).values());const valid=Array.from(new Set(initialIds.filter(id=>services.some(s=>s.id===id))));
  const [ids,setIds]=useState(initialIds.length?valid:[]),[stylist,setStylist]=useState(initialStylist),[date,setDate]=useState(initialDate||istDate()),[slots,setSlots]=useState<Slot[]>([]),[slot,setSlot]=useState<Slot|null>(initialSlot||null),[slotLoading,setSlotLoading]=useState(false),[retry,setRetry]=useState(0),[slotError,setSlotError]=useState(''),[name,setName]=useState(customerProfile?.full_name||(typeof session?.user.user_metadata?.full_name==='string'?session.user.user_metadata.full_name:'')),[phone,setPhone]=useState(customerProfile?.phone||''),[notes,setNotes]=useState(initialNotes||''),[stage,setStage]=useState<'select'|'summary'|'payment'|'confirmed'>(existing?'payment':initialStage==='summary'&&initialSlot?'summary':'select'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[auth,setAuth]=useState(false),[reserved,setReserved]=useState<Booking|null>(existing||null),[qr,setQr]=useState<any>(null),[now,setNow]=useState(Date.now());
  const setUniqueIds=(next:React.SetStateAction<string[]>)=>setIds((current:string[])=>{const proposed=typeof next==='function'?next(current):next;return Array.from(new Set(proposed.filter(id=>services.some(service=>service.id===id))));});
  const [email,setEmail]=useState<string>(String(existing?.payload?.clientEmail||session?.user.email||''));
  const [method,setMethod]=useState<WebPaymentMethod>('online');
- const [spokenBooking,setSpokenBooking]=useState(false);
- const voiceAdvance=initialVoiceAdvance||spokenBooking;
  const [whatsappConsent,setWhatsappConsent]=useState(false);
  const [checkout,setCheckout]=useState<{online:boolean;venue:boolean;mode:string;onlineReason?:string;onlineMessage?:string}|null>(null);
  const [confirmation,setConfirmation]=useState<Appointment|null>(null);
@@ -355,39 +351,6 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
   }catch(e){setError(message(e))}
   finally{inFlight.current=false;setBusy(false);}
  }
-
- // Independent booking-call model: published labels + current RPC-verified choices only.
- // No DOM, customer form, reservation identifier, payment data or free-text notes.
- const voiceSafe=!demo&&!existing&&!auth&&!busy&&!reserved&&(stage==='select'||stage==='summary');
- const chooseByVoice=(action:()=>void)=>()=>{setSpokenBooking(true);setMethod('online');action();};
- const voiceChoices:BookingVoiceChoice[]=[];
- if(voiceSafe&&stage==='select'){
-  if(selectStep===1){
-   if(locationCheck?.slug===salon.slug&&!locationCheck.error)for(const b of activeBranches.slice(0,15))voiceChoices.push({key:'branch:'+b.id,kind:'branch',label:b.name,selected:b.id===branchId,apply:chooseByVoice(()=>{setBranchId(b.id);setStylist('any');setSlot(null);setError('');})});
-   for(const service of services.slice(0,75)){
-    const selected=ids.includes(service.id);
-    if(!selected&&ids.length>=10)continue;
-    voiceChoices.push({key:(selected?'remove:':'add:')+service.id,kind:selected?'remove_service':'add_service',label:(selected?'Remove ':'')+service.name,selected,...(typeof service.price==='number'&&Number.isFinite(service.price)&&service.price>=0&&service.price<=10_000_000?{price:service.price}:{}),apply:chooseByVoice(()=>{setUniqueIds(list=>selected?list.filter(id=>id!==service.id):list.length<10?[...list,service.id]:list);setSlot(null);})});
-   }
-   if(ids.length&&locationReady)voiceChoices.unshift({key:'services-next',kind:'next',label:'Continue to time slot',apply:chooseByVoice(()=>setSelectStep(2))});
-  }else{
-   voiceChoices.push({key:'slots-back',kind:'back',label:'Back to services',apply:chooseByVoice(()=>{setSelectStep(1);setSlot(null);setError('');})});
-   if(locationReady&&ids.length){
-    voiceChoices.push({key:'staff:any',kind:'staff',label:'Any available professional',selected:stylist==='any',apply:chooseByVoice(()=>{setStylist('any');setSlot(null);})});
-    if(currentStaff&&!currentStaff.error)for(const person of selectableStaff.filter(s=>currentStaff.ids.includes(s.id)).slice(0,15))voiceChoices.push({key:'staff:'+person.id,kind:'staff',label:person.name,selected:stylist===person.id,apply:chooseByVoice(()=>{setStylist(person.id);setSlot(null);})});
-   }
-   for(const day of Array.from({length:31},(_,offset)=>istDate(offset)))voiceChoices.push({key:'date:'+day,kind:'date',label:day,selected:date===day,apply:chooseByVoice(()=>{setDate(day);setSlot(null);})});
-   if(canCheckSlots&&!slotLoading&&!availabilityError&&validatedSlotQueryKey===slotQueryKey){
-    for(const choice of slots.slice(0,45))voiceChoices.push({key:'slot:'+choice.time+':'+choice.stylistId,kind:'slot',label:(choice.label||choice.time)+' · '+(stylists.find(s=>s.id===choice.stylistId)?.name||'Available professional'),selected:slot?.time===choice.time&&slot?.stylistId===choice.stylistId,apply:chooseByVoice(()=>setSlot(choice))});
-   }
-   if(slotVerified)voiceChoices.unshift({key:'slots-next',kind:'next',label:'Continue to review (not booking confirmation)',apply:chooseByVoice(summary)});
-  }
- }
- const voiceModel:BookingVoiceModel=!voiceSafe?{stage:'private',status:'Private customer, identity or payment stage. Voice sharing stopped.',choices:[]}:stage==='summary'?{stage:'review',status:'Review stage. Customer must enter details and confirm or pay directly in secure checkout.',choices:[]}:{stage:selectStep===1?'services':'slots',salon:String(p.businessName||'Salon'),selectedServices:chosen.map(s=>s.name),...(branch?.name?{location:branch.name}:{}),status:selectStep===1?(!locationReady?'Choose or verify location and services.':'Choose services, then continue. Listed prices are estimates until checkout.'):(availabilityError?'Availability unavailable. User can retry.':slotQueryPending?'Checking live availability. Wait for the current result.':slotVerified?'Selected slot verified. Continue to review when requested.':'Choose an available date, professional and slot. Options may be partial.'),choices:voiceChoices};
- useLayoutEffect(()=>{if(voiceModelRef)voiceModelRef.current={slug:salon.slug,model:voiceModel};});
- useLayoutEffect(()=>{onVoiceSafeChange?.(voiceSafe);},[voiceSafe,onVoiceSafeChange]);
- useEffect(()=>()=>{onVoiceSafeChange?.(true);},[onVoiceSafeChange]);
- useEffect(()=>()=>{if(voiceModelRef?.current?.slug===salon.slug)voiceModelRef.current=null;},[voiceModelRef,salon.slug]);
  const reservedTotal=Number(reserved?.payload?.servicePrice??total);
  const payAmount=qr?Number(qr.amount)/100:advance(reservedTotal);
  const expires=reserved?.hold_expires_at?new Date(reserved.hold_expires_at).getTime():0;
@@ -411,4 +374,3 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  </section></div>
 }
 function SummaryBox({n,title,children,action}:{n:string;title:string;children:React.ReactNode;action?:()=>void}){return <section className="cr-summary-box"><header><h3>{n}. {title}</h3>{action&&<button onClick={action}><Pencil size={10}/> Change</button>}</header>{children}</section>}
-

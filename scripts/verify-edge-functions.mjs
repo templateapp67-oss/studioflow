@@ -223,6 +223,9 @@ const alreadyReleasedPhase08 = new Set([
 ]);
 const externallyGatedFunctions = new Set([
   'studioflow-booking-whatsapp-reminder',
+  // New registration OTP requires reviewed enforcement, a dedicated paired
+  // sender, and consented delivery before it is eligible for production.
+  'nexora-registration-otp',
 ]);
 const excludedFromGenericDeploy = new Set([...alreadyReleasedPhase08, ...externallyGatedFunctions]);
 const notDeployed = folders.filter((name) => !deployList.includes(name) && !excludedFromGenericDeploy.has(name));

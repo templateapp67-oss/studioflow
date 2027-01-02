@@ -43,10 +43,6 @@
       {
         "name": "KHUSHI_LIVE_SESSIONS",
         "class_name": "KhushiLiveSession"
-      },
-      {
-        "name": "BOOKING_VOICE_SESSIONS",
-        "class_name": "BookingVoiceSession"
       }
     ]
   },
@@ -56,13 +52,6 @@
       "new_sqlite_classes": [
         "KhushiLiveSession"
       ]
-    },
-    {
-      "tag": "booking-voice-v1",
-      "new_sqlite_classes": [
-        "BookingVoiceSession"
-      ]
     }
   ]
 }
-
