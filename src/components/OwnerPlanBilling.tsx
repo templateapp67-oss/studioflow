@@ -651,6 +651,7 @@ export function OwnerPlanBilling({
   const [reminderPreferenceLoading, setReminderPreferenceLoading] = useState(false);
   const [reminderPreferenceLoaded, setReminderPreferenceLoaded] = useState(false);
   const [reminderPreferenceSaving, setReminderPreferenceSaving] = useState(false);
+  const reminderPreferenceInFlightRef = useRef(false);
   const [reminderPreferenceError, setReminderPreferenceError] = useState('');
   const [reminderPreferenceMessage, setReminderPreferenceMessage] = useState('');
   const confirmationDialogRef = useRef<HTMLElement | null>(null);
@@ -1587,7 +1588,8 @@ export function OwnerPlanBilling({
   };
 
   const saveRenewalReminderPreferences = async () => {
-    if (reminderPreferenceSaving || reminderPreferenceLoading) return;
+    if (reminderPreferenceSaving || reminderPreferenceLoading || reminderPreferenceInFlightRef.current) return;
+    reminderPreferenceInFlightRef.current = true;
     setReminderPreferenceSaving(true);
     setReminderPreferenceError('');
     setReminderPreferenceMessage('');
@@ -1618,6 +1620,7 @@ export function OwnerPlanBilling({
     } catch {
       setReminderPreferenceError('Could not save renewal reminder settings. Your previous saved settings are unchanged; retry when available.');
     } finally {
+      reminderPreferenceInFlightRef.current = false;
       setReminderPreferenceSaving(false);
     }
   };

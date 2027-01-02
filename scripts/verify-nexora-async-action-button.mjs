@@ -56,6 +56,7 @@ assert.match(billing, /trialStatus === 'error' \? 'alert'/);
 assert.match(billing, /supabase\.rpc\('studioflow_save_billing_profile'/);
 assert.match(billing, /profileSaveInFlightRef\.current/);
 assert.match(billing, /Could not save renewal reminder settings/);
+assert.match(billing, /reminderPreferenceInFlightRef\.current/);
 assert.doesNotMatch(billing, /setReminderDraftEnabled\(reminderPreference === true\)/);
 
 // Booking may only reach the confirmed state following the existing server result.

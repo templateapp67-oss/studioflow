@@ -32,8 +32,9 @@
 .nx-async-action-button__content{display:inline-flex;align-items:center;justify-content:center;gap:inherit;transition:opacity .16s ease}
 .nx-async-action-button__content[data-overlay-active="true"]{visibility:hidden}
 .nx-async-action-button__overlay{position:absolute;inset:0;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:0 .75rem;white-space:nowrap;pointer-events:none;overflow:hidden;text-overflow:ellipsis}
+.nx-async-action-button__overlay>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .nx-async-action-button__overlay .nx-loader-button__spinner{flex:none;margin:0}
-.nx-async-action-button__success-icon{display:inline-grid;place-items:center;width:1.05em;height:1.05em;flex:none;border-radius:50%;background:#16a34a;color:#fff;font-size:.78em;line-height:1}
+.nx-async-action-button__success-icon{display:inline-grid;place-items:center;width:1.05em;height:1.05em;flex:none;border-radius:50%;background:#6d28d9;color:#fff;font-size:.78em;line-height:1}
 .nx-async-action-button[data-async-action-status="error"]{outline:1px solid rgba(185,28,28,.52);outline-offset:-1px}
 @media(prefers-reduced-motion:reduce){.nx-async-action-button__content{transition:none}.nx-async-action-button__success-icon{animation:none!important}}
 
