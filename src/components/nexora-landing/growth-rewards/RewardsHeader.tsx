@@ -8,7 +8,7 @@ export function RewardsHeader() {
       currentPath="/growth-partner-rewards"
       links={REWARDS_NAV_LINKS}
       mobileLinks={REWARDS_NAV_LINKS}
-      primaryAction={{ label: 'Become a Partner', href: REWARDS_PARTNER_HREF }}
+      primaryAction={{ label: 'Become a Partner', href: REWARDS_PARTNER_HREF, target: '_blank', rel: 'noopener noreferrer' }}
       showLogin={false}
       showHelpCentre={false}
       appearance="rewards"

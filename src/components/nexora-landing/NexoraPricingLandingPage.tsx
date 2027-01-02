@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import AnimatedContent from '../AnimatedContent';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import {
+  marketplaceSplitLabel,
   FEATURE_CATEGORIES,
   FEATURE_PLAN_ENTITLEMENTS,
   PRICING_FAQS,
@@ -32,6 +32,7 @@ import {
   NEXORA_LANDING_FEATURE_CATEGORIES,
   type LandingNavLink,
 } from '../../lib/nexoraLandingContent';
+import { STATIC_LANDING_MODEL } from '../../lib/nexoraLandingModel';
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
 import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
@@ -59,7 +60,7 @@ import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
 import type { CheckoutErrorDetails } from '../OwnerPlanBilling';
-import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
+import { trackNexoraFunnel, trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 import './nexoraCommercePricing.css';
 
@@ -76,7 +77,7 @@ const PRICING_NAV: LandingNavLink[] = [
 
 const PRICING_EXPLORE_LINKS: LandingNavLink[] = [
   { label: 'Salon management software', href: '/salon-os' },
-  { label: 'Website templates', href: '/#nexora-template-library' },
+  { label: 'Website templates', href: '/salon-onboarding#templates' },
   { label: 'About Nexora', href: '/about' },
 ];
 
@@ -87,6 +88,7 @@ const PRICING_FOOTER_NAV = [
       { label: 'Subscription plans', href: '#pricing' },
       { label: 'Compare plans', href: '#comparison' },
       { label: 'Pricing FAQs', href: '#faq' },
+      { label: 'All NEXORA FAQs', href: '/faq', external: true },
     ] as LandingNavLink[],
   },
   {
@@ -169,6 +171,8 @@ const pricingOverrides = {
   comparisonGroups: NEXORA_LANDING_COMPARISON_GROUPS.map((group) => ({ ...group, featureIds: [...group.featureIds] })),
   featureGroups: NEXORA_LANDING_FEATURE_CATEGORIES.map((group) => ({ ...group, featureIds: [...group.featureIds] })),
   faqs: PRICING_FAQS.map(([question, answer]) => ({ question, answer })),
+  facts: STATIC_LANDING_MODEL.facts,
+  disclosures: STATIC_LANDING_MODEL.disclosures,
   nav: PRICING_NAV,
   mobileNav: PRICING_NAV,
   footerNav: PRICING_FOOTER_NAV,
@@ -224,6 +228,7 @@ function PricingLandingDocument({
   const [showBillingHistory, setShowBillingHistory] = useState(false);
 
   useEffect(() => {
+    trackNexoraMarketingEvent('pricing_plan_view', { page_path: '/pricing' });
     const canonicalUrl = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.canonicalPath}`;
     const ogImage = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.ogImagePath}`;
     document.title = NEXORA_PRICING_SEO.title;
@@ -271,7 +276,7 @@ function PricingLandingDocument({
   if (selected && showPostPaymentConfirmation) {
     return (
       <div className="sl-page nx-commerce sl-page--subscription-confirmation">
-        <main id="sl-main">
+        <main id="sl-main" tabIndex={-1}>
           <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Activated subscription confirmation">
             <div className="sl-container">
               <Suspense fallback={<p role="status">Loading subscription confirmation…</p>}>
@@ -313,15 +318,14 @@ function PricingLandingDocument({
         demoLabel="Request a Product Walkthrough"
         currentPath="/pricing"
       />
-      <main id="sl-main">
-        <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
+      <main id="sl-main" tabIndex={-1}>
         <section className="nx-commerce-hero" aria-labelledby="sl-hero-title">
           <div className="sl-container">
             <NexoraBreadcrumbs path="/pricing" />
             <div className="nx-commerce-hero__grid">
               <div>
                 <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-                <p>Compare GST-inclusive monthly and yearly prices, included tools and team seats before you choose.</p>
+                <p>Compare GST-inclusive monthly and yearly prices and check the features included in each plan before you choose.</p>
                 <div className="sl-hero__actions">
                   <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
                   <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
@@ -330,13 +334,12 @@ function PricingLandingDocument({
               <aside className="nx-commerce-hero__note" aria-label="Billing at a glance">
                 <h2>Billing at a glance</h2>
                 <p>Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
-                <a className="sl-qr-commission-link" href="#qr-commission">See the 10% partner QR commission and 90% salon share</a>
+                <a className="sl-qr-commission-link" href="#qr-commission">Marketplace Partner booking model — Coming Soon (planned {marketplaceSplitLabel})</a>
                 <a href="/why-nexora">See Why Nexora Is Different</a>
               </aside>
             </div>
           </div>
         </section>
-        </AnimatedContent>
         {activeSubscription ? (
           <aside id="active-subscription-summary" className="sl-pricing-subscription-summary sl-container" aria-label="Your active subscription">
             <div className="sl-pricing-subscription-summary__heading">
@@ -661,6 +664,7 @@ export function NexoraPricingLandingPage() {
     clearSubscriptionConfirmation();
     setSelectingPlanId(plan.id);
     const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
+    trackNexoraMarketingEvent('pricing_plan_select', { plan_id: plan.id, billing_period: interval });
     trackNexoraFunnel('plan_selection', {
       plan_id: plan.id,
       plan_name: plan.name,

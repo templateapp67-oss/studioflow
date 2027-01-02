@@ -181,6 +181,7 @@ try {
       // Playwright creates an initial about:blank page with an opaque origin;
       // localStorage access there throws SecurityError. Seed only real web origins.
       if (window.location.protocol === 'https:' || window.location.protocol === 'http:') {
+        window.localStorage.setItem('nexora.analytics-consent.v1', 'rejected');
         try { window.localStorage.setItem('nexora-website-language', 'hi'); } catch { /* storage may be disabled */ }
       }
     });

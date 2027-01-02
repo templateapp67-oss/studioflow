@@ -16,14 +16,14 @@ const ctx = {
   Deno: { env: { get: key => env[key] }, serve: fn => { handler = fn; } },
   createClient: () => ({ rpc: async (name, args) => {
     calls.push([name, args]);
-    if (name === 'studioflow_edge_rate_limit_claim') return {data: allowRate};
+    if (name === 'studioflow_edge_rate_limit_claim') return {data: { allowed: allowRate, retryAfterSeconds: 60 }};
     if (name === 'studioflow_map_claim') return {data: claim};
     if (name === 'studioflow_map_complete') return {data: saved};
     throw new Error('Unexpected RPC');
   } }),
   isAllowedBrowserOrigin: origin => origin === null || origin === 'https://nexorasalon.online',
   browserCorsHeaders: () => ({}),
-  crypto, Response, Request, URL, URLSearchParams, AbortSignal, TextEncoder,
+  crypto, Response, Request, URL, URLSearchParams, AbortSignal, TextEncoder, TextDecoder,
   fetch: async (url, options) => {
     upstream.push([String(url), options]);
     return Response.json([{lat:'26.9',lon:'75.8',display_name:'Jaipur'}]);
@@ -38,6 +38,9 @@ let response = await request(valid);
 assert.equal(response.status, 200);
 assert.equal((await response.json()).status, 'ready');
 assert.equal(calls[0][0], 'studioflow_edge_rate_limit_claim');
+assert.equal(calls[0][1].p_max_attempts,10);
+assert.equal(calls[0][1].p_window_seconds,60);
+assert.match(calls[0][1].p_bucket_key,/^map-locations-ip:[a-f0-9]{64}$/);
 assert.equal(calls[1][0], 'studioflow_map_claim');
 assert.equal(JSON.stringify(calls[1][1]), JSON.stringify({p_kind:'salon',p_key:'star-salon'}));
 assert.equal(calls[2][0], 'studioflow_map_complete');

@@ -1,17 +1,37 @@
--- Reject a repeat of the same enquiry (site, phone digits, message) for five minutes.
--- The advisory lock makes concurrent replays wait, so only one can insert.
-create or replace function public.submit_ink_enquiry(p_site_id uuid, p_name text, p_phone text, p_email text, p_message text)
- returns uuid language plpgsql security definer set search_path to '' as $function$
-declare new_id uuid; v_digits text := regexp_replace(coalesce(p_phone,''),'[^0-9]','','g');
+-- Add replay protection without replacing the live submit_ink_enquiry RPC
+-- or its validation, published-site checks, and existing rate-limit controls.
+-- Protect both RPC and direct inserts; serialize matching replays.
+begin;
+
+create or replace function studioflow_ink_private.enforce_enquiry_replay_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_digits text := pg_catalog.regexp_replace(coalesce(new.phone,''),'[^0-9]','','g');
+  v_message text := pg_catalog.btrim(coalesce(new.message,''));
 begin
- perform pg_advisory_xact_lock(hashtextextended(coalesce(p_site_id::text,'')||v_digits||btrim(coalesce(p_message,'')),13));
- if exists(select 1 from public.ink_enquiries e where e.site_id=p_site_id
-   and regexp_replace(coalesce(e.phone,''),'[^0-9]','','g')=v_digits and btrim(e.message)=btrim(p_message)
-   and e.created_at>now()-interval '5 minutes') then
-  raise exception 'Enquiry already received';
- end if;
- insert into public.ink_enquiries(site_id,name,phone,email,message)
- values(p_site_id,btrim(p_name),btrim(coalesce(p_phone,'')),lower(btrim(coalesce(p_email,''))),btrim(p_message))
- returning id into new_id;
- return new_id;
-end $function$;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    pg_catalog.jsonb_build_array(new.site_id, v_digits, v_message)::text, 13));
+  if exists (
+    select 1 from public.ink_enquiries e
+    where e.site_id=new.site_id
+      and e.created_at>pg_catalog.statement_timestamp()-interval '5 minutes'
+      and pg_catalog.regexp_replace(coalesce(e.phone,''),'[^0-9]','','g')=v_digits
+      and pg_catalog.btrim(coalesce(e.message,''))=v_message
+  ) then
+    raise exception 'Enquiry already received' using errcode='22023';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function studioflow_ink_private.enforce_enquiry_replay_guard() from public, anon, authenticated;
+drop trigger if exists ink_enquiries_enforce_replay_guard on public.ink_enquiries;
+create trigger ink_enquiries_enforce_replay_guard
+before insert on public.ink_enquiries
+for each row execute function studioflow_ink_private.enforce_enquiry_replay_guard();
+
+commit;

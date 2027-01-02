@@ -18,8 +18,8 @@
       "name": "studioflow_ink_enquiry_replay_guard",
       "purpose": "Reject duplicate tattoo enquiries within five minutes.",
       "reason": "Pre-launch security review.",
-      "sha256": "deb00d36bd157a40ee37abde3703ed63d96abc9513b4de5c7dfbeb24a5744f4b",
-      "git_blob_sha": "d4c7440c3b82849d38247ac19236beec175308ce",
+      "sha256": "cbba7c6dc151c421422ec2debec435cf4045ed8512a43cead9f04f47e01f46ca",
+      "git_blob_sha": "664e9056f67bfae660647eebf07b7b205be8d06c",
       "status": "pending_owner_review",
       "owner_review": "pending"
     }

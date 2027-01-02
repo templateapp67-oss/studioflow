@@ -1,5 +1,5 @@
 import { ArrowRight, CalendarDays, Compass, Heart, MapPin, Search, UserRound } from 'lucide-react';
-import { CUSTOMER_APP_PUBLIC_PATH } from '../../../lib/customerApp';
+import { CUSTOMER_APP_AVAILABILITY, CUSTOMER_APP_PUBLIC_PATH } from '../../../lib/customerApp';
 import { NexoraMark, SectionHeading } from '../ui';
 import './customerAppExperienceSection.css';
 
@@ -61,9 +61,10 @@ export function CustomerAppExperienceSection() {
           </div>
 
           <p className="sl-customer-app__disclosure">
-            Live in the customer app. Salon listings and appointment slots depend on each salon’s published details
+            Live in the customer web app. Salon listings and appointment slots depend on each salon’s published details
             and configured availability; booking history and saved salons require customer sign-in.
           </p>
+          <p className="sl-customer-app__disclosure">{CUSTOMER_APP_AVAILABILITY}. This shared web app/PWA is different from a salon-specific branded Android app, a salon website and the owner workspace.</p>
         </div>
 
         <aside className="sl-customer-app__visual" aria-label="Illustrative Nexora customer app flow, with no live salon data">

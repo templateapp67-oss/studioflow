@@ -12,6 +12,10 @@ const PUBLIC_DOCUMENTS = [
   'dist/salon-growth/index.html',
   'dist/growth-partner-rewards/index.html',
   'dist/partner-rewards/index.html',
+  'dist/faq/index.html',
+  'dist/b2b-beauty-marketplace/index.html',
+  'dist/salon-job-portal/index.html',
+  'dist/growth-partner-network/index.html',
 ];
 
 const templateFiles = readdirSync('dist/template-pages')
@@ -137,8 +141,10 @@ for (const [, templateId, fallbackPath] of fallbackEntries) {
   assert.ok(existsSync('public' + fallbackPath), templateId + ' original JPEG fallback remains available');
 }
 const homepageHtml = readFileSync('dist/index.html', 'utf8');
-const templateCardImages = [...homepageHtml.matchAll(/<img\b[^>]*data-registry-cover=[^>]*>/gi)].map(([tag]) => tag);
-assert.equal(templateCardImages.length, 16, 'the prerendered homepage contains all 16 template-card images');
+const onboardingHtml = readFileSync('dist/salon-onboarding/index.html', 'utf8');
+assert.doesNotMatch(homepageHtml, /data-registry-cover=/, 'homepage does not duplicate the template catalogue');
+const templateCardImages = [...onboardingHtml.matchAll(/<img\b[^>]*data-registry-cover=[^>]*>/gi)].map(([tag]) => tag);
+assert.equal(templateCardImages.length, 16, 'the dedicated template catalogue contains all 16 optimized template-card images');
 for (const [index, image] of templateCardImages.entries()) {
   assert.match(image, /\bsrc=["'][^"']+\.webp(?:\?[^"']*)?["']/i, 'template card ' + (index + 1) + ' uses its WebP source');
   assert.match(image, /\bwidth=["']280["']/i, 'template card ' + (index + 1) + ' reserves its width');

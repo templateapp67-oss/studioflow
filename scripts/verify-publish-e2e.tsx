@@ -7,7 +7,7 @@ import {PublishingStatusIndicator} from '../src/components/PublishingStatusIndic
 import {WebsitePublishPanel} from '../src/components/WebsitePublishPanel';
 import {OwnerWorkspace} from '../src/components/OwnerWorkspace';
 import {SalonWebsitePreview} from '../src/components/SalonWebsitePreview';
-import {supabase} from '../src/lib/supabase';
+import {supabase,SUPABASE_PROJECT_URL} from '../src/lib/supabase';
 import {readOwnerWebsite} from '../src/lib/authRole';
 import {CATEGORY_TEMPLATES} from '../src/categoryTemplates';
 import {INITIAL_SALON_PROFILE} from '../src/mockData';
@@ -16,6 +16,7 @@ import {formatPublishingError,isPublishingReady,normalizeWebsiteSlug,parsePublis
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 const mockLocation={origin:'https://studioflow.example',search:'',pathname:'/'};
 (globalThis as any).location=mockLocation;
+assert.equal(SUPABASE_PROJECT_URL,'https://studioflow-preview.invalid','Publishing E2E must use the isolated, non-routable Supabase fixture');
 
 // Frontend publishing contract tests (real pure helpers with mocked Supabase boundaries).
 const readyProfile={...INITIAL_SALON_PROFILE,businessName:'Glow & Shine Salon',businessType:'hair_salon' as any,serviceCatalogueInitialized:true,phone:''};

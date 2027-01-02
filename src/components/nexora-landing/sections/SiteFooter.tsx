@@ -79,7 +79,8 @@ export function SiteFooter() {
             <h2>Support</h2>
             <p>
               Browse product guides in the <a href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">NEXORA Help Centre</a>,
-              or start a conversation using the chat bubble. For a walkthrough, use the demo request form on this page.
+              or open the Contact NEXORA support panel for WhatsApp and optional Tawk.to Live Chat. For a walkthrough,
+              use the demo request form on this page.
             </p>
             <p><a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp support · +91 7852877721</a></p>
           </div>

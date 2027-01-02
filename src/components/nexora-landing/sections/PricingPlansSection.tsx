@@ -38,7 +38,7 @@ export function PricingPlansSection({
     <section className="sl-section sl-compact-pricing" id="pricing" aria-label="Pricing plans">
       <span id="plans" className="sl-anchor-target" aria-hidden="true" />
       <div className="sl-container">
-        <p className="sl-compact-pricing__intro">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.</p>
+        <p className="sl-compact-pricing__intro">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Direct bookings under paid SalonOS subscriptions have 0% Nexora booking commission.</p>
         <RubberSegment<BillingInterval> className="nx-pricing-segment" role="group" aria-label="Billing interval"
           items={[{value:'monthly',label:'Monthly'},{value:'annual',label:'Yearly'}]}
           value={interval} onChange={onIntervalChange} disabled={subscriptionLocked || verificationBlocked} minSlotWidth={100}/>

@@ -9,7 +9,6 @@ export function PlanColumnHeader({ plan, idPrefix, showPrice = true }: { plan: P
       scope="col"
       className={`nx-planhead${plan.popular ? ' is-recommended' : ''}`}
       id={`${idPrefix}-${plan.id}`}
-      aria-label={showPrice ? `${plan.name} plan: ₹${money(plan.annualTotal)} per year, GST inclusive` : undefined}
     >
       <span className="nx-planhead__name">{plan.name}</span>
       {showPrice && <><span className="nx-planhead__price">₹{money(plan.annualTotal)} / year</span>

@@ -7,6 +7,7 @@
    ========================================================================== */
 
 .sl-page {
+  --heading-text-shadow: none;
   --sl-header-height: 74px;
   background: var(--nx-color-surface);
   color: var(--nx-color-text);
@@ -596,7 +597,7 @@
 .sl-workspace__title small {
   display: block;
   margin-top: 2px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: var(--nx-weight-regular);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -684,7 +685,7 @@
   padding: 4px 10px;
   border: 1px solid var(--nx-color-border);
   border-radius: var(--nx-radius-pill);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: var(--nx-weight-semibold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -841,7 +842,7 @@
 
 .sl-workspace__note {
   margin: var(--nx-space-3) 0 0;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--nx-color-text-secondary);
 }
 
@@ -2847,13 +2848,13 @@
 .sl-compact-pricing__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .sl-compact-card { position: relative; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 32px 24px 26px; border: 1px solid #eeeeee; border-radius: 16px; background: white; }
 .sl-compact-card.is-recommended { border: 2px solid #e6007e; padding: 31px 23px 25px; }
-.sl-compact-card__ribbon { position: absolute; top: -13px; right: 16px; padding: 4px 12px; border-radius: 20px; color: white; background: #b90058; font-size: 11px; font-weight: 700; }
+.sl-compact-card__ribbon { position: absolute; top: -13px; right: 16px; padding: 4px 12px; border-radius: 20px; color: white; background: #b90058; font-size: 12px; font-weight: 700; }
 .sl-compact-card__icon { color: #ff2323; margin-bottom: 14px; }
 .sl-compact-card h2 { margin: 0 0 8px; font-size: 23px; }
 .sl-compact-card__description { margin: 0; font-size: 13px; line-height: 1.5; min-height: 60px; }
 .sl-compact-card__pricing { margin: 12px 0 24px; }
 .sl-compact-card__offer { display: grid; justify-items: start; gap: 10px; margin-bottom: 5px; }
-.sl-compact-card__discount { padding: 4px 10px; border-radius: 999px; background: #fce7f3; color: #9d174d; font-size: 11px; font-weight: 800; }
+.sl-compact-card__discount { padding: 4px 10px; border-radius: 999px; background: #fce7f3; color: #9d174d; font-size: 12px; font-weight: 800; }
 .sl-compact-card__original { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; color: #52525b; font-size: 12px; }
 .sl-compact-card__original s { font-variant-numeric: tabular-nums; }
 .sl-compact-card__saving { margin: 9px 0 0; color: #9d174d; font-size: 13px; font-weight: 600; }
@@ -2864,7 +2865,7 @@
 }
 .sl-compact-card__price { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; }
 .sl-compact-card__price small { font-size: 13px; font-weight: 400; }
-.sl-compact-card__cycle, .sl-compact-card__total { margin: 6px 0 0; font-size: 11px; line-height: 1.4; }
+.sl-compact-card__cycle, .sl-compact-card__total { margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
 .sl-compact-card__cta { width: 100%; margin-top: 16px; }
 @media (max-width: 900px) { .sl-compact-pricing__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .sl-compact-pricing__grid { grid-template-columns: 1fr; gap: 20px; } .sl-compact-card__description { min-height: 0; } }
@@ -3008,7 +3009,7 @@
   font-weight: 600;
   color: var(--nx-color-text-secondary);
 }
-.nx-planhead__equivalent { font-size: 10px; font-weight: 400; }
+.nx-planhead__equivalent { font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 
 /* Mobile action bar: safe-area padding and clear space for the only CTA. */
 .sl-mobile-bar {
@@ -3308,5 +3309,20 @@
   .sl-hero__actions > .nx-star-border-wrap > .sl-btn,
   .sl-final__actions > .nx-star-border-wrap > .sl-btn {
     width: 100%;
+  }
+}
+
+/* Leave a separate bottom row for the global support and privacy controls.
+   Hide the optional conversion bar while either panel is open. */
+@media (max-width: 767px) {
+  .sl-mobile-bar {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(.nexora-privacy-controls) .sl-mobile-bar,
+  body:has(.nexora-support[open]) .sl-mobile-bar {
+    display: none;
+  }
+  .sl-page .sl-footer {
+    padding-bottom: calc(164px + env(safe-area-inset-bottom, 0px));
   }
 }

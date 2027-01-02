@@ -7,7 +7,7 @@ No production fallback exists in the browser client, `server/nexoraEnv.ts` or th
 - Preview workflow: GitHub variables `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_ANON_KEY`. Unset means an offline placeholder.
 
 ## Release order
-This release has one migration, `20270102120000` (duplicate enquiry guard).
+This release has one migration, `20270102120000` (duplicate enquiry guard). The additive table trigger preserves the existing RPC validation and rate limits, and also protects direct inserts.
 - The production workflow blocks `apply_and_deploy` while it is `pending_owner_review`.
 - Tattoo booking limits come from `20261228120000_iron_ink_booking_rate_limit` on `main`.
 - Anonymous direct upload to `ink-references` stays open. Removing it is a follow-up release after the signed upload endpoint is live.

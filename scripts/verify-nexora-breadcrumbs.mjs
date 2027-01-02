@@ -93,7 +93,7 @@ function assertHeaderCtaPolicy(html, path) {
   if (path === '/growth-partner-rewards') {
     const partnerAction = headerElements.find((node) => node.name === 'a' && hasClass(node, 'nexora-site-header__primary'));
     assert.ok(partnerAction, `${path} keeps its approved Become a Partner header action`);
-    assert.equal(partnerAction.attribs.href, '/login');
+    assert.equal(partnerAction.attribs.href, 'https://nexora-beauty-network.templateapp67.chatgpt.site');
     assert.ok(textContent(partnerAction).includes('Become a Partner'));
   }
 }
