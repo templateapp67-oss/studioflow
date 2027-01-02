@@ -658,7 +658,11 @@ try {
   assert.equal(Number(await page.locator('[data-category-filter="barber-shop"] .nx-home-filter-count').innerText()), 1,
     'Barber Shop count reflects the active search');
 
+  const barberPillWidthBefore = await categoryButton('barber-shop').evaluate((element) => element.offsetWidth);
   await categoryButton('barber-shop').click();
+  const barberPillWidthAfter = await categoryButton('barber-shop').evaluate((element) => element.offsetWidth);
+  assert.equal(barberPillWidthAfter, barberPillWidthBefore,
+    'selecting a category does not change its text/pill width');
   assert.equal(await categoryButton('barber-shop').getAttribute('aria-pressed'), 'true',
     'category filter exposes its selected state to assistive technology');
   assert.equal(await page.locator('article[data-template-id]:visible').count(), 1,
@@ -730,6 +734,7 @@ try {
   await page.locator('a[href="#nexora-template-library"]').first().click();
   await page.waitForFunction(() => location.hash === '#nexora-template-library');
   await page.goBack();
+  await page.waitForFunction(() => location.hash === '');
   assert.equal(await categoryButton(lastCategoryId).getAttribute('aria-pressed'), 'true',
     'browser Back preserves the selected category in the still-mounted homepage');
   await assertGlideAligned(lastCategoryId);
