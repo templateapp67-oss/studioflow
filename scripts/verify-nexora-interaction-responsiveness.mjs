@@ -628,24 +628,120 @@ try {
     assert.match(result.contentType, /^image\/webp(?:;|$)/i, image.templateId + ' is served with image/webp content type');
   }
 
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   const search = page.getByRole('searchbox', { name: /search templates/i });
+  const categoryButtons = page.locator('[data-category-filter]');
+  const categoryButton = (id) => page.locator(`[data-category-filter="${id}"]`);
+  const assertGlideAligned = async (categoryId) => {
+    await page.waitForFunction((id) => {
+      const row = document.querySelector('[data-category-glide-row]');
+      const selected = row?.querySelector(`[data-category-filter="${id}"][aria-pressed="true"]`);
+      const glide = row?.querySelector('[data-category-glide]');
+      if (!selected || !glide || glide.getAttribute('data-glide-ready') !== 'true') return false;
+      const pill = selected.getBoundingClientRect();
+      const indicator = glide.getBoundingClientRect();
+      return Math.abs(pill.left - indicator.left) < 1
+        && Math.abs(pill.top - indicator.top) < 1
+        && Math.abs(pill.width - indicator.width) < 1
+        && Math.abs(pill.height - indicator.height) < 1;
+    }, categoryId, { timeout: 5000 });
+  };
+
   await search.fill('barber');
-  await assert.doesNotReject(async () => {
-    await page.locator('article[data-template-id="barber"]').waitFor({ state: 'visible' });
-  });
+  await page.locator('article[data-template-id="barber"]').waitFor({ state: 'visible' });
   assert.equal(await page.locator('article[data-template-id]:visible').count(), 1,
     'template search filters the visible cards without blocking the page');
   assert.equal(await page.locator('article[data-template-id="barber"]').count(), 1,
     'search returns the matching Barber template');
+  assert.equal(Number(await page.locator('[data-category-filter="all"] .nx-home-filter-count').innerText()), 1,
+    'All Templates count reflects the active search');
+  assert.equal(Number(await page.locator('[data-category-filter="barber-shop"] .nx-home-filter-count').innerText()), 1,
+    'Barber Shop count reflects the active search');
 
-  await page.locator('[data-category-filter="barber-shop"]').click();
-  assert.equal(await page.locator('[data-category-filter="barber-shop"]').getAttribute('aria-pressed'), 'true',
+  await categoryButton('barber-shop').click();
+  assert.equal(await categoryButton('barber-shop').getAttribute('aria-pressed'), 'true',
     'category filter exposes its selected state to assistive technology');
   assert.equal(await page.locator('article[data-template-id]:visible').count(), 1,
-    'category filtering retains the expected template');
-  await page.getByRole('button', { name: /reset filters/i }).click();
+    'search and category filtering work together');
+  await assertGlideAligned('barber-shop');
+
+  await search.fill('nails');
+  assert.equal(await categoryButton('barber-shop').getAttribute('aria-pressed'), 'true',
+    'search changes do not reset the selected category');
+  assert.equal(Number(await categoryButton('barber-shop').locator('.nx-home-filter-count').innerText()), 0,
+    'a category pill reports zero when the active search has no matching template');
+  assert.equal(Number(await page.locator('[data-category-filter="all"] .nx-home-filter-count').innerText()), 2,
+    'All Templates reports the actual matching result count');
+  assert.equal(await page.locator('article[data-template-id]:visible').count(), 0,
+    'search/category intersection does not leak other-category cards');
+  await categoryButton('all').click();
+  assert.equal(await page.locator('article[data-template-id]:visible').count(), 2,
+    'switching categories keeps the search query and restores its matching cards');
+
+  await search.fill('');
+  const totalFilters = await categoryButtons.count();
+  assert.equal(totalFilters, 16, 'the filter bar uses the single All Templates + 15 category catalogue');
+  for (let index = 0; index < totalFilters; index += 1) {
+    const pill = categoryButtons.nth(index);
+    const categoryId = await pill.getAttribute('data-category-filter');
+    assert.ok(categoryId, 'every category is a real filter button');
+    await pill.click();
+    assert.equal(await pill.getAttribute('aria-pressed'), 'true',
+      categoryId + ' exposes the selected state');
+    const visibleCount = await page.locator('article[data-template-id]:visible').count();
+    const matchingCount = Number(await pill.locator('.nx-home-filter-count').innerText());
+    assert.equal(matchingCount, visibleCount,
+      categoryId + ' count equals its actual visible templates');
+    await assertGlideAligned(categoryId);
+  }
+
+  const glide = page.locator('[data-category-glide]');
+  const glideTransition = await glide.evaluate((element) => getComputedStyle(element).transitionDuration);
+  assert.match(glideTransition, /0\.24s/,
+    'the active pill uses the requested 200–300 ms glide transition');
+
+  // Arrow/Home/End keys move focus and selection using the existing category buttons.
+  await categoryButtons.first().focus();
+  await page.keyboard.press('End');
+  const lastCategoryId = await categoryButtons.last().getAttribute('data-category-filter');
+  assert.equal(await categoryButtons.last().getAttribute('aria-pressed'), 'true',
+    'End selects the final category from the keyboard');
+  await assertGlideAligned(lastCategoryId);
+  await page.keyboard.press('Home');
+  assert.equal(await categoryButtons.first().getAttribute('aria-pressed'), 'true',
+    'Home returns selection to All Templates');
+  await assertGlideAligned('all');
+
+  // Mobile: the selected final pill is scrolled into the horizontal filter viewport.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await categoryButtons.last().click();
+  await page.waitForFunction(() => {
+    const row = document.querySelector('[data-category-glide-row]');
+    const selected = row?.querySelector('[data-category-filter][aria-pressed="true"]');
+    if (!row || !selected || row.scrollWidth <= row.clientWidth) return false;
+    const rowBox = row.getBoundingClientRect();
+    const pillBox = selected.getBoundingClientRect();
+    return row.scrollLeft > 0 && pillBox.left >= rowBox.left - 1 && pillBox.right <= rowBox.right + 1;
+  }, null, { timeout: 5000 });
+  await assertGlideAligned(lastCategoryId);
+
+  // A same-document hash/back navigation must not discard the selected category.
+  await page.setViewportSize({ width: 1365, height: 950 });
+  await page.locator('a[href="#nexora-template-library"]').first().click();
+  await page.waitForFunction(() => location.hash === '#nexora-template-library');
+  await page.goBack();
+  assert.equal(await categoryButton(lastCategoryId).getAttribute('aria-pressed'), 'true',
+    'browser Back preserves the selected category in the still-mounted homepage');
+  await assertGlideAligned(lastCategoryId);
+
+  await categoryButton('all').click();
+  await search.fill('');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const reducedGlideTransition = await glide.evaluate((element) => getComputedStyle(element).transitionDuration);
+  assert.ok(reducedGlideTransition.split(',').every((duration) => Number.parseFloat(duration) < 0.001),
+    'reduced-motion preference disables the glide transition');
   assert.equal(await page.locator('article[data-template-id]:visible').count(), 16,
-    'reset filters restores all 16 cards');
+    'resetting to All Templates restores all 16 cards');
 
   const ziyaCard = page.locator('article[data-template-id="hair_salon"]');
   // The card carries exactly one preview control. Its accessible name is
