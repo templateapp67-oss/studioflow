@@ -148,6 +148,7 @@ const CSS = String.raw`
   display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px;
   color: #6243a7; background: #eee8f8; font: 700 12px/1 var(--mono);
 }
+.hd-laneway .mega-menu__icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .hd-laneway .mega-menu__card strong { display: block; color: #20203b; font: 700 13.5px/1.3 var(--sans); }
 .hd-laneway .mega-menu__card small { display: block; margin-top: 5px; color: #65657e; font: 400 12px/1.5 var(--sans); }
 .hd-laneway .mega-menu__cta {
@@ -567,9 +568,9 @@ const MARKUP = String.raw`
       <section class="mega-menu__panel" data-mega-panel="platform" aria-label="Platform links" hidden>
         <div class="mega-menu__body">
           <div class="mega-menu__grid">
-            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true">01</span><span><strong>Salon Management Software</strong><small>Explore salon operations, staff, customer records and management tools.</small></span></a>
-            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true">02</span><span><strong>Salon Website Builder</strong><small>Browse the existing salon templates and preview the designs.</small></span></a>
-            <a class="mega-menu__card" href="/customer-app"><span class="mega-menu__icon" aria-hidden="true">03</span><span><strong>Customer App</strong><small>Open the customer booking app and its salon discovery experience.</small></span></a>
+            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v14H4zM8 3v5M16 3v5M4 10h16M8 14h3M8 17h6"/></svg></span><span><strong>Salon Management Software</strong><small>Explore salon operations, staff, customer records and management tools.</small></span></a>
+            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span><span><strong>Salon Website Builder</strong><small>Browse the existing salon templates and preview the designs.</small></span></a>
+            <a class="mega-menu__card" href="/customer-app"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M10 5h4M11 18.5h2"/></svg></span><span><strong>Customer App</strong><small>Open the customer booking app and its salon discovery experience.</small></span></a>
           </div>
           <aside class="mega-menu__cta"><div><small>One connected workspace</small><strong>Bring your salon online.</strong><p>Start with your website and explore the SalonOS tools.</p></div><a href="/login?auth=signup">Join Nexora <span aria-hidden="true">→</span></a></aside>
         </div>
@@ -577,8 +578,8 @@ const MARKUP = String.raw`
       <section class="mega-menu__panel" data-mega-panel="templates" aria-label="Template links" hidden>
         <div class="mega-menu__body">
           <div class="mega-menu__grid">
-            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true">16</span><span><strong>Browse 16 Templates</strong><small>Explore the salon and beauty website designs already on the homepage.</small></span></a>
-            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true">↗</span><span><strong>Preview the Library</strong><small>Open the template library and inspect a design before signup.</small></span></a>
+            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5M16 4v5M7 14h4M7 17h7"/></svg></span><span><strong>Browse 16 Templates</strong><small>Explore the salon and beauty website designs already on the homepage.</small></span></a>
+            <a class="mega-menu__card" href="/#nexora-template-library"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/></svg></span><span><strong>Preview the Library</strong><small>Open the template library and inspect a design before signup.</small></span></a>
           </div>
           <aside class="mega-menu__cta"><div><small>Website setup</small><strong>Choose a design to get started.</strong><p>Browse the library first; create an account when you are ready.</p></div><a href="/#nexora-template-library">Browse templates <span aria-hidden="true">→</span></a></aside>
         </div>
@@ -586,8 +587,8 @@ const MARKUP = String.raw`
       <section class="mega-menu__panel" data-mega-panel="booking" aria-label="Booking and point of sale links" hidden>
         <div class="mega-menu__body">
           <div class="mega-menu__grid">
-            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true">BK</span><span><strong>Online Booking</strong><small>See the booking and appointment management tools in SalonOS.</small></span></a>
-            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true">POS</span><span><strong>POS &amp; Billing</strong><small>Explore salon billing and point-of-sale capabilities.</small></span></a>
+            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 9h18M8 13h3M8 17l2 2 5-5"/></svg></span><span><strong>Online Booking</strong><small>See the booking and appointment management tools in SalonOS.</small></span></a>
+            <a class="mega-menu__card" href="/salon-os#platform"><span class="mega-menu__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg></span><span><strong>POS &amp; Billing</strong><small>Explore salon billing and point-of-sale capabilities.</small></span></a>
           </div>
           <aside class="mega-menu__cta"><div><small>Salon operations</small><strong>Manage bookings and billing in one place.</strong><p>Review the platform overview and compare the available plans.</p></div><a href="/pricing">View pricing <span aria-hidden="true">→</span></a></aside>
         </div>
