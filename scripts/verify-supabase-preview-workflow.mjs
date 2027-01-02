@@ -9,7 +9,8 @@ const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[
 assert.match(workflow, /environment: supabase-preview/, 'hosted preview job must load the dedicated non-production Supabase preview environment');
 assert.ok(availability, 'preview configuration step has a shell body');
 assert.doesNotMatch(workflow, /supabase db pull\b/);
-assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
+assert.match(workflow, /node scripts\/supabase-preview-dry-run\.mjs/);
+assert.match(workflow, /node scripts\/verify-supabase-preview-pooler\.mjs/);
 // Missing credentials and protected project refs select offline-only
 // validation. Unsafe hosted targets must never run; hosted tests stay conditional.
 const requiredSteps = [
