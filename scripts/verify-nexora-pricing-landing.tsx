@@ -28,7 +28,16 @@ for (const term of ['10% NEXORA commission', '90% salon share', 'eligible partne
   assert.ok(commissionText.includes(term), `Pricing prerenders bounded booking commission terms: ${term}`);
 }
 assert.ok(commissionSection.includes('/nexora-partner-desk-qr.webp'));
-assert.doesNotMatch(commissionText, /₹1,000|15 consecutive days|days 16–30/);
+// A worked booking example is not the separate Growth Partner daily qualification benchmark.
+assert.match(commissionText, /Example: on a ₹1,000 paid-plan direct booking, Nexora booking commission is ₹0\./);
+assert.match(commissionText, /On an eligible Marketplace Partner QR booking of ₹1,000, the planned split would be ₹100 Nexora and ₹900 salon, before other fees, taxes or refunds\. Marketplace Partner enrollment is Coming Soon\./);
+assert.doesNotMatch(commissionText, /daily settled QR benchmark|consecutive qualifying days|days 16–30|Growth Partner qualification rules/);
+const qualificationNote = html.match(/<aside[^>]*aria-labelledby="growth-partner-qualification-title"[\s\S]*?<\/aside>/)?.[0] ?? '';
+const qualificationText = qualificationNote.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+assert.match(qualificationText, /Growth Partner qualification is separate/);
+assert.match(qualificationText, /₹1,000 daily settled QR benchmark and ₹100 cleared commission for 15 consecutive qualifying days/);
+assert.match(qualificationText, /not a SalonOS subscription fee or minimum direct booking target/);
+assert.match(qualificationNote, /href="\/growth-partner-rewards#partner-earnings"/);
 assert.match(NEXORA_PRICING_SEO.title, /Plans, Pricing & Booking Commission/);
 assert.match(NEXORA_PRICING_SEO.description, /0% commission; Marketplace Partner is Coming Soon/);
 await readFile(`public${NEXORA_PRICING_SEO.ogImagePath}`);

@@ -24,7 +24,7 @@ export function WebsiteIncluded() {
         </div>
         <figure className="min-w-0 overflow-hidden rounded-3xl border nx-border nx-surface-alt">
           <img src="/nexora-bodhi-template-screenshot.webp" alt="Example of the NEXORA Bodhi Tree Massage and Wellness website template" width={1100} height={705} loading="lazy" decoding="async" className="block h-auto w-full" />
-          <figcaption className="border-t nx-border px-4 py-3 nx-t-small nx-body-ink">Actual NEXORA template preview — customise the design with your own salon name and content.</figcaption>
+          <figcaption className="border-t nx-border px-4 py-3 nx-t-small bg-[var(--nx-surface-alt)] text-[var(--nx-ink-body)]">Actual NEXORA template preview — customise the design with your own salon name and content.</figcaption>
         </figure>
       </div>
       <div className="mt-8 grid gap-4 md:grid-cols-2" aria-label="Website offer eligibility and costs">

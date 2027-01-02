@@ -7,6 +7,7 @@ const marketplaceEnrollmentOpen = MARKETPLACE_COMMISSION_MODEL.enrollmentConfigu
 
 export function QrCommissionSection() {
   return (
+    <>
     <section className="sl-section sl-qr-commission" id="qr-commission" aria-labelledby="sl-qr-commission-title">
       <div className="sl-container">
         <div className="sl-qr-commission__hero">
@@ -45,7 +46,6 @@ export function QrCommissionSection() {
 
         <h3>Two different booking routes</h3>
         <p>Example: on a ₹1,000 paid-plan direct booking, Nexora booking commission is ₹{1000 * directBookingCommissionPercent / 100}. On an eligible Marketplace Partner QR booking of ₹1,000, the planned split would be ₹{1000 * commissionPercent / 100} Nexora and ₹{1000 * salonPercent / 100} salon, before other fees, taxes or refunds. Marketplace Partner enrollment is Coming Soon.</p>
-        <p>The ₹{qualification.minDailySettledQrRupees.toLocaleString('en-IN')} daily settled QR benchmark and ₹{qualification.minDailyClearedNexoraCommissionRupees} cleared commission for {qualification.consecutiveQualifyingDays} consecutive qualifying days refer to the conditional Growth Partner qualification rules, not a SalonOS subscription fee or minimum direct booking target. <a href="/growth-partner-rewards#partner-earnings">Read qualification terms</a>.</p>
         <div className="sl-qr-commission__examples">
           <article className="sl-qr-commission__card">
             <div className="sl-qr-commission__example-heading">
@@ -77,5 +77,14 @@ export function QrCommissionSection() {
         <p><a className="sl-qr-commission-link" href="/faq#direct-commission">Read commission FAQs</a></p>
       </div>
     </section>
+    <aside className="sl-section sl-qr-commission" aria-labelledby="growth-partner-qualification-title">
+      <div className="sl-container">
+        <div className="sl-qr-commission__note">
+          <h3 id="growth-partner-qualification-title">Growth Partner qualification is separate</h3>
+          <p>The ₹{qualification.minDailySettledQrRupees.toLocaleString('en-IN')} daily settled QR benchmark and ₹{qualification.minDailyClearedNexoraCommissionRupees} cleared commission for {qualification.consecutiveQualifyingDays} consecutive qualifying days refer to the conditional Growth Partner qualification rules, not a SalonOS subscription fee or minimum direct booking target. <a href="/growth-partner-rewards#partner-earnings">Read qualification terms</a>.</p>
+        </div>
+      </div>
+    </aside>
+    </>
   );
 }
