@@ -715,6 +715,23 @@ try {
   assert.equal(await categoryButtons.first().getAttribute('aria-pressed'), 'true',
     'Home returns selection to All Templates');
   await assertGlideAligned('all');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await categoryButtons.nth(1).getAttribute('aria-pressed'), 'true',
+    'ArrowRight advances to the next category');
+  await assertGlideAligned(await categoryButtons.nth(1).getAttribute('data-category-filter'));
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await categoryButtons.first().getAttribute('aria-pressed'), 'true',
+    'ArrowLeft returns to the previous category');
+  await assertGlideAligned('all');
+
+  // Tablet: keep the row adaptive without forcing a second wrapped category list.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const tabletFilterGeometry = await page.locator('[data-category-glide-row]').evaluate((row) => ({
+    clientWidth: row.clientWidth,
+    scrollWidth: row.scrollWidth,
+  }));
+  assert.ok(tabletFilterGeometry.scrollWidth >= tabletFilterGeometry.clientWidth,
+    'tablet category filters remain contained in their adaptive horizontal row');
 
   // Mobile: the selected final pill is scrolled into the horizontal filter viewport.
   await page.setViewportSize({ width: 390, height: 844 });
