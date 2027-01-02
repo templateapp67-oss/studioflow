@@ -16,6 +16,7 @@ import {
 import { NexoraLogo, NexoraBrandMark, CategoryIconTile } from './NexoraBrand';
 import { StarBorderWrap } from '../StarBorderWrap';
 import { nexoraPreviewImage, nexoraPreviewImageFallback } from '../../lib/nexoraPreviewImages';
+import './NexoraVelocityTilt.css';
 
 export interface NexoraTemplateLibraryProps {
   /** Templates to show. Always re-sorted into the fixed NEXORA priority order. */
@@ -341,14 +342,175 @@ export const NexoraTemplateCard: React.FC<{
   useHomepageActions?: boolean;
 }> = ({ template, meta, isActive = false, onPreview, onCustomize }) => {
   const articleId = `nexora-template-${meta.templateNumber}`;
+  const cardRef = useRef<HTMLElement>(null);
+  const tiltEnabledRef = useRef(false);
+  const pointerInsideRef = useRef(false);
+  const frameRef = useRef<number | null>(null);
+  const targetTiltRef = useRef({ x: 0, y: 0 });
+  const currentTiltRef = useRef({ x: 0, y: 0, velocityX: 0, velocityY: 0 });
+  const lastPointerRef = useRef<{ x: number; y: number; time: number } | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    const resetInstantly = () => {
+      if (frameRef.current !== null) {
+        window.cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+      pointerInsideRef.current = false;
+      targetTiltRef.current = { x: 0, y: 0 };
+      currentTiltRef.current = { x: 0, y: 0, velocityX: 0, velocityY: 0 };
+      lastPointerRef.current = null;
+      const element = cardRef.current;
+      if (element) {
+        element.style.removeProperty('--nx-velocity-tilt-x');
+        element.style.removeProperty('--nx-velocity-tilt-y');
+        element.dataset.tiltActive = 'false';
+      }
+    };
+
+    const updateCapability = () => {
+      const enabled = finePointer.matches && !reducedMotion.matches;
+      tiltEnabledRef.current = enabled;
+      if (!enabled) resetInstantly();
+    };
+
+    updateCapability();
+    finePointer.addEventListener('change', updateCapability);
+    reducedMotion.addEventListener('change', updateCapability);
+    return () => {
+      finePointer.removeEventListener('change', updateCapability);
+      reducedMotion.removeEventListener('change', updateCapability);
+      tiltEnabledRef.current = false;
+      resetInstantly();
+    };
+  }, []);
+
+  const handleCardPointerEnter = (event: React.PointerEvent<HTMLElement>) => {
+    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    pointerInsideRef.current = true;
+    event.currentTarget.dataset.tiltActive = 'true';
+  };
+
+  const handleCardPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    const element = cardRef.current;
+    if (!element) return;
+
+    const bounds = element.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    const normalizedX = Math.max(-1, Math.min(1, ((event.clientX - bounds.left) / bounds.width) * 2 - 1));
+    const normalizedY = Math.max(-1, Math.min(1, ((event.clientY - bounds.top) / bounds.height) * 2 - 1));
+    const now = Number.isFinite(event.timeStamp) ? event.timeStamp : performance.now();
+    const previous = lastPointerRef.current;
+    let velocityX = 0;
+    let velocityY = 0;
+    if (previous) {
+      const elapsed = Math.max(1, now - previous.time);
+      velocityX = Math.max(-0.42, Math.min(0.42, ((event.clientX - previous.x) / elapsed) * 0.08));
+      velocityY = Math.max(-0.42, Math.min(0.42, ((event.clientY - previous.y) / elapsed) * 0.08));
+    }
+    lastPointerRef.current = { x: event.clientX, y: event.clientY, time: now };
+
+    // Position provides the primary angle; velocity adds only a small, bounded
+    // responsive bias so fast pointer movement feels fluid rather than snappy.
+    targetTiltRef.current = {
+      x: Math.max(-3.6, Math.min(3.6, -normalizedY * 3.12 + velocityY)),
+      y: Math.max(-3.6, Math.min(3.6, normalizedX * 3.12 - velocityX)),
+    };
+
+    if (frameRef.current !== null) return;
+    const animate = () => {
+      frameRef.current = null;
+      const card = cardRef.current;
+      if (!card) return;
+
+      const current = currentTiltRef.current;
+      const target = targetTiltRef.current;
+      // Critically damped-feeling spring: a little momentum on entry, a soft
+      // spring return on pointer leave. Clamp the displayed angle at 3.7°.
+      current.velocityX = (current.velocityX + (target.x - current.x) * 0.18) * 0.72;
+      current.velocityY = (current.velocityY + (target.y - current.y) * 0.18) * 0.72;
+      current.x = Math.max(-3.7, Math.min(3.7, current.x + current.velocityX));
+      current.y = Math.max(-3.7, Math.min(3.7, current.y + current.velocityY));
+
+      const settled = Math.abs(target.x - current.x) < 0.012
+        && Math.abs(target.y - current.y) < 0.012
+        && Math.abs(current.velocityX) < 0.012
+        && Math.abs(current.velocityY) < 0.012;
+      if (settled) {
+        current.x = target.x;
+        current.y = target.y;
+        current.velocityX = 0;
+        current.velocityY = 0;
+      }
+
+      if (!settled || pointerInsideRef.current) {
+        card.style.setProperty('--nx-velocity-tilt-x', `${current.x.toFixed(3)}deg`);
+        card.style.setProperty('--nx-velocity-tilt-y', `${current.y.toFixed(3)}deg`);
+      }
+      if (settled && !pointerInsideRef.current && target.x === 0 && target.y === 0) {
+        card.style.removeProperty('--nx-velocity-tilt-x');
+        card.style.removeProperty('--nx-velocity-tilt-y');
+        card.dataset.tiltActive = 'false';
+        return;
+      }
+      if (!settled) frameRef.current = window.requestAnimationFrame(animate);
+    };
+    frameRef.current = window.requestAnimationFrame(animate);
+  };
+
+  const handleCardPointerLeave = (event: React.PointerEvent<HTMLElement>) => {
+    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    pointerInsideRef.current = false;
+    lastPointerRef.current = null;
+    targetTiltRef.current = { x: 0, y: 0 };
+    if (frameRef.current !== null) return;
+
+    const element = cardRef.current;
+    if (!element) return;
+    const animate = () => {
+      frameRef.current = null;
+      const card = cardRef.current;
+      if (!card) return;
+      const current = currentTiltRef.current;
+      const target = targetTiltRef.current;
+      current.velocityX = (current.velocityX + (target.x - current.x) * 0.18) * 0.72;
+      current.velocityY = (current.velocityY + (target.y - current.y) * 0.18) * 0.72;
+      current.x = Math.max(-3.7, Math.min(3.7, current.x + current.velocityX));
+      current.y = Math.max(-3.7, Math.min(3.7, current.y + current.velocityY));
+      const settled = Math.abs(current.x) < 0.012 && Math.abs(current.y) < 0.012
+        && Math.abs(current.velocityX) < 0.012 && Math.abs(current.velocityY) < 0.012;
+      if (settled) {
+        current.x = 0; current.y = 0; current.velocityX = 0; current.velocityY = 0;
+        card.style.removeProperty('--nx-velocity-tilt-x');
+        card.style.removeProperty('--nx-velocity-tilt-y');
+        card.dataset.tiltActive = 'false';
+        return;
+      }
+      card.style.setProperty('--nx-velocity-tilt-x', `${current.x.toFixed(3)}deg`);
+      card.style.setProperty('--nx-velocity-tilt-y', `${current.y.toFixed(3)}deg`);
+      frameRef.current = window.requestAnimationFrame(animate);
+    };
+    frameRef.current = window.requestAnimationFrame(animate);
+  };
 
   return (
     <article
+      ref={cardRef}
       id={articleId}
       data-template-id={template.id}
       data-template-rank={meta.priorityRank}
+      data-nexora-velocity-tilt="true"
+      data-tilt-active="false"
+      onPointerEnter={handleCardPointerEnter}
+      onPointerMove={handleCardPointerMove}
+      onPointerLeave={handleCardPointerLeave}
       aria-labelledby={`${articleId}-title`}
-      className={`group flex flex-col overflow-hidden rounded-2xl border nx-surface motion-safe:transition-shadow motion-safe:duration-200 hover:shadow-lg ${
+      className={`nx-velocity-tilt group flex flex-col overflow-hidden rounded-2xl border nx-surface motion-safe:transition-shadow motion-safe:duration-200 hover:shadow-lg ${
         isActive ? 'border-[var(--nx-accent)] ring-2 ring-[rgba(122,78,143,0.25)]' : 'nx-border'
       }`}
     >

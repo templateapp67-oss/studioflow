@@ -824,6 +824,61 @@ try {
   }
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // Velocity Tilt: every template (including the featured/first card) opts in,
+  // but its artwork, dimensions and clickable preview/customize actions remain.
+  const tiltCards = page.locator('article[data-nexora-velocity-tilt="true"]');
+  assert.equal(await tiltCards.count(), 16, 'all sixteen template cards, including the featured card, use the tilt interaction');
+  const tiltCard = page.locator('article[data-template-id="hair_salon"]');
+  await tiltCard.scrollIntoViewIfNeeded();
+  const layoutBeforeTilt = await tiltCard.evaluate(element => ({
+    width: element.offsetWidth,
+    height: element.offsetHeight,
+    parentWidth: element.parentElement?.clientWidth || 0,
+  }));
+  const tiltBox = await tiltCard.boundingBox();
+  assert.ok(tiltBox, 'featured template card has a measurable hit area');
+  await page.mouse.move(tiltBox.x + tiltBox.width / 2, tiltBox.y + tiltBox.height / 2);
+  await page.mouse.move(tiltBox.x + tiltBox.width * 0.9, tiltBox.y + tiltBox.height * 0.16, { steps: 8 });
+  await page.waitForFunction(() => {
+    const card = document.querySelector('article[data-template-id="hair_salon"]');
+    return Boolean(card?.style.getPropertyValue('--nx-velocity-tilt-x')
+      && card?.style.getPropertyValue('--nx-velocity-tilt-y'));
+  }, null, { timeout: 3000 });
+  const tiltAngles = await tiltCard.evaluate(element => ({
+    x: Number.parseFloat(element.style.getPropertyValue('--nx-velocity-tilt-x')),
+    y: Number.parseFloat(element.style.getPropertyValue('--nx-velocity-tilt-y')),
+    active: element.getAttribute('data-tilt-active'),
+    width: element.offsetWidth,
+    height: element.offsetHeight,
+    transform: getComputedStyle(element).transform,
+  }));
+  assert.ok(Number.isFinite(tiltAngles.x) && Math.abs(tiltAngles.x) > 0.2,
+    'vertical pointer position contributes to rotateX');
+  assert.ok(Number.isFinite(tiltAngles.y) && Math.abs(tiltAngles.y) > 0.2,
+    'horizontal pointer position and velocity contribute to rotateY');
+  assert.ok(Math.abs(tiltAngles.x) <= 3.71 && Math.abs(tiltAngles.y) <= 3.71,
+    'both rotation axes remain within the 3.7-degree cap');
+  assert.equal(tiltAngles.active, 'true', 'tilt activation is exposed on the active card');
+  assert.notEqual(tiltAngles.transform, 'none', 'fine-pointer desktop receives a real 3D transform');
+  assert.equal(tiltAngles.width, layoutBeforeTilt.width, 'tilt does not change card layout width');
+  assert.equal(tiltAngles.height, layoutBeforeTilt.height, 'tilt does not change card layout height');
+  assert.equal(await tiltCard.locator('button[aria-label^="Open full preview"]').isEnabled(), true,
+    'the existing template preview action remains clickable while tilted');
+  await page.mouse.move(8, 8);
+  await page.waitForFunction(() => {
+    const card = document.querySelector('article[data-template-id="hair_salon"]');
+    return card?.getAttribute('data-tilt-active') === 'false'
+      && !card.style.getPropertyValue('--nx-velocity-tilt-x')
+      && !card.style.getPropertyValue('--nx-velocity-tilt-y');
+  }, null, { timeout: 3000 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await tiltCard.hover({ position: { x: 12, y: 12 } });
+  await page.mouse.move(tiltBox.x + tiltBox.width * 0.88, tiltBox.y + tiltBox.height * 0.18, { steps: 4 });
+  assert.equal(await tiltCard.evaluate(element => element.style.getPropertyValue('--nx-velocity-tilt-x')), '',
+    'reduced motion leaves the card static');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.mouse.move(8, 8);
+
   const search = page.getByRole('searchbox', { name: /search templates/i });
   const categoryButtons = page.locator('[data-category-filter]');
   const categoryButton = (id) => page.locator(`[data-category-filter="${id}"]`);
