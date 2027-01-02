@@ -55,15 +55,53 @@ assert.ok((html.match(/data-category-filter="/g)||[]).length, 'category filters 
 assert.equal((html.match(/data-category-filter="/g)||[]).length,16,'All Templates + 15 category filters');
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
-(globalThis as any).document={body:{style:{overflow:''}}};
+const documentListeners=new Map<string,Set<(event:any)=>void>>();
+(globalThis as any).document={
+ body:{style:{overflow:''}},
+ addEventListener(type:string,listener:(event:any)=>void){
+  const listeners=documentListeners.get(type)||new Set<(event:any)=>void>();
+  listeners.add(listener); documentListeners.set(type,listeners);
+ },
+ removeEventListener(type:string,listener:(event:any)=>void){
+  documentListeners.get(type)?.delete(listener);
+ },
+};
 (globalThis as any).window={addEventListener(){},removeEventListener(){}};
 const chosen:string[]=[]; const views:string[]=[];
 let page:any;
-await act(async()=>{page=create(<LandingPage setCurrentView={view=>views.push(view)} onSelectCategory={id=>chosen.push(id)}/>);});
+let searchFocusCount=0;
+let searchContainerNode:any=null;
+await act(async()=>{page=create(
+ <LandingPage setCurrentView={view=>views.push(view)} onSelectCategory={id=>chosen.push(id)}/>,
+ {createNodeMock:(element:any)=>{
+  if(element.props?.['data-nexora-template-search']){
+   searchContainerNode={contains:(target:unknown)=>target===searchContainerNode};
+   return searchContainerNode;
+  }
+  if(element.type==='input'&&element.props?.id==='nexora-template-search')return {focus(){searchFocusCount+=1;}};
+  return null;
+ }}
+);});
 
-/* ---------- Category filter behaviour ---------- */
+/* ---------- Expandable search interaction ---------- */
 const cardIds=()=>page.root.findAll((n:any)=>n.type==='article'&&n.props['data-template-id']).map((n:any)=>n.props['data-template-id'] as string);
 const filter=(id:string)=>page.root.findByProps({'data-category-filter':id});
+const openSearch=()=>page.root.findByProps({'aria-label':'Open template search'});
+const searchInput=()=>page.root.findByProps({'aria-label':'Search templates, categories or styles'});
+const firePointerOutside=()=>{
+ for(const listener of [...(documentListeners.get('pointerdown')||[])])listener({target:{}});
+};
+assert.equal(openSearch().props['aria-expanded'],false,'template search starts as a compact icon button');
+assert.equal(searchInput().props.disabled,true,'the collapsed search input cannot receive focus');
+assert.equal(searchInput().props.placeholder,'Search templates, categories or styles...','the expanded search has the requested guidance text');
+assert.ok(page.root.findByProps({'data-nexora-template-search':true}).props.className.includes('w-11'),'the collapsed control uses a compact width');
+await act(async()=>openSearch().props.onClick());
+assert.equal(openSearch().props['aria-expanded'],true,'clicking the search button expands the field');
+assert.equal(searchInput().props.disabled,false,'the expanded search input is enabled');
+assert.ok(searchInput().props.className.includes('w-full')||page.root.findByProps({'data-nexora-template-search':true}).props.className.includes('w-full'),'the expanded search can use the full mobile width');
+assert.ok(searchFocusCount>0,'opening the search automatically focuses the input');
+
+/* ---------- Category filter behaviour ---------- */
 await act(async()=>filter('barber-shop').props.onClick());
 assert.deepEqual(cardIds(),['barber'],'Barber Shop filter shows only the barber template');
 assert.equal(filter('barber-shop').props['aria-pressed'],true,'the selected category is clearly marked');
@@ -75,22 +113,22 @@ await act(async()=>filter('all').props.onClick());
 assert.deepEqual(cardIds(),NEXORA_TEMPLATE_META.map(m=>m.templateId),'All Templates restores all fifteen in priority order');
 
 /* ---------- Search behaviour (and search + filter together) ---------- */
-const search=(value:string)=>page.root.findByProps({'aria-label':'Search templates by name, category, salon type, service or keyword'}).props.onChange({target:{value}});
+const search=(value:string)=>searchInput().props.onChange({target:{value}});
 const expectIds=(query:string,ids:string[])=>assert.deepEqual(cardIds(),ids,`search "${query}"`);
-await act(async()=>search('haircut'));
+await act(async()=>search('Haircut'));
 assert.ok(cardIds().includes('hair_salon'),'search "haircut" finds the haircut studio');
 assert.ok(!cardIds().includes('tattoo_studio'),'search "haircut" excludes unrelated templates');
-await act(async()=>search('barber'));
+await act(async()=>search('Barber'));
 expectIds('barber',['barber']);
-await act(async()=>search('nails'));
+await act(async()=>search('Nails'));
 expectIds('nails',['nail_studio','aurelia_beauty_parlour']);
-await act(async()=>search('beauty'));
+await act(async()=>search('Beauty'));
 assert.equal(cardIds()[0],'beauty_parlour','search "beauty" puts the Beauty Parlour first');
 for(const id of cardIds())assert.match(id,/beauty_parlour|unisex_salon|lash_brow/,'"beauty" only returns templates that really offer beauty services');
 await act(async()=>search('men'));
 const men=cardIds();
 assert.ok(men.includes('barber')&&men.includes('mens_hair_studio'),'search "men" finds the barber and men’s hair studio');
-await act(async()=>search('bridal'));
+await act(async()=>search('Bridal'));
 assert.ok(cardIds().includes('bridal_lounge'),'search "bridal" finds the bridal lounge');
 assert.deepEqual(cardIds(),sortTemplatesByPriority(cardIds().map(id=>({id}))).map(t=>t.id),'filtered results stay in priority order');
 await act(async()=>search('balayage'));
@@ -111,6 +149,33 @@ await act(async()=>search('tattoo'));
 assert.deepEqual(cardIds(),[],'search never leaks a template from another category');
 await act(async()=>filter('all').props.onClick());
 await act(async()=>search(''));
+
+/* ---------- Escape, outside-click and query preservation ---------- */
+await act(async()=>search('Haircut'));
+await act(async()=>searchInput().props.onKeyDown({key:'Escape',preventDefault(){}}));
+assert.equal(searchInput().props.value,'','Escape clears a non-empty search before collapsing it');
+assert.equal(openSearch().props['aria-expanded'],true,'the first Escape keeps the focused search available after clearing');
+await act(async()=>searchInput().props.onKeyDown({key:'Escape',preventDefault(){}}));
+assert.equal(openSearch().props['aria-expanded'],false,'Escape closes an already-empty search');
+assert.equal(searchInput().props.disabled,true,'a collapsed search is removed from keyboard interaction');
+
+await act(async()=>openSearch().props.onClick());
+await act(async()=>firePointerOutside());
+assert.equal(openSearch().props['aria-expanded'],false,'clicking outside closes an empty search');
+
+await act(async()=>openSearch().props.onClick());
+await act(async()=>search('Barber'));
+await act(async()=>firePointerOutside());
+assert.equal(openSearch().props['aria-expanded'],true,'clicking outside does not close a search containing a query');
+assert.equal(searchInput().props.value,'Barber','outside interaction preserves the active query');
+await act(async()=>filter('all').props.onClick());
+assert.equal(searchInput().props.value,'Barber','category changes preserve the search query');
+assert.deepEqual(cardIds(),['barber'],'the preserved query continues filtering after a category change');
+await act(async()=>page.root.findByProps({'aria-label':'Clear template search'}).props.onClick());
+assert.equal(searchInput().props.value,'','the clear control removes the query');
+assert.equal(openSearch().props['aria-expanded'],true,'clearing the query leaves the field open for another search');
+await act(async()=>searchInput().props.onKeyDown({key:'Escape',preventDefault(){}}));
+assert.equal(openSearch().props['aria-expanded'],false,'Escape closes the cleared search');
 
 /* ---------- Order stability across re-renders ---------- */
 const before=cardIds();

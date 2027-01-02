@@ -106,6 +106,9 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     onActiveCategoryChange?.(categoryId);
   }, [onCategoryChange, onActiveCategoryChange]);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const filterRowRef = useRef<HTMLDivElement>(null);
 
@@ -127,6 +130,27 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
 
   const activeFilter = filters.find((filter) => filter.id === activeCategory) || filters[0];
   const trimmedQuery = query.trim();
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (!searchOpen || typeof document === 'undefined') return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const container = searchContainerRef.current;
+      if (!container || (event.target && container.contains(event.target as Node))) return;
+      if (!query.trim()) {
+        setQuery('');
+        setSearchOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [searchOpen, query]);
+
   const selectCategory = (id: string) => {
     setActiveCategory(id);
     listRef.current?.scrollIntoView?.({ block: 'nearest' });
@@ -159,23 +183,75 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
             before you open it. Previews are free and need no account.
           </p>
         </div>
-        <div className="flex w-full flex-col gap-1.5 lg:w-72">
-          <label htmlFor="nexora-template-search" className="nx-t-small font-semibold nx-ink">Search templates</label>
-          <div className="relative w-full">
-            <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 nx-muted" />
+        <div className="flex w-full items-center justify-end lg:w-72">
+          <div
+            ref={searchContainerRef}
+            data-nexora-template-search
+            className={`relative ml-auto h-11 min-w-0 overflow-hidden rounded-xl border transition-[width,background-color,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none focus-within:border-[var(--nx-accent)] focus-within:ring-4 focus-within:ring-[rgba(122,78,143,0.12)] ${
+              searchOpen
+                ? 'w-full nx-border nx-surface shadow-sm md:w-80 lg:w-72'
+                : 'w-11 border-transparent bg-transparent'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Open template search"
+              aria-controls="nexora-template-search"
+              aria-expanded={searchOpen}
+              aria-hidden={searchOpen}
+              tabIndex={searchOpen ? -1 : 0}
+              className={`nx-home-icon-btn absolute inset-y-0 left-0 z-10 transition-opacity duration-200 motion-reduce:transition-none ${
+                searchOpen ? 'pointer-events-none opacity-0' : 'opacity-100'
+              }`}
+            >
+              <Search size={18} aria-hidden="true" />
+            </button>
+            <Search
+              size={16}
+              aria-hidden="true"
+              className={`pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 nx-muted transition-opacity duration-200 motion-reduce:transition-none ${
+                searchOpen ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+            <label htmlFor="nexora-template-search" className="sr-only">Search templates</label>
             <input
+              ref={searchInputRef}
               id="nexora-template-search"
               type="search"
+              role="searchbox"
               value={query}
+              disabled={!searchOpen}
+              tabIndex={searchOpen ? 0 : -1}
+              aria-hidden={!searchOpen}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Name, category or keyword"
-              aria-label="Search templates by name, category, salon type, service or keyword"
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                event.preventDefault();
+                if (query.trim()) {
+                  setQuery('');
+                  return;
+                }
+                setSearchOpen(false);
+              }}
+              placeholder="Search templates, categories or styles..."
+              aria-label="Search templates, categories or styles"
               enterKeyHint="search"
               autoComplete="off"
-              className="h-11 w-full rounded-xl border nx-border nx-surface pl-9 pr-12 nx-t-body nx-ink outline-none focus:border-[var(--nx-accent)] focus:ring-4 focus:ring-[rgba(122,78,143,0.12)]"
+              className={`h-11 w-full rounded-xl bg-transparent py-2 pl-10 pr-11 nx-t-body nx-ink outline-none transition-opacity duration-200 motion-reduce:transition-none ${
+                searchOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
+              }`}
             />
-            {query && (
-              <button type="button" onClick={() => setQuery('')} aria-label="Clear template search" className="nx-home-icon-btn absolute right-0 top-1/2 -translate-y-1/2">
+            {searchOpen && query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                aria-label="Clear template search"
+                className="nx-home-icon-btn absolute right-0 top-1/2 -translate-y-1/2"
+              >
                 <X size={16} aria-hidden="true" />
               </button>
             )}
