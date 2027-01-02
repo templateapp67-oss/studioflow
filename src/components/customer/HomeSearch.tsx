@@ -1,13 +1,23 @@
+import { matchSearch } from '../../lib/search';
 import React,{useState,useRef,useEffect} from 'react';
 import {Search,SlidersHorizontal,CalendarDays,Clock,Tag,Play} from 'lucide-react';
 import {menu,rupees,type Salon} from './model';
 export type HomeSearchAction={query:string;today?:boolean;evening?:boolean;offers?:boolean;advanced?:boolean;group?:string};
 export function CustomerHomeSearch({salons,loading,error,query,setQuery,search,reels,open,book}:{salons:Salon[];loading:boolean;error:string;query:string;setQuery:(value:string)=>void;search:(action:HomeSearchAction)=>void;reels:()=>void;open?:(salon:Salon)=>void;book?:(salon:Salon,ids?:string[])=>void}){
+ useEffect(()=>{
+  const focusSearch=(event:KeyboardEvent)=>{
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&!event.defaultPrevented&&!document.querySelector('dialog[open],[aria-modal="true"]:not([hidden])')){
+      event.preventDefault();container.current?.querySelector('input')?.focus();
+    }
+  };
+  window.addEventListener('keydown',focusSearch);
+  return ()=>window.removeEventListener('keydown',focusSearch);
+ },[]);
  const [today,setToday]=useState(false),[evening,setEvening]=useState(false),[offers,setOffers]=useState(false);
  const [suggestions,setSuggestions]=useState(false);const container=useRef<HTMLDivElement>(null);
  useEffect(()=>{const close=(event:MouseEvent)=>{if(!container.current?.contains(event.target as Node))setSuggestions(false)};document.addEventListener('mousedown',close);return()=>document.removeEventListener('mousedown',close)},[]);
- const text=query.trim().toLowerCase();const matchingSalons=text?salons.filter(s=>[s.content.profile.businessName,s.content.profile.city,s.content.profile.address].join(' ').toLowerCase().includes(text)).slice(0,3):[];
- const matchingServices=text?salons.flatMap(s=>menu(s).filter(service=>[service.name,service.description,service.category].join(' ').toLowerCase().includes(text)).map(service=>({salon:s,service}))).slice(0,4):[];
+ const text=query.trim().toLowerCase();const matchingSalons=text?salons.filter(s=>matchSearch(text,s.content.profile.businessName,s.content.profile.city,s.content.profile.address)).slice(0,3):[];
+ const matchingServices=text?salons.flatMap(s=>menu(s).filter(service=>matchSearch(text,service.name,service.description,service.category)).map(service=>({salon:s,service}))).slice(0,4):[];
  const popular=[...new Set(salons.flatMap(s=>menu(s).map(service=>service.name).filter(Boolean)))].slice(0,8);
  const run=(override:Partial<HomeSearchAction>={})=>search({query:query.trim(),today,evening,offers,...override});
  return <section className="cr-home-directory" aria-label="Find your salon">{(loading||error)&&<p className="cr-directory-status" role="status"><i className="pending"/>{loading?'Loading salons…':'Live listings temporarily unavailable'}</p>}<h1>Book your next salon visit</h1><p className="cr-directory-intro">Find a service, pick a time and review your booking.</p>

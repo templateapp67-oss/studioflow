@@ -1,3 +1,4 @@
+import { matchSearch } from '../../lib/search';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, ArrowRight, LayoutGrid } from 'lucide-react';
 import type { BusinessTypeId, CategoryTemplateConfig } from '../../types';
@@ -5,7 +6,6 @@ import type { NexoraTemplateCardData } from '../../lib/nexoraPublicTemplates';
 import {
   nexoraCategoryFilters,
   nexoraSearchIndex,
-  nexoraMatchesSearch,
   nexoraTemplateMeta,
   nexoraTemplatePagePath,
   sortTemplatesByPriority,
@@ -120,7 +120,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     () => ordered.filter((template) => {
       const meta = nexoraTemplateMeta(template.id);
       if (activeCategory !== 'all' && meta?.categoryId !== activeCategory) return false;
-      return nexoraMatchesSearch(searchIndex.get(template.id) || '', query);
+      return matchSearch(query,searchIndex.get(template.id),template.title);
     }),
     [ordered, activeCategory, query, searchIndex],
   );

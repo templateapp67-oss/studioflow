@@ -1,3 +1,4 @@
+import { matchSearch } from '../lib/search';
 import {CustomerRewardClaims} from './CustomerRewardClaims';
 import { websiteLink } from '../lib/supabase';
 import { downloadClientsCsv } from '../lib/clientExports';
@@ -88,9 +89,7 @@ export const LoyaltyManagement: React.FC<LoyaltyManagementProps> = ({
   // Filtered Clients
   const filteredClients = clients.filter((c) => {
     const matchesQuery = 
-      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.phone.includes(searchQuery) ||
-      c.email.toLowerCase().includes(searchQuery.toLowerCase());
+      matchSearch(searchQuery,c.name,c.phone,c.email);
     
     const clientTier = c.loyaltyTier || calculateLoyaltyTier(c.lifetimePoints || 0, loyaltyConfig.tierThresholds);
     const matchesTier = selectedTierFilter === 'all' || clientTier === selectedTierFilter;

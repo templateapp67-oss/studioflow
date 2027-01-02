@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "./components/search/search.css";
 
 /* Only the public entry and its initially visible/shared UI are scanned here.
    The full application utility set is emitted in the lazy-loaded app.css. */

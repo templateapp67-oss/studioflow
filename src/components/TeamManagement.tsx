@@ -1,3 +1,4 @@
+import { matchSearch } from '../lib/search';
 import {MENS_STAFF} from '../lib/keshkraft';
 import {STAFF_SKILLS,categorySkills} from '../lib/staffSkills';
 import {STAFF_TITLES} from '../lib/staffProfile';
@@ -308,9 +309,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
   // Filter stylists
   const filteredStylists = (stylists || []).filter(st=>businessType!=='mens_hair_studio'||st.businessType==='mens_hair_studio').filter((st) => {
     const matchesQuery = 
-      (st.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (st.role || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (st.specialties || []).some((sp) => sp.toLowerCase().includes(searchQuery.toLowerCase()));
+      matchSearch(searchQuery,st.name,st.role,...(st.specialties||[]));
     
     const matchesSpecialty = 
       selectedSpecialtyFilter === 'all' || 

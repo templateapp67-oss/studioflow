@@ -1,3 +1,4 @@
+import { matchSearch } from '../../lib/search';
 import {TemplateBookingPreview} from '../../lib/templateBookingPreview';
 import {
   MensLiveChat,
@@ -210,7 +211,7 @@ export function KeshKraftWebsite(props: SalonWebsitePreviewProps) {
   const shown = services.filter(
     (s) =>
       s.category === category &&
-      `${s.name} ${s.description}`.toLowerCase().includes(search.toLowerCase()),
+      matchSearch(search,s.name,s.description),
   );
   const show = (id: string) => !c.hiddenSections.includes(id),
     gallery = c.gallery.filter(mensMediaVisible),

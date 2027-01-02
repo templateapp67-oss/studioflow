@@ -1,3 +1,4 @@
+import { matchSearch } from '../../lib/search';
 import {CustomerReelCard} from './CustomerReelCard';
 import {barberServiceImage,BARBER_REFERENCE_IMAGES} from '../../lib/barberReference';
 import {roopMahalServiceImage} from '../../lib/roopMahalReference';
@@ -24,7 +25,7 @@ export function CustomerHome({templates=[],salons,favorites,bookings=[],savedOnl
  const salonRow=useRef<HTMLDivElement>(null);
  const scrollSalons=(direction:number)=>{const row=salonRow.current;if(row)row.scrollBy({left:direction*Math.max(200,row.clientWidth*.8),behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
  const [templateFilter,setTemplateFilter]=useState('all'),[category,setCategory]=useState('All Picks'),[group,setGroup]=useState('all'),[video,setVideo]=useState<{url:string;salon:Salon;title:string}|null>(null);
- const filtered=salons.filter(s=>(!savedOnly||favorites.includes(s.slug))&&matchesCustomerCategory(s,group)&&(templateFilter==='all'||s.content.profile.businessType===templateFilter)&&[s.content.profile.businessName,s.content.profile.city,s.content.profile.address,s.content.profile.businessType?.replaceAll('_',' '),...CUSTOMER_CATEGORY_GROUPS.filter(g=>matchesCustomerCategory(s,g.id)).map(g=>g.label),...menu(s).map(x=>x.name)].join(' ').toLowerCase().includes(query.toLowerCase()));
+ const filtered=salons.filter(s=>(!savedOnly||favorites.includes(s.slug))&&matchesCustomerCategory(s,group)&&(templateFilter==='all'||s.content.profile.businessType===templateFilter)&&matchSearch(query,s.content.profile.businessName,s.content.profile.city,s.content.profile.address,s.content.profile.businessType?.replaceAll('_',' '),...CUSTOMER_CATEGORY_GROUPS.filter(g=>matchesCustomerCategory(s,g.id)).map(g=>g.label),...menu(s).flatMap(x=>[x.name,x.category,x.description])));
  const categories=['All Picks',...new Set(filtered.flatMap(s=>menu(s).map(x=>x.category).filter(Boolean)))];
  const picks=filtered.flatMap(s=>menu(s).map(service=>({salon:s,service}))).filter(x=>category==='All Picks'||x.service.category===category).sort((a,b)=>Number(favorites.includes(b.salon.slug))-Number(favorites.includes(a.salon.slug))).slice(0,12);
  const pickKeys=picks.map(({salon,service})=>salon.slug+':'+service.id).join('|');

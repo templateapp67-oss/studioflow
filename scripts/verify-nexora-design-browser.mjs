@@ -307,6 +307,41 @@ try {
     assert.ok(await page.locator('#' + id + ' .nwf-question__answer').isVisible());
   }
   console.log('PASS: FAQ reset, spacing, keyboard and five contextual links open the right answers.');
+  // The expandable search must work from actual prerendered routes, including
+  // the FAQ-specific header. Use the existing offline document guard.
+  for (const width of [320, 375, 768, 1440]) {
+    await page.setViewportSize({width,height:900});
+    for (const path of ['/', '/pricing', '/faq', '/salon-onboarding']) {
+      await go(path);
+      const trigger = page.getByRole('button', {name:'Search NEXORA',exact:true});
+      if (await trigger.isVisible()) await trigger.click();
+      else await page.keyboard.press('Control+k');
+      const dialog=page.getByRole('dialog',{name:'Search NEXORA'});
+      await dialog.waitFor();
+      const input=dialog.getByRole('searchbox');
+      await dialog.locator('.nx-find-list a').first().waitFor();
+      assert.equal(await input.evaluate(el=>el===document.activeElement),true);
+      await input.fill('pricng');
+      assert.equal(await dialog.locator('.nx-find-list a').first().getAttribute('href'),'/pricing#pricing');
+      await input.fill('ओटीपी');
+      await dialog.locator('.nx-find-list a[href^="/faq#"]').first().waitFor();
+      await input.fill('zzqnonexistent');
+      assert.match(await dialog.getByRole('status').innerText(),/No matches/i);
+      await dialog.getByRole('button',{name:'Clear search'}).click();
+      assert.equal(await input.inputValue(),'');
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
+    }
+  }
+  await go('/pricing');
+  await page.keyboard.press('Control+k');
+  const palette=page.getByRole('dialog',{name:'Search NEXORA'});
+  await palette.getByRole('searchbox').fill('About NEXORA');
+  await palette.locator('.nx-find-list a[href="/about"]').waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(origin+'/about');
+  await page.getByRole('heading',{level:1}).waitFor();
+  console.log('PASS: shared search panel on 16 route/viewport combinations, Hindi queries, typo suggestions, clear and close, and keyboard navigation.');
   assert.deepEqual(errors, [], 'no console errors or uncaught exceptions');
   assert.deepEqual([...missingFiles], [], 'no missing local asset requests');
   console.log('PASS: ' + count + ' page/viewport combinations, targeted interactions and zero unexpected console errors, uncaught exceptions or missing local requests.');

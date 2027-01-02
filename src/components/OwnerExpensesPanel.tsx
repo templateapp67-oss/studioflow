@@ -1,3 +1,5 @@
+import { SearchField } from './search/Search';
+import { matchSearch } from '../lib/search';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { isMissingRelation, isMissingRpc } from '../lib/missingRpc';
@@ -106,6 +108,8 @@ export function OwnerExpensesPanel() {
   useEffect(() => { void load(); }, [load]);
 
   const monthRows = useMemo(() => rows.filter((row) => row.expense_date.startsWith(`${month}-`)), [rows, month]);
+  const [expenseQuery,setExpenseQuery]=useState('');
+  const shownExpenses=monthRows.filter(row=>matchSearch(expenseQuery,row.category,row.merchant,row.description,row.expense_date));
   const monthTotal = monthRows.reduce((total, row) => total + row.amount_paise, 0);
 
   function resetForm() {
@@ -218,7 +222,8 @@ export function OwnerExpensesPanel() {
     {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
     {loading ? <p role="status" className="muted">Loading expense records…</p> : !dataReady ? <section className="workspace-card" role="status"><h3 className="font-bold">Expense records unavailable</h3><p className="muted text-sm">{dependencyUnavailable ? 'The expense table or access contract is not installed on this database. No records are being treated as an empty inbox.' : error || 'Refresh to retry the expense query.'}</p></section> : <section className="workspace-card space-y-3">
       <h3 className="font-bold">Expense records</h3>
-      {!monthRows.length ? <p className="muted text-sm">No expense records for this month.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Date</th><th className="text-left p-2">Category</th><th className="text-left p-2">Merchant / notes</th><th className="text-right p-2">Amount</th>{hasAccess && <th className="text-right p-2">Actions</th>}</tr></thead><tbody>{monthRows.map((row) => <tr key={row.id} className="border-t border-slate-100"><td className="p-2 whitespace-nowrap">{new Date(`${row.expense_date}T00:00:00`).toLocaleDateString('en-IN')}</td><td className="p-2">{row.category}</td><td className="p-2"><strong>{row.merchant || '—'}</strong>{row.description && <span className="block text-xs text-slate-500">{row.description}</span>}</td><td className="p-2 text-right whitespace-nowrap">{formatExpenseAmount(row.amount_paise)}</td>{hasAccess && <td className="p-2 text-right whitespace-nowrap"><button type="button" className="secondary-action mr-2" disabled={busy} onClick={() => beginEdit(row)}>Edit</button><button type="button" className="text-sm text-red-700 underline" disabled={busy} onClick={() => void remove(row)}>Delete</button></td>}</tr>)}</tbody></table></div>}
+      <SearchField label="Search monthly expenses" value={expenseQuery} onChange={setExpenseQuery} count={shownExpenses.length}/>
+      {!monthRows.length ? <p className="muted text-sm">No expense records for this month.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Date</th><th className="text-left p-2">Category</th><th className="text-left p-2">Merchant / notes</th><th className="text-right p-2">Amount</th>{hasAccess && <th className="text-right p-2">Actions</th>}</tr></thead><tbody>{shownExpenses.map((row) => <tr key={row.id} className="border-t border-slate-100"><td className="p-2 whitespace-nowrap">{new Date(`${row.expense_date}T00:00:00`).toLocaleDateString('en-IN')}</td><td className="p-2">{row.category}</td><td className="p-2"><strong>{row.merchant || '—'}</strong>{row.description && <span className="block text-xs text-slate-500">{row.description}</span>}</td><td className="p-2 text-right whitespace-nowrap">{formatExpenseAmount(row.amount_paise)}</td>{hasAccess && <td className="p-2 text-right whitespace-nowrap"><button type="button" className="secondary-action mr-2" disabled={busy} onClick={() => beginEdit(row)}>Edit</button><button type="button" className="text-sm text-red-700 underline" disabled={busy} onClick={() => void remove(row)}>Delete</button></td>}</tr>)}</tbody></table></div>}
     </section>}
   </div>;
 }

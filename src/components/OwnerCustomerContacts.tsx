@@ -1,3 +1,4 @@
+import { matchSearch } from '../lib/search';
 import {ContactTagNotesFields} from './ContactTagNotesFields';
 import {uploadSalonImage} from '../lib/supabase';
 import { CustomerRetentionSettings } from './CustomerRetentionSettings';
@@ -20,7 +21,7 @@ export function OwnerCustomerContacts({profile,ad}:{profile:SalonProfile;ad?:Cam
  const[contacts,setContacts]=useState<SalonContact[]>([]),[campaigns,setCampaigns]=useState<Campaign[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0),[query,setQuery]=useState(''),[page,setPage]=useState(0),[segment,setSegment]=useState('all'),[selected,setSelected]=useState<string[]>([]),[editing,setEditing]=useState<SalonContact|null>(null),[busy,setBusy]=useState(false),[template,setTemplate]=useState<keyof typeof templates>('offer'),[title,setTitle]=useState('Salon offer'),[body,setBody]=useState(templates.offer);
  useEffect(()=>{let active=true;setLoading(true);setError('');void Promise.all([supabase.rpc('studioflow_owner_contacts'),supabase.rpc('studioflow_owner_campaigns')]).then(([c,m])=>{if(!active)return;setLoading(false);if(c.error||m.error){setError(c.error?.message||m.error?.message||'Could not load customer data');setContacts([]);setCampaigns([]);setSelected([]);return}setContacts(c.data||[]);setCampaigns(m.data||[])});return()=>{active=false}},[revision]);
  const month=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',month:'2-digit'}).format(new Date());
- const matches=(c:SalonContact)=>(c.name+' '+c.whatsapp+' '+c.tags).toLowerCase().includes(query.toLowerCase())&&(segment==='all'||segment==='eligible'&&eligibleContact(c)||segment==='birthday'&&eligibleContact(c)&&c.dateOfBirth?.slice(5,7)===month||segment==='blocked'&&c.blocked||segment==='no_consent'&&!c.optIn);
+ const matches=(c:SalonContact)=>matchSearch(query,c.name,c.whatsapp,c.tags)&&(segment==='all'||segment==='eligible'&&eligibleContact(c)||segment==='birthday'&&eligibleContact(c)&&c.dateOfBirth?.slice(5,7)===month||segment==='blocked'&&c.blocked||segment==='no_consent'&&!c.optIn);
  const filtered=contacts.filter(matches);
  const currentPage=Math.min(page,Math.max(0,Math.ceil(filtered.length/25)-1));
  const exportRows=selected.length?contacts.filter(c=>selected.includes(c.id)):filtered;

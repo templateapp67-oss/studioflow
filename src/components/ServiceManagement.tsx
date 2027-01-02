@@ -1,3 +1,4 @@
+import { matchSearch } from '../lib/search';
 import {mensServices, MENS_CATEGORIES} from '../lib/keshkraft';
 import {supabase} from '../lib/supabase';
 import {getContrastTextColor} from '../themeAccents';
@@ -205,7 +206,7 @@ export function ServiceManagement({services,setServices,primaryAccentColor,profi
   setServices(result.services);
   setNotice(result.updated?`${templateDisplayName(activeTemplateId)} setup prepared for ${result.updated} service(s). Names, categories, prices, durations and staff were not changed — open a service to review and save.`:`Every service already has ${templateDisplayName(activeTemplateId)} copy. Open a service to regenerate its suggestions.`);
  };
- const filtered=(isMens?mensServices(services):services).filter(service=>(offering==='all'||(offering==='packages'?isPackage(service):!isPackage(service)))&&(category==='All'||service.category===category)&&`${service.name} ${service.description} ${service.category}`.toLowerCase().includes(search.toLowerCase()));
+ const filtered=(isMens?mensServices(services):services).filter(service=>(offering==='all'||(offering==='packages'?isPackage(service):!isPackage(service)))&&(category==='All'||service.category===category)&&matchSearch(search,service.name,service.description,service.category));
  return <section id="services-management-section" className="service-editor" style={{'--service-accent':primaryAccentColor,'--service-accent-text':getContrastTextColor(primaryAccentColor)} as React.CSSProperties}>
   <header className="service-editor-header"><div><p className="eyebrow">Your business catalogue</p><h2>Business Services & Custom Service Offerings</h2><p>{isMens?'Men-only studio: add and edit haircut or hair colour services, INR prices, durations and descriptions. New photos stay behind the male-only review gate in Customize.':<>Edit every treatment name, description, category, INR demo price, duration, image and clinic publication setting. Template 07 includes editable sample services and fees so the website is complete before clinic-specific details are confirmed. Sample data is not bookable or represented as verified; replace and review it before publishing.</>}</p></div><div className="service-editor-actions">{onNavigateToPreview&&<button type="button" className="secondary-action" onClick={onNavigateToPreview}><Eye size={16}/>Preview menu</button>}<button type="button" data-testid="services-add-btn" className="primary-action" onClick={()=>open()} disabled={services.length>=MAX_SERVICES}><Plus size={16}/>Add service</button></div></header>
   {notice&&<p className="service-editor-notice" role="status">{notice}</p>}

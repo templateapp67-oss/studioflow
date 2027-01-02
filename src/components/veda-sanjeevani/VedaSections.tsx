@@ -1,3 +1,4 @@
+import { matchSearch } from '../../lib/search';
 import React, { useMemo, useState } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import {
@@ -361,7 +362,7 @@ export function VedaTherapyCatalogue({ config, services, onBook, navigate }: Ved
       .map((group) => ({
         ...group,
         services: group.services.filter(
-          (service) => !needle || `${service.name} ${service.description} ${service.category}`.toLowerCase().includes(needle),
+          (service) => !needle || matchSearch(needle,service.name,service.description,service.category),
         ),
       }))
       .filter((group) => group.services.length);

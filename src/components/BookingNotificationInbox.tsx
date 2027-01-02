@@ -1,3 +1,5 @@
+import { SearchField } from './search/Search';
+import { matchSearch } from '../lib/search';
 import { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -28,6 +30,8 @@ export function BookingNotificationInbox({
   iconOnly?: boolean;
 }) {
   const [rows, setRows] = useState<Notification[]>([]);
+  const [search,setSearch]=useState('');
+  const shown=rows.filter(row=>matchSearch(search,row.title,row.message));
   const [unread, setUnread] = useState(0);
   const [limit, setLimit] = useState(pageSize);
   const [ready, setReady] = useState(false);
@@ -109,8 +113,9 @@ export function BookingNotificationInbox({
         {error && <p role="status">Could not load notifications. <button type="button" className="underline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>}
         {readError && <p role="status">Could not mark as read. Try again.</p>}
         {ready && !error && rows.length === 0 && <p>No notifications yet.</p>}
+        {rows.length>0 && <SearchField label="Search notifications" value={search} onChange={setSearch} count={shown.length}/>}
         <ul className="divide-y divide-slate-200">
-          {rows.slice(0, limit).map(row => {
+          {shown.slice(0, limit).map(row => {
             const link = internalLink(row.link);
             return <li key={row.id} className="py-2">
               {link ? <a className="block min-h-11" href={link} onClick={async event => {
@@ -130,7 +135,7 @@ export function BookingNotificationInbox({
             </li>;
           })}
         </ul>
-        {rows.length > limit && <button type="button" className="min-h-11 underline" onClick={() => setLimit(value => value + pageSize)}>Load more</button>}
+        {shown.length > limit && <button type="button" className="min-h-11 underline" onClick={() => setLimit(value => value + pageSize)}>Load more</button>}
       </section>
     </details>
   );

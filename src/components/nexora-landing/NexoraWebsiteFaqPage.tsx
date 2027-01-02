@@ -1,3 +1,5 @@
+import {PublicSearch} from '../search/PublicSearch';
+import { matchSearch } from '../../lib/search';
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowRight, Search, MessageCircle, ExternalLink } from "lucide-react";
 import {
@@ -96,8 +98,7 @@ export function NexoraWebsiteFaqPage() {
         ...category,
         questions: category.questions.filter((item) =>
           !normalised ||
-          normaliseSearch(item.question).includes(normalised) ||
-          normaliseSearch(item.answer).includes(normalised),
+          matchSearch(normalised,item.question,item.answer),
         ),
       }))
       .filter((category) => category.questions.length > 0);
@@ -122,6 +123,7 @@ export function NexoraWebsiteFaqPage() {
           <span className="nwf-brand__mark" aria-hidden="true">N</span>
           <span><strong>NEXORA</strong><small>SALONOS</small></span>
         </a>
+        <PublicSearch/>
         <nav className="nwf-nav" aria-label="Primary navigation">
           <a href="/salon-os">SalonOS</a>
           <a href="/pricing">Pricing</a>
@@ -149,7 +151,7 @@ export function NexoraWebsiteFaqPage() {
                 value={searchInput}
                 onChange={(event) => {
                   setSearchInput(event.target.value);
-                  if (!event.target.value.trim()) setQuery("");
+                  setQuery(event.target.value);
                 }}
                 placeholder="Search plans, OTP, AI Voice Booking, websites..."
               />
@@ -194,11 +196,12 @@ export function NexoraWebsiteFaqPage() {
               <div className="nwf-questions">
                 {category.questions.map((item) => (
                   <details
+                    open={query.trim() && visibleCategories.length===1 && category.questions.length===1 ? true : undefined}
                     id={item.id}
                     className="nwf-question"
                     key={item.id}
                     onToggle={(event) => {
-                      if (event.currentTarget.open) {
+                      if (event.currentTarget.open && !(query.trim() && visibleCategories.length===1 && category.questions.length===1)) {
                         trackNexoraMarketingEvent("faq_question_expand", {
                           faq_id: item.id,
                           category: category.id,

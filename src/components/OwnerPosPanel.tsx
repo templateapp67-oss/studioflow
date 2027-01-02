@@ -1,3 +1,5 @@
+import { SearchField } from './search/Search';
+import { matchSearch } from '../lib/search';
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase} from '../lib/supabase';
 import {isMissingRpc} from '../lib/missingRpc';
@@ -21,6 +23,10 @@ type Props={
 };
 
 export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],onChanged}:Props){
+  const [serviceQuery,setServiceQuery]=useState('');
+  const matchingServices=services.filter(s=>matchSearch(serviceQuery,s.name,s.category));
+  const [bookingQuery,setBookingQuery]=useState('');
+  const shownBookings=appointments.filter(a=>matchSearch(bookingQuery,a.clientName,a.clientPhone,a.bookingReference,a.id,a.serviceName,a.stylistName));
   const published=stylists.filter(s=>s.status!=='Inactive');
   const [serviceId,setServiceId]=useState(services[0]?.id||'');
   const [stylistId,setStylistId]=useState('any');
@@ -136,6 +142,8 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
       <h2>Walk-in booking</h2>
       <p className="muted text-sm">Book a guest who is at the salon, assign a specialist, and record cash / UPI / card now. Online 25% checkout stays for app and website reservations.</p>
       {!slug&&<p role="alert" className="text-sm text-amber-800">Publish the website before walk-in bookings can reserve a live slot.</p>}
+      <SearchField label="Find a service for this visit" value={serviceQuery} onChange={setServiceQuery} count={matchingServices.length}/>
+      {serviceQuery.trim() && <div className="flex flex-wrap gap-2">{matchingServices.map(s=><button key={s.id} type="button" className="secondary-action" onClick={()=>{setServiceId(s.id);setServiceQuery('')}}>{s.name}</button>)}</div>}
       <form onSubmit={bookWalkIn} className="form-grid space-y-3">
         {activeBranches.length>0&&<label>Location<select className="workspace-input" required value={branchId} onChange={e=>{setBranchId(e.target.value);setTime('');}}>{activeBranches.length>1&&<option value="">Choose a location</option>}{activeBranches.map(branch=><option key={branch.id} value={branch.id}>{branch.name}{branch.city?` · ${branch.city}`:''}</option>)}</select></label>}
         <label>Service<select className="workspace-input" value={serviceId} onChange={e=>setServiceId(e.target.value)} required>{services.map(s=><option key={s.id} value={s.id}>{s.name} · {s.price === null ? 'Price on request' : `₹${s.price.toLocaleString('en-IN')}`}</option>)}</select></label>
@@ -158,8 +166,9 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
     {notice&&<p role="status" className="text-sm text-emerald-700">{notice}</p>}
     <section className="workspace-card rounded-2xl border border-gray-200 bg-white p-5">
       <h3 className="font-bold mb-3">Collect balance & complete visit</h3>
+      <SearchField label="Search bookings by name, phone or service" value={bookingQuery} onChange={setBookingQuery} count={shownBookings.length}/>
       {!appointments.length&&<p className="muted text-sm">No appointments yet. Walk-in bookings appear here immediately.</p>}
-      <div className="space-y-3">{appointments.map(apt=>{
+      <div className="space-y-3">{shownBookings.map(apt=>{
         const due=remainingDue(apt);
         const partialPaid=isPartialAdvancePaid(apt);
         return <article key={apt.id} className="rounded-xl border border-gray-200 p-3 flex flex-col gap-2 text-sm">

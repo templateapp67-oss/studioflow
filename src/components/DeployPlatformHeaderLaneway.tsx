@@ -1,4 +1,7 @@
 'use client'
+import {createPortal} from 'react-dom'
+import {useState} from 'react'
+import {PublicSearch} from './search/PublicSearch'
 import { useLayoutEffect, useRef } from 'react'
 import { trackNexoraMarketingEvent } from '../lib/nexoraFunnelTracking'
 
@@ -467,7 +470,7 @@ const markup = (authenticated: boolean) => String.raw`
         <a href="/customer-app">Customer App</a>
         <a href="/growth-partner-rewards">Partner Rewards</a>
       </nav>
-      <div class="actions">
+      <div class="actions"><span data-site-search style="display:flex"></span>
         <a class="header-whatsapp" href="https://wa.me/917852877721?text=Hi%2C%20I%20found%20your%20website%20and%20I%27d%20like%20more%20information%20about%20NEXORA%20Salon%20OS." target="_blank" rel="noopener noreferrer" data-nexora-whatsapp-cta="desktop-header" aria-label="Chat with NEXORA on WhatsApp" title="WhatsApp Support">WhatsApp</a>
         ${authenticated ? '' : '<a class="signin" href="/login">Login</a>'}
         <a class="sbtn sbtn-amber cta" href="/login${authenticated ? '' : '?auth=signup'}"><span>${authenticated ? 'Open Workspace' : 'Join Nexora'}</span><i class="chev" aria-hidden="true"></i></a>
@@ -634,6 +637,7 @@ const markup = (authenticated: boolean) => String.raw`
 `
 
 export default function DeployPlatformHeaderLaneway({ authenticated = false }: { authenticated?: boolean }) {
+  const [host,setHost]=useState<HTMLElement|null>(null)
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     FONTS.forEach((href) => {
@@ -643,11 +647,13 @@ export default function DeployPlatformHeaderLaneway({ authenticated = false }: {
       document.head.appendChild(l)
     })
     if (!ref.current) return
+    setHost(ref.current.querySelector<HTMLElement>("[data-site-search]"))
     return runHero(ref.current)
   }, [authenticated])
   return (
     <>
       <style>{CSS}</style>
+      {host && createPortal(<PublicSearch/>,host)}
       <div ref={ref} className="hd-laneway" dangerouslySetInnerHTML={{ __html: markup(authenticated) }} />
     </>
   )

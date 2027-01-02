@@ -1,3 +1,5 @@
+import { SearchField } from './search/Search';
+import { matchSearch } from '../lib/search';
 import React, { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { SalonProfile } from '../types';
@@ -15,6 +17,8 @@ export const BranchManagementPanel: React.FC<Props> = ({ profile, setProfile }) 
   const [branchId, setBranchId] = useState('');
   const [ownerId, setOwnerId] = useState('');
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [stockQuery,setStockQuery]=useState('');
+  const shownItems=items.filter(item=>matchSearch(stockQuery,item.name,item.sku,item.unit));
   const [members, setMembers] = useState<BranchMember[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -129,7 +133,8 @@ export const BranchManagementPanel: React.FC<Props> = ({ profile, setProfile }) 
           <button className="self-end rounded-lg bg-[#b0004a] px-4 py-2 font-bold text-white">Add stock</button>
         </form>
         {loading && <p className="mt-3 text-sm text-gray-500">Loading branch data…</p>}
-        {items.length > 0 && <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-xs uppercase text-gray-500"><th className="p-2">Product</th><th className="p-2">SKU</th><th className="p-2">Quantity</th><th className="p-2">Reorder level</th><th className="p-2">Action</th></tr></thead><tbody>{items.map(item => <tr key={item.id} className="border-b"><td className="p-2 font-medium">{item.name}<span className="ml-1 text-gray-500">({item.unit})</span></td><td className="p-2">{item.sku || '—'}</td><td className="p-2"><input key={`${item.id}-${item.quantity}`} aria-label={`${item.name} quantity`} type="number" min="0" step="0.01" defaultValue={item.quantity} onBlur={event => updateQuantity(item,event.target.value)} className="w-24 rounded border p-1" />{item.quantity <= item.reorder_level && <span className="ml-2 text-xs font-bold text-amber-700">Low stock</span>}</td><td className="p-2">{item.reorder_level}</td><td className="p-2"><button type="button" onClick={() => void deactivateItem(item)} className="font-semibold text-red-700">Archive</button></td></tr>)}</tbody></table></div>}
+        {items.length>0 && <SearchField label="Search products or SKU" value={stockQuery} onChange={setStockQuery} count={shownItems.length}/>}
+        {items.length > 0 && <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b text-xs uppercase text-gray-500"><th className="p-2">Product</th><th className="p-2">SKU</th><th className="p-2">Quantity</th><th className="p-2">Reorder level</th><th className="p-2">Action</th></tr></thead><tbody>{shownItems.map(item => <tr key={item.id} className="border-b"><td className="p-2 font-medium">{item.name}<span className="ml-1 text-gray-500">({item.unit})</span></td><td className="p-2">{item.sku || '—'}</td><td className="p-2"><input key={`${item.id}-${item.quantity}`} aria-label={`${item.name} quantity`} type="number" min="0" step="0.01" defaultValue={item.quantity} onBlur={event => updateQuantity(item,event.target.value)} className="w-24 rounded border p-1" />{item.quantity <= item.reorder_level && <span className="ml-2 text-xs font-bold text-amber-700">Low stock</span>}</td><td className="p-2">{item.reorder_level}</td><td className="p-2"><button type="button" onClick={() => void deactivateItem(item)} className="font-semibold text-red-700">Archive</button></td></tr>)}</tbody></table></div>}
         <form onSubmit={addMember} className="mt-6 rounded-xl border border-dashed border-gray-300 p-4">
           <h4 className="font-bold">Assign staff to this branch</h4><p className="mb-3 text-xs text-gray-600">Use the staff member’s authenticated Supabase user ID; never use an owner/service key in the browser.</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><label className="text-xs font-bold sm:col-span-2">Staff user ID<input value={staffUserId} onChange={event => setStaffUserId(event.target.value)} placeholder="UUID" className="mt-1 w-full rounded border p-2 text-sm" /></label><label className="text-xs font-bold">App access role<select value={memberRole} onChange={event => setMemberRole(normalizeAccessRole(event.target.value))} className="mt-1 w-full rounded border p-2 text-sm">{STAFF_ACCESS_ROLES.map(accessRole => <option key={accessRole} value={accessRole}>{accessRole}</option>)}</select></label></div>
