@@ -110,6 +110,12 @@ try {
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
 
+  const dedicated = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: 'jocmdjrqdhesvbmrlnko', SUPABASE_PREVIEW_ACCESS_TOKEN: '' });
+  assert.equal(dedicated.status, 0);
+  assert.match(dedicated.output, /^enabled=true$/m, 'dedicated Preview must still execute hosted dry-run without Management API token');
+  const dedicatedMissingPassword = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: 'jocmdjrqdhesvbmrlnko', SUPABASE_PREVIEW_ACCESS_TOKEN: '', SUPABASE_PREVIEW_DB_PASSWORD: '' });
+  assert.match(dedicatedMissingPassword.output, /^enabled=false$/m);
+  assert.match(dedicatedMissingPassword.summary, /SKIPPED \(NOT PASSED\)/);
   const configured = evaluateConfiguration(ready);
   assert.equal(configured.status, 0);
   assert.match(configured.output, /^enabled=true$/m);

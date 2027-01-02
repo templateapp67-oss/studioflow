@@ -2,9 +2,9 @@ name: Supabase Preview
 
 # Required offline validation works without hosted credentials.
 # An optional hosted dry-run is additional evidence, never a substitute.
-# To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply all three
-# environment secrets (SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, and
-# SUPABASE_DB_PASSWORD) in supabase-preview for a separate non-production project.
+# To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply the environment
+# secrets SUPABASE_PROJECT_REF and SUPABASE_DB_PASSWORD in supabase-preview.
+# Other Preview projects and manual initialization also require SUPABASE_ACCESS_TOKEN.
 
 on:
   pull_request:
@@ -66,7 +66,7 @@ jobs:
               echo "Set the repository variable **SUPABASE_PREVIEW_ENABLED=true**."
               echo "Under Settings → Environments → **supabase-preview**, add these environment secrets:"
               echo "- **SUPABASE_PROJECT_REF**"
-              echo "- **SUPABASE_ACCESS_TOKEN**"
+              echo "- **SUPABASE_ACCESS_TOKEN** (other Preview projects and manual initialization)"
               echo "- **SUPABASE_DB_PASSWORD**"
               echo ""
               echo "Use a separate Preview project, never production or staging. No hosted migration"
@@ -87,11 +87,14 @@ jobs:
             offline_only "repository variable SUPABASE_PREVIEW_ENABLED is not true"
           fi
           missing=()
-          for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
+          for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_DB_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
               missing+=("$name")
             fi
           done
+          if [[ "${SUPABASE_PREVIEW_PROJECT_REF:-}" != 'jocmdjrqdhesvbmrlnko' && -z "${SUPABASE_PREVIEW_ACCESS_TOKEN:-}" ]]; then
+            missing+=(SUPABASE_PREVIEW_ACCESS_TOKEN)
+          fi
           if (( ${#missing[@]} > 0 )); then
             offline_only "missing ${missing[*]}"
           fi
