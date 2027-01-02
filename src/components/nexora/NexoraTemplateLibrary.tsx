@@ -212,7 +212,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
               aria-label="Open template search"
               aria-expanded="false"
               onClick={() => setSearchExpanded(true)}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border nx-border nx-surface nx-ink transition-colors hover:nx-surface-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)] lg:w-11"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border nx-border nx-surface nx-ink transition-colors hover:bg-[var(--nx-surface-tint)] hover:border-[var(--nx-border-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)] lg:w-11"
             >
               <Search size={17} aria-hidden="true" />
               <span className="nx-t-small font-semibold lg:sr-only">Search templates</span>
@@ -234,11 +234,21 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
                   autoComplete="off"
                   className="h-11 w-full rounded-xl border nx-border nx-surface pl-9 pr-12 nx-t-body nx-ink outline-none focus:border-[var(--nx-accent)] focus:ring-4 focus:ring-[rgba(122,78,143,0.12)]"
                 />
-                {query && (
-                  <button type="button" onClick={() => setQuery('')} aria-label="Clear template search" className="nx-home-icon-btn absolute right-0 top-1/2 -translate-y-1/2">
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (query) {
+                      setQuery('');
+                      return;
+                    }
+                    restoreSearchFocusRef.current = true;
+                    setSearchExpanded(false);
+                  }}
+                  aria-label={query ? 'Clear template search' : 'Close template search'}
+                  className="nx-home-icon-btn absolute right-0 top-1/2 -translate-y-1/2"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
               </div>
             </div>
           )}
