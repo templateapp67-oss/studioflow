@@ -119,6 +119,7 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
     try {
       await context.addInitScript(({user,issuer})=>{
         if(location.protocol!=='http:' && location.protocol!=='https:')return;
+        localStorage.setItem('nexora.analytics-consent.v1', 'rejected');
         const now=Math.floor(Date.now()/1000);
         const enc=v=>btoa(JSON.stringify(v)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
         const access_token=enc({alg:'HS256',typ:'JWT'})+'.'+enc({iss:issuer,sub:user.id,aud:'authenticated',
@@ -126,8 +127,11 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
           session_id:'00000000-0000-4000-8000-000000000405',amr:[{method:'password',timestamp:now}],app_metadata:user.app_metadata,user_metadata:user.user_metadata})+'.'+enc('fixture-signature');
         localStorage.setItem('studioflow_supabase_session',JSON.stringify({access_token,refresh_token:'fixture-refresh-token',
           token_type:'bearer',expires_in:3600,expires_at:now+3600,user}));
-        localStorage.setItem('nexora.analytics-consent.v1', 'rejected');
-        localStorage.setItem('studioflow_draft_'+user.id+'_ui',JSON.stringify({currentView:'wizard'}));
+        if(location.pathname==='/login'){
+          localStorage.removeItem('studioflow_draft_'+user.id);
+          localStorage.removeItem('studioflow_draft_'+user.id+'_conflict');
+          localStorage.setItem('studioflow_draft_'+user.id+'_ui',JSON.stringify({currentView:'owner',view:'owner'}));
+        }else localStorage.setItem('studioflow_draft_'+user.id+'_ui',JSON.stringify({currentView:'wizard'}));
         localStorage.setItem('studioflow_draft_'+user.id+'_wizard_step','3');
         window.__khushiSpeech=[];window.__khushiSpeechVoices=[];window.__khushiVoiceEvents=[];
         window.__khushiTranscript='Mujhe yahan kya naam add karna hai?';

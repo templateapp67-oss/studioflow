@@ -2,6 +2,7 @@ import { voiceBookingFaq, whatsappOtpFaq, voiceSafetyFaq } from './nexoraVoiceFa
 import { NEXORA_AI_TOOLS, NEXORA_AI_TOOL_ACCURACY_NOTE } from './nexoraAiTools.js';
 import { NEXORA_PRODUCT_DESCRIPTION } from './nexoraProductPositioning.js';
 import { FREE_FOREVER_SUMMARY, FREE_FOREVER_LIMITATIONS_SUMMARY } from './nexoraPricing.js';
+import { NEXORA_STAFF_SEAT_LIMITS, NEXORA_EXTRA_SEAT_DISCLOSURE } from './nexoraComparisonMatrix.js';
 import type { NexoraFaqEntry } from './nexoraStructuredData.js';
 
 /**
@@ -72,7 +73,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'Staff profiles',
-    description: 'Total team seats include the salon owner: Free Forever 1, Lite 4, Grow 8, Standard 15 and Premium unlimited. Additional-seat add-on pricing is not configured.',
+    description: `Total team seats include the salon owner: Free Forever ${NEXORA_STAFF_SEAT_LIMITS.free}, Lite ${NEXORA_STAFF_SEAT_LIMITS.lite}, Grow ${NEXORA_STAFF_SEAT_LIMITS.grow}, Standard ${NEXORA_STAFF_SEAT_LIMITS.standard} and Premium ${NEXORA_STAFF_SEAT_LIMITS.premium}. ${NEXORA_EXTRA_SEAT_DISCLOSURE}`,
   },
   {
     title: 'Online appointment booking',

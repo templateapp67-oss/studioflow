@@ -1,4 +1,5 @@
 import { GROWTH_PARTNER_FAQS } from './nexoraGrowthPartnerFaqs';
+import { NEXORA_STAFF_SEAT_LIMITS, NEXORA_EXTRA_SEAT_DISCLOSURE } from './nexoraComparisonMatrix';
 import { addOnIncludedPlanIds, resolveApprovedEntitlements } from './nexoraPlanEntitlements.js';
 
 export type BillingInterval = 'monthly' | 'annual';
@@ -250,12 +251,12 @@ export const PRICING_ADD_ONS: AddOn[] = [
   // never be billed on top of a plan that already includes the capability.
   { id: 'wa-api', name: 'WhatsApp Business API', description: 'Connect business messaging workflows with WhatsApp Business API.', price: null, availability: 'unconfigured', includedPlanIds: addOnIncludedPlanIds('wa-api') },
   { id: 'marketing', name: 'Advanced Marketing Automation', description: 'Build more connected campaign and customer recall workflows.', price: null, availability: 'unconfigured', includedPlanIds: [] },
-  { id: 'staff-seats', name: 'Additional Staff Seats', description: 'Extend team access for a larger salon team.', price: null, availability: 'unconfigured', includedPlanIds: [] },
-  { id: 'branches', name: 'Additional Branches', description: 'Manage operations across additional salon locations.', price: null, availability: 'unconfigured', includedPlanIds: [] },
+  { id: 'staff-seats', name: 'Additional Staff Seats', description: NEXORA_EXTRA_SEAT_DISCLOSURE, price: null, availability: 'unconfigured', includedPlanIds: [] },
+  { id: 'branches', name: 'Additional Branches', description: 'Extra branch add-ons are not currently available.', price: null, availability: 'unconfigured', includedPlanIds: [] },
   { id: 'inventory', name: 'Advanced Inventory Management', description: 'Add deeper product and stock management workflows.', price: null, availability: 'unconfigured', includedPlanIds: [] },
   { id: 'analytics', name: 'Advanced Analytics', description: 'Explore deeper operational and business reporting.', price: null, availability: 'unconfigured', includedPlanIds: [] },
   { id: 'website', name: 'Premium Website Customization', description: 'Explore additional customization for your salon website.', price: null, availability: 'unconfigured', includedPlanIds: [] },
-  { id: 'support', name: 'Priority Support', description: 'Ask about support options for your salon team.', price: null, availability: 'unconfigured', includedPlanIds: [] },
+  { id: 'support', name: 'Priority Support', description: 'Priority Support is not currently offered.', price: null, availability: 'unconfigured', includedPlanIds: [] },
 ];
 
 export const PRICING_FAQS = [
@@ -272,7 +273,7 @@ export const PRICING_FAQS = [
   ['Is WhatsApp Business API included?', 'The approved plan entitlements include WhatsApp Business API in Standard and Premium. Provider credentials, delivery setup and applicable provider or message charges are separate from this website’s plan comparison.'],
   ['Which plans include a salon website?', 'Lite, Grow, Standard and Premium include the no-code website builder and 16 template choices. Template preview, website publishing and custom-domain setup are different steps. Confirm custom-domain eligibility and charges with NEXORA before purchase.'],
   ['Can customers book appointments online?', 'Yes. Online booking, booking availability and owner-side booking management are included in all four paid plans, Lite through Premium. Availability still depends on the salon’s service, staff and schedule configuration.'],
-  ['How many staff seats are included?', 'Staff tools are included in Grow, Standard and Premium; Lite is configured as a single-operator workspace. The numeric seat limit for each paid plan and whether the owner counts as a seat are not configured in the published source of truth. Confirm both details with NEXORA in writing before subscribing.'],
+  ['How many staff seats are included?', `Total active team seats include the salon owner: Free Forever ${NEXORA_STAFF_SEAT_LIMITS.free}, Lite ${NEXORA_STAFF_SEAT_LIMITS.lite}, Grow ${NEXORA_STAFF_SEAT_LIMITS.grow}, Standard ${NEXORA_STAFF_SEAT_LIMITS.standard} and Premium ${NEXORA_STAFF_SEAT_LIMITS.premium}. Staff-management tools are included from Grow; seat capacity does not mean every staff feature is included. ${NEXORA_EXTRA_SEAT_DISCLOSURE}`],
   ['Does NEXORA support salon billing and POS?', 'Yes. POS billing, service billing, invoices, payment tracking and day-level sales reports are included in the four paid plans. Expense management and revenue reporting start from Grow.'],
   ['Is inventory management available?', 'Inventory tracking, stock management, low-stock alerts and product sales are included from Grow onward. Inventory reports start from Standard. Lite does not include inventory management.'],
   ['Can I collect payments through my own salon QR code?', 'Salon QR payment collection is included in all four paid plans and remains separate from NEXORA subscription payments. QR collection is not a subscription payment method.'],

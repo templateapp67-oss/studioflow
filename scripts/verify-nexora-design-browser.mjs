@@ -94,6 +94,24 @@ try {
         assert.ok(await photo.isVisible());
         assert.equal(await page.locator('.hero-actions a:visible').count(), 2);
       }
+      // Existing CTA links retain size and native semantics; the shared skin
+      // must actually reach both dark hero and light marketing surfaces.
+      const tactileSelector = {
+        '/': '.hd-laneway .hero-actions a.sbtn-amber',
+        '/pricing': '.sl-btn--primary:not(:disabled)',
+        '/faq': '.nwf-button--primary',
+        '/about': '.nxh-btn--primary',
+        '/growth-partner-network': 'a.nx-tactile',
+      }[path];
+      if (tactileSelector) {
+        const control = page.locator(tactileSelector).first();
+        assert.ok(await control.isVisible(), path + ' native CTA visible');
+        assert.match(await control.evaluate(el => getComputedStyle(el).boxShadow), /inset/, path + ' tactile rim applied');
+        assert.equal(await control.evaluate(el => getComputedStyle(el).scale), 'none', path + ' reduced motion has no applied scale');
+        if (path === '/') {
+          assert.equal(await control.evaluate(el => getComputedStyle(el, '::after').animationName), 'none', 'reduced motion disables sheen');
+        }
+      }
       const metrics = await page.evaluate(() => ({
         h1: document.querySelectorAll('h1').length,
         overflow: document.documentElement.scrollWidth - innerWidth,
@@ -104,6 +122,22 @@ try {
       assert.ok(metrics.overflow <= 2, path + ' at ' + width + 'px horizontal overflow ' + metrics.overflow);
       assert.deepEqual(metrics.broken, [], path + ' image load at ' + width + 'px');
       assert.deepEqual(metrics.missingAlt, [], path + ' image alt attributes');
+      // Real commercial terms and preview disclosures must remain legible. The
+      // miniature workspace artwork has its own accessible description; do not
+      // expand unrelated illustrative micro-labels or redesign that artwork.
+      const readableLabels = {
+        '/salon-os': ['.sl-workspace__title small', '.sl-workspace__badge', '.sl-workspace__note', '.sl-compact-card__cycle', '.sl-compact-card__total', '.sl-compact-card__discount', '.sl-compact-card__ribbon', '.sl-customer-app__live-label', '.sl-customer-app__step-number', '.sl-customer-app__preview-note'],
+        '/pricing': ['.nx-planhead__equivalent', '.nx-planhead__flag'],
+        '/why-nexora': ['.why-options label small', '.why-cost-tiles small'],
+        '/growth-partner-rewards': ['.ngr-card__kicker', '.ngr-card__unit'],
+      }[path] ?? [];
+      for (const selector of readableLabels) {
+        const sizes = await page.locator(selector).evaluateAll(nodes => nodes
+          .filter(node => node.getBoundingClientRect().width > 1 && node.getBoundingClientRect().height > 1 && getComputedStyle(node).visibility === 'visible')
+          .map(node => parseFloat(getComputedStyle(node).fontSize)));
+        assert.ok(sizes.length > 0, `${path} at ${width}px renders ${selector}`);
+        assert.ok(sizes.every(size => size >= 12), `${path} at ${width}px ${selector} remains at least 12px (${sizes.join(', ')})`);
+      }
       if (path === '/salon-onboarding') assert.equal(await page.locator('#templates img[data-registry-cover]').count(), 16);
       if (width === 1440) {
         const compactHeader = page.locator('.nexora-site-header--compact.has-compact-action');
@@ -204,13 +238,43 @@ try {
   await actionBar.waitFor({ state: 'visible' });
   console.log('PASS: SalonOS CTA separate from support/privacy; suppressed while a panel is open.');
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await go('/');
+  const tactileHero = page.locator('.hd-laneway .hero-actions a.sbtn-amber');
+  const originalHref = await tactileHero.getAttribute('href');
+  await tactileHero.hover();
+  assert.equal(await tactileHero.evaluate(el => getComputedStyle(el, '::after').animationName), 'nx-tactile-sheen', 'desktop hover activates the single-pass sheen');
+  assert.equal(await tactileHero.getAttribute('href'), originalHref, 'decoration preserves native destination');
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 375, height: 900 });
+  console.log('PASS: theme-aware tactile controls, reduced-motion and desktop hover-only sheen.');
+
   await go('/pricing');
+  const staffQuestion = page.getByRole('button', { name: 'How many staff seats are included?', exact: true });
+  await staffQuestion.click();
+  const staffAnswer = page.locator('#' + await staffQuestion.getAttribute('aria-controls'));
+  await staffAnswer.waitFor({ state: 'visible' });
+  assert.equal(await staffQuestion.getAttribute('aria-expanded'), 'true');
+  const staffText = staffAnswer.locator('p');
+  await staffText.waitFor({ state: 'visible' });
+  const staffContent = (await staffText.textContent()).replace(/\s+/g, ' ').trim();
+  for (const term of ['Free Forever 1', 'Lite 4', 'Grow 8', 'Standard 15', 'Premium Unlimited', 'include the salon owner', 'Additional-seat add-ons are not currently available']) {
+    assert.ok(staffContent.includes(term), 'Opened pricing FAQ displays ' + term + ': ' + staffContent);
+  }
+  console.log('PASS: Pricing FAQ exposes configured owner-inclusive seat counts without promising extra seats.');
   await page.getByText('Read planned payment terms', { exact: true }).click();
   assert.ok(await page.getByText('Enrollment is not open. These terms are shown for information only.').isVisible());
   assert.equal(await page.locator('#marketplace-partner-agreement form').count(), 0);
   console.log('PASS: closed Marketplace Partner programme exposes terms but no enrollment form.');
 
   await go('/faq');
+  const brandingQuestion = page.locator('#custom-app-branding');
+  await brandingQuestion.locator('summary').click();
+  assert.ok(await brandingQuestion.locator('.nwf-question__answer').isVisible());
+  assert.match(await brandingQuestion.locator('.nwf-question__answer').innerText(), /not automatically included in the listed enquiry price/);
+  console.log('PASS: Android branding FAQ discloses separately scoped deliverables.');
   const search = page.getByRole('searchbox');
   await search.fill('trial');
   await page.getByRole('button', { name: 'Search', exact: true }).click();

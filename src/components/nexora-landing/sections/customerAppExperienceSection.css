@@ -116,7 +116,7 @@
   border-radius: var(--nx-radius-pill);
   color: var(--nx-color-text-secondary);
   background: var(--nx-color-surface-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: var(--nx-weight-medium);
   line-height: 1.2;
 }
@@ -202,7 +202,7 @@
 
 .sl-page .sl-customer-app__step-number {
   color: var(--nx-color-primary-dark);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: var(--nx-weight-bold);
   font-variant-numeric: tabular-nums;
 }
@@ -283,7 +283,7 @@
 .sl-page .sl-customer-app__preview-note {
   margin: var(--nx-space-4) 0 0;
   color: var(--nx-color-text-secondary);
-  font-size: 10px;
+  font-size: 12px;
   line-height: var(--nx-leading-small);
   text-align: center;
 }

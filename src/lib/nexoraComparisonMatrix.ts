@@ -15,6 +15,9 @@ const advanced = 'Advanced';
  * (migration 20261204121000_nexora_plan_access.sql); Premium is unlimited.
  */
 export const NEXORA_STAFF_SEAT_LIMITS = { free: 1, lite: 4, grow: 8, standard: 15, premium: 'Unlimited' } as const;
+// Owner confirmed 2027-01-02: no extra-seat or Standard branch offer today.
+export const NEXORA_EXTRA_SEAT_DISCLOSURE = 'Additional-seat add-ons are not currently available.';
+export const NEXORA_BRANCH_DISCLOSURE = 'Premium includes multi-branch management. A Standard branch add-on is not currently available. Exact Premium branch limits are not published.';
 
 const FEATURE_ROWS: readonly [key: string, ...row: ComparisonRow][] = [
   ['marketplace-listing', 'Marketplace Listing', included, included, included, included, included],
@@ -40,7 +43,7 @@ const FEATURE_ROWS: readonly [key: string, ...row: ComparisonRow][] = [
   ['analytics', 'Business Analytics', null, basic, included, advanced, advanced],
   ['custom-domain', 'Custom Domain Connection', null, null, included, included, included],
   ['multi-staff-services', 'Multi-Staff Services', null, null, null, included, included],
-  ['branches', 'Multi-Branch Management', null, null, null, 'Not confirmed', included],
+  ['branches', 'Multi-Branch Management', null, null, null, null, included],
   ['security', 'Security & Data Protection', included, included, included, included, included],
   ['advanced-security-reports', 'Advanced Security Reports', null, null, null, included, included],
   ['priority-support', 'Priority Support', null, null, null, null, null],
@@ -78,11 +81,10 @@ export function commercialComparisonRows(catalog: CommercialOption[], interval: 
       // Prefer a live seat count when present; otherwise retain the approved
       // published matrix value. A null seat count must not silently mean Unlimited.
       if (key === 'staff') return option.staffSeats ?? published;
-      // Branch add-on availability has not been configured. Premium is included;
-      // Standard remains explicitly unconfirmed rather than presented as purchasable.
+      // Owner-approved public offer: Premium only. The legacy catalogue may
+      // list a Standard add-on, but no purchasable offer is available.
       if (key === 'branches') {
         if (option.plan === 'premium') return included;
-        if (option.plan === 'standard') return 'Not confirmed';
         return null;
       }
       // Support response-time/service levels are not configured for any plan.

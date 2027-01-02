@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { tsImport } from 'tsx/esm/api';
 
 const read = (path) => readFileSync(path, 'utf8');
 const ai = read('src/lib/nexoraAiTools.ts');
+const { NEXORA_AI_TOOLS } = await tsImport('../src/lib/nexoraAiTools.ts', import.meta.url);
 const about = read('src/components/nexora-landing/NexoraAboutContent.tsx');
 const aboutFaq = read('src/lib/nexoraAboutFaqs.ts');
 const company = read('src/lib/companyIdentity.ts');
@@ -27,12 +29,15 @@ const requiredTools = [
   ['ai-voice-booking', 'AI Voice Booking', 'no plan-by-plan entitlement row is published'],
 ];
 for (const [id, title, access] of requiredTools) {
-  assert.ok(ai.includes(id), id + ' is registered in the AI tool catalogue');
-  assert.ok(ai.includes(title), title + ' has a public-facing name');
-  assert.ok(ai.includes(access), title + ' plan access/limitation is accurate');
+  const tool = NEXORA_AI_TOOLS.find(item => item.id === id);
+  assert.ok(tool, id + ' is registered in the AI tool catalogue');
+  assert.equal(tool.title, title, title + ' has a public-facing name');
+  assert.ok(tool.planAccess.includes(access), title + ' plan access/limitation is accurate');
 }
 assert.ok(ai.includes('booking system successfully creates it'), 'voice booking confirms only after backend success');
 assert.ok(ai.includes('official booking screen'), 'voice booking uses the official booking screen');
+assert.match(NEXORA_AI_TOOLS.find(tool => tool.id === 'ai-business-assistant').description, /not independently verified/, 'matrix listing does not claim a verified separate business assistant workflow');
+assert.ok(read('src/components/nexora-landing/NexoraAiToolsOverview.tsx').includes('href={NEXORA_PROMO_STUDIO_PATH}'), 'AI promotions link to the existing owner Promo Studio module');
 
 assert.match(about, /B2B Beauty Marketplace[\s\S]{0,450}Live marketplace/i);
 assert.match(about, /Salon Job Portal[\s\S]{0,450}Live job portal/i);

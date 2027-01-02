@@ -25,4 +25,4 @@ export const NEXORA_ANDROID_APP_OFFERS = [
 ] as const;
 
 export const NEXORA_ANDROID_APP_OFFER_DISCLOSURE =
-  'These are separate app-development enquiry prices, not NEXORA SalonOS subscription prices. Confirm exact deliverables, source-code licence, branding/customisation, app-store publishing responsibility, maintenance, updates, support and any additional development charges in the written offer before purchase.';
+  'These are separate app-development enquiry prices, not NEXORA SalonOS subscription prices. These are enquiry-only offers. Exact deliverables, source-code licence, branding/customisation, Play Store publishing, maintenance, updates, support and any additional charges must be agreed in an individual written quotation before purchase; none of those services or rights is automatically included.';

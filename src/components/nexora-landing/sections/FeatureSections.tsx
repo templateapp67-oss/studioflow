@@ -1,7 +1,7 @@
 import { LandingIcon } from '../icons';
 import { SectionHeading } from '../ui';
 import { FEATURE_CATEGORIES, FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, type FeatureItem } from '../../../lib/nexoraPricing';
-import { NEXORA_STAFF_SEAT_LIMITS } from '../../../lib/nexoraComparisonMatrix';
+import { NEXORA_STAFF_SEAT_LIMITS, NEXORA_EXTRA_SEAT_DISCLOSURE, NEXORA_BRANCH_DISCLOSURE } from '../../../lib/nexoraComparisonMatrix';
 import { useLandingModel } from '../LandingContentProvider';
 
 const FEATURE_AUDIENCES: Record<string, string> = {
@@ -32,7 +32,7 @@ function featureEligibility(featureId: string): string {
   // cells in the public comparison. Do not alter approved entitlements.
   if (featureId === 'crm') return confirmed + '. Lite CRM level: Not confirmed.';
   if (featureId === 'attendance' || featureId === 'retention') return confirmed + '. Grow access: Not confirmed.';
-  if (featureId === 'branches') return confirmed + '. Standard add-on availability: Not confirmed.';
+  if (featureId === 'branches') return NEXORA_BRANCH_DISCLOSURE;
   return confirmed;
 }
 
@@ -75,7 +75,7 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
                 </ul>
                 {category.id === 'staff' && (
                   <p className="mt-3 text-xs leading-5 text-[#5e4269]">
-                    Total team seats, including the salon owner: Free {NEXORA_STAFF_SEAT_LIMITS.free}, Lite {NEXORA_STAFF_SEAT_LIMITS.lite}, Grow {NEXORA_STAFF_SEAT_LIMITS.grow}, Standard {NEXORA_STAFF_SEAT_LIMITS.standard}, Premium {NEXORA_STAFF_SEAT_LIMITS.premium}. Extra-seat add-on pricing is not configured.
+                    Total team seats, including the salon owner: Free {NEXORA_STAFF_SEAT_LIMITS.free}, Lite {NEXORA_STAFF_SEAT_LIMITS.lite}, Grow {NEXORA_STAFF_SEAT_LIMITS.grow}, Standard {NEXORA_STAFF_SEAT_LIMITS.standard}, Premium {NEXORA_STAFF_SEAT_LIMITS.premium}. {NEXORA_EXTRA_SEAT_DISCLOSURE}
                   </p>
                 )}
                 <a href="/pricing#comparison" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">See plan eligibility</a>
@@ -106,7 +106,7 @@ export function FeatureSections({ id = 'features', aliasId }: { id?: string; ali
             <ul className="sl-feature-card__list">
               <li><span>AI Voice Booking</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Voice assistance guides customers to the normal online booking flow. The public voice assistant does not reserve appointments; confirmation comes from the booking system.</span><span className="mt-1 block text-xs font-semibold text-[#5e4269]">No approved plan-by-plan entitlement row is published for AI Voice Booking; confirm workspace access and setup.</span></li>
               <li><span>AI Offer Creator and AI Poster Creator</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Promotion tools are limited in Grow and included in Standard and Premium according to the public comparison.</span></li>
-              <li><span>AI Business Assistant</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Included in Standard and advanced in Premium according to the public comparison. Actual actions remain subject to the tool's current implementation.</span></li>
+              <li><span>AI Business Assistant</span><span className="mt-1 block text-xs leading-5 text-[#766d7e]">Included in Standard and advanced in Premium according to the public comparison. A separate business-assistant workflow is not independently verified; confirm availability and scope for your workspace.</span></li>
             </ul>
             <a href="/faq#ai-voice-booking" className="mt-4 inline-flex text-xs font-bold text-[#5e4269] underline underline-offset-2">Read AI Voice Booking FAQs</a>
           </article>

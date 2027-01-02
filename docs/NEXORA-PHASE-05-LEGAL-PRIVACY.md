@@ -6,6 +6,31 @@
 
 The entity details, support contacts, commercial schedules and effective date must come from verified records before publication. The [Phase 03 decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) contains the commercial terms awaiting approval.
 
+## 2 January 2027 — owner-authorised internal review draft (PR #417)
+
+**Not approved for publication or customer acceptance.** The product owner authorised preparation of this draft, not new legal terms, automated refunds, retention jobs, partner payouts or changes to the payment/booking flows. Keep the existing scoped public Privacy Notice in place. Terms of Service and Refund Policy remain unpublished until the final text and evidence are approved. The following wording is proposed for review alongside the detailed sections below.
+
+| Document | Proposed wording for review | Complete before approval |
+| --- | --- | --- |
+| Subscription terms | NEXORA offers visual plan comparisons and a separate 14-day Standard trial for eligible workspaces, without a card or automatic paid charge. Paid access depends on verified subscription payment and the applicable plan agreement. Review the displayed GST-inclusive monthly or yearly total before paying. | Effective date, identified contracting entity/address, approved renewal method and interval, cancellation notice/effective date, plan-change handling, access after expiry, dispute and escalation terms. |
+| Cancellation and refund policy | Salon appointment cancellation and NEXORA subscription cancellation are separate requests. A cancellation does not itself confirm a refund. For a booking, refer to the terms accepted at confirmation. For a subscription, request the applicable written terms and use the official support channel with the payment reference. Never share passwords, OTPs or payment credentials. | Approve actor and initiation process, refund eligibility by reason, method, amounts/partial refunds, deadlines and provider-verifiable status; obtain applicable CA/legal/provider review. No assumed no-refund rule, payout deadline or cancellation fee. |
+| Platform privacy notice | Account and workspace information, booking details, payment references and optional communication/analytics choices are processed for the relevant supported workflow. Customers should use the official product interface and only share necessary information. The existing demo-request Privacy Notice is scoped to its listed flows, not to all platform data. | Verified roles, purposes, data fields and processors for each flow, transfers, children if applicable, request verification and access/correction/deletion process. |
+| Retention and deletion schedule | Retention is determined by data category and applicable approved recordkeeping/dispute requirements. No general deletion duration is represented as final. | Owner to fill each category below with period, trigger, authority, deletion/anonymisation/backup handling and exceptions; legal review as appropriate. |
+| Grievance and support | The existing public WhatsApp/Help Centre channels can be used to request instructions; these are not evidence of a dedicated or monitored grievance intake. | Confirm named grievance/privacy contact, verified email/address, monitoring owner, acknowledgement/escalation process and approved timelines; test the real intake. |
+
+### Retention decision worksheet (not configured or authorised by this draft)
+
+| Category | Period / retention trigger | Deletion / exception treatment |
+| --- | --- | --- |
+| Account and workspace profile | Owner/legal review required | Owner/legal review required |
+| Booking and salon customer records | Owner/legal review required | Owner/legal review required |
+| Subscription invoices/payment/refund records | CA/legal review required | CA/legal review required |
+| Published website assets and drafts | Owner review required | Owner review required |
+| AI prompts, support and verification logs | Engineering/privacy review required | Engineering/privacy review required |
+| Backups and audit/security records | Engineering/privacy review required | Engineering/privacy review required |
+
+Before publication, record the approved final version, approver(s), effective date, operational evidence, provider confirmations if relevant, and a link to the reviewed document for each decision. None of the blank decision fields is a default value. Do not create new contractual consent, retention or automatic refund logic as part of this website PR.
+
 ## Draft policy copy
 
 ### Platform and booking terms
