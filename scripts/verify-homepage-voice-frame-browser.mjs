@@ -82,21 +82,22 @@ export async function verifyHomepageVoiceFrameBrowser(browser) {
 async function verifyBookingVoiceGuideBrowser(browser,loader) {
  const parent='https://nexorasalon.online/customer-app?tab=explore';
  const defaultCustomerEntry='https://nexorasalon.online/customer-app';
+ const filteredEntry=parent+'&city=Jaipur';
  // The full CustomerApp must mount the component on the bare default Home tab too.
  const customerApp=readFileSync('src/components/CustomerApp.tsx','utf8');
- assert.ok(customerApp.includes("(tab==='home'||tab==='explore')&&!slug&&!demo&&!auth&&!flow&&!locationOpen&&!linkedBooking&&<BookingVoiceGuide key={tab}/>"),'default Home and Explore must mount the same guarded guide');
+ assert.ok(customerApp.split('<nav className="cr-bottom-nav"')[1]?.includes("(tab==='home'||tab==='explore')&&!slug&&!demo&&!auth&&!flow&&!locationOpen&&!linkedBooking&&<BookingVoiceGuide key={'voice-'+tab} tab={tab} hindi={hindi}/>"),'Home and Explore must mount the guarded guide inside the real bottom nav');
  const frameURL='https://www.nexorasalon.online/_nexora/booking-voice-frame';
- const bundle=await build({stdin:{contents:"import React from 'react'; import { createRoot } from 'react-dom/client'; import { BookingVoiceGuide } from './src/components/BookingVoiceGuide'; createRoot(document.getElementById('root')).render(React.createElement(BookingVoiceGuide));",resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',define:{'process.env.NODE_ENV':'"production"'}});
+ const bundle=await build({stdin:{contents:"import React from 'react'; import { createRoot } from 'react-dom/client'; import { BookingVoiceGuide } from './src/components/BookingVoiceGuide'; const tab=new URLSearchParams(location.search).get('tab')||'home'; const button=(label)=>React.createElement('button',{key:label},React.createElement('span',null,'·'),label); createRoot(document.getElementById('root')).render(React.createElement(React.Fragment,null,button('Home'),button('Book'),(tab==='home'||tab==='explore')?React.createElement(BookingVoiceGuide,{key:'voice-'+tab,tab}):null,button('My Bookings'),button('Profile')));",resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'iife',define:{'process.env.NODE_ENV':'"production"'}});
  const context=await browser.newContext({viewport:{width:390,height:844}});
  try {
   const page=await context.newPage();
   let frameRequests=0,providerRequests=0;
   await context.route('**/*',async route=>{
    const url=route.request().url();
-   const fixtureHtml='<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/booking-voice-fixture.css"></head><body><div class="cr-app cr-zip-ui cr-dark"><main class="cr-main"><div id="root"></div><div class="booking-scroll-fixture">Salon listings</div></main><nav class="cr-bottom-nav" aria-label="Customer app navigation"><button aria-current="page">Home</button><button>Book</button><button>My Bookings</button><button>Profile</button></nav></div><script src="/booking-voice-fixture.js"></script></body></html>';
+   const fixtureHtml='<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/booking-voice-fixture.css"></head><body><div class="cr-app cr-zip-ui cr-dark"><main class="cr-main"><div class="booking-scroll-fixture">Salon listings</div></main><nav id="root" class="cr-bottom-nav" aria-label="Customer app navigation"></nav></div><script src="/booking-voice-fixture.js"></script></body></html>';
    if(url==='https://nexorasalon.online/booking-voice-fixture.css')return route.fulfill({contentType:'text/css',body:['src/components/customer-app.css','src/components/customer/booking-first.css','src/components/customer/zip-ui.css','src/components/customer/reference-layout.css','src/components/customer/touch-targets.css'].map(path=>readFileSync(path,'utf8')).join('\n')+'\n.booking-scroll-fixture{min-height:2200px}'});
    if(url===parent||url===defaultCustomerEntry)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowBookingVoiceFrame:true})},body:fixtureHtml});
-   if(url==='https://nexorasalon.online/customer-app?tab=profile')return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders()},body:fixtureHtml});
+   if(url===filteredEntry||url==='https://nexorasalon.online/customer-app?tab=profile')return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders()},body:fixtureHtml});
    if(url==='https://nexorasalon.online/booking-voice-fixture.js')return route.fulfill({contentType:'application/javascript',body:bundle.outputFiles[0].text});
    if(url===frameURL){
     frameRequests++;
@@ -115,12 +116,13 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   await launcher.waitFor();
   assert.equal(await launcher.count(),1);
   const nav=page.getByRole('navigation',{name:'Customer app navigation'});
-  const assertFloating=async()=>{
-   assert.equal(await launcher.evaluate(el=>getComputedStyle(el.closest('section')).position),'fixed');
+  const assertNavGuide=async()=>{
+   assert.equal(await launcher.evaluate(el=>el.parentElement.matches('nav.cr-bottom-nav')),true,'guide is part of bottom navigation');
+   assert.equal(await nav.getByRole('button').count(),5,'exactly five navigation items');
    const initial=await launcher.boundingBox();
    const bar=await nav.boundingBox();
    assert.ok(initial&&bar&&initial.width>=44&&initial.height>=44);
-   assert.ok(initial.y+initial.height<=bar.y-4,'voice launcher stays above bottom navigation');
+   assert.ok(initial.y>=bar.y&&initial.y+initial.height<=bar.y+bar.height,'voice launcher stays inside bottom navigation');
    assert.ok(initial.x>=0&&initial.x+initial.width<=page.viewportSize().width,'voice launcher fits viewport');
    await page.evaluate(()=>window.scrollTo(0,1000));
    assert.ok(await page.evaluate(()=>scrollY)>0,'fixture actually scrolls');
@@ -128,7 +130,7 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
    assert.ok(scrolled&&Math.abs(scrolled.y-initial.y)<1&&Math.abs(scrolled.x-initial.x)<1,'voice launcher remains visible while scrolling');
    await page.evaluate(()=>window.scrollTo(0,0));
   };
-  await assertFloating();
+  await assertNavGuide();
   assert.equal(frameRequests,0,'no iframe/provider until deliberate click');
   await launcher.click();
   const panel=await page.locator('iframe[title="NEXORA booking voice assistant"]').boundingBox();
@@ -150,12 +152,22 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   await page.setViewportSize({width:868,height:631});
   await page.goto(parent);
   await launcher.waitFor();
-  await assertFloating();
+  await assertNavGuide();
   assert.equal(await launcher.count(),1,'standard Book tab also shows exactly one guide');
   assert.equal(providerRequests,1,'navigation alone never starts a second provider session');
+  await page.goto(filteredEntry);
+  await launcher.waitFor();
+  await assertNavGuide();
+  assert.equal(frameRequests,1,'filtered URL has no frame before deliberate click');
+  await launcher.click();
+  await page.waitForURL(parent);
+  await page.getByRole('button',{name:'Close AI Booking Guide'}).waitFor();
+  await page.frameLocator('iframe[title="NEXORA booking voice assistant"]').getByRole('button',{name:'Talk to Nexora'}).waitFor();
+  assert.equal(providerRequests,2,'unsafe document reloads clean route and opens a single voice frame');
+  await page.getByRole('button',{name:'Close AI Booking Guide'}).click();
   await page.goto(parent.replace('explore','profile'));
   await page.waitForLoadState('load');
   assert.equal(await page.getByRole('button',{name:'AI Booking Guide',exact:true}).count(),0);
-  console.log('PASS: default customer Home and Book voice launcher, click-to-load, isolated microphone, public-only context, close and private profile exclusion.');
+  console.log('PASS: bottom-navigation Home and Book voice launcher, filtered route recovery, click-to-load, isolated microphone, public-only context, close and private profile exclusion.');
  } finally { await context.close(); }
 }
