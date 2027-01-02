@@ -88,12 +88,14 @@ await act(async()=>emailSignIn.root.findByProps({autoComplete:'username'}).props
 await submitEmail();
 assert.deepEqual(authCalls[0],{email:'member@example.test',options:{shouldCreateUser:false}});
 assert.ok(emailSignIn.root.findAllByType('button').some((button:any)=>button.props.disabled&&String(button.props.children).includes('Resend in')));
-await act(async()=>emailSignIn.root.findByProps({autoComplete:'one-time-code'}).props.onChange({target:{value:'123 456'}}));
+const emailOtpInput=emailSignIn.root.findByProps({autoComplete:'one-time-code'});
+assert.equal(emailOtpInput.props.maxLength,8,'customer email OTP input accepts eight digits');
+await act(async()=>emailOtpInput.props.onChange({target:{value:'1234 5678'}}));
 await submitEmail();
-assert.deepEqual(authCalls[1],{email:'member@example.test',token:'123456',type:'email'});
+assert.deepEqual(authCalls[1],{email:'member@example.test',token:'12345678',type:'email'});
 assert.match(emailSignIn.root.findByProps({role:'alert'}).props.children,/invalid or expired/);
 await act(async()=>emailSignIn.unmount());
-console.log('PASS: customer email code request, resend cooldown, pasted six-digit code, and verification error handling.');
+console.log('PASS: customer email code request, resend cooldown, pasted eight-digit email code, and verification error handling.');
 let salonTree:any;await act(async()=>{salonTree=create(<CustomerSalon salon={salon} salons={[salon]} saved={false} savedSlugs={[]} back={()=>{}} save={()=>{}} open={()=>{}} book={()=>{}} signedIn={false} onSignIn={()=>{}}/>)});
 for(const tab of ['Services','Stylists','Packages','Reviews','About'])assert.ok(salonTree.root.findAllByProps({role:'tab'}).some((n:any)=>n.props.children===tab));
 const reviews=salonTree.root.findAllByProps({role:'tab'}).find((b:any)=>b.props.children==='Reviews');await act(async()=>reviews.props.onClick());assert.ok(JSON.stringify(salonTree.toJSON()).includes('No customer reviews yet'));await act(async()=>salonTree.unmount());
