@@ -12,7 +12,7 @@ test('enquiry replay is rejected, a different message is accepted', async () => 
   const db = new PGlite();
   await db.exec(`create table public.ink_enquiries(id uuid primary key default gen_random_uuid(), site_id uuid,
     name text, phone text, email text, message text, created_at timestamptz default now());`);
-  await db.exec(migration('20270101120000_studioflow_ink_enquiry_replay_guard'));
+  await db.exec(migration('20270102120000_studioflow_ink_enquiry_replay_guard'));
   const send = (phone: string, message: string) =>
     db.query('select public.submit_ink_enquiry($1,$2,$3,$4,$5)', [SITE, 'Asha', phone, '', message]);
   await send('98765 43210', 'Hello there');

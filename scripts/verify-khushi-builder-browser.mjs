@@ -83,7 +83,7 @@ export async function verifyKhushiLiveCharacterBrowser(browser) {
       await character.click();
       await frame.locator('#khushi-character[data-state="active"]').waitFor();
       await page.locator('#khushi').evaluate(el=>el.contentWindow.postMessage({type:'khushi-end',failed:true},'https://www.nexorasalon.online'));
-      await frame.locator('#khushi-character[data-state="failed"]:enabled').waitFor();
+      await frame.locator('#khushi-character[data-state="failed"][data-failure="view"]:enabled').waitFor();
       await character.click();
       await frame.locator('#khushi-character[data-state="active"]').waitFor();
       await page.waitForFunction(()=>window.__khushiFrameEvents.filter(x=>x==='khushi-start').length===3);
@@ -126,7 +126,11 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
           session_id:'00000000-0000-4000-8000-000000000405',amr:[{method:'password',timestamp:now}],app_metadata:user.app_metadata,user_metadata:user.user_metadata})+'.'+enc('fixture-signature');
         localStorage.setItem('studioflow_supabase_session',JSON.stringify({access_token,refresh_token:'fixture-refresh-token',
           token_type:'bearer',expires_in:3600,expires_at:now+3600,user}));
-        localStorage.setItem('studioflow_draft_'+user.id+'_ui',JSON.stringify({currentView:'wizard'}));
+        if(location.pathname==='/login'){
+          localStorage.removeItem('studioflow_draft_'+user.id);
+          localStorage.removeItem('studioflow_draft_'+user.id+'_conflict');
+          localStorage.setItem('studioflow_draft_'+user.id+'_ui',JSON.stringify({currentView:'owner',view:'owner'}));
+        }else localStorage.setItem('studioflow_draft_'+user.id+'_ui',JSON.stringify({currentView:'wizard'}));
         localStorage.setItem('studioflow_draft_'+user.id+'_wizard_step','3');
         window.__khushiSpeech=[];window.__khushiSpeechVoices=[];window.__khushiVoiceEvents=[];
         window.__khushiTranscript='Mujhe yahan kya naam add karna hai?';
@@ -317,8 +321,28 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
       await page.waitForFunction(()=>!document.querySelector('[data-testid="wizard-continue"]')?.disabled);
       await next.click();
       await page.getByRole('heading',{name:'Choose a website template'}).waitFor();
+      phase='plain login owner overview and Builder entry';
+      draft={...draft,onboardingComplete:true,profile:{...draft.profile,subdomain:'qa-khushi-salon'}};
+      revision++;
+      await page.goto(origin+'/login',{waitUntil:'domcontentloaded'});
+      await page.getByRole('heading',{name:'Business overview',exact:true}).waitFor({timeout:30000});
+      // The section wraps a fixed-position character and has zero layout height.
+      // Require the actual interactive character to be visible, not its wrapper.
+      await guide.getByTestId('khushi-launcher').waitFor({state:'visible'});
+      assert.equal(await guide.count(),1,'plain login overview has one assistant');
+      assert.equal(await guide.getByTestId('khushi-launcher').count(),1,'exactly one visible character on plain login');
+      assert.equal(await page.locator('[data-khushi-builder="true"]').count(),1,'only approved overview navigation boundary');
+      assert.equal(await page.locator('[data-khushi-builder="true"]').getByText('Revenue collected',{exact:true}).count(),0,'overview metrics are outside the approved root');
+      await page.getByRole('button',{name:'Start website editing · Step 1',exact:true}).click();
+      await page.getByRole('heading',{name:'Business details',exact:true}).first().waitFor();
+      assert.equal(new URL(page.url()).searchParams.get('module'),'2');
+      await guide.getByTestId('khushi-launcher').waitFor({state:'visible'});
+      assert.equal(await guide.count(),1,'the same single assistant is available on Builder module 2');
+      await page.goto(origin+'/login?module=1',{waitUntil:'domcontentloaded'});
+      await page.getByRole('heading',{name:'Account & login',exact:true}).first().waitFor({timeout:30000});
+      assert.equal(await guide.count(),0,'account credentials screen has no Builder voice launcher');
       assert.deepEqual(unexpectedWrites,[],'no publish, payment or booking actions');
-      evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,visionActualImagePixels:true,visionPrivatePixelsExcluded:true,actualMicrophoneHardware:false});
+      evidence.push({viewport,exactField:true,liveEmptyFilled:true,next:true,voiceTranscriptIntegration:true,spokenAnswerIntegration:true,privacy:true,visionActualImagePixels:true,visionPrivatePixelsExcluded:true,actualMicrophoneHardware:false,plainLoginOverview:true,overviewMetricsExcluded:true,accountScreenExcluded:true});
     } catch(error) {
       const state=page?await page.evaluate(()=>({path:location.pathname,root:Boolean(document.getElementById('root')),view:document.querySelector('[data-testid="owner-workspace-shell"]')?.getAttribute('data-workspace-view')||null,wizard:Boolean(document.querySelector('[data-testid="onboarding-wizard"]')),heading:[...document.querySelectorAll('h1,h2')].slice(0,4).map(e=>e.textContent?.slice(0,100)),alerts:[...document.querySelectorAll('[role="alert"],[role="status"]')].slice(0,4).map(e=>e.textContent?.slice(0,100))})).catch(()=>null):null;
       console.error('[KHUSHI_BROWSER_FAILURE]',JSON.stringify({viewport,phase,state,fixtureRequests:[...new Set(fixtureRequests)].slice(0,30)}));
@@ -329,3 +353,4 @@ export async function verifyKhushiBuilderBrowser(browser, origin, supabaseOrigin
   writeFileSync('test-results/qa/khushi-builder-browser.json',JSON.stringify({status:'PASS',evidence},null,2));
   console.log('PASS: Khushi real owner wizard on desktop and mobile; exact live field, empty/filled status, Next, speech transcript and spoken answer integration, no external backend write. Actual redacted artwork pixels were tested with a simulated provider. Hardware microphone and acoustic speech are not tested.');
 }
+

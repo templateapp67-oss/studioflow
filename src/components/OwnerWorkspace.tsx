@@ -15,7 +15,7 @@ import {SalonPolicyEditor} from './SalonPolicyEditor';
 import {AddOnEditor,ComparisonEditor} from './ConversionEditors';
 import {LoyaltyManagement} from './LoyaltyManagement';
 import type {ClientRecord,LoyaltyConfig} from '../types';
-import {WEBSITE_EDIT_STEPS,OWNER_BUSINESS_TOOLS,ownerModule,adjacentOwnerStep} from '../lib/ownerNavigation';
+import {WEBSITE_EDIT_STEPS,OWNER_BUSINESS_TOOLS,OWNER_OVERVIEW_MODULE,ownerModule,adjacentOwnerStep} from '../lib/ownerNavigation';
 import {canAccessModule,can,ROLE_SHORT_LABELS,normalizeAccessRole,STAFF_ACCESS_ROLES,ROLE_PREVIEW_KEY,defaultModuleFor} from '../lib/staffPermissions';
 import type {StaffAccessRole} from '../types';
 import {ContentReviewGuide} from './ContentReviewGuide';
@@ -155,6 +155,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   }, [ownerId, accessRole, active]);
   const headingRef=useRef<HTMLHeadingElement>(null);
   const visualRoot=useRef<HTMLDivElement>(null);
+  const overviewRoot=useRef<HTMLDivElement>(null);
   const navigate=(id:number)=>{const next=ownerModule(String(id));setActive(next);const url=new URL(location.href);url.searchParams.set('module',String(next));history.pushState(null,'',url);};
   useEffect(()=>{const back=()=>setActive(readLocationModule());window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[readLocationModule]);
   useEffect(()=>{headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:'start'});},[active]);
@@ -303,7 +304,8 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
 
   const stepIndex=WEBSITE_EDIT_STEPS.findIndex(step=>step.id===active);
   const currentStep=WEBSITE_EDIT_STEPS[stepIndex];
-  const guideStage=editorGuideStage(active);
+  const isOverview=active===OWNER_OVERVIEW_MODULE;
+  const guideStage=isOverview?'workspace':editorGuideStage(active);
   // Role-level gating: staff roles only see modules their permissions allow.
   // The owner ('owner') sees everything, exactly as before.
   const visibleSteps=WEBSITE_EDIT_STEPS.filter(step=>canAccessModule(actorRole,step.id));
@@ -458,7 +460,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
             </div>
           )}
 
-          <section className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs" aria-label="Current editing step">
+          <div ref={isOverview?overviewRoot:undefined} data-khushi-builder={isOverview?'true':undefined} role="region" className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs" aria-label="Current editing step">
             <span className="text-[11px] font-mono font-bold text-pink-600 uppercase tracking-wider block mb-1">
               {currentStep ? stepCountLabel : 'Business tools'}
             </span>
@@ -481,12 +483,12 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
                 Start website editing · Step 1
               </button>
             )}
-          </section>
+          </div>
 
-          {guideEnabled && actorRole==='owner' && activeAllowed && currentStep && guideStage && <WebsiteScreenGuide designMedia={[profile.logoUrl||'',profile.coverImageUrl||'',...(profile.photoGallery||[]).map(photo=>photo.url),...services.map(service=>service.imageUrl||''),...(extras.gallery||[])]} visualRoot={visualRoot} stage={guideStage} stepLabel={currentStep.label} nextStepLabel={WEBSITE_EDIT_STEPS[stepIndex+1]?.label} status={headerPublishing?'busy':headerPublishError||syncError?'blocked':published&&active===13?'published':'ready'} />}
+          {guideEnabled && actorRole==='owner' && activeAllowed && (currentStep||isOverview) && guideStage && <WebsiteScreenGuide designMedia={isOverview?[]:[profile.logoUrl||'',profile.coverImageUrl||'',...(profile.photoGallery||[]).map(photo=>photo.url),...services.map(service=>service.imageUrl||''),...(extras.gallery||[])]} visualRoot={isOverview?overviewRoot:visualRoot} stage={guideStage} stepLabel={currentStep?.label||headerLabel} nextStepLabel={WEBSITE_EDIT_STEPS[stepIndex+1]?.label} status={headerPublishing?'busy':headerPublishError||syncError?'blocked':published&&active===13?'published':'ready'} />}
 
           {activeAllowed ? (
-            <div key={active} ref={visualRoot} data-khushi-builder="true" data-khushi-completion={JSON.stringify(completionStatus)} className="min-w-0">
+            <div key={active} ref={visualRoot} data-khushi-builder={currentStep?'true':undefined} data-khushi-completion={currentStep?JSON.stringify(completionStatus):undefined} className="min-w-0">
               {renderContent()}
               {currentStep && (
                 <footer className="pt-6 border-t border-slate-200 mt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -523,3 +525,4 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   </main>
   </>;
 };
+

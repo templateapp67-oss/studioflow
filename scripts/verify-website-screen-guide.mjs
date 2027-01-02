@@ -51,6 +51,8 @@ const sanitized=validateBody({stage:'brand',question:'Logo help',screenshot:'pri
 assert.equal(sanitized.ok,true);
 assert.deepEqual(sanitized.data,{stage:'brand',question:'Logo help'});
 assert.equal(validateBody({stage:'account',question:'help'},WEBSITE_GUIDE_SCHEMA,2048).ok,false);
+assert.equal(validateBody({stage:'workspace',question:'help'},WEBSITE_GUIDE_SCHEMA,2048).ok,true);
+assert.match(server,/Business overview shares only navigation guidance/);
 assert.equal(validateBody({stage:'brand',question:{secret:'bad'}},WEBSITE_GUIDE_SCHEMA,2048).ok,false);
 assert.equal(validateBody({stage:'brand',question:'x'.repeat(2100)},WEBSITE_GUIDE_SCHEMA,2048).status,413);
 assert.doesNotMatch(component,/getDisplayMedia|getUserMedia|html2canvas|captureStream|chrome\.tabs|querySelector|localStorage|sessionStorage|innerText|innerHTML|postMessage|contentDocument|window\.open\(/,'no capture, DOM scraping, storage, tab access or automatic navigation');
@@ -61,7 +63,7 @@ assert.match(component,/controller\.abort\(\)/);
 assert.match(component,/mic\.abort\(\)/);
 assert.match(component,/permissionsPolicy/,'existing microphone deny policy must be honored');
 assert.match(wizard,/guideEnabled && guideStage && <WebsiteScreenGuide/);
-assert.match(owner,/guideEnabled && actorRole==='owner' && activeAllowed && currentStep && guideStage/);
+assert.match(owner,/guideEnabled && actorRole==='owner' && activeAllowed && \(currentStep\|\|isOverview\) && guideStage/);
 assert.match(app,/guideEnabled=\{!clientPreview&&!archCustomizer&&!vedaCustomizer\}/);
 assert.match(app,/<WebsiteScreenGuide stage="publish"/);
 assert.equal((app.match(/<WebsiteScreenGuide /g)||[]).length,1,'only one preview guide');
@@ -98,7 +100,7 @@ assert.match(component,/End Khushi voice and safe builder sharing/);
 assert.match(component,/visual:JSON\.stringify\(shared\)/);
 assert.match(component,/stage!=='payment'&&stage!=='booking'/);
 assert.match(wizard,/ref=\{visualRoot\} data-khushi-builder="true"/);
-assert.match(owner,/ref=\{visualRoot\} data-khushi-builder="true"/);
+assert.match(owner,/ref=\{visualRoot\} data-khushi-builder=\{currentStep\?'true':undefined\}/);
 assert.match(server,/parseVisualLayout\(input\.visual\)/);
 assert.match(server,/inlineData:\{mimeType:'image\/png',data:renderVisualLayout\(visual\)/);
 assert.match(server,/validVisualTarget\(visual,value\.target\)/);
@@ -205,3 +207,4 @@ assert.equal(stepCompletion(['unknown label']).busy,true,'unmapped requirement f
 assert.deepEqual(builderStepMissing('wizard',6,data),[],'optional social links do not block onboarding');
 assert.deepEqual(builderStepMissing('wizard',9,data),[],'payment access is not forced or invented');
 console.log('PASS: whole-step completion, photo and content checks, optional email, restored review safety and fail-closed status.');
+

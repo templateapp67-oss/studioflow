@@ -92,6 +92,8 @@ function executeLoader({ hostname, existingWidget = false, href, authKeys = [], 
   assert.equal(widgetUrl.searchParams.get('apiEndpoint'), 'https://api.dograh.com');
 
   const context = JSON.parse(script.attributes['data-dograh-context']);
+  assert.equal(context.booking_checkout_available,false,'initial public context is informational, before SDK callbacks');
+  assert.equal(context.booking_checkout_scope,'platform_information');
   assert.equal(context.page_url, 'https://nexorasalon.online/', 'private query and fragment data must not be sent to Dograh');
   assert.equal(context.today, '2026-12-24', 'the agent receives the India-local date, including the UTC day-boundary case');
   assert.ok(!JSON.stringify(context).includes('private@example.invalid'));
@@ -211,6 +213,8 @@ for (const [index, businessType] of templateIds.entries()) {
   const script = created.find(element=>element.id==='dograh-widget');
   const context = JSON.parse(script.attributes['data-dograh-context']);
   assert.equal(context.salon_slug,slug);
+  assert.equal(context.booking_checkout_available,true,'published tenant retains secure manual checkout guidance');
+  assert.equal(context.booking_checkout_scope,'published_salon');
   assert.equal(context.salon_display_name,'Unique salon '+index);
   assert.equal(JSON.parse(context.salon_details).category,businessType);
   assert.deepEqual(JSON.parse(context.salon_services_1), [['Unique treatment '+index,500+index,40,'Main branch']]);

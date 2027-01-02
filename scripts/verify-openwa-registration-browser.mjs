@@ -57,6 +57,24 @@ try{
     assert.equal(intent.whatsappNumber,'+919876543211');
     assert.equal(await page.getByText('Verify your email address',{exact:true}).count(),0);
     assert.equal(await page.evaluate(()=>window.__registrationFixture.signups.length),0);
+    // A new Gmail entered through Sign in must not launch Google OAuth.
+    for(const role of ['customer','owner']){
+      const target=origin+'/login?auth=signin&role='+role+(role==='owner'?'&ownerFixture=1':'');
+      await page.goto(target);
+      const email=page.getByTestId('auth-email');
+      await email.fill('fresh@example.test');
+      await page.getByTestId('google-signin-checked').click();
+      await page.getByText('Verify WhatsApp number',{exact:true}).waitFor();
+      assert.equal(await page.evaluate(()=>window.__registrationFixture.google),0);
+      assert.equal(await page.getByRole('button',{name:'Continue with Google'}).isDisabled(),true);
+      await page.goto(target);
+      await page.getByTestId('auth-email').fill('registered@example.test');
+      await page.getByTestId('google-signin-checked').click();
+      await page.waitForFunction(()=>window.__registrationFixture.google===1);
+      const checked=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('nexora_google_oauth_intent_v1')));
+      assert.equal(checked.expectedGoogleEmail,'registered@example.test');
+      assert.equal(checked.mode,'signin');
+    }
     // Google completion form follows the same verification boundary.
     await page.goto(origin+'/login?profile=1');
     await page.getByRole('button',{name:'Continue',exact:true}).click();

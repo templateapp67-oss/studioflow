@@ -27,7 +27,8 @@ import { passwordMinimum, ownerSignupPasswordError } from '../lib/ownerSignupPas
 import { PasswordGuidance } from './PasswordGuidance';
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, type OwnerSignupNameIssues } from '../lib/ownerSignupNames';
 import {RegistrationOtpField} from './RegistrationOtpField';
-import {registrationUiEnabled,registrationMetadata,matchingRegistrationProof,type RegistrationProof} from '../lib/customerRegistrationOtp';
+import {TurnstileWidget,registrationTurnstileConfigured} from './TurnstileWidget';
+import {registrationUiEnabled,registrationMetadata,matchingRegistrationProof,googleSignInPrecheck,type RegistrationProof} from '../lib/customerRegistrationOtp';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 
 const RESEND_DELAY_SECONDS = 60;
@@ -135,6 +136,9 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const [name, setName] = useState(''); const [salon, setSalon] = useState('');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const normalizedEmail = email.trim().toLowerCase();
+  const [googleCheckToken,setGoogleCheckToken]=useState('');
+  const [precheckedSignupEmail,setPrecheckedSignupEmail]=useState('');
+  const googleCheckRequired=registrationUiEnabled&&!signup&&!recovery&&mode==='signin';
   const [registrationProof,setRegistrationProof]=useState<RegistrationProof|null>(null);
   const phoneRegistration=signup&&customer&&registrationUiEnabled&&!recovery;
   const registrationIntent=phoneRegistration?{kind:'phone' as const,phone:customerWhatsApp(whatsapp)||''}:{kind:'email' as const,email:normalizedEmail,phone:customerWhatsApp(whatsapp)||''};
@@ -492,6 +496,16 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     }
     setBusy(true); setMessage('');
     try {
+      if(googleCheckRequired){
+        const path=await googleSignInPrecheck(normalizedEmail,googleCheckToken);
+        setGoogleCheckToken('');
+        window.dispatchEvent(new Event('nexora-turnstile-reset'));
+        if(path==='signup'){
+          setPrecheckedSignupEmail(normalizedEmail);setMode('signup');setRegistrationProof(null);setPassword('');
+          setMessage('Create your new Nexora account. Verify your WhatsApp number before continuing with Google.');
+          setBusy(false);return;
+        }
+      }
       if (signup) {
         if (!name.trim()) throw new Error('Enter your full name before continuing with Google.');
         if ((customer||registrationUiEnabled) && (!whatsapp || !validCustomerWhatsApp(whatsapp))) throw new Error('Enter a valid 10-digit WhatsApp number. +91 is already added.');
@@ -529,6 +543,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       }
       const verifiedGoogleSignupProof=signup&&registrationUiEnabled?matchingRegistrationProof(registrationIntent,registrationProof):null;
       if(signup&&registrationUiEnabled&&!verifiedGoogleSignupProof)throw new Error('Verify your WhatsApp number before continuing with Google.');
+      const expectedGoogleEmail=googleCheckRequired?normalizedEmail:signup&&registrationUiEnabled?(phoneRegistration?precheckedSignupEmail:normalizedEmail):'';
       saveGoogleOAuthIntent({
         role: customer ? 'customer' : 'owner',
         mode: signup ? 'signup' : 'signin',
@@ -539,6 +554,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         referralCode: signup && customer ? normalizedRef : '',
         welcomeWhatsApp: false,
         ...(verifiedGoogleSignupProof?{registrationProof:verifiedGoogleSignupProof}:{}),
+        ...(expectedGoogleEmail?{expectedGoogleEmail}:{}),
       });
       const targetPath = invitationMode ? `${CUSTOMER_APP_PATH}?tab=rewards` : authReturnPath;
       saveOAuthIntent({
@@ -548,11 +564,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       const redirectTo = location.origin + (invitationMode ? `${CUSTOMER_APP_PATH}?tab=rewards` : authReturnPath);
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo, queryParams: { prompt: 'select_account' } },
+        options: { redirectTo, queryParams: { prompt: 'select_account', ...(expectedGoogleEmail?{login_hint:expectedGoogleEmail}:{}) } },
       });
       if (error) throw new Error(error.message);
       if (!data?.url) setBusy(false);
     } catch (error) {
+      if(googleCheckRequired){setGoogleCheckToken('');window.dispatchEvent(new Event('nexora-turnstile-reset'));}
       clearGoogleOAuthIntent();
       clearOAuthIntent();
       if (signup) trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'oauth_start_failed' });
@@ -644,7 +661,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       </fieldset>}
       {!otpPending && !recovery && mode !== 'forgot' && <div className="flex gap-3 mb-5"><button data-testid="auth-mode-signin" disabled={busy} type="button" className={signup ? 'secondary-action' : 'primary-action'} onClick={() => { setMode('signin'); closeVerification(); }}>Sign in</button><button data-testid="auth-mode-signup" disabled={busy} type="button" className={signup ? 'primary-action' : 'secondary-action'} onClick={() => { setMode('signup'); closeVerification(); }}>Sign up</button></div>}
       {!otpPending && !recovery && loginParams.has('passwordUpdated') && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-green-900">Password updated successfully. Sign in with your new password.</p>}
-      {!otpPending && !recovery && mode !== 'forgot' && !signup && <>
+      {!otpPending && !recovery && mode !== 'forgot' && !signup && !registrationUiEnabled && <>
         <button type="button" disabled={busy} onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
           <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.9c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.38 38.05 46.98 31.95 46.98 24.55Z"/><path fill="#FBBC05" d="M10.54 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.98-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
           Continue with Google
@@ -727,6 +744,15 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         {signup&&customer&&!recovery&&<label className="block">Date of Birth<input data-testid="auth-dob" className="workspace-input" type="date" required autoComplete="bday" min="1900-01-01" max={customerToday()} value={birthDate} onChange={e=>setBirthDate(e.target.value)}/><small>Your date of birth stays private and is not shared with your inviter.</small></label>}
         {signup&&(customer||registrationUiEnabled)&&!recovery&&<label className="block">WhatsApp number<div className="flex items-center gap-2"><span aria-label="India country code" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 font-semibold">+91</span><input data-testid="auth-whatsapp" className="workspace-input flex-1 min-w-0" type="tel" required minLength={10} pattern="[1-9][0-9]{9}" inputMode="numeric" autoComplete="tel-national" placeholder="10-digit WhatsApp number" aria-label="WhatsApp number" maxLength={16} value={whatsapp} onChange={e=>setWhatsapp(whatsappNational(e.target.value))}/></div><small>Your number stays private and is not shared with your inviter.</small></label>}
         {!recovery && !phoneRegistration && <label className="block">Email<input data-testid="auth-email" className="workspace-input" type="email" autoComplete="email" required value={email} onChange={e => { setEmail(e.target.value); setResetSent(false); setResendAvailableAt(0); setResendSeconds(0); setMessage(''); }} /></label>}
+      {googleCheckRequired && <>
+        <p className="text-xs text-slate-600">Enter the Gmail linked to your existing Nexora account, then complete human verification.</p>
+        <TurnstileWidget action="nexora-registration" onToken={setGoogleCheckToken}/>
+        <button data-testid="google-signin-checked" type="button" disabled={busy||!normalizedEmail||!googleCheckToken||!registrationTurnstileConfigured} onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
+          <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.9c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.38 38.05 46.98 31.95 46.98 24.55Z"/><path fill="#FBBC05" d="M10.54 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.98-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
+          Continue with Google
+        </button>
+        <p className="text-center text-xs text-slate-500 mb-4">or sign in with your password</p>
+      </>}
         {!phoneRegistration&&(recovery || mode !== 'forgot') && <div>
           <div className="flex items-center justify-between gap-3"><label htmlFor={passwordId}>{recovery ? 'New password' : 'Password'}</label>{!recovery && mode === 'signin' && <button type="button" disabled={busy} className="text-sm font-semibold text-violet-700 underline underline-offset-4 py-2" onClick={() => { setMode('forgot'); setMessage(''); setResetSent(false); }}>Forgot password?</button>}</div>
           <div className="relative"><input data-testid="auth-password" id={passwordId} className="workspace-input" style={{paddingRight:52}} type={visible ? 'text' : 'password'} minLength={signup || recovery ? passwordMinimum : undefined} aria-describedby={signup || recovery ? passwordId + '-guide' + (showOwnerPasswordError ? ' ' + passwordId + '-error' : '') : undefined} aria-invalid={ownerSignup ? showOwnerPasswordError : undefined} autoComplete={signup || recovery ? 'new-password' : 'current-password'} required value={password} onChange={e => setPassword(e.target.value)} /><button type="button" aria-label={visible ? 'Hide password' : 'Show password'} aria-pressed={visible} aria-controls={passwordId} title={visible ? 'Hide password' : 'Show password'} className="absolute right-1 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:text-violet-700 focus-visible:outline-2 focus-visible:outline-violet-600" onClick={() => setVisible(v => !v)}>{visible ? <EyeOff size={20} aria-hidden="true"/> : <Eye size={20} aria-hidden="true"/>}</button></div>

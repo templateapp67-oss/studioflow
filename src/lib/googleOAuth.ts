@@ -9,6 +9,7 @@ export type GoogleOAuthIntent = {
   referralCode: string;
   welcomeWhatsApp: boolean;
   createdAt: number;
+  expectedGoogleEmail?: string;
   registrationProof?: {challengeId:string;proof:string;binding:string;expiresAt:number};
 };
 
@@ -53,6 +54,7 @@ export function readGoogleOAuthIntent(): GoogleOAuthIntent | null {
       referralCode: typeof value.referralCode === 'string' ? value.referralCode : '',
       welcomeWhatsApp: value.welcomeWhatsApp === true,
       createdAt: value.createdAt,
+      expectedGoogleEmail: typeof value.expectedGoogleEmail==='string'?value.expectedGoogleEmail:undefined,
       registrationProof: value.registrationProof && typeof value.registrationProof.challengeId==='string' && /^[0-9a-f-]{36}$/i.test(value.registrationProof.challengeId) && typeof value.registrationProof.proof==='string' && /^[0-9a-f]{64}$/.test(value.registrationProof.proof) && typeof value.registrationProof.binding==='string' && typeof value.registrationProof.expiresAt==='number' && value.registrationProof.expiresAt>Date.now() ? value.registrationProof : undefined,
     };
   } catch {
