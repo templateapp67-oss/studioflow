@@ -43,6 +43,7 @@ test("async action button renders idle, loading, success and error without repla
   assert.match(idle, /data-async-action-status="idle"/);
   assert.match(loading, /data-async-action-status="loading"/);
   assert.match(loading, /aria-busy="true"/);
+  assert.match(loading, /disabled=""/);
   assert.match(loading, /Submitting request…/);
   assert.match(loading, /nx-loader-button__spinner/);
   assert.match(success, /data-async-action-status="success"/);

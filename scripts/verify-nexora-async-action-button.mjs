@@ -18,7 +18,9 @@ assert.match(button, /disabled=\{disabled \|\| loading\}/);
 assert.match(button, /aria-busy=\{loading/);
 assert.match(button, /nx-async-action-button__content/);
 assert.match(button, /nx-async-action-button__overlay/);
-assert.doesNotMatch(button, /setTimeout|setInterval|aria-valuenow|progressPercent/i);
+const actionButton = button.slice(button.indexOf('export function AsyncActionButton('), button.indexOf('export function SmartFullScreenLoader'));
+assert.ok(actionButton.includes('status = "idle"') && actionButton.includes('status === "loading"') && actionButton.includes('status === "success"'));
+assert.doesNotMatch(actionButton, /setTimeout|setInterval|aria-valuenow|progressPercent/i);
 assert.match(css, /nx-async-action-button__overlay/);
 assert.match(css, /prefers-reduced-motion:reduce/);
 

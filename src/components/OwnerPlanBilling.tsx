@@ -1227,7 +1227,8 @@ export function OwnerPlanBilling({
       });
       if (error) throw error;
       // This RPC returns a structured result; truthy data alone is not proof.
-      if (!data || typeof data !== 'object' || data.success !== true) {
+      const trialResult = data && typeof data === 'object' ? data as { success?: unknown } : null;
+      if (trialResult?.success !== true) {
         throw new Error('The billing service did not confirm trial activation. Please retry or contact support.');
       }
       setTrialStatus('success');
@@ -2109,7 +2110,7 @@ export function OwnerPlanBilling({
                     status={activatingTrial ? 'loading' : trialStatus}
                     loadingLabel="Activating trial…"
                     successLabel="Trial active"
-                    disabled={activatingTrial}
+                    disabled={activatingTrial || trialStatus === 'success'}
                     onClick={() => void activateTrial()}>
                     Start 14-day Standard trial
                   </AsyncActionButton>

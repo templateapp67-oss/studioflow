@@ -575,7 +575,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         options: { redirectTo, queryParams: { prompt: 'select_account', ...(expectedGoogleEmail?{login_hint:expectedGoogleEmail}:{}) } },
       });
       if (error) throw new Error(error.message);
-      if (!data?.url) setBusy(false);
+      if (!data?.url) throw new Error('Google sign-in did not return a valid authorization URL. Please retry.');
     } catch (error) {
       if(googleCheckRequired){setGoogleCheckToken('');window.dispatchEvent(new Event('nexora-turnstile-reset'));}
       clearGoogleOAuthIntent();
