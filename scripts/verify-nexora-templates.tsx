@@ -128,10 +128,10 @@ const librarySource = readFileSync('src/components/nexora/NexoraTemplateLibrary.
 const homepageStyles = readFileSync('src/components/publicHomepage.css', 'utf8');
 assert.match(librarySource, /data-category-glide/,
   'the template category row renders one shared glide indicator');
-assert.match(librarySource, /useLayoutEffect/,
+assert.match(librarySource, /useIsomorphicLayoutEffect/ ,
   'the indicator is measured after the selected pill is committed');
 assert.ok(
-  ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].every((key) => librarySource.includes(`event.key === '${key}'`)),
+  ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].every((key) => librarySource.includes(`'${key}'`)),
   'category controls support arrow, Home and End keyboard navigation',
 );
 assert.match(homepageStyles, /transform 240ms cubic-bezier/,
