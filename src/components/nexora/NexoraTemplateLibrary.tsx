@@ -389,39 +389,7 @@ export const NexoraTemplateCard: React.FC<{
     };
   }, []);
 
-  const handleCardPointerEnter = (event: React.PointerEvent<HTMLElement>) => {
-    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
-    pointerInsideRef.current = true;
-    event.currentTarget.dataset.tiltActive = 'true';
-  };
-
-  const handleCardPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
-    const element = cardRef.current;
-    if (!element) return;
-
-    const bounds = element.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return;
-    const normalizedX = Math.max(-1, Math.min(1, ((event.clientX - bounds.left) / bounds.width) * 2 - 1));
-    const normalizedY = Math.max(-1, Math.min(1, ((event.clientY - bounds.top) / bounds.height) * 2 - 1));
-    const now = Number.isFinite(event.timeStamp) ? event.timeStamp : performance.now();
-    const previous = lastPointerRef.current;
-    let velocityX = 0;
-    let velocityY = 0;
-    if (previous) {
-      const elapsed = Math.max(1, now - previous.time);
-      velocityX = Math.max(-0.42, Math.min(0.42, ((event.clientX - previous.x) / elapsed) * 0.08));
-      velocityY = Math.max(-0.42, Math.min(0.42, ((event.clientY - previous.y) / elapsed) * 0.08));
-    }
-    lastPointerRef.current = { x: event.clientX, y: event.clientY, time: now };
-
-    // Position provides the primary angle; velocity adds only a small, bounded
-    // responsive bias so fast pointer movement feels fluid rather than snappy.
-    targetTiltRef.current = {
-      x: Math.max(-3.6, Math.min(3.6, -normalizedY * 3.12 + velocityY)),
-      y: Math.max(-3.6, Math.min(3.6, normalizedX * 3.12 - velocityX)),
-    };
-
+  const scheduleTiltFrame = useCallback(() => {
     if (frameRef.current !== null) return;
     const animate = () => {
       frameRef.current = null;
@@ -430,8 +398,7 @@ export const NexoraTemplateCard: React.FC<{
 
       const current = currentTiltRef.current;
       const target = targetTiltRef.current;
-      // Critically damped-feeling spring: a little momentum on entry, a soft
-      // spring return on pointer leave. Clamp the displayed angle at 3.7°.
+      // Damped spring response with a strict 3.7° display bound.
       current.velocityX = (current.velocityX + (target.x - current.x) * 0.18) * 0.72;
       current.velocityY = (current.velocityY + (target.y - current.y) * 0.18) * 0.72;
       current.x = Math.max(-3.7, Math.min(3.7, current.x + current.velocityX));
@@ -461,6 +428,47 @@ export const NexoraTemplateCard: React.FC<{
       if (!settled) frameRef.current = window.requestAnimationFrame(animate);
     };
     frameRef.current = window.requestAnimationFrame(animate);
+  }, []);
+
+  const handleCardPointerEnter = (event: React.PointerEvent<HTMLElement>) => {
+    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    pointerInsideRef.current = true;
+    event.currentTarget.dataset.tiltActive = 'true';
+  };
+
+  const handleCardPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    const element = cardRef.current;
+    if (!element) return;
+
+    const bounds = element.getBoundingClientRect();
+    const layoutWidth = element.offsetWidth;
+    const layoutHeight = element.offsetHeight;
+    if (layoutWidth <= 0 || layoutHeight <= 0) return;
+
+    // Use the visual center but untransformed layout dimensions. This avoids
+    // feeding the rotated bounding box back into the next pointer calculation.
+    const centerX = bounds.left + bounds.width / 2;
+    const centerY = bounds.top + bounds.height / 2;
+    const normalizedX = Math.max(-1, Math.min(1, (event.clientX - centerX) / (layoutWidth / 2)));
+    const normalizedY = Math.max(-1, Math.min(1, (event.clientY - centerY) / (layoutHeight / 2)));
+    const now = Number.isFinite(event.timeStamp) ? event.timeStamp : performance.now();
+    const previous = lastPointerRef.current;
+    let velocityX = 0;
+    let velocityY = 0;
+    if (previous) {
+      const elapsed = Math.max(1, now - previous.time);
+      velocityX = Math.max(-0.42, Math.min(0.42, ((event.clientX - previous.x) / elapsed) * 0.08));
+      velocityY = Math.max(-0.42, Math.min(0.42, ((event.clientY - previous.y) / elapsed) * 0.08));
+    }
+    lastPointerRef.current = { x: event.clientX, y: event.clientY, time: now };
+
+    // Position provides the primary angle; velocity adds a small, bounded bias.
+    targetTiltRef.current = {
+      x: Math.max(-3.6, Math.min(3.6, -normalizedY * 3.12 + velocityY)),
+      y: Math.max(-3.6, Math.min(3.6, normalizedX * 3.12 - velocityX)),
+    };
+    scheduleTiltFrame();
   };
 
   const handleCardPointerLeave = (event: React.PointerEvent<HTMLElement>) => {
@@ -468,34 +476,7 @@ export const NexoraTemplateCard: React.FC<{
     pointerInsideRef.current = false;
     lastPointerRef.current = null;
     targetTiltRef.current = { x: 0, y: 0 };
-    if (frameRef.current !== null) return;
-
-    const element = cardRef.current;
-    if (!element) return;
-    const animate = () => {
-      frameRef.current = null;
-      const card = cardRef.current;
-      if (!card) return;
-      const current = currentTiltRef.current;
-      const target = targetTiltRef.current;
-      current.velocityX = (current.velocityX + (target.x - current.x) * 0.18) * 0.72;
-      current.velocityY = (current.velocityY + (target.y - current.y) * 0.18) * 0.72;
-      current.x = Math.max(-3.7, Math.min(3.7, current.x + current.velocityX));
-      current.y = Math.max(-3.7, Math.min(3.7, current.y + current.velocityY));
-      const settled = Math.abs(current.x) < 0.012 && Math.abs(current.y) < 0.012
-        && Math.abs(current.velocityX) < 0.012 && Math.abs(current.velocityY) < 0.012;
-      if (settled) {
-        current.x = 0; current.y = 0; current.velocityX = 0; current.velocityY = 0;
-        card.style.removeProperty('--nx-velocity-tilt-x');
-        card.style.removeProperty('--nx-velocity-tilt-y');
-        card.dataset.tiltActive = 'false';
-        return;
-      }
-      card.style.setProperty('--nx-velocity-tilt-x', `${current.x.toFixed(3)}deg`);
-      card.style.setProperty('--nx-velocity-tilt-y', `${current.y.toFixed(3)}deg`);
-      frameRef.current = window.requestAnimationFrame(animate);
-    };
-    frameRef.current = window.requestAnimationFrame(animate);
+    scheduleTiltFrame();
   };
 
   return (

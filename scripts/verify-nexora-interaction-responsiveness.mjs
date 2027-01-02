@@ -884,7 +884,8 @@ try {
     const card = document.querySelector('article[data-template-id="hair_salon"]');
     return card?.getAttribute('data-tilt-active') === 'false'
       && !card.style.getPropertyValue('--nx-velocity-tilt-x')
-      && !card.style.getPropertyValue('--nx-velocity-tilt-y');
+      && !card.style.getPropertyValue('--nx-velocity-tilt-y')
+      && getComputedStyle(card).transform === 'none';
   }, null, { timeout: 3000 });
   // Keyboard activation must continue to use the existing real preview button.
   const keyboardPreviewButton = tiltCard.locator('button[aria-label^="Open full preview"]');
