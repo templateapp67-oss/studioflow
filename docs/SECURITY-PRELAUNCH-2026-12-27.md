@@ -8,7 +8,7 @@ No production fallback exists in the browser client, `server/nexoraEnv.ts` or th
 
 ## Release order
 This release has one unapplied migration, `20270102120000` (duplicate enquiry guard). The additive table trigger preserves the existing RPC validation and rate limits, and also protects direct inserts. Five already-applied Production security migrations (20270102082446 through 20270102091944) are restored verbatim from read-only migration history; they must not be reapplied to Production. The Google sign-in migration is only reconciled in the history ledger; its SQL is unchanged.
-- The production workflow blocks `apply_and_deploy` while it is `pending_owner_review`.
+- Owner explicitly approved migration `20270102120000` on 2027-01-02 after the exact-source test suite and Preview dry-run passed. It may be applied only by the protected Production `apply_and_deploy` workflow.
 - Tattoo booking limits come from `20261228120000_iron_ink_booking_rate_limit` on `main`.
 - Anonymous direct upload to `ink-references` stays open until a separately reviewed storage-policy migration. The signed endpoint verifies published tattoo sites and only issues approved image types. Its browser client never falls back after an endpoint denial, rate-limit response or outage; legacy hosts without the endpoint retain the prior storage path.
 
@@ -46,6 +46,6 @@ These are public values, not secrets, but they let a non-production host talk to
 - Project identity checks (intentional pins): `server/nexoraEnv.ts:11`, `src/lib/nexoraEnv.ts:12`, `server/aartiSarvam.ts:134`, `supabase/functions/_shared/subscriptionEnvironment.mjs:1`.
 
 ## Testing scope (2027-01-02)
-- Test only. No Production migration apply, release, or merge is authorized.
+- Initial testing-only hold was released by the owner on 2027-01-02: merge and the exact replay migration are approved. Re-run checks on the integrated revision before merge; deployment and database apply remain protected by release controls.
 - Restored ledger matches 357 applied Production versions and one pending replay migration.
 - Local build and targeted security/route tests validate the actual restored enquiry RPC, replay trigger, cache safety and upload failure handling with synthetic data; not a claim of full hosted Production parity.

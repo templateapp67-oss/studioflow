@@ -10,8 +10,9 @@
       "reason": "Pre-launch security review.",
       "sha256": "cbba7c6dc151c421422ec2debec435cf4045ed8512a43cead9f04f47e01f46ca",
       "git_blob_sha": "664e9056f67bfae660647eebf07b7b205be8d06c",
-      "status": "pending_owner_review",
-      "owner_review": "pending"
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2027-01-02"
     }
   ],
   "deferred_owner_review": [
