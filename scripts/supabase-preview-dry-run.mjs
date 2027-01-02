@@ -31,7 +31,7 @@ export async function previewDryRun(env, {
   if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REPOSITORY !== 'templateapp67-oss/studioflow' ||
       !['pull_request', 'push', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) ||
       !/^[a-z0-9]{20}$/.test(projectRef || '') || protectedRefs.has(projectRef) ||
-      !accessToken || !password) {
+      (!accessToken && projectRef !== reviewedPreviewPooler.projectRef) || !password) {
     throw new Error('Hosted dry-run requires a configured, non-production preview in GitHub Actions');
   }
 
@@ -77,21 +77,28 @@ export async function previewDryRun(env, {
   }
   // The CLI may print the remote URL on failure. Never forward unredacted
   // child output or error objects, even if Actions already masks the secrets.
-  const secrets = [uri, password, encodeURIComponent(password), accessToken]
+  // Add TLS only after validating the bare URL against the shared target guard.
+  const remoteUri = uri ? uri + '?sslmode=require' : undefined;
+  const secrets = [remoteUri, uri, password, encodeURIComponent(password), accessToken]
     .filter(Boolean).sort((a, b) => b.length - a.length);
   const redact = value => secrets.reduce((out, secret) => out.split(secret).join('[redacted]'),
     String(value || '').replace(/postgres(?:ql)?:\/\/[^\s'\"<>]+/gi, '[redacted database URL]'));
   const args = uri
-    ? ['db', 'push', '--dry-run', '--remote=' + uri]
+    ? ['db', 'push', '--dry-run', '--remote=' + remoteUri]
     : ['db', 'push', '--dry-run', '--remote=' + projectRef, '--password', password];
+  const childEnv = { ...env };
+  if (uri) {
+    delete childEnv.SUPABASE_ACCESS_TOKEN;
+    delete childEnv.SUPABASE_DB_PASSWORD;
+  }
   const result = run('supabase', args, {
     encoding: 'utf8', timeout: 120_000, maxBuffer: 4 * 1024 * 1024,
-    env: { ...env },
+    env: childEnv,
   });
   for (const output of [result.stdout, result.stderr]) {
     if (output) log(redact(output).trim());
   }
-  if (result.error || result.status !== 0) {
+  if (result.error || result.signal || result.status !== 0) {
     throw new Error('Hosted preview migration dry-run failed; migration evidence is not passed');
   }
   log('Hosted preview migration dry-run passed through the project-validated ' + mode + '.');

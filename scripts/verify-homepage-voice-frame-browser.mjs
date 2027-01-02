@@ -91,14 +91,16 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
  const context=await browser.newContext({viewport:{width:390,height:844}});
  try {
   const page=await context.newPage();
-  let frameRequests=0,providerRequests=0;
+  let frameRequests=0,providerRequests=0; const writes=[],closed=[];
   await context.route('**/*',async route=>{
    const url=route.request().url();
-   const fixtureHtml='<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/booking-voice-fixture.css"></head><body><div class="cr-app cr-zip-ui cr-dark"><main class="cr-main"><div class="booking-scroll-fixture">Salon listings</div></main><nav id="root" class="cr-bottom-nav" aria-label="Customer app navigation"></nav></div><script src="/booking-voice-fixture.js"></script></body></html>';
+   const fixtureHtml='<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/booking-voice-fixture.css"></head><body><div class="cr-app cr-zip-ui cr-dark"><main class="cr-main"><section class="cr-home-directory"><div class="cr-directory-search">Search <input value="PRIVATE_INPUT"></div></section><section class="cr-explore"><div class="cr-explore-search">Search <input value="PRIVATE_INPUT"></div><div class="cr-explore-views"><button aria-pressed="true">List</button><button>Map View</button></div></section><div class="booking-scroll-fixture">Salon listings</div></main><nav id="root" class="cr-bottom-nav" aria-label="Customer app navigation"></nav></div><script src="/booking-voice-fixture.js"></script></body></html>';
    if(url==='https://nexorasalon.online/booking-voice-fixture.css')return route.fulfill({contentType:'text/css',body:['src/components/customer-app.css','src/components/customer/booking-first.css','src/components/customer/zip-ui.css','src/components/customer/reference-layout.css','src/components/customer/touch-targets.css'].map(path=>readFileSync(path,'utf8')).join('\n')+'\n.booking-scroll-fixture{min-height:2200px}'});
    if(url===parent||url===defaultCustomerEntry)return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders({allowBookingVoiceFrame:true})},body:fixtureHtml});
    if(url===filteredEntry||url==='https://nexorasalon.online/customer-app?tab=profile')return route.fulfill({status:200,headers:{'Content-Type':'text/html',...securityHeaders()},body:fixtureHtml});
    if(url==='https://nexorasalon.online/booking-voice-fixture.js')return route.fulfill({contentType:'application/javascript',body:bundle.outputFiles[0].text});
+   if(url==='https://nexorasalon.online/api/booking-voice/view'){const data=route.request().postDataJSON();writes.push(data);assert.ok(/^[a-f0-9]{64}$/.test(data.session)&&/^[a-f0-9]{64}$/.test(data.writer));assert.notEqual(data.session,data.writer);assert.equal(JSON.stringify(data).includes('PRIVATE_INPUT'),false);return route.fulfill({json:{ok:true}});}
+   if(url==='https://nexorasalon.online/api/booking-voice/close'){closed.push(route.request().postDataJSON());return route.fulfill({json:{ok:true}});}
    if(url===frameURL){
     frameRequests++;
     const res=await homepageVoiceFrame(new Request(url,{headers:{'Sec-Fetch-Dest':'iframe','Sec-Fetch-Site':'same-site'}}),async()=>loader);
@@ -107,7 +109,7 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
    }
    if(url.startsWith('https://app.dograh.com/embed/dograh-widget.js')){
     providerRequests++;
-    return route.fulfill({contentType:'application/javascript',body:"(()=>{const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Nexora';b.onclick=()=>b.textContent='End call';document.body.append(b);window.DograhWidget={setContext(){},onStatusChange(){},onError(){},onCallEnd(){}}})();"});
+    return route.fulfill({contentType:'application/javascript',body:"(()=>{const b=document.createElement('button');b.id='dograh-widget-cta';b.textContent='Talk to Khushi';b.onclick=()=>b.textContent='End call';document.body.append(b);window.DograhWidget={setContext(){},onStatusChange(){},onError(){},onCallEnd(){}}})();"});
    }
    return route.abort();
   });
@@ -137,18 +139,27 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   const closeButton=await page.getByRole('button',{name:'Close AI Booking Guide'}).boundingBox();
   assert.ok(panel&&closeButton&&panel.y>=0&&panel.y+panel.height<=closeButton.y,'voice panel opens upwards without covering launcher');
   const frame=page.frameLocator('iframe[title="NEXORA booking voice assistant"]');
-  await frame.getByRole('button',{name:'Talk to Nexora'}).waitFor();
+  await frame.getByRole('button',{name:'Talk to Khushi'}).waitFor();
   const child=page.frames().find(f=>f.url()===frameURL);
   const safe=await child.evaluate(()=>{let blocked=false;try{void parent.document.body}catch{blocked=true}return {blocked,mic:document.featurePolicy?.allowsFeature('microphone'),context:JSON.parse(document.getElementById('dograh-widget').getAttribute('data-dograh-context'))}});
   assert.equal(safe.blocked,true);assert.equal(safe.mic,true);
   assert.equal(safe.context.booking_checkout_available,false);
-  assert.equal(safe.context.page_url,'https://nexorasalon.online/customer-app?tab=explore');
+  assert.equal(safe.context.page_url,defaultCustomerEntry);
+  assert.equal(safe.context.booking_checkout_scope,'booking_directory');
+  assert.equal(safe.context.booking_session,writes[0].session);
+  assert.equal(Object.keys(safe.context).includes('writer'),false);
+  assert.equal(writes[0].view.tab,'home');
+  assert.ok(writes[0].view.controls.includes('home_search'));
+  assert.ok(!JSON.stringify(safe.context).includes('PRIVATE_INPUT'));
   assert.equal(await page.locator('#dograh-widget').count(),0);
-  await frame.getByRole('button',{name:'Talk to Nexora'}).click();
+  await frame.getByRole('button',{name:'Talk to Khushi'}).click();
   await frame.getByRole('button',{name:'End call'}).waitFor();
   await page.getByRole('button',{name:'Close AI Booking Guide'}).click();
   assert.equal(await page.locator('iframe[title="NEXORA booking voice assistant"]').count(),0);
   assert.equal(providerRequests,1);
+  await page.waitForFunction(()=>!document.querySelector('iframe[title="NEXORA booking voice assistant"]'));
+  for(let i=0;i<20&&!closed.length;i++)await new Promise(resolve=>setTimeout(resolve,25));
+  assert.equal(closed[0]?.session,writes[0].session,'close revokes current capability');
   await page.setViewportSize({width:868,height:631});
   await page.goto(parent);
   await launcher.waitFor();
@@ -162,8 +173,11 @@ async function verifyBookingVoiceGuideBrowser(browser,loader) {
   await launcher.click();
   await page.waitForURL(parent);
   await page.getByRole('button',{name:'Close AI Booking Guide'}).waitFor();
-  await page.frameLocator('iframe[title="NEXORA booking voice assistant"]').getByRole('button',{name:'Talk to Nexora'}).waitFor();
+  await page.frameLocator('iframe[title="NEXORA booking voice assistant"]').getByRole('button',{name:'Talk to Khushi'}).waitFor();
   assert.equal(providerRequests,2,'unsafe document reloads clean route and opens a single voice frame');
+  assert.equal(writes.at(-1).view.tab,'explore');
+  assert.ok(writes.at(-1).view.controls.includes('explore_search'));
+  assert.notEqual(writes.at(-1).session,writes[0].session);
   await page.getByRole('button',{name:'Close AI Booking Guide'}).click();
   await page.goto(parent.replace('explore','profile'));
   await page.waitForLoadState('load');

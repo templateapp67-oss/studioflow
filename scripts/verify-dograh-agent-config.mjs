@@ -131,8 +131,10 @@ has(config, "Mr. Vijay Kumar Tiwari", "The verified Founder/CEO identity must be
 has(config, "+91 78528 77721", "The official calling and WhatsApp contact must be formatted in the voice prompts.");
 has(config, "every assistant turn", "The name-plus-ji rule must persist throughout the call.");
 const greeting = JSON.parse(config.match(/const KHUSHI_GREETING = ("[^"\n]*");/)[1]);
-assert.match(greeting, /^Namaste! Mera naam Khushi hai/);
-for (const role of ["Customer", "Growth Partner", "Job Post/Search", "Investor", "Guide me", "current builder step"]) assert.ok(greeting.includes(role), role);
+assert.match(greeting, /^NEXORA SalonOS mein aapka swagat hai!/);
+assert.match(greeting, /apna naam batayenge/);
+for (const rule of ["preferred name","city or town","Namaste [preferred name] ji","Both answers are optional","not booking details"]) has(config,rule,"Personalized greeting must remain safe and optional.");
+for (const role of ["Customer", "Growth Partner", "Job Post/Search", "Investor", "Guide me", "current builder step"]) assert.ok(config.includes(role), role);
 assert.doesNotMatch(greeting, /Mujhe aapse baat karke khushi hui/i);
 has(config, "Aapki madad karke bahut accha laga. Mujhe aapse baat karke khushi hui! Namaste!", "Closing must use the approved farewell.");
 has(config, "startNode.data.greeting = KHUSHI_GREETING", "Configure the spoken first greeting.");

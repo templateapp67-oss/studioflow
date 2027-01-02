@@ -7,6 +7,8 @@ const PARENT = 'https://nexorasalon.online';
 const HOST = 'www.nexorasalon.online';
 // Public embed identifier for Builder-only workflow 17203; never reuse the homepage workflow.
 const BUILDER_PROVIDER_URL = 'https://app.dograh.com/embed/dograh-widget.js?token=emb_i-qEKudjrA_mUMGrpc0rp4y6gv9WgrjoHs43cqChK3c&environment=production&apiEndpoint=https://api.dograh.com';
+// Public embed identifier for the dedicated Customer Booking workflow 17270.
+const BOOKING_PROVIDER_URL = 'https://app.dograh.com/embed/dograh-widget.js?token=emb_EHdyBc99V0uwpRO-xot7LWjfnoXEvH9NWHrbKk7v1TA&environment=production&apiEndpoint=https://api.dograh.com';
 function frameDocument(providerUrl, booking = false) {
 const script = `
 (() => {
@@ -16,11 +18,16 @@ const script = `
   provider.id = 'dograh-widget';
   provider.src = ${JSON.stringify(providerUrl)};
   provider.async = true;
-  provider.setAttribute('data-dograh-context', JSON.stringify({
-    page_url: ${JSON.stringify(booking ? 'https://nexorasalon.online/customer-app?tab=explore' : 'https://nexorasalon.online/')},
-    booking_checkout_scope: 'platform_information',
-    booking_checkout_available: false
-  }));
+  const booking = ${JSON.stringify(booking)};
+  let launchContext = {page_url:'https://nexorasalon.online/',booking_checkout_scope:'platform_information',booking_checkout_available:false};
+  let started = false;
+  const launch = () => {
+    if (started) return;
+    started=true;
+    provider.setAttribute('data-dograh-context',JSON.stringify(launchContext));
+    document.head.appendChild(provider);
+    window.setTimeout(failed,12000);
+  };
   let callActive = false;
   const usableLauncher = () => {
     const button = document.getElementById('dograh-widget-cta');
@@ -55,7 +62,7 @@ const script = `
       const api = window.DograhWidget;
       if (!api) { if (++attempts < 50) setTimeout(bind, 100); return; }
       syncLauncher();
-      if (typeof api.setContext === 'function') api.setContext({booking_checkout_scope:'platform_information',booking_checkout_available:false});
+      if (typeof api.setContext === 'function') api.setContext(launchContext);
       if (typeof api.onStatusChange === 'function') api.onStatusChange(status => {
         callActive = status === 'connecting' || status === 'connected';
         syncLauncher();
@@ -76,8 +83,17 @@ const script = `
   document.addEventListener('click', event => {
     if (event.target instanceof Element && event.target.closest('#dograh-widget-cta')) resize(true);
   }, true);
-  document.head.appendChild(provider);
-  window.setTimeout(failed, 12000);
+  if (booking) {
+    window.addEventListener('message',event=>{
+      if(event.origin!=='https://nexorasalon.online'||event.source!==window.parent||started)return;
+      const data=event.data;
+      if(!data||data.type!=='nexora-booking-session'||!(/^[a-f0-9]{64}$/).test(data.session)||(data.tab!=='home'&&data.tab!=='explore'))return;
+      launchContext={page_url:data.tab==='explore'?'https://nexorasalon.online/customer-app?tab=explore':'https://nexorasalon.online/customer-app',booking_checkout_scope:'booking_directory',booking_checkout_available:false,booking_session:data.session};
+      launch();
+    });
+    window.parent.postMessage('nexora-booking-ready','https://nexorasalon.online');
+    window.setTimeout(()=>{if(!started){retry.disabled=false;retry.textContent='Safe booking view unavailable · Retry';}},12000);
+  } else launch();
 })();
 `;
 const hash = createHash('sha256').update(script).digest('base64');
@@ -128,8 +144,8 @@ export function homepageVoiceFrame(request, readLoader) {
     return new Response('Voice frame is available on NEXORA homepage only.', {status:404,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"}});
   }
   return Promise.resolve().then(async () => {
-    // Keep public reception unchanged; Builder uses its dedicated headless workflow.
-    const providerUrl = builder ? BUILDER_PROVIDER_URL : (await readLoader()).match(/widgetScript\.src = '([^']+)'/)?.[1];
+    // Each voice surface has its own workflow; booking waits for an approved read capability.
+    const providerUrl = builder ? BUILDER_PROVIDER_URL : booking ? BOOKING_PROVIDER_URL : (await readLoader()).match(/widgetScript\.src = '([^']+)'/)?.[1];
     const provider = new URL(providerUrl || 'about:blank');
     if (provider.origin !== 'https://app.dograh.com' || provider.pathname !== '/embed/dograh-widget.js'
         || !/^emb_[A-Za-z0-9_-]+$/.test(provider.searchParams.get('token') || '')
