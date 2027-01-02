@@ -4,13 +4,15 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   SmartSpinner, SmartSkeleton, SmartProgressBar, SmartPulsing, SmartButtonLoader,
-  SmartFullScreenLoader, SmartPullToRefresh, SmartInfiniteScroll,
+  SmartFullScreenLoader, SmartPullToRefresh, SmartInfiniteScroll, SmartSkeletonGrid,
 } from "../src/components/loaders/NexoraLoaders";
 
 test("all eight Smart Loaders render accessible UI", () => {
   const html = renderToStaticMarkup(<main>
     <SmartSpinner label="Signing in" />
     <SmartSkeleton lines={2} avatar />
+    <SmartSkeletonGrid count={2} variant="salon" label="Loading salons" />
+    <SmartSkeletonGrid count={1} variant="appointment" label="Loading appointments" />
     <SmartProgressBar label="Uploading file" indeterminate />
     <SmartProgressBar label="Download progress" progress={45} />
     <SmartPulsing label="Synchronizing" />
@@ -25,4 +27,7 @@ test("all eight Smart Loaders render accessible UI", () => {
   }
   assert.ok(html.includes('role="progressbar"'));
   assert.ok(html.includes('aria-live="polite"'));
+  assert.ok(html.includes('aria-label="Loading salons"'));
+  assert.ok(html.includes('nx-loader-card--salon'));
+  assert.ok(html.includes('nx-loader-card--appointment'));
 });
