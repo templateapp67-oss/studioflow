@@ -761,6 +761,12 @@ try {
     'touch device does not advertise a fine hover pointer');
   assert.equal(await touchTiltCard.evaluate(element => getComputedStyle(element).transform), 'none',
     'touch device keeps template cards static');
+  await touchPage.setViewportSize({ width: 768, height: 1024 });
+  assert.equal(await touchPage.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches), false,
+    'tablet-sized touch viewport remains coarse-pointer: tilt follows input capability, not viewport width');
+  assert.equal(await touchTiltCard.evaluate(element => getComputedStyle(element).transform), 'none',
+    'tablet-sized touch viewport also keeps template cards static');
+  await touchPage.setViewportSize({ width: 390, height: 844 });
   await touchTiltCard.locator('button[aria-label^="Open full preview"]').tap();
   const touchTemplatePreview = touchPage.locator('dialog[data-preview-mode]');
   await touchTemplatePreview.waitFor({ state: 'visible' });
