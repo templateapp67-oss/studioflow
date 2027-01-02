@@ -141,7 +141,7 @@ export const NexoraCategoryFilters: React.FC<{
             data-category-filter={filter.id}
             onClick={() => onSelect(filter.id)}
             onKeyDown={handleFilterKeyDown}
-            className={`nx-home-filter nx-home-filter--pill shrink-0 nx-t-small ${selected ? 'font-bold' : 'font-semibold'} ${
+            className={`nx-home-filter nx-home-filter--pill shrink-0 nx-t-small font-semibold ${
               homepage ? '' : 'text-[var(--nx-ink-body)]'
             }`}
           >
