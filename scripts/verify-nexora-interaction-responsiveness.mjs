@@ -696,8 +696,20 @@ try {
     'https://embed.tawk.to/6af928650ca0f03c41f84ba9/1k7ekbjg3',
     (route) => route.fulfill(tawkLoaderPreviewFixture),
   );
+  if (vercelBypassSecret) {
+    await touchPage.route('**/*', async (route) => {
+      const requestUrl = new URL(route.request().url());
+      const headers = { ...route.request().headers() };
+      if (requestUrl.origin === origin.origin) {
+        headers['x-vercel-protection-bypass'] = vercelBypassSecret;
+        headers['x-vercel-set-bypass-cookie'] = 'true';
+      }
+      await route.continue({ headers });
+    });
+  }
   const touchResponse = await touchPage.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(touchResponse?.status(), 200, 'touch-device homepage loads');
+  await touchPage.locator('.hd-laneway[data-laneway-controls-ready]').waitFor({ state: 'attached' });
   await touchPage.locator('#burger').tap();
   assert.equal(await touchPage.locator('#burger').getAttribute('aria-expanded'), 'true',
     'touch tap opens the mobile navigation drawer');

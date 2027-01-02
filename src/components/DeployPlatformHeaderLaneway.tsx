@@ -1019,25 +1019,25 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
     const viewportHeight = Math.max(document.documentElement.clientHeight, window.innerHeight || 0);
     const safe = 12;
     megaMenu.style.maxHeight = `min(560px, ${Math.max(180, viewportHeight - (safe * 2))}px)`;
-    const firstMeasure = megaMenu.getBoundingClientRect();
-    const initialWidth = Math.min(firstMeasure.width || 760, viewportWidth - (safe * 2));
-    const initialHeight = Math.min(firstMeasure.height || 260, viewportHeight - (safe * 2));
+    // offsetWidth/Height are untransformed, so the entrance scale does not
+    // skew the viewport-space placement calculation.
+    const initialWidth = Math.min(megaMenu.offsetWidth || 760, viewportWidth - (safe * 2));
+    const initialHeight = Math.min(megaMenu.offsetHeight || 260, viewportHeight - (safe * 2));
     const belowSpace = viewportHeight - triggerRect.bottom - safe - 4;
     const aboveSpace = triggerRect.top - safe - 4;
     const placeAbove = belowSpace < initialHeight && aboveSpace > belowSpace;
     const availableHeight = Math.max(180, placeAbove ? aboveSpace : belowSpace);
     megaMenu.style.maxHeight = `${Math.min(560, availableHeight)}px`;
-    const measured = megaMenu.getBoundingClientRect();
-    const panelWidth = Math.min(measured.width || initialWidth, viewportWidth - (safe * 2));
-    const panelHeight = Math.min(measured.height || initialHeight, availableHeight);
+    const panelWidth = Math.min(megaMenu.offsetWidth || initialWidth, viewportWidth - (safe * 2));
+    const panelHeight = Math.min(megaMenu.offsetHeight || initialHeight, availableHeight);
     const left = Math.max(safe, Math.min(triggerRect.left + (triggerRect.width / 2) - (panelWidth / 2), viewportWidth - panelWidth - safe));
     const top = placeAbove
       ? Math.max(safe, triggerRect.top - panelHeight - 10)
       : Math.min(viewportHeight - panelHeight - safe, triggerRect.bottom + 10);
     megaMenu.style.left = `${left}px`;
     megaMenu.style.top = `${top}px`;
-    megaMenu.style.setProperty('--mega-origin-x', `${Math.max(16, Math.min(panelWidth - 16, triggerRect.left + (triggerRect.width / 2) - left))}px`);
-    megaMenu.style.setProperty('--mega-origin-y', `${Math.max(0, Math.min(panelHeight, triggerRect.top + (triggerRect.height / 2) - top))}px`);
+    megaMenu.style.setProperty('--mega-origin-x', `${triggerRect.left + (triggerRect.width / 2) - left}px`);
+    megaMenu.style.setProperty('--mega-origin-y', `${triggerRect.top + (triggerRect.height / 2) - top}px`);
     megaMenu.dataset.placement = placeAbove ? 'above' : 'below';
   }
   function requestMegaMenuPosition() {
@@ -1130,11 +1130,15 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
         event.preventDefault();
         const delta = event.key === 'ArrowRight' ? 1 : -1;
         const next = megaTriggers[(index + delta + megaTriggers.length) % megaTriggers.length];
+        const wasOpen = Boolean(activeMegaTrigger);
         next.focus();
-        if (activeMegaTrigger) openMegaMenu(next);
+        if (wasOpen) requestAnimationFrame(() => openMegaMenu(next));
       } else if (event.key === 'Home' || event.key === 'End') {
         event.preventDefault();
-        megaTriggers[event.key === 'Home' ? 0 : megaTriggers.length - 1].focus();
+        const wasOpen = Boolean(activeMegaTrigger);
+        const destination = megaTriggers[event.key === 'Home' ? 0 : megaTriggers.length - 1];
+        destination.focus();
+        if (wasOpen) requestAnimationFrame(() => openMegaMenu(destination));
       } else if (event.key === 'Escape' && activeMegaTrigger) {
         event.preventDefault();
         closeMegaMenu(true);
