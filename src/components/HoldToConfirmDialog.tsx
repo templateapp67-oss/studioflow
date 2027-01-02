@@ -157,7 +157,7 @@ export function HoldToConfirmDialog({
     if (typeof document === 'undefined') return undefined;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusTimer = typeof requestAnimationFrame === 'function'
-      ? requestAnimationFrame(() => cancelRef.current?.focus())
+      ? requestAnimationFrame(() => cancelRef.current?.focus?.())
       : null;
     const onDialogKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !inFlightRef.current) {
@@ -171,7 +171,7 @@ export function HoldToConfirmDialog({
       );
       if (!focusable?.length) {
         event.preventDefault();
-        dialogRef.current?.focus();
+        dialogRef.current?.focus?.();
         return;
       }
       const first = focusable[0];
@@ -193,7 +193,7 @@ export function HoldToConfirmDialog({
   }, []);
 
   useEffect(() => {
-    if (phase === 'success') cancelRef.current?.focus();
+    if (phase === 'success') cancelRef.current?.focus?.();
   }, [phase]);
 
   useEffect(() => () => {
