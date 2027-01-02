@@ -306,6 +306,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
             isActive={template.id === activeTemplateId}
             onPreview={onPreview}
             onCustomize={onCustomize}
+            useHomepageActions={useHomepageActions}
           />
         ))}
       </div>
@@ -340,7 +341,7 @@ export const NexoraTemplateCard: React.FC<{
   onCustomize: (id: BusinessTypeId) => void;
   compact?: boolean;
   useHomepageActions?: boolean;
-}> = ({ template, meta, isActive = false, onPreview, onCustomize }) => {
+}> = ({ template, meta, isActive = false, onPreview, onCustomize, useHomepageActions = false }) => {
   const articleId = `nexora-template-${meta.templateNumber}`;
   const cardRef = useRef<HTMLElement>(null);
   const tiltEnabledRef = useRef(false);
@@ -351,7 +352,7 @@ export const NexoraTemplateCard: React.FC<{
   const lastPointerRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    if (!useHomepageActions || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -387,7 +388,7 @@ export const NexoraTemplateCard: React.FC<{
       tiltEnabledRef.current = false;
       resetInstantly();
     };
-  }, []);
+  }, [useHomepageActions]);
 
   const scheduleTiltFrame = useCallback(() => {
     if (frameRef.current !== null) return;
@@ -431,13 +432,13 @@ export const NexoraTemplateCard: React.FC<{
   }, []);
 
   const handleCardPointerEnter = (event: React.PointerEvent<HTMLElement>) => {
-    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    if (!useHomepageActions || !tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
     pointerInsideRef.current = true;
     event.currentTarget.dataset.tiltActive = 'true';
   };
 
   const handleCardPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    if (!useHomepageActions || !tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
     const element = cardRef.current;
     if (!element) return;
 
@@ -472,7 +473,7 @@ export const NexoraTemplateCard: React.FC<{
   };
 
   const handleCardPointerLeave = (event: React.PointerEvent<HTMLElement>) => {
-    if (!tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
+    if (!useHomepageActions || !tiltEnabledRef.current || (event.pointerType !== 'mouse' && event.pointerType !== 'pen')) return;
     pointerInsideRef.current = false;
     lastPointerRef.current = null;
     targetTiltRef.current = { x: 0, y: 0 };
@@ -485,13 +486,13 @@ export const NexoraTemplateCard: React.FC<{
       id={articleId}
       data-template-id={template.id}
       data-template-rank={meta.priorityRank}
-      data-nexora-velocity-tilt="true"
-      data-tilt-active="false"
+      data-nexora-velocity-tilt={useHomepageActions ? 'true' : undefined}
+      data-tilt-active={useHomepageActions ? 'false' : undefined}
       onPointerEnter={handleCardPointerEnter}
       onPointerMove={handleCardPointerMove}
       onPointerLeave={handleCardPointerLeave}
       aria-labelledby={`${articleId}-title`}
-      className={`nx-velocity-tilt group flex flex-col overflow-hidden rounded-2xl border nx-surface motion-safe:transition-shadow motion-safe:duration-200 hover:shadow-lg ${
+      className={`${useHomepageActions ? 'nx-velocity-tilt' : ''} group flex flex-col overflow-hidden rounded-2xl border nx-surface motion-safe:transition-shadow motion-safe:duration-200 hover:shadow-lg ${
         isActive ? 'border-[var(--nx-accent)] ring-2 ring-[rgba(122,78,143,0.25)]' : 'nx-border'
       }`}
     >

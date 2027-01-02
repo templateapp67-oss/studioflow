@@ -5,7 +5,10 @@ const library = readFileSync('src/components/nexora/NexoraTemplateLibrary.tsx', 
 const styles = readFileSync('src/components/nexora/NexoraVelocityTilt.css', 'utf8');
 const browser = readFileSync('scripts/verify-nexora-interaction-responsiveness.mjs', 'utf8');
 
-assert.match(library, /data-nexora-velocity-tilt="true"/);
+assert.match(library, /useHomepageActions=\{useHomepageActions\}/);
+assert.match(library, /if \(!useHomepageActions \|\| typeof window/);
+assert.match(library, /data-nexora-velocity-tilt=\{useHomepageActions \? 'true' : undefined\}/);
+assert.match(library, /useHomepageActions \? 'nx-velocity-tilt' : ''/);
 assert.match(library, /onPointerEnter=\{handleCardPointerEnter\}/);
 assert.match(library, /onPointerMove=\{handleCardPointerMove\}/);
 assert.match(library, /onPointerLeave=\{handleCardPointerLeave\}/);
