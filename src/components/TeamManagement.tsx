@@ -46,7 +46,7 @@ interface TeamManagementProps {
   setServices?:React.Dispatch<React.SetStateAction<SalonService[]>>;
   businessType?:BusinessTypeId;
   onNavigateToPreview?: () => void;
-  onRemoveStylist: (staffId: string) => Promise<string>;
+  onRemoveStylist?: (staffId: string) => Promise<string>;
 }
 
 // Curated high quality avatar presets for Indian salon specialists
@@ -302,6 +302,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     if(!stylists.some((candidate)=>candidate.id===id))throw new Error('This staff profile is no longer in the team list. Refresh and try again.');
     deleteLock.current=true;
     try{
+      if (!onRemoveStylist) throw new Error('Staff profile removal is unavailable in this editor.');
       const result=await onRemoveStylist(id);
       showNotification(result);
       return result;
@@ -620,13 +621,13 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                     <Edit3 className="w-4 h-4" />
                   </button>
 
-                  <button
+                  {onRemoveStylist && <button
                     onClick={() => setDeletingStylist(st)}
                     className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                     title="Delete Stylist"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </button>}
                 </div>
               </div>
             </div>
@@ -635,7 +636,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
       )}
 
       {/* Staff profile removal uses the owner-authorized access and workspace save flow. */}
-      {deletingStylist && (
+      {onRemoveStylist && deletingStylist && (
         <HoldToConfirmDialog
           title={`Remove ${deletingStylist.name} from the salon team?`}
           description={<>This removes the staff profile from the saved salon workspace roster. Any outstanding invite is revoked, and any linked active salon login is deactivated through the existing owner-authorized database functions first. This does not delete historical bookings, customer records, payment records or financial history. Publishing the updated website remains under the existing publish workflow.</>}

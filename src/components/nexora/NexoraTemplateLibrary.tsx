@@ -93,6 +93,23 @@ export const NexoraCategoryFilters: React.FC<{
     };
   }, [filters, activeCategory, measureGlide, resolvedRowRef]);
 
+  const handleRowKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    const key = event.key;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return;
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-category-filter]'));
+    if (!buttons.length) return;
+    const currentIndex = buttons.findIndex((button) => button.dataset.categoryFilter === activeCategory);
+    const nextIndex = key === 'Home' ? 0 : key === 'End' ? buttons.length - 1
+      : (Math.max(0, currentIndex) + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    const nextButton = buttons[nextIndex];
+    if (!nextButton) return;
+    event.preventDefault();
+    nextButton.focus();
+    const nextCategory = nextButton.dataset.categoryFilter;
+    if (nextCategory) onSelect(nextCategory);
+  }, [activeCategory, onSelect]);
+
   const handleFilterKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
     const key = event.key;
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return;
@@ -119,6 +136,8 @@ export const NexoraCategoryFilters: React.FC<{
       ref={resolvedRowRef}
       role="group"
       aria-label="Filter templates by category"
+      tabIndex={0}
+      onKeyDown={handleRowKeyDown}
       className="nx-home-filter-row relative isolate flex gap-2 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)]"
       data-category-glide-row
     >

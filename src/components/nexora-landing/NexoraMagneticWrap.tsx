@@ -38,7 +38,7 @@ export function NexoraMagneticWrap({
     let currentY = 0;
     let pending: { x: number; y: number; active: boolean } | null = null;
     let frame = 0;
-    let scrollTimer: ReturnType<typeof window.setTimeout> | null = null;
+    let scrollTimer: number | null = null;
     let scrolling = false;
 
     const applyPending = () => {

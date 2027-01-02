@@ -30,7 +30,7 @@ export function RubberSegment<V extends string>({
   const selected = list.findIndex(item => item.value === value);
   const [dragPosition, setDragPosition] = useState<number | null>(null);
   const [isSelectionLocked, setIsSelectionLocked] = useState(false);
-  const selectionLock = useRef(false);
+  const selectionLock = useRef<V | null>(null);
   const selectionLockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
@@ -50,7 +50,7 @@ export function RubberSegment<V extends string>({
   }, []);
   useEffect(() => {
     if (!disabled || !selectionLock.current) return;
-    selectionLock.current = false;
+    selectionLock.current = null;
     if (selectionLockTimer.current !== null) clearTimeout(selectionLockTimer.current);
     selectionLockTimer.current = null;
     setIsSelectionLocked(false);
@@ -58,7 +58,9 @@ export function RubberSegment<V extends string>({
   const position = dragPosition ?? Math.max(0, selected);
   const preview = dragPosition === null ? selected : Math.round(position);
   function choose(index: number, focus = false) {
-    if (disabled || selectionLock.current || index < 0 || index >= count) return;
+    if (disabled || index < 0 || index >= count) return;
+    const nextValue = list[index].value;
+    if (selectionLock.current === nextValue) return;
     if (index === selected) {
       if (focus) refs.current[index]?.focus();
       return;
@@ -67,11 +69,11 @@ export function RubberSegment<V extends string>({
       && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (selectionLockMs > 0 && !prefersReducedMotion) {
-      selectionLock.current = true;
+      selectionLock.current = nextValue;
       setIsSelectionLocked(true);
       if (selectionLockTimer.current !== null) clearTimeout(selectionLockTimer.current);
       selectionLockTimer.current = setTimeout(() => {
-        selectionLock.current = false;
+        if (selectionLock.current === nextValue) selectionLock.current = null;
         selectionLockTimer.current = null;
         setIsSelectionLocked(false);
       }, selectionLockMs);
@@ -81,10 +83,6 @@ export function RubberSegment<V extends string>({
   }
   function onKey(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
     if (disabled || drag.current) return;
-    if (selectionLock.current) {
-      if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) event.preventDefault();
-      return;
-    }
     let next: number;
     if (event.key === 'ArrowRight') next = (index + 1) % count;
     else if (event.key === 'ArrowLeft') next = (index - 1 + count) % count;

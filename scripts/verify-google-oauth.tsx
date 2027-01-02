@@ -96,7 +96,9 @@ const textOf = (node: any): string =>
       ? node.map(textOf).join('')
       : node && Array.isArray(node.children)
         ? node.children.map(textOf).join('')
-        : '';
+        : node && node.props && Object.prototype.hasOwnProperty.call(node.props, 'children')
+          ? textOf(node.props.children)
+          : '';
 const findButton = (root: any, label: string) =>
   root.findAllByType('button').find((b: any) => textOf(b).trim() === label);
 
@@ -513,7 +515,7 @@ for (const error of [null, { code: 'user_already_exists', message: 'User already
   assert.equal(signupEmail, 'registered@gmail.com');
   assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /already registered/i);
   assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 0);
-  assert.equal(view.root.findByProps({ 'data-testid': 'auth-submit' }).children.join(''), 'Sign in');
+  assert.equal(textOf(view.root.findByProps({ 'data-testid': 'auth-submit' })), 'Sign in');
   assert.equal(view.root.findByProps({ 'data-testid': 'auth-email' }).props.value, 'registered@gmail.com');
   assert.equal(view.root.findByProps({ 'data-testid': 'auth-password' }).props.value, '');
   assert.equal(resendRequest, undefined);

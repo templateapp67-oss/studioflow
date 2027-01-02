@@ -49,6 +49,9 @@ export function PricingPlansSection({
             const prices = PLAN_PRICE_PAISE[plan.id];
             const price = money(prices[interval] / 100);
             const monthlyTotal = prices.monthly * 12;
+            const discountPercent = monthlyTotal > 0
+              ? Math.round(((monthlyTotal - prices.annual) * 100) / monthlyTotal)
+              : 0;
             const isActivePlan = activeSubscription?.plan_key === plan.id;
             const unavailableReason = subscriptionStatusError
               ? 'Unable to verify active plan'
@@ -79,11 +82,11 @@ export function PricingPlansSection({
                 <p className="sl-compact-card__description">{plan.description}</p>
                 <div className="sl-compact-card__pricing" key={interval}>
                   {yearly && <div className="sl-compact-card__offer">
-                    <span className="sl-compact-card__discount">SAVE {prices.discount}%</span>
+                    <span className="sl-compact-card__discount">SAVE {discountPercent}%</span>
                     <p className="sl-compact-card__original">Monthly × 12 <s>₹{money(monthlyTotal / 100)}</s></p>
                   </div>}
                   <p className="sl-compact-card__price">₹{price} <small>/{yearly ? 'year' : 'month'}</small></p>
-                  {yearly && <p className="sl-compact-card__saving">Save ₹{money((monthlyTotal - prices.annual) / 100)} · {prices.discount}% OFF</p>}
+                  {yearly && <p className="sl-compact-card__saving">Save ₹{money((monthlyTotal - prices.annual) / 100)} · {discountPercent}% OFF</p>}
                 </div>
                 <div className="sl-compact-card__footer">
                   <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Billed monthly'} · GST inclusive</p>
