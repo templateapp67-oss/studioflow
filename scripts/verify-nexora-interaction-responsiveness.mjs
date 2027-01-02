@@ -571,6 +571,141 @@ try {
   await page.locator('.public-hero-photo img').evaluate((image) => image.decode());
   await installInteractionObserver(page);
 
+  // Desktop origin-aware mega menu: route destinations, positioning, switching,
+  // pointer travel, outside click, Escape and keyboard focus restoration.
+  const megaMenu = page.locator('#megaMenu');
+  const platformTrigger = page.locator('#megaTriggerPlatform');
+  const templatesTrigger = page.locator('#megaTriggerTemplates');
+  const bookingTrigger = page.locator('#megaTriggerBooking');
+  const megaMetrics = async (triggerId) => megaMenu.evaluate((element, id) => {
+    const panel = element.getBoundingClientRect();
+    const trigger = document.getElementById(id).getBoundingClientRect();
+    return {
+      left: panel.left, right: panel.right, top: panel.top, bottom: panel.bottom,
+      width: window.innerWidth, height: window.innerHeight,
+      originX: Number.parseFloat(element.style.getPropertyValue('--mega-origin-x')),
+      originY: Number.parseFloat(element.style.getPropertyValue('--mega-origin-y')),
+      triggerX: trigger.left + trigger.width / 2,
+      triggerY: trigger.top + trigger.height / 2,
+      placement: element.dataset.placement,
+    };
+  }, triggerId);
+  const assertMegaMenuInBounds = async (triggerId) => {
+    const metrics = await megaMetrics(triggerId);
+    assert.ok(metrics.left >= 8, 'mega menu remains inside the left viewport edge');
+    assert.ok(metrics.right <= metrics.width - 8, 'mega menu remains inside the right viewport edge');
+    assert.ok(metrics.top >= 8, 'mega menu remains inside the top viewport edge');
+    assert.ok(metrics.bottom <= metrics.height - 8, 'mega menu remains inside the bottom viewport edge');
+    assert.ok(Math.abs(metrics.left + metrics.originX - metrics.triggerX) < 3,
+      'the horizontal animation origin follows the selected navigation item');
+    assert.ok(Math.abs(metrics.top + metrics.originY - metrics.triggerY) < 3,
+      'the vertical animation origin follows the selected navigation item');
+    assert.ok(['above', 'below'].includes(metrics.placement), 'menu records its available-space placement');
+  };
+  assert.equal(await megaMenu.getAttribute('aria-hidden'), 'true', 'the desktop mega menu starts hidden');
+  for (const [trigger, panel] of [
+    [platformTrigger, 'platform'],
+    [templatesTrigger, 'templates'],
+    [bookingTrigger, 'booking'],
+  ]) {
+    await trigger.click();
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'true', `${panel} trigger expands its panel`);
+    assert.equal(await megaMenu.getAttribute('aria-hidden'), 'false');
+    assert.equal(await megaMenu.locator('[data-mega-panel]:not([hidden])').count(), 1,
+      'only one mega-menu panel is visible at a time');
+    assert.equal(await megaMenu.locator(`[data-mega-panel="${panel}"]`).isVisible(), true);
+    await assertMegaMenuInBounds(await trigger.getAttribute('id'));
+    await trigger.click();
+    assert.equal(await trigger.getAttribute('aria-expanded'), 'false', `${panel} trigger toggles closed`);
+    await page.waitForTimeout(210);
+  }
+
+  await platformTrigger.click();
+  const platformMenuBox = await megaMenu.boundingBox();
+  assert.ok(platformMenuBox, 'Platform menu receives a measurable fixed position');
+  await page.mouse.move(platformMenuBox.x + platformMenuBox.width / 2, platformMenuBox.y + 28);
+  await page.waitForTimeout(220);
+  assert.equal(await megaMenu.isVisible(), true, 'moving from trigger to the menu keeps the menu open across its gap');
+  await templatesTrigger.click();
+  assert.equal(await platformTrigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(await templatesTrigger.getAttribute('aria-expanded'), 'true', 'rapid switching closes the old menu and opens the new one');
+  assert.equal(await megaMenu.locator('[data-mega-panel]:not([hidden])').count(), 1);
+  await bookingTrigger.click();
+  assert.equal(await templatesTrigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(await bookingTrigger.getAttribute('aria-expanded'), 'true');
+  await assertMegaMenuInBounds('megaTriggerBooking');
+
+  await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+  await assertMegaMenuInBounds('megaTriggerBooking');
+  await page.setViewportSize({ width: 1100, height: 620 });
+  await page.waitForTimeout(50);
+  await assertMegaMenuInBounds('megaTriggerBooking');
+  await page.locator('#hero').click({ position: { x: 8, y: 8 } });
+  await page.waitForTimeout(210);
+  assert.equal(await megaMenu.isVisible(), false, 'clicking outside closes the desktop mega menu');
+  assert.equal(await bookingTrigger.getAttribute('aria-expanded'), 'false');
+
+  await platformTrigger.focus();
+  await platformTrigger.press('ArrowDown');
+  assert.equal(await platformTrigger.getAttribute('aria-expanded'), 'true', 'ArrowDown opens a focused navigation dropdown');
+  assert.equal(await page.locator(':focus').getAttribute('class'), 'mega-menu__card',
+    'ArrowDown moves keyboard focus to the first menu link');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(10);
+  assert.equal(await megaMenu.isVisible(), false, 'Escape closes an open desktop dropdown');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'megaTriggerPlatform',
+    'Escape restores focus to the active navigation trigger');
+
+  // Existing mobile drawer is reused below the same 1080px CSS breakpoint.
+  await page.setViewportSize({ width: 1024, height: 850 });
+  await page.waitForTimeout(50);
+  const burger = page.locator('#burger');
+  const mobileMenu = page.locator('#mobileMenu');
+  assert.equal(await burger.isVisible(), true, 'mobile/tablet view uses the existing navigation drawer trigger');
+  await burger.click();
+  assert.equal(await burger.getAttribute('aria-expanded'), 'true', 'the mobile drawer opens');
+  for (const href of ['/salon-os#platform', '/#nexora-template-library', '/pricing', '/customer-app', '/login', '/login?auth=signup']) {
+    assert.ok(await mobileMenu.locator(`a[href="${href}"]`).count() > 0, `mobile drawer preserves ${href}`);
+  }
+  await page.keyboard.press('Escape');
+  assert.equal(await burger.getAttribute('aria-expanded'), 'false', 'Escape closes the mobile drawer');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'burger',
+    'closing the mobile drawer restores focus to its trigger');
+  await burger.click();
+  await page.locator('#hero').click({ position: { x: 8, y: 8 } });
+  assert.equal(await burger.getAttribute('aria-expanded'), 'false', 'outside click closes the mobile drawer');
+
+  await page.setViewportSize({ width: 1365, height: 950 });
+  await page.waitForTimeout(50);
+
+  // A separate hasTouch context verifies that a real touch tap opens the drawer
+  // and that following an existing link closes it and preserves its destination.
+  const touchPage = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  });
+  if (localAudit) {
+    await touchPage.route('https://fonts.googleapis.com/**', (route) => route.fulfill({
+      status: 200, contentType: 'text/css; charset=utf-8', body: '',
+    }));
+  }
+  await touchPage.route(
+    'https://embed.tawk.to/6af928650ca0f03c41f84ba9/1k7ekbjg3',
+    (route) => route.fulfill(tawkLoaderPreviewFixture),
+  );
+  const touchResponse = await touchPage.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(touchResponse?.status(), 200, 'touch-device homepage loads');
+  await touchPage.locator('#burger').tap();
+  assert.equal(await touchPage.locator('#burger').getAttribute('aria-expanded'), 'true',
+    'touch tap opens the mobile navigation drawer');
+  await touchPage.locator('#mobileMenu a[href="/pricing"]').tap();
+  await touchPage.waitForURL(url => url.pathname === '/pricing');
+  assert.equal(new URL(touchPage.url()).pathname, '/pricing', 'touch navigation follows the existing Pricing destination');
+  await touchPage.close();
+
   const cards = page.locator('article[data-template-id]');
   assert.equal(await cards.count(), 16, 'homepage exposes all 16 template cards');
   const imageStats = [];
