@@ -173,7 +173,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               <h1 id="public-home-title" className="mt-4 nx-t-display font-extrabold tracking-[-0.03em] nx-ink" style={{ textWrap: 'balance' }}>
                 Run Your Beauty Business. Build Your Brand. Grow with NEXORA.
               </h1>
-              <p className="mt-4 max-w-xl nx-t-lead nx-body-ink">Create your salon website, manage bookings, customers and staff, and explore billing and other tools included in your plan. NEXORA also connects you to customer booking, beauty supplies, jobs and partner programmes.</p>
+              <p className="mt-4 max-w-xl nx-t-lead nx-body-ink">Website + booking + billing, ek platform par.</p>
               <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 {authenticated ? (
                   <StarBorderWrap radius={14}>
@@ -265,6 +265,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             </div>
           </div>
         </section>
+
+        <WebsiteIncluded />
 
         <section id="features" aria-labelledby="features-title" className="nx-section nx-surface">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
@@ -391,7 +393,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </section>
 
-        <WebsiteIncluded />
         <VerifiedCustomerStories />
         {/* 7 · Partner rewards and the Jaipur salon awards — one recognition band. */}
         <section id="jaipur-awards" aria-labelledby="jaipur-awards-title" className="nx-section nx-surface-deep">

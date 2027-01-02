@@ -4,17 +4,40 @@ export const BOOKING_COMMISSION_DISCLOSURE = `Paid plan direct bookings par ${SU
 const money = (amount: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(amount);
 
 export function WebsiteIncluded() {
-  return <section aria-labelledby="website-included-title" className="nx-section nx-surface">
+  return <section id="website-included" aria-labelledby="website-included-title" className="nx-section nx-surface">
     <div className="mx-auto max-w-7xl px-5">
-      <h2 id="website-included-title" className="nx-t-heading font-bold">Website included</h2>
-      <p className="mt-3">Lite, Grow, Standard and Premium include the branded website builder and 16 template choices. Free Forever includes the entry business profile, not the paid branded website builder.</p>
-      <ul className="mt-3 list-disc pl-5">
-        <li>Branded website: salon name, logo, colours, service information and gallery.</li>
-        <li>16 template choices across 15 categories, with preview before publishing.</li>
-        <li>Booking tools depend on plan and salon configuration. Custom domain connection is listed from Grow; domain purchase and renewal are separate.</li>
-      </ul>
-      <p className="mt-3">The free website offer is available for 14 days without advance payment. Paid plans are available now. This is separate from the Free Forever software plan and the one-time Standard Trial. No monetary value is claimed without an approved breakdown.</p>
-      <p className="mt-3"><a className="underline font-semibold" href="/salon-onboarding#templates">Explore website templates</a> · <a className="underline font-semibold" href="/pricing#comparison">Compare plan access</a></p>
+      <div className="grid items-center gap-8 lg:grid-cols-2">
+        <div className="min-w-0">
+          <p className="nx-t-caption font-bold nx-accent-strong">Website included · 14-day free website offer</p>
+          <h2 id="website-included-title" className="mt-2 nx-t-heading font-extrabold nx-ink">Software ke saath, apni salon ki website bhi</h2>
+          <p className="mt-3 nx-t-lead nx-body-ink">Aapki salon website, aapke naam se — paid plan ke saath. Alag developer ki zaroorat nahi.</p>
+          <p className="mt-3 nx-t-small font-semibold nx-ink">Branded website builder: Lite, Grow, Standard aur Premium.</p>
+          <ul className="mt-4 grid gap-3 nx-body-ink">
+            <li className="flex items-start gap-2"><span className="nx-success" aria-hidden="true">✓</span><span>Aapke salon ke naam aur branding ke saath website; custom domain connection Grow se.</span></li>
+            <li className="flex items-start gap-2"><span className="nx-success" aria-hidden="true">✓</span><span>16 ready-made designs, 15 salon categories.</span></li>
+            <li className="flex items-start gap-2"><span className="nx-success" aria-hidden="true">✓</span><span>Booking, billing aur CRM ek hi account mein — CRM Grow, Standard aur Premium par.</span></li>
+          </ul>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a className="nx-home-btn nx-home-btn--primary" href="/salon-onboarding#templates">Free preview dekhein — bina signup <span aria-hidden="true">→</span></a>
+            <a className="nx-home-btn nx-home-btn--secondary" href="/pricing#comparison">Compare plan access</a>
+          </div>
+        </div>
+        <figure className="min-w-0 overflow-hidden rounded-3xl border nx-border nx-surface-alt">
+          <img src="/nexora-bodhi-template-screenshot.webp" alt="Example of the NEXORA Bodhi Tree Massage and Wellness website template" width={1100} height={705} loading="lazy" decoding="async" className="block h-auto w-full" />
+          <figcaption className="border-t nx-border px-4 py-3 nx-t-small nx-body-ink">Actual NEXORA template preview — customise the design with your own salon name and content.</figcaption>
+        </figure>
+      </div>
+      <div className="mt-8 grid gap-4 md:grid-cols-2" aria-label="Website offer eligibility and costs">
+        <article className="min-w-0 rounded-2xl border nx-border nx-surface-alt p-5">
+          <h3 className="nx-t-lead font-bold nx-ink">Kaun se plans mein website milegi?</h3>
+          <p className="mt-2 nx-body-ink">Lite, Grow, Standard aur Premium include the branded website builder. Grow, Standard aur Premium include custom domain connection and CRM. Free Forever includes the entry business profile, not the paid branded website builder.</p>
+        </article>
+        <article className="min-w-0 rounded-2xl border nx-border nx-surface-alt p-5">
+          <h3 className="nx-t-lead font-bold nx-ink">Website value aur domain ka kharcha</h3>
+          <p className="mt-2 nx-body-ink">Domain registration, renewal aur provider charges separate hain. ₹30,000 tak ki website value abhi confirmed nahi hai; ise guaranteed saving ya discount na samjhein.</p>
+        </article>
+      </div>
+      <p className="mt-4 nx-t-small nx-muted">Free website offer 14 days ke liye bina advance payment ke available hai. Preview publishing nahi hai; publishing plan terms aur account setup par depend karti hai. Free Forever aur 14-day Standard Trial alag hain. Terms apply.</p>
     </div>
   </section>;
 }
