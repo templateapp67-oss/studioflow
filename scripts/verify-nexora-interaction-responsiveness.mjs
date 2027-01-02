@@ -571,6 +571,50 @@ try {
   await page.locator('.public-hero-photo img').evaluate((image) => image.decode());
   await installInteractionObserver(page);
 
+  // Selected conversion CTAs use a bounded mouse-only magnetic wrapper.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const homepageExploreMagnetic = page.locator('[data-nexora-magnetic="homepage-explore-templates"]');
+  const homepageCreateMagnetic = page.locator('[data-nexora-magnetic="homepage-create-website"]').first();
+  assert.equal(await homepageExploreMagnetic.count(), 1, 'homepage Explore Templates CTA has one magnetic wrapper');
+  assert.ok(await homepageCreateMagnetic.count() === 1, 'homepage Create Website CTA has one magnetic wrapper');
+  assert.equal(await homepageExploreMagnetic.locator('a[href="#nexora-template-library"]').count(), 1,
+    'magnetic wrapper preserves the real Explore Templates anchor and destination');
+  const createHref = await homepageCreateMagnetic.locator('a[href]').getAttribute('href');
+  assert.ok(['/login', '/login?auth=signup'].includes(createHref),
+    'magnetic wrapper preserves the existing authenticated/signup destination');
+  const exploreBox = await homepageExploreMagnetic.boundingBox();
+  assert.ok(exploreBox, 'Explore Templates magnetic target is measurable');
+  await page.mouse.move(exploreBox.x + exploreBox.width / 2, exploreBox.y + exploreBox.height / 2);
+  await page.mouse.move(exploreBox.x + exploreBox.width - 2, exploreBox.y + exploreBox.height / 2, { steps: 4 });
+  await page.waitForTimeout(30);
+  const exploreOffset = await homepageExploreMagnetic.evaluate(element => {
+    const transform = getComputedStyle(element).transform;
+    const matrix = new DOMMatrixReadOnly(transform);
+    return { x: matrix.m41, y: matrix.m42, active: element.dataset.magneticActive };
+  });
+  assert.ok(Math.abs(exploreOffset.x) > 0.2 || Math.abs(exploreOffset.y) > 0.2,
+    'mouse movement within the button hotspot moves the selected CTA');
+  assert.ok(Math.abs(exploreOffset.x) <= 8.1 && Math.abs(exploreOffset.y) <= 8.1,
+    'magnetic movement stays within the configured 8px bound');
+  assert.equal(exploreOffset.active, 'true', 'subtle scale feedback activates with pointer proximity');
+  await page.mouse.move(8, 8);
+  await page.waitForTimeout(230);
+  const resetTransform = await homepageExploreMagnetic.evaluate(element => ({
+    transform: getComputedStyle(element).transform,
+    active: element.dataset.magneticActive,
+  }));
+  assert.ok(resetTransform.transform === 'none' || new DOMMatrixReadOnly(resetTransform.transform).m41 === 0,
+    'the CTA smoothly returns to its original position after pointer leave');
+  assert.equal(resetTransform.active, 'false');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await homepageExploreMagnetic.hover();
+  await page.mouse.move(exploreBox.x + exploreBox.width - 2, exploreBox.y + exploreBox.height / 2);
+  await page.waitForTimeout(30);
+  assert.equal(await homepageExploreMagnetic.getAttribute('data-magnetic-active'), 'false',
+    'reduced motion prevents magnetic pointer movement');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
   // Desktop origin-aware mega menu: route destinations, positioning, switching,
   // pointer travel, outside click, Escape and keyboard focus restoration.
   const megaMenu = page.locator('#megaMenu');
@@ -710,6 +754,10 @@ try {
   const touchResponse = await touchPage.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(touchResponse?.status(), 200, 'touch-device homepage loads');
   await touchPage.locator('.hd-laneway[data-laneway-controls-ready]').waitFor({ state: 'attached' });
+  const touchMagnetic = touchPage.locator('[data-nexora-magnetic="homepage-explore-templates"]');
+  assert.equal(await touchMagnetic.count(), 1, 'touch homepage has the same selected CTA wrapper');
+  assert.equal(await touchMagnetic.getAttribute('data-magnetic-active'), 'false',
+    'touch navigation does not enable magnetic movement');
   await touchPage.locator('#burger').tap();
   assert.equal(await touchPage.locator('#burger').getAttribute('aria-expanded'), 'true',
     'touch tap opens the mobile navigation drawer');

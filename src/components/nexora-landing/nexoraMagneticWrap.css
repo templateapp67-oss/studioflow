@@ -1,0 +1,30 @@
+.nx-magnetic-wrap {
+  --nx-magnetic-x: 0px;
+  --nx-magnetic-y: 0px;
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  max-width: 100%;
+  transform: translate3d(var(--nx-magnetic-x), var(--nx-magnetic-y), 0) scale(1);
+  transform-origin: center;
+  transition: transform 190ms cubic-bezier(.2, .72, .24, 1);
+}
+
+.nx-magnetic-wrap[data-magnetic-active="true"] {
+  transform: translate3d(var(--nx-magnetic-x), var(--nx-magnetic-y), 0) scale(1.012);
+  will-change: transform;
+}
+
+.nx-magnetic-wrap--block {
+  display: flex;
+  width: 100%;
+}
+
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .nx-magnetic-wrap,
+  .nx-magnetic-wrap[data-magnetic-active="true"] {
+    transform: none;
+    transition: none;
+    will-change: auto;
+  }
+}

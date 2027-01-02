@@ -4,6 +4,7 @@ import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import { useLandingModel } from '../LandingContentProvider';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 import { StarBorderWrap } from '../../StarBorderWrap';
+import { NexoraMagneticWrap } from '../NexoraMagneticWrap';
 
 export function FinalCtaSection({
   id = 'get-started',
@@ -24,16 +25,18 @@ export function FinalCtaSection({
           <h2 id="sl-final-title">{copy.finalTitle}</h2>
           <p>{copy.finalDescription}</p>
           <div className="sl-final__actions">
-            <StarBorderWrap radius={14}>
-              <a className="sl-btn sl-btn--accent" href={cta.signup}
+            <NexoraMagneticWrap target="salonos-final-create-website">
+              <StarBorderWrap radius={14}>
+                <a className="sl-btn sl-btn--accent" href={cta.signup}
                 onClick={() => trackNexoraFunnel('cta_click', {
                   cta_id: 'create_salon_website',
                   placement: 'final_cta',
                   destination: cta.signup,
                 })}>
-                {primaryLabel ?? 'Get Started With Nexora SalonOS'} <ArrowRight size={16} aria-hidden="true" />
-              </a>
-            </StarBorderWrap>
+                  {primaryLabel ?? 'Get Started With Nexora SalonOS'} <ArrowRight size={16} aria-hidden="true" />
+                </a>
+              </StarBorderWrap>
+            </NexoraMagneticWrap>
             <StarBorderWrap radius={14}>
               <button type="button" className="sl-btn sl-btn--on-dark" onClick={() => {
                 trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', placement: 'final_cta', destination: 'walkthrough_enquiry' });
