@@ -682,10 +682,14 @@ export const ONBOARDING_COPY_SCHEMA: BodySchema = {
 };
 
 export const WEBSITE_GUIDE_SCHEMA: BodySchema = {
-  stage: s(20, { enum: ['business','template','brand','about','services','team','gallery','social','location','branches','booking','payment','address','sections','seo','offers','loyalty','policies','review','preview','publish'] }),
+  stage: s(20, { enum: ['business','template','brand','about','services','team','gallery','social','location','branches','booking','payment','address','sections','seo','offers','loyalty','policies','review','preview','publish','workspace'] }),
   question: s(240),
   visual: s(1400),
   context: s(700),
+  conversation: s(1, { enum: ['1'] }),
+  language: s(2, { enum: ['hi','en'] }),
+  history: s(1600),
+  designFrame: s(96000),
 };
 
 export const GENERATE_BIO_SCHEMA: BodySchema = {
@@ -805,3 +809,4 @@ export const BOOKING_DEPOSIT_SCHEMA: BodySchema = {
   enforce: flag(),
   requireDeposit: flag(),
 };
+

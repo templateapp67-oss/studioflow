@@ -5,6 +5,8 @@ import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCo
 
 const MAX_BODY_BYTES = 32768;
 const CORS_ALLOW_HEADERS = 'authorization, x-client-info, apikey, content-type';
+// Existing canonical public client key; not a server-side secret.
+const publicKey='sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH';
 
 function env(name: string): string {
   return (Deno.env.get(name) || '').trim();
@@ -33,6 +35,7 @@ function serviceRoleKey(): string {
 
 function allowedPublicKeys(): Set<string> {
   return new Set([
+    publicKey,
     env('SUPABASE_ANON_KEY'),
     ...envKeyValues('SUPABASE_ANON_KEYS'),
     ...envKeyValues('SUPABASE_PUBLISHABLE_KEYS'),
@@ -124,8 +127,8 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'POST required' }, 405, origin, { Allow: 'POST, OPTIONS' });
   }
 
-  const publicKey = req.headers.get('apikey') || '';
-  if (!publicKey || !allowedPublicKeys().has(publicKey)) {
+  const requestKey = req.headers.get('apikey') || '';
+  if (!requestKey || !allowedPublicKeys().has(requestKey)) {
     return json({ error: 'Unauthorized' }, 401, origin);
   }
 
@@ -141,6 +144,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'Invalid map source' }, 400, origin);
   }
 
+  try {
   const supabaseUrl = env('SUPABASE_URL');
   const serviceKey = serviceRoleKey();
   if (!supabaseUrl || !serviceKey) {
@@ -176,7 +180,6 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  try {
     // The deployed RPC derives the address from the published salon/template row
     // and claims a short-lived row in studioflow_maps_private.locations.
     const { data: claim, error: claimError } = await db.rpc('studioflow_map_claim', {
@@ -185,7 +188,23 @@ Deno.serve(async (req: Request) => {
     });
     if (claimError) throw claimError;
     if (!claim || typeof claim.status !== 'string') throw new Error('Invalid map claim response');
-    if (claim.status !== 'lookup') return json(claim, 200, origin);
+    if (claim.status !== 'lookup') {
+      // Never expose internal claim tokens, queries, or unrecognised statuses.
+      if (claim.status === 'ready') {
+        const { latitude, longitude, displayName, accuracy } = claim;
+        if (typeof latitude !== 'number' || typeof longitude !== 'number'
+          || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+          || Math.abs(latitude) > 85 || Math.abs(longitude) > 180) {
+          return json({ error: 'Map location lookup is temporarily unavailable.' }, 503, origin);
+        }
+        return json({ status: 'ready', latitude, longitude,
+          ...(typeof displayName === 'string' ? { displayName: displayName.slice(0, 1000) } : {}),
+          ...(typeof accuracy === 'string' ? { accuracy } : {}) }, 200, origin);
+      }
+      if (claim.status === 'busy') return json({ status: 'busy', retryAfterMs: claim.retryAfterMs || 1500 }, 200, origin);
+      if (claim.status === 'missing' || claim.status === 'unavailable') return json({ status: claim.status }, 200, origin);
+      return json({ error: 'Map location lookup is temporarily unavailable.' }, 503, origin);
+    }
 
     const query = typeof claim.query === 'string' ? claim.query.trim() : '';
     const token = typeof claim.token === 'string' ? claim.token : '';
@@ -215,9 +234,10 @@ Deno.serve(async (req: Request) => {
     }
 
     const hits = await response.json();
-    const item = Array.isArray(hits) ? hits[0] : null;
-    const latitude = item && item.lat !== undefined ? Number(item.lat) : Number.NaN;
-    const longitude = item && item.lon !== undefined ? Number(item.lon) : Number.NaN;
+    if (!Array.isArray(hits)) return json({ error: 'Address lookup temporarily unavailable' }, 503, origin);
+    const item = hits[0];
+    const latitude = typeof item?.lat === 'string' && item.lat.trim() ? Number(item.lat) : Number.NaN;
+    const longitude = typeof item?.lon === 'string' && item.lon.trim() ? Number(item.lon) : Number.NaN;
     const validCoordinates = Number.isFinite(latitude) && Number.isFinite(longitude)
       && Math.abs(latitude) <= 85 && Math.abs(longitude) <= 180;
 
@@ -237,11 +257,11 @@ Deno.serve(async (req: Request) => {
       status: 'ready',
       latitude,
       longitude,
-      displayName: typeof item.display_name === 'string' ? item.display_name : '',
+      displayName: typeof item.display_name === 'string' ? item.display_name.slice(0, 1000) : '',
       accuracy: claim.accuracy,
     }, 200, origin);
   } catch {
     // Do not expose PostgREST, database, provider or key material to browsers.
-    return json({ error: 'Map location lookup is temporarily unavailable.' }, 500, origin);
+    return json({ error: 'Map location lookup is temporarily unavailable.' }, 503, origin);
   }
 });

@@ -17,6 +17,7 @@
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:whatsapp-booking-reminder": "node scripts/verify-studioflow-whatsapp-booking-reminder.mjs",
     "test:customer-identity": "node scripts/verify-unified-customer-identity.mjs && node scripts/verify-customer-unified-identity.mjs && node scripts/verify-customer-profile-conflict-recovery.mjs && node scripts/verify-customer-contact-recovery-db.mjs && node scripts/verify-live-customer-contact-recovery.mjs",
+    "test:openwa-registration": "node --import tsx --test scripts/verify-openwa-registration-transport.mjs && node scripts/verify-openwa-registration-challenges.mjs && node --import tsx scripts/verify-openwa-registration-service.mjs && node scripts/verify-openwa-registration-request.mjs && node --import tsx scripts/verify-openwa-registration-activation.mjs && node scripts/verify-openwa-registration-ui.mjs",
     "test:address": "node scripts/verify-address-stability.mjs",
     "test:wiring": "node scripts/verify-website-wiring.mjs",
     "test:draft-preview": "node scripts/verify-draft-preview-whatsapp.mjs",
@@ -54,8 +55,7 @@
     "brand:template15": "python3 scripts/brand-template15-media.py",
     "verify:security": "node scripts/master-security-check.mjs",
     "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
-    "test:built": "node --import tsx scripts/verify-cloudflare-startup.mjs && node scripts/verify-booking-slot-availability.mjs && node scripts/run-all-verifications.mjs && node scripts/verify-subscription-operational-alerts.mjs && node --import tsx scripts/verify-subscription-email-outage.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/bookingReceiptPdf.test.ts tests/missingRpc.test.ts tests/subscriptionWebhookQueue.test.mjs tests/subscriptionWebhookEndpoint.test.mjs tests/ownerExpenses.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti && npm run test:recurring-subscriptions && node --import tsx scripts/verify-owner-expenses-ui.tsx",
-    "test:built": "node --import tsx scripts/verify-cloudflare-startup.mjs && node scripts/verify-booking-lifecycle-contract.mjs && npm run test:booking-advance-payment && node scripts/run-all-verifications.mjs && node scripts/verify-subscription-operational-alerts.mjs && node --import tsx scripts/verify-subscription-email-outage.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/bookingReceiptPdf.test.ts tests/missingRpc.test.ts tests/subscriptionWebhookQueue.test.mjs tests/subscriptionWebhookEndpoint.test.mjs tests/ownerExpenses.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti && npm run test:recurring-subscriptions && node --import tsx scripts/verify-owner-expenses-ui.tsx",
+    "test:built": "node --import tsx scripts/verify-cloudflare-startup.mjs && node scripts/verify-booking-slot-availability.mjs && node scripts/verify-booking-lifecycle-contract.mjs && npm run test:booking-advance-payment && node scripts/run-all-verifications.mjs && node scripts/verify-subscription-operational-alerts.mjs && node --import tsx scripts/verify-subscription-email-outage.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/bookingReceiptPdf.test.ts tests/missingRpc.test.ts tests/subscriptionWebhookQueue.test.mjs tests/subscriptionWebhookEndpoint.test.mjs tests/ownerExpenses.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti && npm run test:recurring-subscriptions && node --import tsx scripts/verify-owner-expenses-ui.tsx",
     "qa:full": "node scripts/run-qa.mjs --mode=full",
     "qa:targeted": "node scripts/run-qa.mjs --mode=targeted",
     "qa:regression": "node scripts/run-qa.mjs --mode=regression",
@@ -113,6 +113,6 @@
     "vite": "6.4.6"
   },
   "overrides": {
-    "ws": "8.23.1"
+    "ws": "8.23.4"
   }
 }

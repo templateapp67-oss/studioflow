@@ -38,7 +38,6 @@ jobs:
     outputs:
       migrations_changed: ${{ steps.detect.outputs.migrations_changed }}
       subscription_function_changed: ${{ steps.detect.outputs.subscription_function_changed }}
-      map_locations_function_changed: ${{ steps.detect.outputs.map_locations_function_changed }}
     steps:
       - name: Validate manual release mode
         if: github.event_name == 'workflow_dispatch'
@@ -72,14 +71,12 @@ jobs:
           if [[ -z "$BEFORE_SHA" ]]; then
             echo "migrations_changed=false" >> "$GITHUB_OUTPUT"
             echo "subscription_function_changed=false" >> "$GITHUB_OUTPUT"
-            echo "map_locations_function_changed=false" >> "$GITHUB_OUTPUT"
             echo "No push comparison is available; manual release mode controls migration handling."
             exit 0
           fi
           if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
             echo "migrations_changed=true" >> "$GITHUB_OUTPUT"
             echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
-            echo "map_locations_function_changed=true" >> "$GITHUB_OUTPUT"
             echo "Initial push: require the Supabase migration safety job."
             exit 0
           fi
@@ -109,15 +106,6 @@ jobs:
             printf '%s\n' "$subscription_function_files"
           else
             echo "subscription_function_changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          map_locations_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- supabase/functions/studioflow-map-locations/)"
-          if [[ -n "$map_locations_function_files" ]]; then
-            echo "map_locations_function_changed=true" >> "$GITHUB_OUTPUT"
-            echo "The map-location Edge Function source changed; deploy only studioflow-map-locations after production parity and migration dry-run pass."
-            printf '%s\n' "$map_locations_function_files"
-          else
-            echo "map_locations_function_changed=false" >> "$GITHUB_OUTPUT"
           fi
 
   migrate:
@@ -518,25 +506,6 @@ jobs:
           studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
-      # Code-only main pushes may deploy this Edge Function only after the
-      # production migration history, schema parity and migration dry-run passed.
-      # A push that changes executable SQL remains blocked for the protected
-      # manual apply_and_deploy workflow; no migration is applied by this step.
-      - name: Deploy changed map-location Edge Function (code-only main push)
-        if: >-
-          github.ref == 'refs/heads/main' &&
-          github.event_name == 'push' &&
-          needs.ci.result == 'success' &&
-          needs.changes.outputs.migrations_changed == 'false' &&
-          needs.changes.outputs.map_locations_function_changed == 'true' &&
-          steps.supabase_credentials.outputs.configured == 'true' &&
-          steps.migration_history.outputs.pending_migrations == '0'
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
-        run: supabase functions deploy studioflow-map-locations --remote="$SUPABASE_PROJECT_REF" --use-api --yes
-
-
       - name: Deploy changed StudioFlow payments Edge Function (manual apply_and_deploy only)
         if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
         env:
@@ -668,7 +637,12 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-        run: npm run build:cloudflare
+          VITE_NEXORA_REGISTRATION_OTP_ENABLED: ${{ vars.VITE_NEXORA_REGISTRATION_OTP_ENABLED || 'false' }}
+          VITE_NEXORA_REGISTRATION_TURNSTILE_SITE_KEY: ${{ vars.VITE_NEXORA_REGISTRATION_TURNSTILE_SITE_KEY }}
+          NEXORA_REGISTRATION_PRODUCTION_GATEWAY_ORIGIN: ${{ vars.NEXORA_REGISTRATION_PRODUCTION_GATEWAY_ORIGIN }}
+        run: |
+          node scripts/registration-production-preflight.mjs
+          npm run build:cloudflare
       - name: Deploy reviewed commit to Cloudflare Workers
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

@@ -610,8 +610,29 @@ assert.ok(discardedServicePhotos.includes(serviceUploads[2].path),'Cancelled uns
 await assert.rejects(()=>uploadServicePhoto(new File(['text'],'wrong.txt',{type:'text/plain'})),/JPEG/);
 await act(async()=>serviceEditor.root.findByProps({'aria-label':'Remove Updated scalp care'}).props.onClick());
 await act(async()=>editorButton('Confirm removal').props.onClick());assert.equal(editedMenu.length,0);await act(async()=>serviceEditor.unmount());(supabase.auth as any).getUser=servicePhotoAuth;(supabase.storage as any).from=servicePhotoStorage;
-let wizard:any;await act(async()=>{wizard=create(<OnboardingWizard profile={INITIAL_SALON_PROFILE} setProfile={()=>{}} services={[customService]} setServices={()=>{}} stylists={[]} setStylists={()=>{}} templates={Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_hair_studio')} onComplete={()=>{}}/>);});
-for(let step=0;step<3;step++)await act(async()=>wizard.root.findAll(n=>n.type==='button'&&demoText(n).includes('Continue'))[0].props.onClick());
+// Drive the wizard through the real required-field and template gates.
+let wizard:any;
+let updateWizardProfile:React.Dispatch<React.SetStateAction<typeof INITIAL_SALON_PROFILE>>;
+function WizardFixture(){
+ const [profile,setProfile]=useState<typeof INITIAL_SALON_PROFILE>({...INITIAL_SALON_PROFILE,businessName:'Fixture Salon',ownerPhotoUrl:'',ownerName:'Fixture Owner',phone:'9876543210',whatsapp:'9876543210',email:'',city:'Jaipur',address:'Fixture Street',tagline:'Fixture tagline',about:'Fixture description',logoUrl:'/templates/test-logo.png',serviceCatalogueInitialized:false});
+ const [services,setServices]=useState([customService]);
+ updateWizardProfile=setProfile;
+ return <OnboardingWizard profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={[]} setStylists={()=>{}} gallery={['/templates/test-gallery.png']} templates={Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_hair_studio')} onComplete={()=>{}}/>;
+}
+await act(async()=>{wizard=create(<WizardFixture/>);});
+const wizardNext=()=>wizard.root.findByProps({'data-testid':'wizard-continue'});
+assert.equal(wizardNext().props.disabled,true,'Missing public profile photo must block Continue');
+await act(async()=>wizardNext().props.onClick());
+assert.equal(wizard.root.findAllByProps({'data-testid':'wizard-template-barber'}).length,0,'Calling the Continue handler cannot bypass completion');
+await act(async()=>updateWizardProfile(prev=>({...prev,ownerPhotoUrl:'/templates/test-profile.png'})));
+assert.equal(wizardNext().props.disabled,false,'Complete business details must unlock Continue');
+await act(async()=>wizardNext().props.onClick());
+assert.equal(wizardNext().props.disabled,true,'Template must be explicitly chosen');
+await act(async()=>wizard.root.findByProps({'data-testid':'wizard-template-barber'}).props.onClick());
+assert.equal(wizardNext().props.disabled,false,'Template selection unlocks Continue');
+await act(async()=>wizardNext().props.onClick());
+assert.equal(wizardNext().props.disabled,false,'Completed logo and gallery allow branding Continue');
+await act(async()=>wizardNext().props.onClick());
 assert.equal(wizard.root.findAllByType(ServiceManagement).length,1,'Guided setup must use the complete shared service editor');await act(async()=>wizard.unmount());
 console.log('PASS: complete setup service editor add/edit/remove, input validation, stable IDs, reload and all 14 theme switches preserve custom offerings; intentional empty menus remain empty; public menus render saved fields in horizontal rows; service photo resizing, save, replacement, removal, cancel cleanup and all-theme image persistence.');
 

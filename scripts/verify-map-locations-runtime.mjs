@@ -187,6 +187,9 @@ const lastRpc = (name) => state.rpcCalls.filter((entry) => entry.name === name).
   globalThis.__mapTestFetch = async () => { throw new Error('ready cache must avoid provider'); };
   const response = await call({ kind: 'salon', key: 'ready-salon' }, { headers: { origin } });
   assert.deepEqual(await response.json(), state.claim);
+  state.claim = { ...state.claim, token: 'sensitive-token', query: 'internal-query', additional: 'unexpected' };
+  const safe = await call({ kind: 'salon', key: 'ready-salon' }, { headers: { origin } });
+  assert.deepEqual(await safe.json(), {status:'ready',latitude:26.9,longitude:75.8,accuracy:'verified'});
 }
 {
   resetCalls();
@@ -207,6 +210,24 @@ const lastRpc = (name) => state.rpcCalls.filter((entry) => entry.name === name).
   assert.equal(state.rpcCalls.some(x => x.name === 'studioflow_edge_rate_limit_claim'), false);
 }
 
+{
+  resetCalls();
+  state.claim = { status: 'lookup', query: 'Jaipur', accuracy: 'city', token: 'invalid-provider-token' };
+  globalThis.__mapTestFetch = async () => Response.json({ unexpected: true });
+  const response = await call({ kind: 'salon', key: 'jaipur-salon' }, { headers: { origin } });
+  assert.equal(response.status, 503);
+  assert.equal(state.rpcCalls.some(x => x.name === 'studioflow_map_complete'), false,
+    'malformed upstream response must not poison the unavailable cache');
+}
+{
+  resetCalls();
+  state.claim = { status: 'lookup', query: 'Jaipur', accuracy: 'city', token: 'invalid-coordinate-token' };
+  globalThis.__mapTestFetch = async () => Response.json([{lat:'',lon:null}]);
+  const response = await call({ kind: 'salon', key: 'jaipur-salon' }, { headers: { origin } });
+  assert.deepEqual(await response.json(), {status:'unavailable'});
+  assert.equal(lastRpc('studioflow_map_complete').args.p_lat, null);
+  assert.equal(lastRpc('studioflow_map_complete').args.p_lon, null);
+}
 assert.equal(state.fromCalls, 0, 'no direct public-table cache access occurs');
 globalThis.fetch = originalFetch;
 console.log('PASS: map runtime validates origin, key, method and body; hashes IP buckets; enforces rate limits; and uses the deployed private-schema map claim/complete RPCs.');

@@ -119,3 +119,8 @@ token_verifications = 20
 # The handler verifies the user JWT, worker bearer or webhook signature per route.
 [functions.salon-wa-hub]
 verify_jwt = false
+
+# First-time customer registration: anonymous email intent + server Turnstile,
+# authenticated Google uid via getUser; disabled and externally gated.
+[functions.nexora-registration-otp]
+verify_jwt = false

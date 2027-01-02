@@ -256,7 +256,7 @@ let wizard: any;
 await act(async () => {
   wizard = create(
     <OnboardingWizard
-      profile={{...INITIAL_SALON_PROFILE, businessName: 'Test Salon'}}
+      profile={{...INITIAL_SALON_PROFILE, businessName: 'Test Salon',ownerPhotoUrl:'/templates/test-profile.png',ownerName:'Test Owner',phone:'9876543210',whatsapp:'9876543210',email:'',city:'Jaipur',address:'Test Street',tagline:'Test tagline',about:'Test studio description'}}
       setProfile={noop}
       services={[]}
       setServices={noop}
