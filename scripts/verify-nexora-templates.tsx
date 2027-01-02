@@ -149,6 +149,8 @@ assert.ok(filters.slice(1).every((filter) => filter.count === (filter.id === 'be
  * ------------------------------------------------------------------ */
 const index = new Map(Object.values(CATEGORY_TEMPLATES).map((template) => [template.id, nexoraSearchIndex(nexoraTemplateMeta(template.id)!, template)]));
 const searchIds = (query: string) => EXPECTED.map(([id]) => id).filter((id) => nexoraMatchesSearch(index.get(id)!, query));
+const searchCategoryCount = (query: string, categoryId: string) => searchIds(query).filter((id) => nexoraTemplateMeta(id)!.categoryId === categoryId).length;
+const matchingCountLabel = (label: string, count: number) => `${label}, ${count} matching ${count === 1 ? 'template' : 'templates'}`;
 for (const [query, expected] of [
   ['haircut', ['hair_salon', 'mens_hair_studio']],
   ['barber', ['barber']],
@@ -217,11 +219,11 @@ for (const category of NEXORA_CATEGORIES) {
 await act(async () => filterButton('all').props.onClick());
 await act(async () => searchBox().props.onChange({target: {value: 'men'}}));
 assert.ok(cardIds().includes('barber') && cardIds().includes('mens_hair_studio'), 'search finds both men’s templates');
-assert.equal(filterButton('all').props['aria-label'], 'All Templates, 3 matching templates',
+assert.equal(filterButton('all').props['aria-label'], matchingCountLabel('All Templates', searchIds('men').length),
   'All Templates count follows the active search');
-assert.equal(filterButton('barber-shop').props['aria-label'], 'Barber Shop, 1 matching template',
+assert.equal(filterButton('barber-shop').props['aria-label'], matchingCountLabel('Barber Shop', searchCategoryCount('men', 'barber-shop')),
   'category counts are intersected with the search query');
-assert.equal(filterButton('mens-hair-studio').props['aria-label'], "Men's Hair Studio, 1 matching template",
+assert.equal(filterButton('mens-hair-studio').props['aria-label'], matchingCountLabel("Men's Hair Studio", searchCategoryCount('men', 'mens-hair-studio')),
   'every category pill keeps its own matching count while searching');
 await act(async () => filterButton('barber-shop').props.onClick());
 assert.deepEqual(cardIds(), ['barber'], 'search and filter work together');
