@@ -29,10 +29,11 @@ export function HoldToConfirmDialog({
   const [errorMessage, setErrorMessage] = useState('');
   const [resultMessage, setResultMessage] = useState('');
   const dialogId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const startedAtRef = useRef<number | null>(null);
   const sourceRef = useRef<HoldSource | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
   const frameRef = useRef<number | null>(null);
   const inFlightRef = useRef(false);
   const completedRef = useRef(false);
@@ -54,6 +55,7 @@ export function HoldToConfirmDialog({
     cancelFrame();
     startedAtRef.current = null;
     sourceRef.current = null;
+    pointerIdRef.current = null;
     if (!inFlightRef.current && !completedRef.current) setProgress(0);
   };
 
@@ -63,6 +65,7 @@ export function HoldToConfirmDialog({
     cancelFrame();
     startedAtRef.current = null;
     sourceRef.current = null;
+    pointerIdRef.current = null;
     setProgress(100);
     setPhase('working');
     setErrorMessage('');
@@ -99,7 +102,7 @@ export function HoldToConfirmDialog({
     frameRef.current = requestAnimationFrame(() => tickRef.current());
   };
 
-  const startHold = (source: HoldSource) => {
+  const startHold = (source: HoldSource, pointerId?: number) => {
     if (phase === 'working' || phase === 'success' || inFlightRef.current || completedRef.current) return;
     if (startedAtRef.current !== null) return;
     if (source === 'pointer') setAcknowledged(false);
@@ -107,13 +110,15 @@ export function HoldToConfirmDialog({
     setErrorMessage('');
     setProgress(0);
     sourceRef.current = source;
+    pointerIdRef.current = source === 'pointer' ? (pointerId ?? null) : null;
     startedAtRef.current = Date.now();
     cancelFrame();
     frameRef.current = requestAnimationFrame(() => tickRef.current());
   };
 
-  const finishHold = (source: HoldSource) => {
+  const finishHold = (source: HoldSource, pointerId?: number) => {
     if (sourceRef.current !== source || startedAtRef.current === null) return;
+    if (source === 'pointer' && pointerIdRef.current !== pointerId) return;
     const elapsed = Math.max(0, Date.now() - startedAtRef.current);
     if (elapsed >= duration) {
       void executeRef.current();
@@ -126,7 +131,7 @@ export function HoldToConfirmDialog({
   const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    startHold('pointer');
+    startHold('pointer', event.pointerId);
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -155,7 +160,7 @@ export function HoldToConfirmDialog({
       ? requestAnimationFrame(() => cancelRef.current?.focus())
       : null;
     const onDialogKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !inFlightRef.current && phase !== 'success') {
+      if (event.key === 'Escape' && !inFlightRef.current) {
         event.preventDefault();
         onCancelRef.current();
         return;
@@ -164,7 +169,11 @@ export function HoldToConfirmDialog({
       const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
       );
-      if (!focusable?.length) return;
+      if (!focusable?.length) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) {
@@ -182,6 +191,10 @@ export function HoldToConfirmDialog({
       previouslyFocused?.focus();
     };
   }, []);
+
+  useEffect(() => {
+    if (phase === 'success') cancelRef.current?.focus();
+  }, [phase]);
 
   useEffect(() => () => {
     cancelFrame();
@@ -202,6 +215,7 @@ export function HoldToConfirmDialog({
         aria-labelledby={dialogId + '-title'}
         aria-describedby={dialogId + '-description'}
         data-hold-confirm-dialog="true"
+        tabIndex={-1}
       >
         <div className="nx-hold-confirm__icon" aria-hidden="true">!</div>
         <p className="nx-hold-confirm__eyebrow">Sensitive dashboard action</p>
@@ -228,9 +242,9 @@ export function HoldToConfirmDialog({
                 aria-describedby={dialogId + '-hold-help'}
                 data-hold-to-confirm="true"
                 onPointerDown={handlePointerDown}
-                onPointerUp={() => finishHold('pointer')}
-                onPointerLeave={() => { if (sourceRef.current === 'pointer') resetHold(); }}
-                onPointerCancel={() => { if (sourceRef.current === 'pointer') resetHold(); }}
+                onPointerUp={(event) => finishHold('pointer', event.pointerId)}
+                onPointerLeave={(event) => { if (sourceRef.current === 'pointer' && pointerIdRef.current === event.pointerId) resetHold(); }}
+                onPointerCancel={(event) => { if (sourceRef.current === 'pointer' && pointerIdRef.current === event.pointerId) resetHold(); }}
                 onKeyDown={handleKeyDown}
                 onKeyUp={handleKeyUp}
                 onBlur={() => { if (sourceRef.current === 'keyboard') resetHold(); }}

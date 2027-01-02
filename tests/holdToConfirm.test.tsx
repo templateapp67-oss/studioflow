@@ -69,11 +69,11 @@ test("early pointer release resets progress and does not execute the operation",
     await act(async () => { renderer = create(<HoldToConfirmDialog {...baseProps} onConfirm={() => { calls += 1; }} />); });
     const hold = renderer.root.findByProps({ "data-hold-to-confirm": "true" });
     act(() => {
-      hold.props.onPointerDown({ button: 0, pointerType: "mouse", preventDefault() {} });
+      hold.props.onPointerDown({ button: 0, pointerType: "mouse", pointerId: 7, preventDefault() {} });
       raf.advance(550);
     });
     assert.ok(Number(renderer.root.findByProps({ role: "progressbar" }).props["aria-valuenow"]) > 0);
-    act(() => hold.props.onPointerUp());
+    act(() => hold.props.onPointerUp({ pointerId: 7 }));
     assert.equal(calls, 0);
     assert.equal(renderer.root.findByProps({ role: "progressbar" }).props["aria-valuenow"], 0);
   } finally {
@@ -90,9 +90,9 @@ test("pointer leaving the button cancels the hold and clears progress", async ()
     await act(async () => { renderer = create(<HoldToConfirmDialog {...baseProps} onConfirm={() => { calls += 1; }} />); });
     const hold = renderer.root.findByProps({ "data-hold-to-confirm": "true" });
     act(() => {
-      hold.props.onPointerDown({ button: 0, pointerType: "mouse", preventDefault() {} });
+      hold.props.onPointerDown({ button: 0, pointerType: "mouse", pointerId: 8, preventDefault() {} });
       raf.advance(700);
-      hold.props.onPointerLeave();
+      hold.props.onPointerLeave({ pointerId: 8 });
     });
     assert.equal(calls, 0);
     assert.equal(renderer.root.findByProps({ role: "progressbar" }).props["aria-valuenow"], 0);
@@ -115,15 +115,15 @@ test("a completed hold executes once and displays the actual operation response"
     });
     const hold = renderer.root.findByProps({ "data-hold-to-confirm": "true" });
     await act(async () => {
-      hold.props.onPointerDown({ button: 0, pointerType: "mouse", preventDefault() {} });
+      hold.props.onPointerDown({ button: 0, pointerType: "touch", pointerId: 9, preventDefault() {} });
       raf.advance(1500);
       await Promise.resolve();
     });
     assert.equal(calls, 1);
     assert.ok(JSON.stringify(renderer.toJSON()).includes("Server response: staff member 2f3 was deactivated."));
     act(() => {
-      hold.props.onPointerDown({ button: 0, pointerType: "mouse", preventDefault() {} });
-      hold.props.onPointerUp();
+      hold.props.onPointerDown({ button: 0, pointerType: "touch", pointerId: 10, preventDefault() {} });
+      hold.props.onPointerUp({ pointerId: 10 });
     });
     assert.equal(calls, 1);
   } finally {
@@ -170,8 +170,8 @@ test("permission denial is announced and the owner can retry without closing the
     assert.equal(calls, 1);
     assert.equal(renderer.root.findByProps({ role: "alert" }).children.join(""), "Permission denied by the server.");
     checkbox = renderer.root.findByType("input");
-    directConfirm = renderer.root.findAllByType("button").find(button => button.children.join("") === "Confirm without holding")!;
     act(() => checkbox.props.onChange({ currentTarget: { checked: true } }));
+    directConfirm = renderer.root.findAllByType("button").find(button => button.children.join("") === "Confirm without holding")!;
     await act(async () => { directConfirm.props.onClick(); await Promise.resolve(); });
     assert.equal(calls, 2);
     assert.ok(JSON.stringify(renderer.toJSON()).includes("Access removal accepted by the server."));
@@ -193,8 +193,8 @@ test("network failure remains retryable and never displays success prematurely",
     });
     const confirmAgain = async () => {
       const checkbox = renderer.root.findByType("input");
-      const button = renderer.root.findAllByType("button").find(item => item.children.join("") === "Confirm without holding")!;
       act(() => checkbox.props.onChange({ currentTarget: { checked: true } }));
+      const button = renderer.root.findAllByType("button").find(item => item.children.join("") === "Confirm without holding")!;
       await act(async () => { button.props.onClick(); await Promise.resolve(); });
     };
     await confirmAgain();
@@ -206,5 +206,59 @@ test("network failure remains retryable and never displays success prematurely",
     assert.ok(JSON.stringify(renderer.toJSON()).includes("Backend completed the action after retry."));
   } finally {
     await act(async () => { renderer?.unmount(); });
+  }
+});
+
+
+test("a slow request cannot be started twice while the first server call is in flight", async () => {
+  const raf = installFakeRaf();
+  let calls = 0;
+  let finishRequest!: (value: string) => void;
+  let renderer!: ReturnType<typeof create>;
+  try {
+    const pending = new Promise<string>(resolve => { finishRequest = resolve; });
+    await act(async () => {
+      renderer = create(<HoldToConfirmDialog {...baseProps} onConfirm={() => { calls += 1; return pending; }} />);
+    });
+    let hold = renderer.root.findByProps({ "data-hold-to-confirm": "true" });
+    await act(async () => {
+      hold.props.onPointerDown({ button: 0, pointerType: "mouse", pointerId: 11, preventDefault() {} });
+      raf.advance(1500);
+      await Promise.resolve();
+    });
+    assert.equal(calls, 1);
+    hold = renderer.root.findByProps({ "data-hold-to-confirm": "true" });
+    assert.equal(hold.props.disabled, true);
+    act(() => {
+      hold.props.onPointerDown({ button: 0, pointerType: "mouse", pointerId: 12, preventDefault() {} });
+      hold.props.onPointerUp({ pointerId: 12 });
+    });
+    assert.equal(calls, 1);
+    await act(async () => { finishRequest("Single server operation completed."); await Promise.resolve(); });
+    assert.ok(JSON.stringify(renderer.toJSON()).includes("Single server operation completed."));
+    assert.equal(calls, 1);
+  } finally {
+    await act(async () => { renderer?.unmount(); });
+    raf.restore();
+  }
+});
+
+test("Enter key hold confirms after the required duration", async () => {
+  const raf = installFakeRaf();
+  let calls = 0;
+  let renderer!: ReturnType<typeof create>;
+  try {
+    await act(async () => { renderer = create(<HoldToConfirmDialog {...baseProps} onConfirm={() => { calls += 1; return "Enter key accepted."; }} />); });
+    const hold = renderer.root.findByProps({ "data-hold-to-confirm": "true" });
+    await act(async () => {
+      hold.props.onKeyDown({ key: "Enter", repeat: false, preventDefault() {} });
+      raf.advance(1500);
+      await Promise.resolve();
+    });
+    assert.equal(calls, 1);
+    assert.ok(JSON.stringify(renderer.toJSON()).includes("Enter key accepted."));
+  } finally {
+    await act(async () => { renderer?.unmount(); });
+    raf.restore();
   }
 });

@@ -55,6 +55,7 @@ interface SaaSDashboardProps {
   draftStorageKey?:string;
   gallery?:string[];setGallery?:(images:string[])=>void;
   onRefreshBookings?:()=>Promise<void>|void;
+  onRemoveStylist: (staffId: string) => Promise<string>;
   /** NEXORA template library: preview or customize a template from the dashboard. */
   templates?: CategoryTemplateConfig[];
   onPreviewTemplate?:(id:BusinessTypeId)=>void;
@@ -77,7 +78,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   setClients = (_clients: React.SetStateAction<ClientRecord[]>) => {},
   loyaltyConfig: externalLoyaltyConfig,
   setLoyaltyConfig: externalSetLoyaltyConfig,
-  ownerId='',onNavigateToPreview,initialTab='overview',onTabChange,draftStorageKey,gallery,setGallery,onRefreshBookings,templates,onPreviewTemplate,onCustomizeTemplate,
+  ownerId='',onNavigateToPreview,initialTab='overview',onTabChange,draftStorageKey,gallery,setGallery,onRefreshBookings,onRemoveStylist,templates,onPreviewTemplate,onCustomizeTemplate,
 }) => {
   const [internalLoyaltyConfig, setInternalLoyaltyConfig] = useState<LoyaltyConfig>(DEFAULT_LOYALTY_CONFIG);
   const loyaltyConfig = externalLoyaltyConfig || internalLoyaltyConfig;
@@ -615,6 +616,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             primaryAccentColor={currentPrimaryColor}
             services={services}
             onNavigateToPreview={onNavigateToPreview}
+            onRemoveStylist={onRemoveStylist}
           />
         )}
 

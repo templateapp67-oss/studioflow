@@ -258,13 +258,19 @@ export async function markInviteSentOnWhatsApp(inviteId: string): Promise<void> 
 }
 
 export async function revokeStaffInvite(inviteId: string): Promise<void> {
-  const { error } = await supabase.rpc('studioflow_staff_invite_revoke', { p_invite_id: inviteId });
+  const { data, error } = await supabase.rpc('studioflow_staff_invite_revoke', { p_invite_id: inviteId });
   if (error) throw new Error(error.message);
+  if (!data || data.status !== 'revoked' || data.inviteId !== inviteId) {
+    throw new Error('The server did not confirm that this staff invite was revoked. Refresh the access list and retry.');
+  }
 }
 
 export async function deactivateStaffMember(memberId: string): Promise<void> {
-  const { error } = await supabase.rpc('studioflow_staff_member_deactivate', { p_member_id: memberId });
+  const { data, error } = await supabase.rpc('studioflow_staff_member_deactivate', { p_member_id: memberId });
   if (error) throw new Error(error.message);
+  if (!data || data.isActive !== false || data.memberId !== memberId) {
+    throw new Error('The server did not confirm that this staff login was deactivated. Refresh the access list and retry.');
+  }
 }
 
 export async function loadStaffInvites(): Promise<StaffInviteRecord[]> {
