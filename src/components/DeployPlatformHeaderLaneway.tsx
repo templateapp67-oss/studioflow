@@ -1015,8 +1015,10 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
   function positionMegaMenu() {
     if (!activeMegaTrigger || megaMenu.hidden || !isDesktopMegaMenuViewport()) return;
     const triggerRect = activeMegaTrigger.getBoundingClientRect();
-    const viewportWidth = Math.max(document.documentElement.clientWidth, window.innerWidth || 0);
-    const viewportHeight = Math.max(document.documentElement.clientHeight, window.innerHeight || 0);
+    // The component scopes documentElement to its own root, so only window
+    // dimensions represent the visible viewport for fixed menu placement.
+    const viewportWidth = window.innerWidth || rootEl.clientWidth;
+    const viewportHeight = window.innerHeight || rootEl.clientHeight;
     const safe = 12;
     megaMenu.style.maxHeight = `min(560px, ${Math.max(180, viewportHeight - (safe * 2))}px)`;
     // offsetWidth/Height are untransformed, so the entrance scale does not

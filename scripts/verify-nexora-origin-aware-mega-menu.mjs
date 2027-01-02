@@ -44,6 +44,7 @@ for (const eventName of ['pointerdown', 'focusin', 'keydown', 'resize', 'scroll'
 }
 assert.ok(menuLogic.includes('positionMegaMenu()') && menuLogic.includes('getBoundingClientRect()'),
   'the menu measures its trigger and panel at open, resize and scroll');
+assert.ok(menuLogic.includes('const viewportHeight = window.innerHeight') && menuLogic.includes('const viewportWidth = window.innerWidth'), 'fixed menu bounds use the real browser viewport rather than the component-scoped document root');
 assert.ok(menuLogic.includes('clearMegaCloseTimer') && menuLogic.includes('pointerenter'),
   'pointer travel between trigger and panel does not prematurely dismiss the menu');
 assert.ok(menuLogic.includes('focusTarget') && menuLogic.includes("closeMegaMenu(true)"),
