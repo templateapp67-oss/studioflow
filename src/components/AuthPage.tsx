@@ -27,6 +27,7 @@ import { passwordMinimum, ownerSignupPasswordError } from '../lib/ownerSignupPas
 import { PasswordGuidance } from './PasswordGuidance';
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, type OwnerSignupNameIssues } from '../lib/ownerSignupNames';
 import {RegistrationOtpField} from './RegistrationOtpField';
+import { AsyncActionButton } from './loaders/NexoraLoaders';
 import {TurnstileWidget,registrationTurnstileConfigured} from './TurnstileWidget';
 import {registrationUiEnabled,registrationMetadata,matchingRegistrationProof,googleSignInPrecheck,type RegistrationProof} from '../lib/customerRegistrationOtp';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
@@ -144,6 +145,9 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const registrationIntent=phoneRegistration?{kind:'phone' as const,phone:customerWhatsApp(whatsapp)||''}:{kind:'email' as const,email:normalizedEmail,phone:customerWhatsApp(whatsapp)||''};
   const [confirm, setConfirm] = useState(''); const [visible, setVisible] = useState(false);
   const [ref, setRef] = useState(()=>customer?captureCustomerReferral():captureReferral()); const [busy, setBusy] = useState(false);
+  const submitInFlightRef = useRef(false);
+  const googleInFlightRef = useRef(false);
+  const [submitError, setSubmitError] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [message, setMessage] = useState(() => readAuthUrlError(search, hash) || (loginParams.has('recovery') && !recovery ? 'Reset link expired or could not be verified. Request a new link using Forgot password.' : ''));
   const [verificationEmail, setVerificationEmail] = useState('');
@@ -299,14 +303,15 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || submitInFlightRef.current) return;
     if(phoneRegistration){await signInWithGoogle();return;}
+    submitInFlightRef.current = true;
     trackNexoraFunnel('form_submission', {
       form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
       auth_method: 'email',
       plan_id: isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
     });
-    setBusy(true); setMessage(''); setVerificationError(false); setResendError(false);
+    setBusy(true); setMessage(''); setSubmitError(false); setVerificationError(false); setResendError(false);
     try {
       if (otpPending) {
         if (!/^\d{6}$/.test(otpToken)) throw new Error('Enter the six-digit verification code.');
@@ -475,6 +480,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         startResendCountdown();
       }
     } catch (error) {
+      setSubmitError(true);
       if (otpPending) setVerificationError(true);
       trackNexoraFunnel('form_error', {
         form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
@@ -483,10 +489,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       });
       setMessage(authErrorMessage(error, 'Could not complete this request. Please try again.'));
     }
-    finally { setBusy(false); }
+    finally { submitInFlightRef.current = false; setBusy(false); }
   };
   const signInWithGoogle = async () => {
-    if (busy) return;
+    if (busy || googleInFlightRef.current) return;
+    googleInFlightRef.current = true;
+    setSubmitError(false);
     if (signup) {
       trackNexoraFunnel('form_submission', {
         form_type: 'account_signup',
@@ -573,8 +581,11 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       clearGoogleOAuthIntent();
       clearOAuthIntent();
       if (signup) trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'oauth_start_failed' });
+      setSubmitError(true);
       setMessage(error instanceof Error ? error.message : (typeof (error as { message?: unknown })?.message === 'string' && (error as { message: string }).message) || 'Google sign-in could not start. Please try again.');
       setBusy(false);
+    } finally {
+      googleInFlightRef.current = false;
     }
   };
   const resend = async () => {
@@ -662,10 +673,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       {!otpPending && !recovery && mode !== 'forgot' && <div className="flex gap-3 mb-5"><button data-testid="auth-mode-signin" disabled={busy} type="button" className={signup ? 'secondary-action' : 'primary-action'} onClick={() => { setMode('signin'); closeVerification(); }}>Sign in</button><button data-testid="auth-mode-signup" disabled={busy} type="button" className={signup ? 'primary-action' : 'secondary-action'} onClick={() => { setMode('signup'); closeVerification(); }}>Sign up</button></div>}
       {!otpPending && !recovery && loginParams.has('passwordUpdated') && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-green-900">Password updated successfully. Sign in with your new password.</p>}
       {!otpPending && !recovery && mode !== 'forgot' && !signup && !registrationUiEnabled && <>
-        <button type="button" disabled={busy} onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
+        <AsyncActionButton type="button" status={busy && googleInFlightRef.current ? 'loading' : submitError ? 'error' : 'idle'}
+          loadingLabel="Connecting to Google…" disabled={busy} onClick={() => void signInWithGoogle()}
+          className="secondary-action w-full justify-center mb-3">
           <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.9c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.38 38.05 46.98 31.95 46.98 24.55Z"/><path fill="#FBBC05" d="M10.54 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.98-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
           Continue with Google
-        </button>
+        </AsyncActionButton>
         <p className="text-center text-xs text-slate-500 mb-4">or use email</p>
       </>}
       <form
@@ -712,7 +725,13 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
             />
           </div>
           {message && <p id={`${otpId}-message`} data-testid="auth-message" role={verificationError || resendError ? 'alert' : 'status'} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
-          <button data-testid="auth-submit" type="submit" disabled={busy || !/^\d{6}$/.test(otpToken)} className="primary-action min-h-11 w-full justify-center disabled:opacity-60">{busy && !resending ? 'Verifying…' : 'Verify email'}</button>
+          <AsyncActionButton data-testid="auth-submit" type="submit"
+            status={busy && !resending ? 'loading' : verificationError ? 'error' : 'idle'}
+            loadingLabel="Verifying…"
+            disabled={busy || !/^\d{6}$/.test(otpToken)}
+            className="primary-action min-h-11 w-full justify-center disabled:opacity-60">
+            Verify email
+          </AsyncActionButton>
           <div className="space-y-1 border-t border-slate-200 pt-3">
             <p id={`${otpId}-help`} className="text-sm text-slate-600">No email yet? Check Inbox, Spam and Promotions for NEXORA SalonOS. Use the newest code or request another after the timer.</p>
             <div className="flex flex-wrap gap-x-5">
@@ -747,10 +766,13 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       {googleCheckRequired && <>
         <p className="text-xs text-slate-600">Enter the Gmail linked to your existing Nexora account, then complete human verification.</p>
         <TurnstileWidget action="nexora-registration" onToken={setGoogleCheckToken}/>
-        <button data-testid="google-signin-checked" type="button" disabled={busy||!normalizedEmail||!googleCheckToken||!registrationTurnstileConfigured} onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
+        <AsyncActionButton data-testid="google-signin-checked" type="button"
+          status={busy && googleInFlightRef.current ? 'loading' : submitError ? 'error' : 'idle'}
+          loadingLabel="Connecting to Google…" disabled={busy||!normalizedEmail||!googleCheckToken||!registrationTurnstileConfigured}
+          onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
           <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.9c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.38 38.05 46.98 31.95 46.98 24.55Z"/><path fill="#FBBC05" d="M10.54 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.98-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
           Continue with Google
-        </button>
+        </AsyncActionButton>
         <p className="text-center text-xs text-slate-500 mb-4">or sign in with your password</p>
       </>}
         {!phoneRegistration&&(recovery || mode !== 'forgot') && <div>
@@ -771,7 +793,14 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         {!phoneRegistration&&<p className="text-center text-xs text-slate-500 mb-4">or use email</p>}
       </>}
         {message && <p data-testid="auth-message" role="status" className="text-sm p-3 rounded-lg bg-amber-50 text-amber-900">{message}</p>}
-        {!phoneRegistration&&<button data-testid="auth-submit" disabled={busy || (signup&&registrationUiEnabled&&!matchingRegistrationProof(registrationIntent,registrationProof)) || (mode === 'forgot' && (resetSent || resendSeconds > 0))} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested' : resendSeconds > 0 ? `Try again in ${resendSeconds}s` : 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>}
+        {!phoneRegistration&&<AsyncActionButton data-testid="auth-submit" type="submit"
+          status={busy && !googleInFlightRef.current && !resending ? 'loading' : mode === 'forgot' && resetSent ? 'success' : submitError ? 'error' : 'idle'}
+          loadingLabel={recovery ? 'Saving password…' : mode === 'forgot' ? 'Sending reset link…' : signup ? 'Creating account…' : 'Signing in…'}
+          successLabel="Reset link requested"
+          disabled={busy || (signup&&registrationUiEnabled&&!matchingRegistrationProof(registrationIntent,registrationProof)) || (mode === 'forgot' && (resetSent || resendSeconds > 0))}
+          className="primary-action w-full justify-center disabled:opacity-60">
+          {recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested' : resendSeconds > 0 ? `Try again in ${resendSeconds}s` : 'Send reset link' : signup ? 'Create account' : 'Sign in'}
+        </AsyncActionButton>}
         {!recovery && mode === 'forgot' && !resetSent && resendSeconds > 0 && <p role="status" className="text-center text-sm text-slate-600">Email requests are temporarily limited. You can try again in {resendSeconds} seconds.</p>}
         {!recovery && mode === 'forgot' && resetSent && <div className="text-center text-sm text-slate-600">
           <p className="mb-2">Didn’t receive the email? Check Spam or Promotions, then resend after the timer. Use only the newest reset link.</p>

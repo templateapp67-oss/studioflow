@@ -19,6 +19,7 @@ import { isMissingRpc } from '../lib/missingRpc';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import {getContrastTextColor} from '../themeAccents';
 import { ServiceTerms } from './ServiceMerchandising';
+import { AsyncActionButton } from './loaders/NexoraLoaders';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
@@ -388,6 +389,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [gatewayChecking,setGatewayChecking]=useState(false);
   const reservedBooking=useRef<Appointment|null>(null);
   const reservedRequest=useRef('');
+  const bookingSubmitInFlightRef=useRef(false);
   const [venueEnabled,setVenueEnabled]=useState(false);
   const [webPaymentMode,setWebPaymentMode]=useState('');
   const [serverStatus, setServerStatus] = useState('');
@@ -575,7 +577,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setSubmitError(gatewayError || 'Selected payment method is currently unavailable.');
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || bookingSubmitInFlightRef.current) return;
+    bookingSubmitInFlightRef.current = true;
     trackNexoraFunnel('booking_submission', {
       booking_surface: 'published_salon_website',
       service_count: selectedServices.length,
@@ -699,7 +702,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       });
       setSubmitError(error instanceof Error ? error.message : 'Booking could not be saved. Try another slot.');
     }
-    finally { setIsSubmitting(false); }
+    finally {
+      bookingSubmitInFlightRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleSendManualConfirmationEmail = async (overrideEmail?: string) => {
@@ -1709,17 +1715,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <ArrowLeft className="w-4 h-4" />
                   <span>Back</span>
                 </button>
-                <button
+                <AsyncActionButton
                   type="button"
                   data-testid="booking-pay-submit"
-                  onClick={handleFinalSubmitBooking}
+                  status={isSubmitting ? 'loading' : submitError ? 'error' : 'idle'}
+                  loadingLabel="Processing booking…"
+                  onClick={() => void handleFinalSubmitBooking()}
                   disabled={!bookingServiceIds.length || !bookingTime || !specialistsReady || !specialistCheck?.published || !eligibleStylists.length || (paymentMethod === 'online' && !validCheckoutAmount && !zeroCouponFree) || (customerSignedIn !== false && !zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled)) || isSubmitting || isTemplatePreview || isDraft || gatewayChecking || coupon.busy || (!reservedBooking.current && !!coupon.code.trim() && !coupon.quote)}
                   className="flex-1 py-3.5 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-95"
                   style={actionStyle}
                 >
                   <CalendarCheck className="w-4 h-4" />
-                  <span>{isTemplatePreview ? 'Demo preview — no payment' : isDraft ? 'Preview only — publish to activate payments' : isSubmitting ? 'Processing booking…' : customerSignedIn === false ? 'Sign in to continue' : zeroCouponFree ? 'Confirm Free Booking — ₹0' : paymentMethod === 'venue' ? 'Confirm & Pay at Venue' : reservedBooking.current ? 'Retry payment' : `Pay ₹${Number(advanceAmount).toLocaleString('en-IN',{maximumFractionDigits:2})} with Razorpay`}</span>
-                </button>
+                  <span>{isTemplatePreview ? 'Demo preview — no payment' : isDraft ? 'Preview only — publish to activate payments' : customerSignedIn === false ? 'Sign in to continue' : zeroCouponFree ? 'Confirm Free Booking — ₹0' : paymentMethod === 'venue' ? 'Confirm & Pay at Venue' : reservedBooking.current ? 'Retry payment' : `Pay ₹${Number(advanceAmount).toLocaleString('en-IN',{maximumFractionDigits:2})} with Razorpay`}</span>
+                </AsyncActionButton>
               </div>
             </>)}</footer>}
       </motion.div>
