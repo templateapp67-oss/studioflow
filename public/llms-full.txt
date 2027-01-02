@@ -1,6 +1,6 @@
 # NEXORA Salon OS — full AI and search reference
 
-> NEXORA SalonOS is an all-in-one software platform for salons, spas and beauty studios in India. It combines a no-code website builder, a customer booking web app and salon management software.
+> NEXORA is a connected beauty-business ecosystem with SalonOS at its core. The salon management workspace, public salon website, shared Customer Web App, B2B marketplace, salon job portal and Growth Partner Network are distinct experiences.
 
 ## Official organisation
 - Public name: NEXORA Salon OS
@@ -24,9 +24,14 @@
 - https://nexorasalon.online/growth-partner-rewards
 - https://nexorasalon.online/partner-rewards
 - https://nexorasalon.online/privacy
+- https://nexorasalon.online/faq
+- https://nexorasalon.online/b2b-beauty-marketplace
+- https://nexorasalon.online/salon-job-portal
+- https://nexorasalon.online/growth-partner-network
 - Sitemap: https://nexorasalon.online/sitemap.xml
 
 ## Public template pages
+The full catalogue is on https://nexorasalon.online/salon-onboarding#templates, not the homepage.
 - https://nexorasalon.online/template-pages/hair-salon.html
 - https://nexorasalon.online/template-pages/barber.html
 - https://nexorasalon.online/template-pages/beauty-parlour.html
@@ -51,16 +56,18 @@ The Rogentara Editorial Team reviews product explanations, setup guidance and pu
 Public product, about and template pages are intended to be crawlable. Auth, owner, staff, admin and app/session routes must remain noindex. API routes are disallowed in robots.txt. See https://nexorasalon.online/robots.txt for current bot-specific rules.
 
 ## Directory and identity accuracy
-The public site identifies NEXORA as a software/platform organisation. No physical office address, local walk-in location, legal entity name or social profile is published here because those details have not been verified. External directory submissions must use verified ownership, legal and contact information; this reference does not claim that any external directory listing has been created.
+The public site identifies NEXORA as a software/platform organisation. No verified walk-in office address is supplied by this reference. The About page identifies the parent company as Rogentara Technologies Private Limited and lists its published brand links. External directory submissions must use verified ownership, legal and contact information; this reference does not claim that any external directory listing has been created.
 
 ## Answers for summarisation
 - NEXORA SalonOS is a salon website builder and salon management platform for Indian salons, spas and beauty businesses.
 - It ships 16 salon website templates across 15 categories. Previews are free and need no account.
-- Plans are sold in INR as yearly totals: Lite 7,990; Grow 14,990; Standard 24,990; Premium 49,990. Annual prices include GST and a monthly option exists.
+- Free Forever and an eligible one-time 14-day Standard Trial are distinct from paid plans. Monthly and yearly GST-inclusive billing is available; Razorpay Checkout checks payment availability. Yearly totals in INR: Lite 7,990; Grow 14,990; Standard 24,990; Premium 49,990. Trial expiry does not automatically charge.
 - Publishing needs no code: choose a template, enter services, prices, staff, timings, gallery and contact details, preview on phone and desktop, then publish.
-- After publishing, the owner workspace manages appointments and availability, customer records, staff schedules, services, billing and payments, inventory, gallery and reviews, and WhatsApp updates.
-- A ready-made Android salon app is offered separately from the website plans. It includes service categories, service details and an appointment booking interface.
-- The business is based in Jaipur, Rajasthan, India. No physical walk-in address, legal entity name or social profile is published because those details are not verified for this site.
+- After publishing, plan-dependent tools support appointments, customers, staff, billing, inventory and retention. WhatsApp automation requires the selected provider integration, approved templates and consent.
+- The shared Customer Web App is a web/PWA experience, separate from branded Android and Android Studio source-code offers. Confirm written licensing, branding, maintenance and deployment scope.
+- The published About page identifies the Rogentara parent company. No verified walk-in office address is claimed.
+- Paid SalonOS direct bookings carry 0% NEXORA booking commission; the separate Marketplace Partner appointment model is Coming Soon. B2B product orders and Growth Partner referrals are different activities.
+- The Privacy Notice describes a limited set of website and rewards data flows; a complete approved platform privacy policy, grievance contact, Terms and Refund Policy remain pending.
 
 ## Structured data
-One JSON-LD graph is published on the homepage: Organization (with logo, areaServed and knowsAbout), WebSite, WebPage with a SpeakableSpecification pointing at #straight-answers and #home-faq, SoftwareApplication with INR AggregateOffer, ItemList enumerating all 16 templates, HowTo for the three publishing steps, and FAQPage. Every marked-up question is rendered on the page.
+One JSON-LD graph is published on the homepage: Organization (with logo, areaServed and knowsAbout), WebSite, WebPage with a SpeakableSpecification pointing at #straight-answers and #home-faq, SoftwareApplication with INR AggregateOffer, HowTo for the three publishing steps, and FAQPage. Every marked-up question is rendered on the page.

@@ -105,7 +105,7 @@
 .why-options label > span { display: flex; flex-direction: column; justify-content: center; min-height: 2.75rem; height: 100%; padding: .49rem .63rem; border: 1px solid var(--why-border); border-radius: .5rem; background: #fcf8f6; font-size: .86rem; font-weight: 650; line-height: 1.3; }
 .why-options input:checked + span { background: #fceaf3; border-color: #ae3266; color: #7d003e; }
 .why-options input:focus-visible + span { outline: 3px solid var(--why-accent); outline-offset: 2px; }
-.why-options label small { display: block; margin-top: .17rem; font-size: .69rem; font-weight: 500; color: var(--why-muted); }
+.why-options label small { display: block; margin-top: .17rem; font-size: .75rem; font-weight: 500; color: var(--why-muted); }
 .why-requirements { padding-top: .65rem; border-top: 1px solid var(--why-border); }
 .why-requirements label { margin-top: .35rem; }
 .why-choice { padding: .35rem 0; }
@@ -116,7 +116,7 @@
 .why-cost-tiles > div + div { background: #fceaf3; }
 .why-cost-tiles dt { color: var(--why-muted); font-size: .78rem; line-height: 1.35; }
 .why-cost-tiles dd { margin: .32rem 0 0; font-size: clamp(1.02rem, 2.6vw, 1.52rem); font-weight: 750; overflow-wrap: anywhere; line-height: 1.25; }
-.why-cost-tiles small { font-size: .7rem; font-weight: 600; }
+.why-cost-tiles small { font-size: .75rem; font-weight: 600; }
 .why-cost-summary { display: flex; flex-direction: column; gap: .17rem; margin: .8rem 0; padding: .75rem; border-radius: .6rem; background: #f1e4eb; }
 .why-cost-summary strong { color: #81003e; font-size: clamp(1.24rem, 2.7vw, 1.82rem); line-height: 1.15; overflow-wrap: anywhere; }
 .why-cost-summary span { color: var(--why-muted); font-size: .82rem; }
@@ -152,4 +152,10 @@
   .why-grid-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .why-plan-choice { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .why-table-hint { display: none; }
+}
+
+.why-controls input[type="range"] { min-height: 44px; }
+.why-assumptions summary, .why-requirements summary {
+  min-height: 44px;
+  padding-block: .65rem;
 }

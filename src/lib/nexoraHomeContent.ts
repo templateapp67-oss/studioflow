@@ -1,4 +1,8 @@
+import { voiceBookingFaq, whatsappOtpFaq, voiceSafetyFaq } from './nexoraVoiceFaqs.js';
+import { NEXORA_AI_TOOLS, NEXORA_AI_TOOL_ACCURACY_NOTE } from './nexoraAiTools.js';
 import { NEXORA_PRODUCT_DESCRIPTION } from './nexoraProductPositioning.js';
+import { FREE_FOREVER_SUMMARY, FREE_FOREVER_LIMITATIONS_SUMMARY } from './nexoraPricing.js';
+import { NEXORA_STAFF_SEAT_LIMITS, NEXORA_EXTRA_SEAT_DISCLOSURE } from './nexoraComparisonMatrix.js';
 import type { NexoraFaqEntry } from './nexoraStructuredData.js';
 
 /**
@@ -21,19 +25,13 @@ export const NEXORA_HOME_ANSWERS: readonly { id: string; question: string; answe
     id: 'cost',
     question: 'How much does NEXORA SalonOS cost?',
     answer:
-      'NEXORA SalonOS has a Free Forever option for a basic business profile, marketplace listing and limited booking enquiries. Lite, Grow, Standard and Premium have GST-inclusive monthly and yearly prices. Compare features and confirm the full charge at checkout before paying.',
+      FREE_FOREVER_SUMMARY + ' ' + FREE_FOREVER_LIMITATIONS_SUMMARY + ' The separate 14-Day Standard Trial has different conditions. Compare paid plans before paying.',
   },
   {
     id: 'start',
     question: 'How long does it take to publish a salon website?',
     answer:
-      'Choose a template, add your own services, prices, staff and contact details, preview the result on a phone and desktop, then publish when your details are ready. There is no coding step; website sections are configured through forms in your owner workspace.',
-  },
-  {
-    id: 'choose',
-    question: 'Which salon website template should I choose?',
-    answer:
-      'Choose the template whose category matches your main business: haircut studio, barber shop, beauty parlour, nail studio, unisex salon, hair spa, skin clinic, makeup or bridal studio, massage and wellness, or tattoo studio. Open two or three previews, check that the sections match the services you actually sell, and start there. Every template can be customised afterwards.',
+      'Add your salon information, services, prices, staff and contact details in the owner workspace. Review website designs and publishing conditions on the dedicated Salon Website Templates page. Launch time depends on how quickly you complete your content and setup.',
   },
 ];
 
@@ -41,9 +39,9 @@ export const NEXORA_HOME_ANSWERS: readonly { id: string; question: string; answe
 export const NEXORA_HOME_STEPS: readonly { number: string; title: string; description: string }[] = [
   {
     number: '01',
-    title: 'Choose a template',
+    title: 'Review website options',
     description:
-      'Compare all 16 salon website templates and preview the one that matches your business type before you sign up.',
+      'Open the dedicated Salon Website Templates page to compare design previews and publishing conditions before you register.',
   },
   {
     number: '02',
@@ -55,19 +53,19 @@ export const NEXORA_HOME_STEPS: readonly { number: string; title: string; descri
     number: '03',
     title: 'Publish and manage',
     description:
-      'Publish your website under the options included in your plan, then manage appointments, customers, billing and reminders from the owner workspace.',
+      'Publish your website under the options included in your plan, then manage appointments and booking details. Customer CRM, billing and reminders depend on the selected plan and configured integrations.',
   },
 ];
 
 /** Capabilities that already exist in the product. No roadmap claims. */
 export const NEXORA_HOME_FEATURES: readonly { title: string; description: string }[] = [
   {
-    title: '16 salon website templates',
-    description: 'Hair, barber, beauty, nails, bridal, skin, spa, tattoo and wellness designs, each built for one salon type.',
+    title: 'Salon website builder',
+    description: 'Create a branded salon website using supported business details and content fields. Design previews and publishing conditions live on the dedicated templates page.',
   },
   {
-    title: 'No-code customisation',
-    description: 'Change branding, copy, images and business details from forms instead of code.',
+    title: 'Simple website updates',
+    description: 'Update supported branding, copy, images and business details in the owner workspace without editing code.',
   },
   {
     title: 'Services and INR pricing',
@@ -75,23 +73,27 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'Staff profiles',
-    description: 'Introduce your team with roles, experience and specialities.',
+    description: `Total team seats include the salon owner: Free Forever ${NEXORA_STAFF_SEAT_LIMITS.free}, Lite ${NEXORA_STAFF_SEAT_LIMITS.lite}, Grow ${NEXORA_STAFF_SEAT_LIMITS.grow}, Standard ${NEXORA_STAFF_SEAT_LIMITS.standard} and Premium ${NEXORA_STAFF_SEAT_LIMITS.premium}. ${NEXORA_EXTRA_SEAT_DISCLOSURE}`,
   },
   {
     title: 'Online appointment booking',
-    description: 'Let customers request appointments from your website and the customer app.',
+    description: 'Let customers request appointments from your website and the customer app. Normal online booking remains available without using voice.',
   },
   {
-    title: 'Customers and recall',
-    description: 'Keep booking history and contact records with customer consent.',
+    title: 'AI Voice Booking',
+    description: 'Where enabled, customers can speak to the NEXORA AI Voice Assistant for booking guidance and follow the official booking link. The public assistant cannot reserve an appointment; confirmation comes from the booking system.',
+  },
+  {
+    title: 'Customer records and recall',
+    description: 'Customer profiles and booking history are included in paid plans. Broader CRM tools start from Grow; recall, advanced retention and loyalty tools depend on the plan.',
   },
   {
     title: 'Billing and inventory',
-    description: 'Record salon bills, payments and product stock in the workspace.',
+    description: 'POS billing and payments are included in paid plans. Inventory tracking starts from Grow; inventory reports start from Standard.',
   },
   {
     title: 'WhatsApp updates',
-    description: "Prepare individual WhatsApp messages for human review. Automated or bulk sending depends on your salon's configured provider integration, approved templates and customer consent.",
+    description: "Plan-based WhatsApp reminders and integration tools start from Grow. Official WhatsApp Business API is included in Standard and Premium, subject to provider setup, approved templates, applicable message charges and customer consent.",
   },
 ];
 
@@ -99,22 +101,15 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
 export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What can I use for free?',
-    answer: 'Preview all 16 website templates across 15 business categories without signing in. Free Forever covers the basic business profile, marketplace listing and limited booking enquiries. Check Pricing for the publishing, branded website and management features included in each plan.',
+    answer: FREE_FOREVER_SUMMARY + ' ' + FREE_FOREVER_LIMITATIONS_SUMMARY + ' The separate free salon website offer and 14-Day Standard Trial have different conditions. Visit the dedicated Salon Website Templates page for design previews and publishing details.',
   },
-  {
-    question: 'How many salon website templates does NEXORA include?',
-    answer:
-      'NEXORA includes 16 salon website templates covering 15 business categories: haircut studio, barber shop, beauty parlour, nail studio, unisex salon, men’s hair studio, hair spa, skin and aesthetic clinic, makeup studio, bridal makeup, hair colour studio, massage and wellness, tattoo and body art, lash and brow, and ayurvedic wellness. Every template can be previewed for free before you sign up.',
-  },
-  {
-    question: 'Can I preview a template before signing up?',
-    answer:
-      'Yes. All 16 templates open in a full preview without an account. The preview shows the real layout, sections, sample services and pricing so you can judge the design on a phone, tablet and desktop before you create a salon account.',
-  },
+  voiceBookingFaq,
+  whatsappOtpFaq,
+  voiceSafetyFaq,
   {
     question: 'Do I need coding or design skills to build the website?',
     answer:
-      'No. You choose a template and fill in plain forms with your salon name, services, prices, staff, timings and images. The template handles the layout, typography and mobile behaviour. Publishing, updating content and changing images never require code.',
+      'No coding is required for supported website customisation. Add the business information, services, prices, staff, timings and images through the fields available in your owner workspace. Visit the dedicated templates page to compare designs and publishing options.',
   },
   {
     question: 'Which businesses is NEXORA SalonOS built for?',
@@ -124,7 +119,7 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What can I manage after my salon website is live?',
     answer:
-      'Your owner workspace covers appointments and availability, customer records and booking history, staff profiles and schedules, services and prices, billing and payments, product inventory, gallery and customer reviews, and supported WhatsApp workflows. Website content and business records stay in one account.',
+      'Your workspace brings together appointments, availability, service details and booking management. Customer CRM/history, staff-management tools, billing/POS, inventory, reports and WhatsApp Business API depend on your selected plan and any required provider setup. Free Forever includes core storefront and booking tools, not the paid operations suite.',
   },
   {
     question: 'How is NEXORA SalonOS priced?',
@@ -143,7 +138,13 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'Can NEXORA SalonOS work for more than one salon branch?',
     answer:
-      'NEXORA SalonOS includes branch management for salons that operate several locations, with branch-level staff schedules and bookings. Availability depends on your plan and setup, so confirm the exact branch configuration for your business during onboarding.',
+      'The current entitlement matrix marks Multi-Branch Management for Premium, but its exact branch limits and any add-on requirement remain a pending commercial decision. Confirm the branch count and setup conditions with NEXORA in writing before relying on it.',
+  },
+  {
+    question: 'Which AI tools are available in NEXORA and which plans include them?',
+    answer:
+      NEXORA_AI_TOOLS.map((tool) => tool.title + ': ' + tool.description + ' Plan access: ' + tool.planAccess).join(' ') +
+      ' ' + NEXORA_AI_TOOL_ACCURACY_NOTE,
   },
 ];
 

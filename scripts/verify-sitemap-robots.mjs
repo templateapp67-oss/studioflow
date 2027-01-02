@@ -186,7 +186,7 @@ for (const malformed of [
   '<!DOCTYPE urlset><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
 ]) assert.throws(() => parseSitemapLocations(malformed), /not a valid XML sitemap/, 'invalid XML/sitemap structure must fail');
 assert.equal(new Set(urls).size, urls.length, 'sitemap contains no duplicate URLs');
-assert.equal(urls.length, 5 + NEXORA_ECOSYSTEM_ROUTES.length + NEXORA_TEMPLATE_META.length + 2,
+assert.equal(urls.length, 6 + NEXORA_ECOSYSTEM_ROUTES.length + NEXORA_TEMPLATE_META.length + 2,
   'sitemap has exactly the base routes, ecosystem routes, template routes, and two valid unique published storefronts');
 for (const publicPath of [
   '/',
@@ -194,6 +194,7 @@ for (const publicPath of [
   '/pricing',
   '/why-nexora',
   '/privacy',
+  '/faq',
   ...NEXORA_ECOSYSTEM_ROUTES,
   ...NEXORA_TEMPLATE_META.map((meta) => nexoraTemplatePagePath(meta.templateId)),
 ]) {

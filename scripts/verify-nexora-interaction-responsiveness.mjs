@@ -564,15 +564,17 @@ async function waitForDocumentFonts(body) {
 try {
   const response = await page.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(response?.status(), 200, 'NEXORA homepage loads with HTTP 200');
-  await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
   // The high-priority homepage hero is a real above-the-fold asset, not an
   // optional request. Let it finish before this audit deliberately navigates
   // across routes; otherwise Chromium can report a benign ERR_ABORTED for it.
-  await page.locator('.public-hero-photo img').evaluate((image) => image.decode());
+  await page.locator('.hd-laneway img.salon-photo').evaluate((image) => image.decode());
+  await page.locator('.hd-laneway .rail a[href="/salon-onboarding#templates"]').click();
+  await page.getByRole('button', { name: 'Search and filter templates' }).click();
+  await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
   await installInteractionObserver(page);
 
   const cards = page.locator('article[data-template-id]');
-  assert.equal(await cards.count(), 16, 'homepage exposes all 16 template cards');
+  assert.equal(await cards.count(), 16, 'template library exposes all 16 template cards');
   const imageStats = [];
   for (let index = 0; index < await cards.count(); index += 1) {
     const card = cards.nth(index);

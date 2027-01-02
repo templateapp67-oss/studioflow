@@ -25,9 +25,13 @@ import './nexoraEcosystemHero.css';
 
 const NAV_LINKS = [
   { label: 'About Rogentara', href: '/about' },
-  { label: 'Salon Onboarding', href: '/salon-onboarding' },
+  { label: 'Website Templates', href: '/salon-onboarding#templates' },
+  { label: 'Customer App', href: '/customer-app' },
   { label: 'Salon Growth', href: '/salon-growth' },
   { label: 'Growth Partner Rewards', href: '/growth-partner-rewards' },
+  { label: 'B2B Marketplace', href: '/b2b-beauty-marketplace' },
+  { label: 'Salon Job Portal', href: '/salon-job-portal' },
+  { label: 'Growth Partner Network', href: '/growth-partner-network' },
   { label: 'Pricing', href: '/pricing' },
 ];
 
@@ -94,6 +98,7 @@ export function NexoraEcosystemHero({
   intro,
   primaryLabel,
   primaryHref,
+  onPrimaryActionClick,
   tagNumber = '01',
 }: {
   path: NexoraEcosystemPath;
@@ -101,12 +106,14 @@ export function NexoraEcosystemHero({
   intro: string;
   primaryLabel: string;
   primaryHref: string;
+  onPrimaryActionClick?: () => void;
   /** Section number that takes over the tag as the title lands. */
   tagNumber?: string;
 }) {
   const { label } = NEXORA_ECOSYSTEM_SEO[path];
   const { words, trailing, keepWrapped } = splitTitle(heading);
   const isAbout = path === '/about';
+  const opensExternalPrimary = path === '/b2b-beauty-marketplace' || path === '/salon-job-portal' || path === '/growth-partner-network';
   const { heroRef, copyRef, titleRef, stage } = useNexoraTitleDemote(words.length, !isAbout);
 
   return (
@@ -187,7 +194,7 @@ export function NexoraEcosystemHero({
 
           <div className="nxh-hero__actions nxh-reveal" style={{ '--nxh-reveal-delay': 90 } as CSSProperties}>
             <StarBorderWrap radius={14}>
-              <a className="nxh-btn nxh-btn--primary" href={primaryHref}>
+              <a className="nxh-btn nxh-btn--primary" href={primaryHref} target={opensExternalPrimary ? "_blank" : undefined} rel={opensExternalPrimary ? "noopener noreferrer" : undefined} onClick={onPrimaryActionClick}>
                 {primaryLabel}
                 <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
               </a>
@@ -197,14 +204,7 @@ export function NexoraEcosystemHero({
             </a>
           </div>
 
-          {!isAbout && <p
-            className="nxh-hero__footnote nxh-reveal"
-            style={{ '--nxh-reveal-delay': 180 } as CSSProperties}
-          >
-            16 ready-made salon templates
-            <span className="nxh-hero__footnote-dot" aria-hidden="true" />
-            Edit, preview and publish
-          </p>}
+
         </div>
 
         {isAbout ? (
@@ -220,7 +220,7 @@ export function NexoraEcosystemHero({
                 alt="NEXORA SalonOS illustration of a salon owner with an Android booking app and a salon website"
               />
             </picture>
-            <figcaption>16 free template previews. Website publishing follows SalonOS plan terms.</figcaption>
+            <figcaption>Illustrated salon website and Android booking app concepts. Explore live website designs on the dedicated Salon Website Templates page.</figcaption>
           </figure>
         ) : (
           <div className="nxh-hero__visual nxh-reveal" style={{ '--nxh-reveal-delay': 270 } as CSSProperties}>

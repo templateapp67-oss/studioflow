@@ -167,7 +167,7 @@ jobs:
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          node scripts/supabase-preview-dry-run.mjs
           echo "Hosted preview migration dry-run passed." >> "$GITHUB_STEP_SUMMARY"
 
       # This optional operation is deliberately unavailable during PR/push CI.

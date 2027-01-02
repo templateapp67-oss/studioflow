@@ -235,7 +235,7 @@ export function NexoraPartnerRewardsPage() {
    brand={<span className="npa-brand"><span className="npa-brand-mark">N</span><span><strong>NEXORA</strong><small>PARTNER REWARDS & RECOGNITION</small></span></span>}
    brandLabel="NEXORA Partner Rewards home"
   />
-  <main id="npa-main-content">
+  <main id="npa-main-content" tabIndex={-1}>
    <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
    <section className="npa-hero"><div className="npa-hero-copy"><NexoraBreadcrumbs path="/partner-rewards"/><span className="npa-kicker">NEXORA SALON OS · PARTNER PROGRAMME</span><h1>Your Growth Deserves <em>Recognition.</em></h1><p>Earn co-branded rewards, put your salon in the spotlight and compete for the NEXORA Top Salon Jaipur Awards.</p><div className="npa-hero-actions"><StarBorderWrap radius={12}><a className="npa-button npa-button-gold" href="#npa-registration">Apply for Top Salon Jaipur Awards <ArrowRight size={17}/></a></StarBorderWrap><a className="npa-button npa-button-outline" href="#npa-rewards">Explore rewards</a></div><div className="npa-hero-proof"><span><ShieldCheck size={16}/> Verified NEXORA participants</span><span><CalendarDays size={16}/> One fixed 90-day cycle</span></div></div><div className="npa-hero-art"><img src="/nexora-jaipur-awards/top-salon-jaipur-awards.svg" alt="NEXORA Top Salon Jaipur Awards poster"/></div></section>
    </AnimatedContent>

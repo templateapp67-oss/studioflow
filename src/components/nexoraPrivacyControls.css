@@ -1,0 +1,129 @@
+.nexora-privacy-controls {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 2147483001;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  width: min(36rem, calc(100vw - 2rem));
+  padding: 1rem;
+  color: #211b2b;
+  background: #fff;
+  border: 1px solid #d9cde1;
+  border-radius: 1rem;
+  box-shadow: 0 16px 48px rgb(25 16 35 / 22%);
+  font-family: inherit;
+}
+.nexora-privacy-controls__copy { min-width: 0; }
+.nexora-privacy-controls__eyebrow {
+  margin: 0 0 .25rem;
+  color: #704b7b;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+.nexora-privacy-controls h2 {
+  margin: 0;
+  color: #312347;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.nexora-privacy-controls p {
+  margin: .45rem 0 0;
+  color: #554c5d;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.nexora-privacy-controls a {
+  display: inline-block;
+  margin-top: .45rem;
+  color: #5d3b70;
+  font-size: .78rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.nexora-privacy-controls .nexora-privacy-controls__current {
+  color: #4b3d57;
+  font-weight: 700;
+}
+.nexora-privacy-controls__actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .45rem;
+  min-width: 10.5rem;
+}
+.nexora-privacy-controls__actions button,
+.nexora-privacy-controls__settings {
+  min-height: 2.35rem;
+  padding: .5rem .75rem;
+  border: 1px solid #d8cde0;
+  border-radius: .65rem;
+  font: inherit;
+  font-size: .75rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.nexora-privacy-controls__accept {
+  color: #fff;
+  background: #312347;
+  border-color: #312347 !important;
+}
+.nexora-privacy-controls__reject,
+.nexora-privacy-controls__close,
+.nexora-privacy-controls__settings {
+  color: #312347;
+  background: #fff;
+}
+.nexora-privacy-controls__settings {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 2147482000;
+  box-shadow: 0 6px 22px rgb(25 16 35 / 15%);
+}
+.nexora-privacy-controls button:focus-visible,
+.nexora-privacy-controls a:focus-visible {
+  outline: 3px solid #b78ad2;
+  outline-offset: 3px;
+}
+@media (max-width: 560px) {
+  .nexora-privacy-controls {
+    right: .65rem;
+    bottom: .65rem;
+    left: .65rem;
+    grid-template-columns: minmax(0, 1fr);
+    width: auto;
+    max-height: min(70vh, 34rem);
+    overflow: auto;
+    padding: .85rem;
+  }
+  .nexora-privacy-controls__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-width: 0;
+  }
+  .nexora-privacy-controls__actions .nexora-privacy-controls__close {
+    grid-column: 1 / -1;
+  }
+  .nexora-privacy-controls__settings {
+    right: .75rem;
+    bottom: .75rem;
+  }
+}
+
+/* The bottom support launcher must never cover an undecided privacy choice.
+   On narrow screens the two fixed surfaces otherwise occupy the same area. */
+@media (max-width: 768px) {
+  body:has(.nexora-privacy-controls) .nexora-support {
+    visibility: hidden;
+  }
+}
+
+.nexora-privacy-controls__settings:focus-visible {
+  outline: 3px solid #6c477d;
+  outline-offset: 3px;
+}
