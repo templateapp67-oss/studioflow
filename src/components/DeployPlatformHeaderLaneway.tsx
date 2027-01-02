@@ -964,10 +964,9 @@ function runHero(rootEl: HTMLDivElement, onReplay: () => void) {
   originPanel.addEventListener('click', onOriginPanelClick);
   nav.addEventListener('pointerleave', scheduleOriginClose);
   nav.addEventListener('focusout', onOriginFocusOut);
-  // Use the live viewport width for the same inclusive breakpoint as the CSS.
-  // This avoids a stale MediaQueryList snapshot when the page is resized/reloaded
-  // between responsive browser checks.
-  const isMobileNavigationViewport = () => window.innerWidth <= 900;
+  // Match the CSS breakpoint where the desktop rail is replaced by the mobile drawer.
+  // Read the live viewport width so resize/reload transitions cannot use a stale media-query snapshot.
+  const isMobileNavigationViewport = () => window.innerWidth <= 1080;
   function setMenuOpen(open: boolean, focusFirst = false) {
     const nextOpen = Boolean(open && isMobileNavigationViewport());
     mobileMenu.hidden = !nextOpen;
