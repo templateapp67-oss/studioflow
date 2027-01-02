@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, ArrowRight, LayoutGrid } from 'lucide-react';
 import type { BusinessTypeId, CategoryTemplateConfig } from '../../types';
 import type { NexoraTemplateCardData } from '../../lib/nexoraPublicTemplates';
@@ -47,34 +47,112 @@ export const NexoraCategoryFilters: React.FC<{
   onSelect: (id: string) => void;
   rowRef?: React.RefObject<HTMLDivElement | null>;
   homepage?: boolean;
-}> = ({ filters, activeCategory, onSelect, rowRef, homepage = false }) => (
-  <div
-    ref={rowRef}
-    role="group"
-    aria-label="Filter templates by category"
-    tabIndex={0}
-    className="nx-home-filter-row flex gap-2 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)]"
-  >
-    {filters.map((filter) => {
-      const selected = filter.id === activeCategory;
-      return (
-        <button
-          key={filter.id}
-          type="button"
-          aria-pressed={selected}
-          data-category-filter={filter.id}
-          onClick={() => onSelect(filter.id)}
-          className={`nx-home-filter nx-home-filter--pill shrink-0 nx-t-small ${selected ? 'font-bold' : 'font-semibold'} ${
-            homepage ? '' : 'text-[var(--nx-ink-body)]'
-          }`}
-        >
-          <span className="nx-t-caption font-bold nx-muted" aria-hidden="true">{filter.count}</span>
-          <span>{filter.label}</span>
-        </button>
-      );
-    })}
-  </div>
-);
+}> = ({ filters, activeCategory, onSelect, rowRef, homepage = false }) => {
+  const localRowRef = useRef<HTMLDivElement>(null);
+  const resolvedRowRef = rowRef ?? localRowRef;
+  const [glideBox, setGlideBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+
+  const measureGlide = useCallback(() => {
+    const row = resolvedRowRef.current;
+    const selected = row?.querySelector<HTMLButtonElement>('[data-category-filter][aria-pressed="true"]');
+    if (!row || !selected) {
+      setGlideBox(null);
+      return;
+    }
+    const next = {
+      x: selected.offsetLeft,
+      y: selected.offsetTop,
+      width: selected.offsetWidth,
+      height: selected.offsetHeight,
+    };
+    setGlideBox((current) => current
+      && current.x === next.x
+      && current.y === next.y
+      && current.width === next.width
+      && current.height === next.height
+      ? current
+      : next);
+  }, [resolvedRowRef]);
+
+  useLayoutEffect(() => {
+    const row = resolvedRowRef.current;
+    if (!row) return;
+    measureGlide();
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(measureGlide)
+      : null;
+    observer?.observe(row);
+    row.querySelectorAll<HTMLButtonElement>('[data-category-filter]').forEach((button) => observer?.observe(button));
+    window.addEventListener('resize', measureGlide, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measureGlide);
+    };
+  }, [filters, activeCategory, measureGlide, resolvedRowRef]);
+
+  const handleFilterKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const key = event.key;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return;
+    const row = resolvedRowRef.current;
+    if (!row) return;
+    const buttons = Array.from(row.querySelectorAll<HTMLButtonElement>('[data-category-filter]'));
+    const currentIndex = buttons.indexOf(event.currentTarget);
+    if (currentIndex < 0 || buttons.length === 0) return;
+    const nextIndex = key === 'Home'
+      ? 0
+      : key === 'End'
+        ? buttons.length - 1
+        : (currentIndex + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    const nextButton = buttons[nextIndex];
+    if (!nextButton) return;
+    event.preventDefault();
+    nextButton.focus();
+    const nextCategory = nextButton.dataset.categoryFilter;
+    if (nextCategory) onSelect(nextCategory);
+  }, [onSelect, resolvedRowRef]);
+
+  return (
+    <div
+      ref={resolvedRowRef}
+      role="group"
+      aria-label="Filter templates by category"
+      className="nx-home-filter-row relative isolate flex gap-2 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nx-focus-ring)]"
+      data-category-glide-row
+    >
+      <span
+        aria-hidden="true"
+        data-category-glide
+        data-glide-ready={glideBox ? 'true' : 'false'}
+        className="nx-home-filter-glide"
+        style={{
+          width: glideBox?.width ?? 0,
+          height: glideBox?.height ?? 0,
+          transform: `translate3d(${glideBox?.x ?? 0}px, ${glideBox?.y ?? 0}px, 0)`,
+        }}
+      />
+      {filters.map((filter) => {
+        const selected = filter.id === activeCategory;
+        return (
+          <button
+            key={filter.id}
+            type="button"
+            aria-pressed={selected}
+            aria-label={`${filter.label}, ${filter.count} matching ${filter.count === 1 ? 'template' : 'templates'}`}
+            data-category-filter={filter.id}
+            onClick={() => onSelect(filter.id)}
+            onKeyDown={handleFilterKeyDown}
+            className={`nx-home-filter nx-home-filter--pill shrink-0 nx-t-small ${selected ? 'font-bold' : 'font-semibold'} ${
+              homepage ? '' : 'text-[var(--nx-ink-body)]'
+            }`}
+          >
+            <span className="nx-t-caption font-bold nx-muted nx-home-filter-count" aria-hidden="true">{filter.count}</span>
+            <span>{filter.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 /**
  * NEXORA Template Library: one category filter row, one search field and the
@@ -115,6 +193,14 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     [ordered],
   );
   const filters = useMemo(() => nexoraCategoryFilters(ordered), [ordered]);
+  const filtersWithSearchCounts = useMemo(() => filters.map((filter) => {
+    const count = ordered.reduce((total, template) => {
+      const meta = nexoraTemplateMeta(template.id);
+      if (filter.id !== 'all' && meta?.categoryId !== filter.id) return total;
+      return total + (nexoraMatchesSearch(searchIndex.get(template.id) || '', query) ? 1 : 0);
+    }, 0);
+    return { ...filter, count };
+  }), [filters, ordered, searchIndex, query]);
 
   const visible = useMemo(
     () => ordered.filter((template) => {
@@ -125,7 +211,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     [ordered, activeCategory, query, searchIndex],
   );
 
-  const activeFilter = filters.find((filter) => filter.id === activeCategory) || filters[0];
+  const activeFilter = filtersWithSearchCounts.find((filter) => filter.id === activeCategory) || filtersWithSearchCounts[0];
   const trimmedQuery = query.trim();
   const selectCategory = (id: string) => {
     setActiveCategory(id);
@@ -137,9 +223,10 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     const chip = row?.querySelector<HTMLElement>('[data-category-filter][aria-pressed="true"]');
     if (!row || !chip || typeof window === 'undefined') return;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (row.scrollWidth <= row.clientWidth) return;
     const left = chip.offsetLeft - (row.clientWidth - chip.clientWidth) / 2;
     row.scrollTo({ left: Math.max(0, left), behavior: reduceMotion ? 'auto' : 'smooth' });
-  }, [activeCategory]);
+  }, [activeCategory, filtersWithSearchCounts]);
 
   const reset = () => {
     setActiveCategory('all');
@@ -185,7 +272,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
 
       {showCategoryFilters && (
         <NexoraCategoryFilters
-          filters={filters}
+          filters={filtersWithSearchCounts}
           activeCategory={activeCategory}
           onSelect={selectCategory}
           rowRef={filterRowRef}
@@ -196,7 +283,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="nx-t-small font-bold nx-ink">Categories</p>
         <p className="nx-t-small nx-muted" role="status" aria-live="polite">
-          <span className="font-bold nx-accent">{activeFilter.label}</span> · showing {visible.length} of {ordered.length} templates
+          <span className="font-bold nx-accent">{activeFilter.label}</span> · showing {visible.length} of {filtersWithSearchCounts[0]?.count ?? ordered.length} matching templates
           {trimmedQuery ? ` · “${trimmedQuery}”` : ''}
         </p>
         {(activeCategory !== 'all' || trimmedQuery) && (
