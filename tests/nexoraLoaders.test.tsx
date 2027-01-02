@@ -56,3 +56,94 @@ test("async action button renders idle, loading, success and error without repla
   }
   assert.doesNotMatch(loading, /aria-valuenow|100%|setTimeout/);
 });
+
+import { act, create } from "react-test-renderer";
+import { AsyncActionButton as AsyncButtonForHarness, type AsyncActionStatus } from "../src/components/loaders/NexoraLoaders";
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+function AsyncActionHarness({ request }: { request: () => Promise<void> }) {
+  const [status, setStatus] = React.useState<AsyncActionStatus>("idle");
+  const [error, setError] = React.useState("");
+  const [draft, setDraft] = React.useState("My salon");
+  const inFlight = React.useRef(false);
+  const submit = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setStatus("loading");
+    setError("");
+    try {
+      await request();
+      setStatus("success");
+    } catch (reason) {
+      setStatus("error");
+      setError(reason instanceof Error ? reason.message : "Request failed. Retry.");
+    } finally {
+      inFlight.current = false;
+    }
+  };
+  return <section>
+    <input required value={draft} onChange={event => setDraft(event.currentTarget.value)} />
+    <AsyncButtonForHarness type="button" status={status}
+      loadingLabel="Saving salon…" successLabel="Saved"
+      disabled={status === "success"} onClick={submit}>
+      Save salon
+    </AsyncButtonForHarness>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+test("async action button blocks rapid clicks during a slow request and shows success only after resolution", async () => {
+  let resolveRequest!: () => void;
+  let requestCount = 0;
+  const request = () => {
+    requestCount += 1;
+    return new Promise<void>(resolve => { resolveRequest = resolve; });
+  };
+  let renderer!: ReturnType<typeof create>;
+  await act(async () => { renderer = create(<AsyncActionHarness request={request} />); });
+  const button = () => renderer.root.findByType("button");
+  let pending!: Promise<void>;
+  act(() => {
+    pending = button().props.onClick();
+    void button().props.onClick();
+  });
+
+  assert.equal(requestCount, 1, "the in-flight ref prevents duplicate network calls");
+  assert.equal(button().props["data-async-action-status"], "loading");
+  assert.equal(button().props.disabled, true);
+  assert.equal(button().props["aria-busy"], true);
+  assert.equal(renderer.root.findByType("input").props.value, "My salon");
+  assert.ok(JSON.stringify(renderer.toJSON()).includes("Saving salon…"));
+
+  await act(async () => {
+    resolveRequest();
+    await pending;
+  });
+  assert.equal(button().props["data-async-action-status"], "success");
+  assert.equal(button().props.disabled, true);
+  await act(async () => { renderer.unmount(); });
+});
+
+test("failed async action keeps entered values, exposes the error and allows retry", async () => {
+  let requestCount = 0;
+  const request = async () => {
+    requestCount += 1;
+    if (requestCount === 1) throw new Error("Temporary service outage. Please retry.");
+  };
+  let renderer!: ReturnType<typeof create>;
+  await act(async () => { renderer = create(<AsyncActionHarness request={request} />); });
+  const button = () => renderer.root.findByType("button");
+
+  await act(async () => { await button().props.onClick(); });
+  assert.equal(button().props["data-async-action-status"], "error");
+  assert.equal(button().props.disabled, false);
+  assert.equal(renderer.root.findByProps({ role: "alert" }).children.join(""), "Temporary service outage. Please retry.");
+  assert.equal(renderer.root.findByType("input").props.value, "My salon");
+
+  await act(async () => { await button().props.onClick(); });
+  assert.equal(requestCount, 2);
+  assert.equal(button().props["data-async-action-status"], "success");
+  assert.equal(renderer.root.findByType("input").props.value, "My salon");
+  await act(async () => { renderer.unmount(); });
+});

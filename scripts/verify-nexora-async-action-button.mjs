@@ -45,10 +45,12 @@ assert.match(auth, /googleInFlightRef\.current = true/);
 assert.match(auth, /supabase\.auth\.(signUp|signInWithPassword)/);
 assert.match(auth, /verificationError \? 'error'/);
 assert.match(auth, /type="submit"/);
+assert.match(auth, /required/);
+assert.match(auth, /onInvalidCapture=/);
 
 // Standard trial success must match the database RPC's explicit success flag.
 assert.match(billing, /supabase\.rpc\('studioflow_activate_trial'/);
-assert.match(billing, /data\.success !== true/);
+assert.match(billing, /trialResult\?\.success !== true/);
 assert.match(billing, /trialActivationInFlightRef\.current/);
 assert.match(billing, /trialStatus === 'error' \? 'alert'/);
 
