@@ -697,7 +697,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
               inputMode="numeric"
               autoComplete="one-time-code"
               autoFocus
-              pattern="[0-9]{6}"
+              pattern="[0-9]{8}"
               maxLength={8}
               required
               readOnly={busy}
