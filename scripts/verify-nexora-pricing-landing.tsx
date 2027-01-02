@@ -21,22 +21,16 @@ for (const excluded of ['BusinessTypesSection', 'PlatformOverviewSection', 'Cust
 assert.ok(html.includes('href="#pricing"'), 'Pricing navigation targets plans');
 assert.ok(html.includes('href="#comparison"'), 'Pricing navigation targets the comparison');
 assert.ok(html.includes('href="#faq"'), 'Pricing navigation targets FAQs');
-assert.match(html, /href="#qr-commission"[^>]*>See the 10% partner QR commission and 90% salon share/);
+assert.match(html, /href="#qr-commission"[^>]*>Marketplace Partner booking model — Coming Soon/);
 const commissionSection = html.match(/<section[^>]*id="qr-commission"[\s\S]*?<\/section>/)?.[0] ?? '';
-for (const term of ['10% Nexora commission', '90% salon share', '₹1,000', '15 consecutive days', 'days 16–30', '0% Nexora booking commission', '/nexora-partner-desk-qr.webp']) {
-  assert.ok(commissionSection.includes(term), `Pricing prerenders partner QR terms: ${term}`);
+const commissionText = commissionSection.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+for (const term of ['10% NEXORA commission', '90% salon share', 'eligible partner bookings only', '0% NEXORA booking commission', 'Coming Soon', 'B2B Beauty Marketplace', 'No enrollment, commission collection, transfers or withdrawals']) {
+  assert.ok(commissionText.includes(term), `Pricing prerenders bounded booking commission terms: ${term}`);
 }
-for (const [volume, status, fee, share] of [
-  ['₹1,250', 'Passed', '₹125', '₹1,125'],
-  ['₹800', 'Not Passed', '₹80', '₹720'],
-]) {
-  const example = commissionSection.split('</article>').find((card) => card.includes(`${volume} QR volume`)) ?? '';
-  for (const term of [`>${status}<`, `>${fee}<`, `>${share}<`]) {
-    assert.ok(example.includes(term), `QR example for ${volume} includes ${term}`);
-  }
-}
-assert.match(NEXORA_PRICING_SEO.title, /10% Partner QR Commission/);
-assert.match(NEXORA_PRICING_SEO.description, /10% Nexora commission, 90% salon share/);
+assert.ok(commissionSection.includes('/nexora-partner-desk-qr.webp'));
+assert.doesNotMatch(commissionText, /₹1,000|15 consecutive days|days 16–30/);
+assert.match(NEXORA_PRICING_SEO.title, /Plans, Pricing & Booking Commission/);
+assert.match(NEXORA_PRICING_SEO.description, /0% commission; Marketplace Partner is Coming Soon/);
 await readFile(`public${NEXORA_PRICING_SEO.ogImagePath}`);
 
 const [pricingSource, billingSource, homepageSource, sharedHtml, prerenderSource, commerceCss] = await Promise.all([
@@ -50,7 +44,7 @@ const [pricingSource, billingSource, homepageSource, sharedHtml, prerenderSource
 assert.ok(!pricingSource.includes('warmRazorpayCheckout'), 'pricing page does not fetch the hosted payment SDK before a customer selects a plan');
 assert.ok(billingSource.includes('warmRazorpayCheckout();') && billingSource.includes('loadRazorpayCheckout()'), 'Razorpay SDK still warms and loads inside the mounted billing checkout before payment');
 assert.ok(!sharedHtml.includes('/templates/luxury-editorial/hero-960.webp'), 'homepage-only hero image is not preloaded on every route');
-assert.ok(homepageSource.includes('fetchPriority="high"'), 'homepage hero retains high fetch priority when the browser discovers its actual image');
+assert.ok(homepageSource.includes('public-hero-media'), 'homepage retains its own hero media container without a shared image preload');
 assert.match(commerceCss, /#sl-hero-title\s*\{[\s\S]*?font:\s*var\(--nc-weight-heavy\)/, 'the pricing hero uses the local Poppins heavy weight');
 assert.match(html, /class="sl-page nx-commerce"/);
 assert.match(html, /aria-label="Billing at a glance"/);

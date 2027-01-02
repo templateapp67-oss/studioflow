@@ -16,7 +16,7 @@ export function RewardsCallToAction() {
             Start building your salon network and take the next step towards your growth milestones.
           </p>
           <StarBorderWrap radius={14}>
-            <a href={REWARDS_PARTNER_HREF} className="ngr-btn ngr-btn--gold">
+            <a href={REWARDS_PARTNER_HREF} target="_blank" rel="noopener noreferrer" className="ngr-btn ngr-btn--gold">
               Become a Nexora Growth Partner <ArrowRight aria-hidden="true" />
             </a>
           </StarBorderWrap>

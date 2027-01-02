@@ -922,3 +922,9 @@
     transition: none !important;
   }
 }
+
+/* The compact CTA is wrapped by StarBorder; apply auto margin to the
+   actual flex child so wide compact headers do not cluster controls at left. */
+.nexora-site-header--compact.has-compact-action .nexora-site-header__inner > .nx-star-border-wrap {
+  margin-inline-start: auto;
+}

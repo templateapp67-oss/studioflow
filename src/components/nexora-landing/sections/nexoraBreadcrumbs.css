@@ -38,6 +38,12 @@
   white-space: nowrap;
 }
 
+.nx-breadcrumbs__label[aria-current="page"] {
+  max-width:none;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+
 .nx-breadcrumbs a.nx-breadcrumbs__label {
   font-weight: 650;
   text-decoration: underline;

@@ -950,6 +950,18 @@ Return strictly valid JSON in this format:
     app.get(/^\/partner-rewards\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "partner-rewards", "index.html"));
     });
+    app.get(/^\/faq\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "faq", "index.html"));
+    });
+    app.get(/^\/b2b-beauty-marketplace\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "b2b-beauty-marketplace", "index.html"));
+    });
+    app.get(/^\/salon-job-portal\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "salon-job-portal", "index.html"));
+    });
+    app.get(/^\/growth-partner-network\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "growth-partner-network", "index.html"));
+    });
     app.get("*", (req, res, next) => {
       const url = new URL(req.originalUrl, 'http://localhost');
       // Static assets, APIs, marketing and app routes have already been served.

@@ -624,7 +624,7 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
         const painted = style.visibility === 'visible' && Number.parseFloat(style.opacity) > 0;
         const landingSkipLink = document.querySelector('a.sl-skip[href="#sl-main"]');
         const expectedTarget = expectHomepageSkipLink
-          ? element.matches('a[href="#public-main-content"]')
+          ? element.matches('a.public-skip-link[href="#title"]') && Boolean(document.getElementById("title"))
           : !landingSkipLink || element === landingSkipLink;
         const revealed = element !== landingSkipLink || style.clipPath === 'none';
         const outlined = (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0)
@@ -679,7 +679,7 @@ async function auditHomepageHoverCard(browser, engine) {
   const selector = '.public-homepage__template-preview [data-nx-hover-card-trigger]';
   const panelSelector = '.nx-hover-card__panel';
   const floatingSelector = '.nx-hover-card__floating';
-  const actionSelector = '.nx-hover-card__panel a[href="#nexora-template-library"]';
+  const actionSelector = '.nx-hover-card__panel a[href="/salon-onboarding#templates"]';
   let stage = 'install preview request routing';
 
   try {

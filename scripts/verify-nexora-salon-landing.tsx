@@ -47,8 +47,8 @@ assert.ok(html.includes('id="sl-hero-title"'), 'The H1 is the hero headline');
 assert.match(html, /id="product-demo"[^>]*>[\s\S]*?Request a Product Walkthrough/);
 assert.match(html, /id="customer-app-experience"[^>]*>[\s\S]*?href="\/customer-app"/);
 
-assert.ok(priceText.includes('Salon management software for salons, spas and beauty studios'), 'Hero headline copy renders');
-assert.ok(html.includes('<main id="sl-main">'), 'A main landmark exists');
+assert.ok(priceText.includes('Manage your salon with NEXORA SalonOS'), 'Hero headline copy renders');
+assert.ok(html.includes('<main id="sl-main" tabindex="-1">'), 'A main landmark exists');
 assert.ok(html.includes('href="#sl-main"'), 'A skip link targets the main landmark');
 const breadcrumbNav = html.match(/<nav class="nx-breadcrumbs" aria-label="Breadcrumb">([\s\S]*?)<\/nav>/)?.[0] ?? '';
 assert.ok(breadcrumbNav, 'A labeled breadcrumb navigation is present');
@@ -56,7 +56,7 @@ assert.ok(html.indexOf(breadcrumbNav) < html.indexOf('<h1'), 'Breadcrumbs appear
 assert.equal((breadcrumbNav.match(/<a\b/g) ?? []).length, 1, 'The home ancestor is linked');
 assert.match(breadcrumbNav, /aria-current="page"/, 'The current page is marked in the breadcrumb');
 assert.match(html, /<header\b(?=[^>]*\brole="banner")(?=[^>]*\bclass="[^"]*nexora-site-header)[^>]*>/, 'The shared header exposes a banner landmark');
-assert.ok(html.indexOf('<header') < html.indexOf('<main id="sl-main">'), 'The banner landmark precedes the main landmark');
+assert.ok(html.indexOf('<header') < html.indexOf('<main id="sl-main" tabindex="-1">'), 'The banner landmark precedes the main landmark');
 assert.ok(html.includes('<footer class="sl-footer"'), 'A contentinfo landmark exists');
 
 const sectionOrder = [
@@ -77,7 +77,7 @@ assert.ok(positions.every((position, index) => index === 0 || position > positio
 // --- Navigation and destinations ------------------------------------------
 const sectionIds = new Set(Array.from(html.matchAll(/id="([^"]+)"/g)).map(match => match[1]));
 const anchors = Array.from(html.matchAll(/href="(#[^"]*)"/g)).map(match => match[1]);
-assert.ok(anchors.length > 10, 'The page uses section anchors for in-page navigation');
+assert.ok(anchors.length >= 7, 'The page uses section anchors for in-page navigation');
 for (const anchor of anchors) {
   assert.notEqual(anchor, '#', 'No placeholder "#" links are used');
   assert.ok(sectionIds.has(anchor.slice(1)), `Anchor ${anchor} resolves to a rendered section`);
@@ -86,7 +86,7 @@ for (const link of NEXORA_LANDING_NAV) {
   if (link.href.startsWith('#')) assert.ok(sectionIds.has(link.href.slice(1)), `Navigation link ${link.href} resolves`);
 }
 const absoluteLinks = Array.from(html.matchAll(/href="(\/[^"#]*)"/g)).map(match => match[1].replace(/&amp;/g, '&'));
-const allowedRoutes = new Set(['/', '/login', '/login?auth=signup', '/login?auth=signup&pricing_plan=lite&billing_interval=annual', '/login?auth=signup&pricing_plan=grow&billing_interval=annual', '/login?auth=signup&pricing_plan=standard&billing_interval=annual', '/?app=1&module=22', '/pricing', '/why-nexora', '/salon-os', '/privacy', '/about', CUSTOMER_APP_PUBLIC_PATH]);
+const allowedRoutes = new Set(['/', '/login', '/login?auth=signup', '/login?auth=signup&pricing_plan=lite&billing_interval=annual', '/login?auth=signup&pricing_plan=grow&billing_interval=annual', '/login?auth=signup&pricing_plan=standard&billing_interval=annual', '/?app=1&module=22', '/pricing', '/why-nexora', '/salon-os', '/privacy', '/about', '/faq', '/salon-onboarding', '/b2b-beauty-marketplace', '/salon-job-portal', '/growth-partner-network', '/growth-partner-rewards', CUSTOMER_APP_PUBLIC_PATH]);
 assert.ok(absoluteLinks.includes(CUSTOMER_APP_PUBLIC_PATH), 'The SalonOS header links to the Customer App');
 for (const route of absoluteLinks) {
   assert.ok(allowedRoutes.has(route), `Route ${route} is a configured destination`);
@@ -117,7 +117,7 @@ const pricingEnd = html.indexOf('</section>', pricingStart) + '</section>'.lengt
 const pricingSection = html.slice(pricingStart, pricingEnd);
 assert.match(pricingSection, /aria-pressed="true"[^>]*>Yearly<\/button>/, 'Yearly is the default billing interval, matching /pricing');
 assert.ok(pricingSection.includes('>Monthly</button>') && pricingSection.includes('>Yearly</button>'), 'Both billing intervals are available on SalonOS');
-assert.ok(pricingSection.includes('Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.'), 'The shared GST and zero-commission disclosure is present');
+assert.ok(pricingSection.includes('Monthly and yearly prices include GST. Yearly plans are billed in one payment. Direct bookings under paid SalonOS subscriptions have 0% Nexora booking commission.'), 'The shared GST and zero-commission disclosure is present');
 assert.ok(!/monthly subscription billing and online .*not available/i.test(priceText), 'No stale monthly-unavailable copy remains');
 const expectedYearly = [
   ['9,987.48', '7,990', '1,997.48', '20', '666'],
@@ -304,7 +304,7 @@ const prerendered = 'dist/salon-os/index.html';
 if (existsSync(prerendered)) {
   const document = readFileSync(prerendered, 'utf8');
   assert.ok(document.includes('<link rel="canonical" href="https://nexorasalon.online/salon-os"'), 'The prerendered page owns its canonical URL');
-  assert.ok(document.includes('Salon management software for salons, spas and beauty studios'), 'The prerendered page contains the hero copy for crawlers');
+  assert.ok(document.includes('Manage your salon with NEXORA SalonOS'), 'The prerendered page contains the hero copy for crawlers');
   assert.ok(document.includes('application/ld+json'), 'The prerendered page ships structured data');
   const jsonLd = document.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(jsonLd, 'The prerendered page has a JSON-LD block');

@@ -20,9 +20,11 @@ import {
   setRobotsMeta,
 } from '../../lib/publicSeo';
 import { NEXORA_LANDING_SEO, nexoraSalonLandingSchema } from '../../lib/nexoraLandingContent';
+import { STATIC_LANDING_MODEL } from '../../lib/nexoraLandingModel';
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
 import { HeroSection } from './sections/HeroSection';
+import { NexoraVoiceBookingInfo } from './NexoraVoiceBookingInfo';
 import { CustomerAppExperienceSection } from './sections/CustomerAppExperienceSection';
 import { ProductProofStrip, BookingWorkflowProof, PricingDecisionProof } from './sections/NexoraDecisionProof';
 import { BusinessTypesSection } from './sections/BusinessTypesSection';
@@ -48,9 +50,20 @@ import './nexoraLanding.css';
  * When the published `site_settings` row is available the same metadata is
  * refreshed in the browser from the database.
  */
+// Keep the reviewed product/commercial facts from being replaced after
+// hydration by older CMS rows. Approved testimonials and non-commercial
+// editorial/navigation content continue to use the existing content provider.
 const SALON_PRICING_OVERRIDES = {
   plans: PRICING_PLANS.map((plan) => ({ ...plan })),
   seo: NEXORA_LANDING_SEO,
+  featureGroups: STATIC_LANDING_MODEL.featureGroups,
+  catalogue: STATIC_LANDING_MODEL.catalogue,
+  featureItems: STATIC_LANDING_MODEL.featureItems,
+  comparisonGroups: STATIC_LANDING_MODEL.comparisonGroups,
+  entitlements: STATIC_LANDING_MODEL.entitlements,
+  facts: STATIC_LANDING_MODEL.facts,
+  faqs: STATIC_LANDING_MODEL.faqs,
+  disclosures: STATIC_LANDING_MODEL.disclosures,
 };
 
 function LandingDocument() {
@@ -189,7 +202,7 @@ function LandingDocument() {
   if (selected && (autoStartCheckout || showPostPaymentConfirmation)) {
     return (
       <div className="sl-page sl-page--direct-test-checkout">
-        <main id="sl-main">
+        <main id="sl-main" tabIndex={-1}>
           <section id="pricing" className="sl-section sl-subscription-checkout"
             aria-label={showPostPaymentConfirmation ? 'Activated subscription confirmation' : 'Razorpay TEST checkout'}>
             <div className="sl-container">
@@ -233,7 +246,7 @@ function LandingDocument() {
         Skip to main content
       </a>
       <SiteHeader currentPath="/salon-os" />
-      <main id="sl-main">
+      <main id="sl-main" tabIndex={-1}>
         <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
           <HeroSection secondaryAction="demo" secondaryLabel="Request a Product Walkthrough" />
         </AnimatedContent>
@@ -242,6 +255,7 @@ function LandingDocument() {
         <ProblemSolutionSection />
         <FeatureSections aliasId="platform" />
         <BookingWorkflowProof />
+        <NexoraVoiceBookingInfo />
         <CustomerAppExperienceSection />
         <HowItWorksSection />
         <PricingDecisionProof />

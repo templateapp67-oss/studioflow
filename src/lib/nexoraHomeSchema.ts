@@ -9,15 +9,14 @@ import {
   nexoraFaqPageSchema,
   nexoraSoftwareApplicationSchema,
 } from './nexoraStructuredData.js';
-import { NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from './nexoraTemplateCatalogue.js';
 
 /**
  * The homepage JSON-LD graph.
  *
  * One graph per document keeps entity identity consistent: `Organization` and
  * `WebSite` anchor the brand, `SoftwareApplication` describes the product,
- * `ItemList` enumerates the 16 templates, `HowTo` mirrors the visible 3-step
- * process, `FAQPage` mirrors the visible FAQ and `WebPage.speakable` points at
+ * `HowTo` mirrors the visible 3-step process, `FAQPage` mirrors the visible
+ * FAQ and `WebPage.speakable` points at
  * the "Straight answers" section.
  *
  * Only verifiable facts are published. No ratings, review counts, prices beyond
@@ -77,33 +76,18 @@ export function nexoraHomeSchema(origin: string) {
     about: [{ '@id': `${origin}/#software` }, { '@id': `${origin}/#organization` }],
     primaryImageOfPage: { '@type': 'ImageObject', contentUrl: `${origin}${NEXORA_HOME_OG_IMAGE_PATH}`, width: 1200, height: 630 },
     inLanguage: 'en-IN',
-    dateModified: '2026-12-19',
+    dateModified: '2026-12-31',
     speakable: {
       '@type': 'SpeakableSpecification',
       cssSelector: ['#straight-answers', '#home-faq'],
     },
   };
 
-  const itemList = {
-    '@type': 'ItemList',
-    '@id': `${url}#templates`,
-    name: 'NEXORA salon website templates',
-    numberOfItems: NEXORA_TEMPLATE_META.length,
-    itemListOrder: 'https://schema.org/ItemListOrderAscending',
-    itemListElement: NEXORA_TEMPLATE_META.map((meta, index) => ({
-      '@type': 'ListItem',
-      position: index + 1,
-      name: meta.displayName,
-      description: meta.shortDescription,
-      url: `${origin}${nexoraTemplatePagePath(meta.templateId)}`,
-    })),
-  };
-
   const howTo = {
     '@type': 'HowTo',
     '@id': `${url}#how-to-publish`,
     name: 'How to publish a salon website with NEXORA SalonOS',
-    description: 'Choose a template, add your salon details, then publish and manage the website from one workspace.',
+    description: 'Review website options, add your salon details, then publish and manage the website from one workspace.',
     inLanguage: 'en-IN',
     step: NEXORA_HOME_STEPS.map((step, index) => ({
       '@type': 'HowToStep',
@@ -126,7 +110,6 @@ export function nexoraHomeSchema(origin: string) {
         url,
         description: NEXORA_SOFTWARE_DESCRIPTION,
       }),
-      itemList,
       howTo,
       faq,
       {

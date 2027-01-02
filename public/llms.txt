@@ -1,12 +1,12 @@
 # NEXORA Salon OS
 
-> NEXORA SalonOS is an all-in-one software platform for salons, spas and beauty studios in India. It provides a no-code website builder, a customer booking web app and tools for appointments, customer records, staff and billing.
+> NEXORA is a connected beauty-business ecosystem with SalonOS as its core salon-management product. Plan-dependent tools cover websites, appointments, customers, staff and billing. Customer booking, B2B marketplace, job and partner experiences are separate modules.
 >
 > Expanded machine-readable reference: [llms-full.txt](https://nexorasalon.online/llms-full.txt).
 
 ## Key pages
 - [About NEXORA](https://nexorasalon.online/about): Organisation, product and editorial team profile.
-- [Homepage](https://nexorasalon.online/): Explore NEXORA and all 16 public salon website templates.
+- [Homepage](https://nexorasalon.online/): Explore the NEXORA ecosystem and follow the link to the dedicated template catalogue.
 - [Salon management software](https://nexorasalon.online/salon-os): Appointments, CRM, staff, POS, inventory and booking workflows.
 - [Customer booking app](https://nexorasalon.online/salon-os#customer-app-experience): Browse published salons and book available slots online.
 - [Product walkthrough](https://nexorasalon.online/salon-os#product-demo): Request a demo from Nexora.
@@ -15,8 +15,13 @@
 - [Salon growth](https://nexorasalon.online/salon-growth): Organise customer records, booking workflows, recall and reporting.
 - [Growth Partner rewards](https://nexorasalon.online/growth-partner-rewards): Reward milestones and programme terms.
 - [Partner Rewards & Recognition](https://nexorasalon.online/partner-rewards): Partner rewards and Top Salon Jaipur Awards.
-- [Privacy notice](https://nexorasalon.online/privacy): How demo request details and Partner Rewards competition entries are collected, stored and deleted.
-- [Salon website templates](https://nexorasalon.online/#nexora-template-library): Compare example designs and choose a starting point.
+- [Privacy notice](https://nexorasalon.online/privacy): Limited notice covering demo enquiries, support, optional website analytics and Partner Rewards entries; not a platform-wide policy.
+- [Salon website templates](https://nexorasalon.online/salon-onboarding#templates): Compare example designs and choose a starting point.
+
+- [Frequently asked questions](https://nexorasalon.online/faq): 54 questions about plans, booking, OTP, website offers, apps, ecosystem modules and support.
+- [B2B Beauty Marketplace](https://nexorasalon.online/b2b-beauty-marketplace): Separate buyer and supplier workflows.
+- [Salon Job Portal](https://nexorasalon.online/salon-job-portal): Separate employer and candidate workflows.
+- [Growth Partner Network](https://nexorasalon.online/growth-partner-network): Referral qualification and conditional rewards; earnings are not guaranteed.
 
 ## Template pages
 - [Hair salon website template](https://nexorasalon.online/template-pages/hair-salon.html)
@@ -38,16 +43,16 @@
 
 ## FAQ
 - **What is NEXORA SalonOS?** All-in-one software for salons, spas and beauty studios in India. Use the website builder, customer booking web app and owner workspace for appointments, customers, staff and billing. https://nexorasalon.online/
-- **How many templates are there?** 16 templates across 15 salon categories, each previewable free without an account. https://nexorasalon.online/#nexora-template-library
-- **What does it cost?** Four yearly plans in INR: Lite ₹7,990, Grow ₹14,990, Standard ₹24,990 and Premium ₹49,990 per year, GST-inclusive, with a monthly option. https://nexorasalon.online/pricing
+- **How many templates are there?** 16 templates across 15 salon categories, each previewable free without an account. https://nexorasalon.online/salon-onboarding#templates
+- **What does it cost?** Free Forever and an eligible one-time 14-day Standard Trial are separate from paid subscriptions. GST-inclusive paid plans offer monthly and yearly billing; Razorpay Checkout is subject to payment availability. Yearly totals: Lite ₹7,990, Grow ₹14,990, Standard ₹24,990, Premium ₹49,990. Trial expiry does not charge automatically. https://nexorasalon.online/pricing
 - **Do I need coding skills?** No. Templates are filled in from forms in the owner workspace.
 - **How long does publishing take?** Choose a template, add salon details, preview on a phone and desktop, and publish when ready.
-- **What can I manage after publishing?** Appointments and availability, customers and booking history, staff and schedules, services and prices, billing and payments, inventory, gallery and reviews, WhatsApp updates.
-- **Is there an Android app?** A ready-made Android salon app with service categories, details and an appointment booking interface is offered separately from the website plans. https://nexorasalon.online/about
+- **What can I manage after publishing?** Plan-dependent appointment, customer, staff, billing, inventory and retention tools. WhatsApp automation depends on provider setup, approved templates and customer consent.
+- **Is there an Android app?** The shared Customer Web App is a web/PWA experience. Separate ready-made branded Android and Android Studio source-code offers require written scope. https://nexorasalon.online/about
 - **Which businesses is it for?** Haircut studios, barber shops, beauty parlours, nail studios, unisex salons, men's hair studios, hair spas, skin and aesthetic clinics, makeup and bridal studios, hair colour studios, massage and wellness centres, tattoo and body-art studios, lash and brow bars, ayurvedic wellness centres.
 
 ## Structured data
-The homepage publishes one JSON-LD graph: Organization, WebSite, WebPage (with `speakable`), SoftwareApplication, ItemList of all 16 templates, HowTo for the 3-step publishing process, and FAQPage. The FAQPage mirrors the visible homepage FAQ.
+The homepage publishes one JSON-LD graph: Organization, WebSite, WebPage (with `speakable`), SoftwareApplication, HowTo for the 3-step publishing process, and FAQPage. The FAQPage mirrors the visible homepage FAQ. The 16-template catalogue is on /salon-onboarding#templates. The dedicated /faq page publishes its own 54-question schema.
 
 ## Notes
 - Template service categories are examples. Owners customise business information, services, prices and imagery before publishing.

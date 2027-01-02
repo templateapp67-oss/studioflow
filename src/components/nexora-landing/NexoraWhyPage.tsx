@@ -5,7 +5,7 @@ import { StarBorderWrap } from '../StarBorderWrap';
 import AnimatedContent from '../AnimatedContent';
 import { usePublicCommercialCatalog } from '../../lib/usePublicCommercialCatalog';
 import { NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from '../../lib/publicSeo';
-import { PRICING_PLANS, type BillingInterval, type PricingPlanId } from '../../lib/nexoraPricing';
+import { MARKETPLACE_COMMISSION_MODEL, PRICING_PLANS, type BillingInterval, type PricingPlanId } from '../../lib/nexoraPricing';
 import {
   calculateNexoraCosts, paidOptions, PAID_PLANS, REQUIREMENTS,
   WHY_DESCRIPTION, WHY_PATH, WHY_PLAN_NAMES, WHY_TITLE, type CommercialOption,
@@ -26,9 +26,9 @@ const additionalProviders = [
 ] as const;
 
 const comparison = [
-  ['Entry option', 'Free Forever and Marketplace Partner', '7-day trial', 'Free marketplace listing, 50 appointments per month', 'Free trial'],
+  ['Entry option', 'Free Forever; separate 14-Day Standard Trial (eligible workspaces)', '7-day trial', 'Free marketplace listing, 50 appointments per month', 'Free trial'],
   ['Subscription pricing', 'Four paid plans, monthly or yearly in INR', 'US$19.95/month Independent or US$14.95/bookable team member/month', 'Essential US$590/year on the yearly tab', 'Standard and Premium. Confirm local pricing with MioSalon.'],
-  ['Booking fees', '0% on paid subscriptions. Marketplace Partner terms apply to eligible bookings.', '20% once for new marketplace clients, US$6 minimum', '15% once for new marketplace clients', '0% booking commission on Standard and Premium'],
+  ['Booking fees', '0% on direct bookings under paid subscriptions. Marketplace Partner is Coming Soon; its planned rate applies only to eligible partner bookings.', '20% once for new marketplace clients, US$6 minimum', '15% once for new marketplace clients', '0% booking commission on Standard and Premium'],
   ['Appointment and staff tools', 'Appointment booking and plan-based staff seats', 'Calendar and appointment scheduling', 'Calendar and staff shift management', 'Appointment calendar and staff management'],
 ] as const;
 const benefits = [
@@ -36,8 +36,8 @@ const benefits = [
   [CalendarDays, 'Take bookings online', 'Customers can view available appointment times and request a booking through your salon site.'],
   [Users, 'Run your team’s calendar', 'Manage staff access and schedules according to the plan you choose.'],
   [HeartHandshake, 'Review WhatsApp updates before sending', 'Click-to-Chat opens a prepared message in WhatsApp for your team to review and send.'],
-  [CirclePercent, 'Keep paid-plan commission at 0%', 'Paid Nexora subscriptions charge zero Nexora booking commission.'],
-  [ChartNoAxesCombined, 'Compare costs before committing', 'See what Marketplace Partner and a subscription would cost at your booking volume.'],
+  [CirclePercent, 'Keep paid-plan commission at 0%', 'Direct bookings under paid Nexora subscriptions carry zero Nexora booking commission.'],
+  [ChartNoAxesCombined, 'Compare costs before committing', 'Compare a paid subscription with the illustrative planned Marketplace Partner model at your booking volume.'],
   [LayoutTemplate, 'Preview 16 templates before signing up', 'Explore designs for 15 salon and wellness categories, including bridal makeup, barber shops and nail studios.'],
   [ShieldCheck, 'Plan for renewal', 'Free Forever provides an entry tier when a paid or trial term expires.'],
 ] as const;
@@ -45,7 +45,7 @@ const showcase = [
   {
     title: 'Website templates',
     detail: 'Preview real Nexora website layouts for different salon and wellness specialties.',
-    href: '/#nexora-template-library',
+    href: '/salon-onboarding#templates',
     image: 'templates',
     alt: 'Nexora website template library showing salon categories and website previews',
   },
@@ -86,11 +86,11 @@ const showcase = [
   },
 ] as const;
 const faq = [
-  ['What does 0% Nexora booking commission mean?', 'Lite, Grow, Standard and Premium charge zero Nexora booking commission. Subscription costs and any applicable payment-provider charges still apply.'],
-  ['When does the Marketplace Partner fee apply?', 'The proposed fee applies to eligible service value on Marketplace Partner bookings after verified capture and completed service. The application is subject to onboarding and settlement approval.'],
+  ['What does 0% Nexora booking commission mean?', 'Direct bookings under Lite, Grow, Standard and Premium carry zero Nexora booking commission. Subscription costs and any applicable payment-provider charges still apply.'],
+  ['When does the Marketplace Partner fee apply?', 'Marketplace Partner is Coming Soon. Its proposed fee would apply only to eligible partner bookings after verified capture and completed service, subject to approved onboarding and settlement terms.'],
   ['What happens when a subscription expires?', 'When no paid or trial term is active, the workspace uses Free Forever. Expiry changes access to paid tools. Website and customer records are retained. Paid access follows a verified renewal.'],
   ['Does expiry automatically switch my salon to Marketplace Partner?', 'Marketplace Partner requires recorded consent, eligibility, KYC and a valid settlement configuration. Free Forever is the default fallback. Bookings attributed to a paid plan keep their original commission terms.'],
-  ['Is a Standard trial available?', 'Eligible workspaces can check availability for the 14-day Standard trial on the pricing page. Trial activation does not require card details.'],
+  ['Is a Standard trial available?', 'Eligible workspaces can activate a one-time 14-day Standard trial at ₹0. It requires no card and does not automatically charge at expiry.'],
   ['How are annual savings calculated?', 'We compare the yearly payment with 12 payments at the current monthly price for the same plan.'],
 ] as const;
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -172,10 +172,10 @@ function Calculator({ rows, live, partnerRate }: { rows: CommercialOption[]; liv
       </details>}
     </div>
     <div className="why-results why-card" aria-live="polite" aria-atomic="true">
-      <h3>Estimated costs</h3>
+      <h3>Illustrative cost comparison</h3>
       {result && current ? <>
         <dl className="why-cost-tiles">
-          <div><dt>{partnerRate}% Marketplace Partner fee</dt><dd>{inr(result.commission)}<small>/mo</small></dd></div>
+          <div><dt>{partnerRate}% planned Marketplace Partner fee</dt><dd>{inr(result.commission)}<small>/mo</small></dd></div>
           <div><dt>{WHY_PLAN_NAMES[current.plan]} · {interval === 'annual' ? 'monthly equivalent' : 'monthly price'}</dt><dd>{inr(result.subscriptionMonthly)}<small>/mo</small></dd></div>
         </dl>
         <div className="why-cost-summary">
@@ -183,7 +183,7 @@ function Calculator({ rows, live, partnerRate }: { rows: CommercialOption[]; liv
           <span>{result.annualDifference === 0 ? 'Monthly cost difference' : result.annualDifference > 0 ? 'Estimated monthly subscription savings' : 'Estimated extra subscription cost per month'}</span>
         </div>
         <dl className="why-cost-details">
-          <div><dt>Marketplace commission / year</dt><dd>{inr(result.commission * 12)}</dd></div>
+          <div><dt>Planned Marketplace commission / year</dt><dd>{inr(result.commission * 12)}</dd></div>
           <div><dt>Subscription cost / year</dt><dd>{inr(result.subscriptionAnnual)}</dd></div>
           <div><dt>{result.annualDifference >= 0 ? 'Annual savings' : 'Extra annual cost'}</dt><dd>{inr(Math.abs(result.annualDifference))}</dd></div>
           <div><dt>Break-even eligible revenue / month</dt><dd>{inr(result.breakEven)}</dd></div>
@@ -214,13 +214,13 @@ export function NexoraWhyPage() {
   const prices = planPrices(catalog);
   const partner = catalog.find((row) => row.plan === 'marketplace_partner' && row.period === 'partner');
   const free = catalog.find((row) => row.plan === 'free' && row.period === 'legacy');
-  const partnerRate = partner ? partner.commissionBps / 100 : 10;
+  const partnerRate = partner ? partner.commissionBps / 100 : MARKETPLACE_COMMISSION_MODEL.commissionBps / 100;
   const livePricing = status === 'ready' && Boolean(partner);
 
   return <div className="why-page">
     <a className="why-skip" href="#why-main">Skip to main content</a>
     <SiteHeader currentPath={WHY_PATH} links={[{ label: 'Home', href: '/' }, { label: 'SalonOS', href: '/salon-os' }, { label: 'Pricing', href: '/pricing' }]} primaryAction={{ label: 'View Plans', href: '/pricing' }} />
-    <main id="why-main">
+    <main id="why-main" tabIndex={-1}>
       <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
       <section className="why-hero" aria-labelledby="why-title"><div className="why-wrap why-hero-grid">
         <div className="why-hero-copy">
@@ -229,11 +229,11 @@ export function NexoraWhyPage() {
           <p>Build your own salon website without code, accept bookings and manage customers, staff and billing from the same workspace.</p>
           <div className="why-actions">
             <StarBorderWrap radius={12}><a className="why-button" href="#calculator">Calculate savings <ArrowRight size={17} aria-hidden="true" /></a></StarBorderWrap>
-            <a className="why-button why-button-outline" href="#plans">Explore all six plans</a>
+            <a className="why-button why-button-outline" href="#plans">Explore pricing options</a>
           </div>
           <dl className="why-hero-facts">
             <div><dt>Free Forever</dt><dd>₹0</dd></div>
-            <div><dt>Paid-plan booking commission</dt><dd>0%</dd></div>
+            <div><dt>Paid-plan direct booking commission</dt><dd>0%</dd></div>
             <div><dt>Salon website templates</dt><dd>16</dd></div>
           </dl>
         </div>
@@ -280,14 +280,14 @@ export function NexoraWhyPage() {
           <figure className="why-card why-fees">
             <figcaption>Published headline rates</figcaption>
             <Bar label="Nexora paid subscriptions" value={0} maximum={20} display="0%" emphasis />
-            <Bar label="Nexora Marketplace Partner" value={partnerRate} maximum={20} display={`${partnerRate}%`} emphasis />
+            <Bar label="Nexora Marketplace Partner (planned)" value={partnerRate} maximum={20} display={`${partnerRate}%`} emphasis />
             {competitors.map(({ name, fee }) => <Bar key={name} label={name} value={fee} maximum={20} display={`${fee}%`} />)}
           </figure>
           <div className="why-card why-fee-scope">
             <h3>What the percentages cover</h3>
             <dl>
-              <div><dt>Nexora paid plans</dt><dd>0% Nexora commission applies to bookings attributed to paid subscriptions.</dd></div>
-              <div><dt>Nexora Marketplace Partner</dt><dd>The fee applies to eligible service value after payment capture and completed service are verified. Settlement availability is confirmed during onboarding.</dd></div>
+              <div><dt>Nexora paid plans</dt><dd>0% Nexora booking commission applies to direct bookings under paid subscriptions.</dd></div>
+              <div><dt>Nexora Marketplace Partner</dt><dd>Coming Soon. The planned fee would apply only to eligible partner service value after verified payment and service completion, once onboarding and settlement are approved.</dd></div>
               {competitors.map(({ name, scope }) => <div key={name}><dt>{name}</dt><dd>{scope}</dd></div>)}
             </dl>
           </div>
@@ -295,7 +295,7 @@ export function NexoraWhyPage() {
       </Section>
 
       <Section id="calculator" title="See what your bookings could cost" soft>
-        <p className="why-intro">Compare Marketplace Partner fees with a paid subscription at your monthly booking volume.</p>
+        <p className="why-intro">Marketplace Partner is Coming Soon. Compare its planned fees with a paid subscription at your monthly booking volume. This illustration is not an available enrollment or a guaranteed saving.</p>
         {!livePricing && <div className="why-price-status" role="status">
           <span>{status === 'loading' ? 'Showing estimates from published prices while live terms load.' : 'Showing estimates from published prices. Live terms and feature matching are currently unavailable.'}</span>
           {status !== 'loading' && <button className="why-button why-button-outline" type="button" onClick={retry}>Retry live terms</button>}
@@ -347,19 +347,19 @@ export function NexoraWhyPage() {
       </Section>
 
       <Section id="marketplace-payment" title="Marketplace Partner payment distribution" soft>
-        <p>Illustration for ₹1,000 of eligible service value, before processor fees, taxes or refunds. Marketplace onboarding and settlement must be approved.</p>
+        <p>Illustration of the planned, Coming Soon Marketplace Partner model for ₹1,000 of eligible service value, before processor fees, taxes or refunds. This is not a live settlement or payout.</p>
         <ol className="why-grid why-grid-three why-flow">
           <li className="why-card"><h3>Verify payment capture</h3><p>Confirm payment and the eligible service value attributed to the Marketplace Partner booking.</p></li>
           <li className="why-card"><h3>Confirm service completion</h3><p>{inr(1000 * partnerRate)} is the Nexora commission at {partnerRate}%.</p></li>
           <li className="why-card"><h3>Determine salon share</h3><p>{inr(100_000 - 1000 * partnerRate)} remains before applicable deductions. Settlement follows the approved setup.</p></li>
         </ol>
-        <p className="why-note">Illustrative payment flow. Marketplace Partner applications are reviewed separately from subscriptions.</p>
+        <p className="why-note">Illustrative payment flow only. Marketplace Partner enrollment is not currently offered and is separate from subscriptions.</p>
       </Section>
 
-      <Section id="plans" title="Six ways to use Nexora">
+      <Section id="plans" title="Nexora pricing options">
         <ul className="why-grid why-grid-three">
           <li className="why-card"><h3>Free Forever</h3><p className="why-price">{inr(free?.pricePaise ?? 0)}</p><p>Entry-level salon profile and booking tools.</p><a href="/pricing#entry-free">Explore Free Forever</a></li>
-          <li className="why-card"><h3>Marketplace Partner</h3><p className="why-price">{inr(partner?.pricePaise ?? 0)} fixed</p><p>{partnerRate}% on eligible successful bookings. Application required.</p><a href="/pricing#entry-marketplace_partner">View Partner application</a></li>
+          <li className="why-card"><h3>Marketplace Partner</h3><p className="why-price">{inr(partner?.pricePaise ?? 0)} fixed</p><p>Coming Soon · planned {partnerRate}% on eligible Marketplace Partner bookings only. Enrollment is not currently offered.</p><a href="/pricing#entry-marketplace_partner">View planned Partner terms</a></li>
           {PAID_PLANS.map((plan) => {
             const month = monthly.find((row) => row.plan === plan);
             const pricing = prices.find((row) => row.plan === plan);
@@ -367,7 +367,7 @@ export function NexoraWhyPage() {
               <h3>{WHY_PLAN_NAMES[plan]} {plan === 'standard' && <span>Recommended</span>}</h3>
               {pricing && <><p className="why-price">{inr(pricing.monthly)} <small>/ month</small></p><p>{inr(pricing.annual)} billed yearly</p></>}
               {month && <p>{month.staffSeats === null ? 'Unlimited team seats' : `${month.staffSeats} team ${month.staffSeats === 1 ? 'seat' : 'seats'}, including owner`}</p>}
-              <p>0% Nexora booking commission.</p><a href="/pricing#pricing">View {WHY_PLAN_NAMES[plan]} on Pricing</a>
+              <p>0% Nexora booking commission on direct bookings.</p><a href="/pricing#pricing">View {WHY_PLAN_NAMES[plan]} on Pricing</a>
             </li>;
           })}
         </ul>
@@ -390,7 +390,7 @@ export function NexoraWhyPage() {
       <section className="why-final" aria-labelledby="why-final-title"><div className="why-wrap">
         <h2 id="why-final-title">Choose the plan that fits your salon.</h2>
         <p>Explore the plan comparison or check eligibility for a 14-day Standard trial without a card.</p>
-        <div className="why-actions"><StarBorderWrap radius={12}><a className="why-button" href="/pricing#comparison">Compare plan features <ArrowRight size={17} aria-hidden="true" /></a></StarBorderWrap><a className="why-button why-button-outline" href="/#nexora-template-library">Browse Website Templates</a><a className="why-button why-button-outline" href="/pricing#entry-trial">See Standard trial</a></div>
+        <div className="why-actions"><StarBorderWrap radius={12}><a className="why-button" href="/pricing#comparison">Compare plan features <ArrowRight size={17} aria-hidden="true" /></a></StarBorderWrap><a className="why-button why-button-outline" href="/salon-onboarding#templates">Browse Website Templates</a><a className="why-button why-button-outline" href="/pricing#entry-trial">See Standard trial</a></div>
       </div></section>
     </main>
     <footer className="why-footer"><div className="why-wrap"><a href="/">Nexora SalonOS</a><a href="#comparison">Compare Nexora</a><a href="/privacy">Privacy notice</a></div></footer>

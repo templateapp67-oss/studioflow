@@ -231,6 +231,12 @@ export function NexoraTawkWidget({
 
       <div id="nexora-support-panel" className="nexora-support__panel">
         <p className="nexora-support__heading">How can we help you?</p>
+        <p className="nexora-support__privacy">
+          Live Chat is provided by Tawk.to and loads only when you choose Live Chat. Messages and contact
+          details you decide to share are handled by Tawk.to under its own
+          <a href="https://www.tawk.to/privacy-policy/" target="_blank" rel="noopener noreferrer"> privacy policy</a>.
+          Do not share passwords, OTPs, UPI PINs or payment credentials.
+        </p>
         <ul className="nexora-support__actions">
           <li>
             <a

@@ -53,7 +53,16 @@ assert.ok(
   'Only approved add-on bundling is published',
 );
 assert.ok(pricing.PRICING_ADD_ONS.every(addOn => addOn.price === null && addOn.availability === 'unconfigured'));
-assert.equal(pricing.PRICING_FAQS.length, 17);
+assert.equal(pricing.PRICING_FAQS.length, 22);
+const staffFaq = pricing.PRICING_FAQS.find(([question]) => question === 'How many staff seats are included?')?.[1];
+assert.ok(staffFaq, 'Pricing explains active team seats');
+for (const label of ['Free Forever 1', 'Lite 4', 'Grow 8', 'Standard 15', 'Premium Unlimited']) {
+  assert.ok(staffFaq.includes(label), `Pricing FAQ states the approved team capacity: ${label}`);
+}
+assert.match(staffFaq, /include the salon owner/);
+assert.match(staffFaq, /Additional-seat add-ons are not currently available/);
+assert.doesNotMatch(staffFaq, /single-operator|numeric seat limit/i, 'Do not confuse feature access with seat count');
+
 
 const storage = new Map();
 globalThis.sessionStorage = {
@@ -136,8 +145,8 @@ for (const [plan, prices] of Object.entries({ lite: [83229, 799000], grow: [1665
   assert.ok(subscriptionCatalogueMigration.includes(`'${plan}',1,'days_30',null,'INR',${prices[0]},`), `${plan} monthly price matches the frontend paise catalogue`);
   assert.ok(subscriptionCatalogueMigration.includes(`'${plan}',1,'annual',null,'INR',${prices[1]},`), `${plan} yearly price matches the frontend paise catalogue`);
 }
-assert.ok(landingContent.includes('NEXORA_TEMPLATE_META.length'), 'Landing content is derived from the verifiable template catalogue');
-assert.ok(landingContent.includes('No independently verified customer-count, revenue-uplift') && landingContent.includes('No free-trial, money-back or refund guarantee is offered'), 'Sample ROI and guarantee claims are replaced with honest disclosures');
+assert.ok(readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8').includes('NEXORA_PUBLIC_TEMPLATES.map'), 'Dedicated template catalogue is derived from the verifiable template registry');
+assert.ok(landingContent.includes('No independently verified customer-count, revenue-uplift') && landingContent.includes('no refund guarantee is stated here') && landingContent.includes('14-Day Standard Trial'), 'Sample ROI and guarantee claims are replaced with honest disclosures');
 assert.ok(sitemap.includes('origin + "/salon-os"') && sitemap.includes('origin + "/pricing"') && sitemap.includes('origin + "/privacy"'), 'The public marketing routes are included in the sitemap');
 assert.ok(demoProvider.includes("postLeadToServerRoute('/api/nexora-demo-lead'") && demoProvider.includes('id={consentId} type="checkbox" required') && demoProvider.includes('checked={lead.consent}'), 'Demo dialog validates consent and posts to the server-side lead route');
 assert.ok(demoCta.includes('openDemo()'), 'Shared marketing CTAs open the demo dialog');
