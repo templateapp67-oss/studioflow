@@ -7,10 +7,10 @@ No production fallback exists in the browser client, `server/nexoraEnv.ts` or th
 - Preview workflow: GitHub variables `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_ANON_KEY`. Unset means an offline placeholder.
 
 ## Release order
-This release has one migration, `20270102120000` (duplicate enquiry guard). The additive table trigger preserves the existing RPC validation and rate limits, and also protects direct inserts.
+This release has one unapplied migration, `20270102120000` (duplicate enquiry guard). The additive table trigger preserves the existing RPC validation and rate limits, and also protects direct inserts. Five already-applied Production security migrations (20270102082446 through 20270102091944) are restored verbatim from read-only migration history; they must not be reapplied to Production. The Google sign-in migration is only reconciled in the history ledger; its SQL is unchanged.
 - The production workflow blocks `apply_and_deploy` while it is `pending_owner_review`.
 - Tattoo booking limits come from `20261228120000_iron_ink_booking_rate_limit` on `main`.
-- Anonymous direct upload to `ink-references` stays open. Removing it is a follow-up release after the signed upload endpoint is live.
+- Anonymous direct upload to `ink-references` stays open until a separately reviewed storage-policy migration. The signed endpoint verifies published tattoo sites and only issues approved image types. Its browser client never falls back after an endpoint denial, rate-limit response or outage; legacy hosts without the endpoint retain the prior storage path.
 
 Edge Functions and their live JWT verification on 2026-12-29:
 - on: `nexora-whatsapp-connect`, `nexora-mobile-qr`, `studioflow-campaign-whatsapp`
@@ -44,3 +44,8 @@ These are public values, not secrets, but they let a non-production host talk to
 - `vercel.json:34`: a rewrite sends requests to the production `studioflow-payments` function.
 - `supabase/functions/studioflow-map-locations/index.ts:5`: fixed publishable key.
 - Project identity checks (intentional pins): `server/nexoraEnv.ts:11`, `src/lib/nexoraEnv.ts:12`, `server/aartiSarvam.ts:134`, `supabase/functions/_shared/subscriptionEnvironment.mjs:1`.
+
+## Testing scope (2027-01-02)
+- Test only. No Production migration apply, release, or merge is authorized.
+- Restored ledger matches 357 applied Production versions and one pending replay migration.
+- Local build and targeted security/route tests validate the actual restored enquiry RPC, replay trigger, cache safety and upload failure handling with synthetic data; not a claim of full hosted Production parity.

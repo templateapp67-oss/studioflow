@@ -58,7 +58,7 @@ test('new route limits and the signed upload endpoint', async (t) => {
     assert.match(data.path, new RegExp(`^${SITE}/[0-9a-f-]{36}\\.png$`));
     assert.equal(data.token, 'fixture-token');
     assert.equal(ok.headers.get('cache-control'), 'no-store');
-    for (const body of [{ siteId: 'nope', contentType: 'image/png' }, { siteId: SITE, contentType: 'image/svg+xml' }, { siteId: `${SITE}/../x`, contentType: 'image/png' }, {}]) {
+    for (const body of [{ siteId: 'nope', contentType: 'image/png' }, { siteId: SITE, contentType: 'image/svg+xml' }, { siteId: SITE, contentType: 'constructor' }, { siteId: SITE, contentType: 'toString' }, { siteId: SITE, contentType: ['image/png'] }, { siteId: `${SITE}/../x`, contentType: 'image/png' }, {}]) {
       assert.equal((await upload(visitor(), body)).status, 400, JSON.stringify(body));
     }
     const unknown = await upload(visitor(), { siteId: '22222222-2222-4222-8222-222222222222', contentType: 'image/png' });

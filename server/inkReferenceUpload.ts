@@ -14,7 +14,8 @@ const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': '
 export async function inkReferenceUploadHandler(req: Request, res: Response): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   const siteId = typeof req.body?.siteId === 'string' ? req.body.siteId : '';
-  const extension = EXTENSIONS[String(req.body?.contentType)];
+  const mime = req.body?.contentType;
+  const extension = typeof mime === 'string' && Object.hasOwn(EXTENSIONS, mime) ? EXTENSIONS[mime] : null;
   if (!UUID.test(siteId) || !extension) {
     res.status(400).json({ error: 'Request body failed validation.' });
     return;
@@ -25,10 +26,23 @@ export async function inkReferenceUploadHandler(req: Request, res: Response): Pr
     return;
   }
   const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' };
-  const site = await safeOutboundFetch(`${url}/rest/v1/studioflow_accounts?select=user_id&user_id=eq.${siteId}`, {
-    headers, signal: AbortSignal.timeout(5_000),
-  });
-  const rows = site.ok ? await site.json() as unknown[] : [];
+  // Issue a guest token only for an existing, published tattoo studio.
+  const lookup = new URL('/rest/v1/studioflow_websites', url);
+  lookup.searchParams.set('select', 'owner_id');
+  lookup.searchParams.set('owner_id', `eq.${siteId}`);
+  lookup.searchParams.set('content->profile->>businessType', 'eq.tattoo_studio');
+  lookup.searchParams.set('published_at', `lte.${new Date().toISOString()}`);
+  lookup.searchParams.set('limit', '1');
+  const site = await safeOutboundFetch(lookup, { headers, signal: AbortSignal.timeout(5_000) });
+  if (!site.ok) {
+    res.status(502).json({ error: 'Uploads are temporarily unavailable.' });
+    return;
+  }
+  const rows = await site.json() as Array<{ owner_id?: string }>;
+  if (!Array.isArray(rows) || rows[0]?.owner_id !== siteId) {
+    res.status(404).json({ error: 'Request could not be completed.' });
+    return;
+  }
   const path = `${siteId}/${randomUUID()}.${extension}`;
   const signed = rows.length
     ? await safeOutboundFetch(`${url}/storage/v1/object/upload/sign/ink-references/${path}`, {

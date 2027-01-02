@@ -14,8 +14,9 @@ globalThis.fetch = async (input, init = {}) => {
     buckets.set(key, used);
     return json({ allowed: used <= max, remaining: Math.max(0, max - used), retryAfterSeconds: 60 });
   }
-  if (url.pathname === '/rest/v1/studioflow_accounts') {
-    return json(url.searchParams.get('user_id') === 'eq.11111111-1111-4111-8111-111111111111' ? [{ user_id: 'x' }] : []);
+  if (url.pathname === '/rest/v1/studioflow_websites') {
+    if (url.searchParams.get('content->profile->>businessType') !== 'eq.tattoo_studio' || !url.searchParams.get('published_at')?.startsWith('lte.')) return json({}, 400);
+    return json(url.searchParams.get('owner_id') === 'eq.11111111-1111-4111-8111-111111111111' ? [{ owner_id: '11111111-1111-4111-8111-111111111111' }] : []);
   }
   if (url.pathname.startsWith('/storage/v1/object/upload/sign/ink-references/')) {
     if (init.headers.apikey !== 'fixture-service-key') return json({}, 401);

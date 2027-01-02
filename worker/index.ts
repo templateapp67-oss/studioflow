@@ -1,4 +1,5 @@
 import { httpServerHandler } from 'cloudflare:node';
+import { isIP } from 'node:net';
 import { env } from 'cloudflare:workers';
 import storefrontRenderer from '../dist/storefront-renderer.cjs';
 import { configureStorefrontRenderer, configureWorkerPublicStorefrontLookup } from '../api/storefront';
@@ -48,20 +49,30 @@ export default {
     headers.delete('x-forwarded-host');
     // Rate limits key on the visitor, so forward only Cloudflare's verified address.
     const visitor = request.headers.get('cf-connecting-ip');
-    if (visitor) headers.set('x-forwarded-for', visitor);
+    headers.delete('x-forwarded-for');
+    if (visitor && isIP(visitor)) headers.set('x-forwarded-for', visitor);
     const edgeCache = (globalThis as { caches?: { default?: { match(r: Request): Promise<Response | undefined>; put(r: Request, s: Response): Promise<void> } } }).caches?.default;
     const cacheable = !localAudit && Boolean(edgeCache && ctx) && request.method === 'GET' && url.pathname === '/'
-      && [...url.searchParams.keys()].join() === 'site';
+      && [...url.searchParams.keys()].join() === 'site'
+      && !['authorization', 'cookie', 'range'].some(name => request.headers.has(name));
     if (cacheable) {
-      const hit = await edgeCache!.match(request);
-      if (hit) return hit;
+      // Cache availability must never determine whether a storefront works.
+      try {
+        const hit = await edgeCache!.match(request);
+        if (hit) return hit;
+      } catch { /* Fall through to the origin. */ }
     }
     const response = nodeHandler.fetch(new Request(request, { headers }));
     if (cacheable) {
       const fresh = await response;
       const control = fresh.headers.get('cache-control') ?? '';
-      if (fresh.status === 200 && control.includes('s-maxage') && !fresh.headers.has('set-cookie')) {
-        ctx!.waitUntil(edgeCache!.put(request, fresh.clone()));
+      const directives = control.toLowerCase().split(',').map(value => value.trim());
+      const positiveSharedAge = directives.some(value => /^s-maxage=[1-9]\d*$/.test(value));
+      const unsafeDirectives = directives.some(value => /^(private|no-store|no-cache)(?:=|$)/.test(value));
+      const vary = (fresh.headers.get('vary') ?? '').toLowerCase().split(',').map(value => value.trim()).filter(Boolean);
+      if (fresh.status === 200 && directives.includes('public') && positiveSharedAge && !unsafeDirectives
+          && !fresh.headers.has('set-cookie') && vary.every(value => value === 'host')) {
+        ctx!.waitUntil(edgeCache!.put(request, fresh.clone()).catch(() => undefined));
       }
       return fresh;
     }
