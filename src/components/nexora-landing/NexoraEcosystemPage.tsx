@@ -20,6 +20,7 @@ import { trackNexoraMarketingEvent } from '../../lib/nexoraFunnelTracking';
 import { GROWTH_PARTNER_EARNINGS_PATH, GROWTH_PARTNER_QUALIFICATION_RULES, GROWTH_PARTNER_SHARE_RATES } from '../../lib/nexoraGrowthPartnerFaqs';
 
 const pageData = {
+  '/reviews': { title: 'Reviews | NEXORA SalonOS', heading: 'Customer stories — coming soon', intro: 'Verified salon feedback will appear here only with permission.' },
   '/about': {
     title: 'About Rogentara Technologies',
     heading: 'About Rogentara Technologies, the company behind NEXORA SalonOS.',
@@ -93,6 +94,20 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
   const isJobPortal = path === '/salon-job-portal';
   const isGrowthPartnerNetwork = path === '/growth-partner-network';
 
+  if (path === '/reviews') {
+    return <div className="min-h-screen bg-white text-[#211B2B]">
+      <NexoraEcosystemSeoHead path={path} />
+      <a className="nexora-site-skip" href="#reviews-title">Skip to main content</a>
+      <div className="bg-[#191323]"><NexoraEcosystemHeader currentPath={path} /></div>
+      <main className="mx-auto max-w-6xl px-5 py-14">
+        <NexoraBreadcrumbs path={path} />
+        <h1 id="reviews-title" className="mt-5 text-4xl font-extrabold">{page.heading}</h1>
+        <p className="mt-4">{page.intro}</p>
+        <p className="mt-4">No verified published reviews at present.</p>
+      </main>
+      <footer className="border-t px-5 py-8"><a className="underline" href="/">Home</a> · <a className="underline" href="/pricing">Pricing</a> · <a className="underline" href="/privacy">Privacy notice</a></footer>
+    </div>;
+  }
   if (isRewards) {
     return <><NexoraEcosystemSeoHead path={path} /><NexoraGrowthPartnerRewardsPage /></>;
   }
@@ -326,8 +341,9 @@ function B2BMarketplaceContent() {
       <p className="text-sm font-bold uppercase tracking-[.16em] text-[#775481]">NEXORA BUSINESS-TO-BUSINESS</p>
       <h2 id="nexora-b2b-title" className="mt-2 text-3xl font-extrabold text-[#312347]">Discover beauty products and salon business supplies.</h2>
       <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">
-        The NEXORA B2B Beauty Marketplace is a separate product-discovery and business-supplies module for salon businesses, beauty buyers and suppliers. Buyers can review available listings and use the enquiry or ordering options shown for the selected product.
+        The NEXORA B2B Beauty Marketplace is a live, separate product-discovery and business-supplies module for salon businesses, beauty buyers and suppliers. Buyers can review available listings and use the enquiry or ordering options shown for the selected product.
       </p>
+      <p className="mt-3">Free access, duration and any SalonOS plan requirement are not yet confirmed. Check the current portal terms. Product prices, delivery charges and supplier fees are separate.</p>
       <div className="mt-8 grid gap-4 md:grid-cols-2">
         <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-6">
           <h3 className="text-lg font-extrabold text-[#312347]">Buyer journey</h3>
@@ -377,8 +393,9 @@ function SalonJobPortalContent() {
       <p className="text-sm font-bold uppercase tracking-[.16em] text-[#775481]">BEAUTY INDUSTRY OPPORTUNITIES</p>
       <h2 id="nexora-jobs-title" className="mt-2 text-3xl font-extrabold text-[#312347]">Find beauty talent. Explore salon opportunities.</h2>
       <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">
-        The NEXORA Salon Job Portal is a separate service connecting salon employers with beauty and wellness professionals who are exploring work opportunities. Employer listings and candidate applications take place through the portal's own workflow.
+        The NEXORA Salon Job Portal is a live, separate service connecting salon employers with beauty and wellness professionals who are exploring work opportunities. Employer listings and candidate applications take place through the portal's own workflow.
       </p>
+      <p className="mt-3">Free job posting, duration and any SalonOS plan requirement are not yet confirmed. Review the live portal's listing terms before posting.</p>
       <div className="mt-8 grid gap-4 md:grid-cols-2">
         <article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-6">
           <h3 className="text-lg font-extrabold text-[#312347]">For salon employers</h3>

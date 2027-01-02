@@ -18,7 +18,8 @@ export type NexoraEcosystemPath =
   | '/partner-rewards'
   | '/b2b-beauty-marketplace'
   | '/salon-job-portal'
-  | '/growth-partner-network';
+  | '/growth-partner-network'
+  | '/reviews';
 
 export interface NexoraEcosystemSeo {
   path: NexoraEcosystemPath;
@@ -43,6 +44,12 @@ export interface NexoraEcosystemSeo {
 }
 
 export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEcosystemSeo>> = {
+  '/reviews': {
+    path: '/reviews', label: 'Reviews', title: 'Customer Reviews | NEXORA SalonOS',
+    description: 'NEXORA SalonOS customer feedback will be published after verification and permission.',
+    ogImagePath: '/nexora-homepage-og.jpg', ogImageAlt: 'NEXORA SalonOS',
+    themeColor: '#312347', contentMarker: 'Verified salon feedback will appear here only with permission.',
+  },
   '/about': {
     path: '/about',
     label: 'About Rogentara',
@@ -138,6 +145,7 @@ export const NEXORA_ECOSYSTEM_ROUTES: readonly NexoraEcosystemPath[] = [
   '/b2b-beauty-marketplace',
   '/salon-job-portal',
   '/growth-partner-network',
+  '/reviews',
 ];
 
 export function nexoraEcosystemCanonicalUrl(path: NexoraEcosystemPath): string {

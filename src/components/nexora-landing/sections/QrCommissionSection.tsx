@@ -1,3 +1,4 @@
+import { GROWTH_PARTNER_QUALIFICATION_RULES as qualification } from '../../../lib/nexoraGrowthPartnerFaqs';
 import { marketplaceSplitLabel, marketplaceCommissionPercent as commissionPercent, marketplaceSalonPercent as salonPercent, MARKETPLACE_COMMISSION_MODEL, SUBSCRIPTION_COMMISSION_BPS } from '../../../lib/nexoraPricing';
 import './qrCommissionSection.css';
 
@@ -43,6 +44,8 @@ export function QrCommissionSection() {
         </div>
 
         <h3>Two different booking routes</h3>
+        <p>Example: on a ₹1,000 paid-plan direct booking, Nexora booking commission is ₹{1000 * directBookingCommissionPercent / 100}. On an eligible Marketplace Partner QR booking of ₹1,000, the planned split would be ₹{1000 * commissionPercent / 100} Nexora and ₹{1000 * salonPercent / 100} salon, before other fees, taxes or refunds. Marketplace Partner enrollment is Coming Soon.</p>
+        <p>The ₹{qualification.minDailySettledQrRupees.toLocaleString('en-IN')} daily settled QR benchmark and ₹{qualification.minDailyClearedNexoraCommissionRupees} cleared commission for {qualification.consecutiveQualifyingDays} consecutive qualifying days refer to the conditional Growth Partner qualification rules, not a SalonOS subscription fee or minimum direct booking target. <a href="/growth-partner-rewards#partner-earnings">Read qualification terms</a>.</p>
         <div className="sl-qr-commission__examples">
           <article className="sl-qr-commission__card">
             <div className="sl-qr-commission__example-heading">

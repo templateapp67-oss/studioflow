@@ -1,3 +1,4 @@
+import { BOOKING_COMMISSION_DISCLOSURE } from './CommercialFacts';
 import { useEffect, useState } from 'react';
 import AnimatedContent from '../AnimatedContent';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
@@ -254,6 +255,27 @@ function LandingDocument() {
         <BusinessTypesSection aliasId="salon-categories" />
         <ProblemSolutionSection />
         <FeatureSections aliasId="platform" />
+        <section className="sl-section" aria-labelledby="feature-access-title"><div className="sl-container">
+          <h2 id="feature-access-title">Feature availability</h2>
+          <p>Access varies by plan and configuration. Unverified functionality is not advertised as included.</p>
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Feature availability table">
+            <table className="w-full text-left text-sm"><thead><tr>{['Feature','Included','Add-on','Coming soon / not confirmed'].map(label => <th scope="col" className="p-3 border-b" key={label}>{label}</th>)}</tr></thead><tbody>
+            {[
+              ['Memberships and packages','Grow, Standard, Premium','—','—'],
+              ['Loyalty and retention','Standard, Premium retention tools','—','Dedicated loyalty entitlement not confirmed'],
+              ['Staff commissions','—','—','Dedicated commission ledger and payouts not confirmed'],
+              ['Payroll','Grow (basic), Standard, Premium','—','—'],
+              ['SMS/email campaigns','—','—','Dedicated bulk marketing campaigns not confirmed'],
+              ['Multi-branch','Premium','Not available for Standard','—'],
+              ['Reports','Lite (basic), Grow, Standard, Premium','—','—'],
+              ['WhatsApp','Grow (basic reminders), Standard and Premium (API access)','—','Provider setup and consent required'],
+            ].map(([feature,...statuses]) => <tr key={feature}><th scope="row" className="p-3 border-b">{feature}</th>{statuses.map((status,index) => <td key={index} className="p-3 border-b">{status}</td>)}</tr>)}
+            </tbody></table>
+          </div>
+          <p className="mt-3">Other platforms also provide these workflows. <a className="underline" href="https://salonist.io/">Salonist</a> advertises payroll and integrations, and describes <a className="underline" href="https://salonist.io/features/membership-program">membership and loyalty benefits</a>. Compare the exact scope, plan and local terms.</p>
+          <p className="mt-3">{BOOKING_COMMISSION_DISCLOSURE}</p>
+          <a className="underline" href="/pricing#comparison">Compare plan features</a>
+        </div></section>
         <BookingWorkflowProof />
         <NexoraVoiceBookingInfo />
         <CustomerAppExperienceSection />

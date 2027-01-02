@@ -11,7 +11,7 @@ export function NexoraWebsiteOfferInfo() {
             NEXORA offers a free salon website option with 16 templates across 15 categories. You can preview the designs, then customise your salon name, branding, services, prices, images and contact details using the fields available in the selected template.
           </p>
           <p className="mt-3 nx-t-body nx-body-ink">
-            A preview is not a published website. The free salon website offer is separate from the Free Forever SalonOS software plan; choosing Free Forever does not by itself prove that a website has been published. Publishing eligibility and restrictions must be checked against the offer terms and your workspace setup.
+            A preview is not a published website. The free salon website offer is separate from the Free Forever SalonOS software plan; choosing Free Forever does not by itself prove that a website has been published. The free website offer is available for 14 days without advance payment. Publishing eligibility and restrictions must be checked against the offer terms and your workspace setup.
           </p>
           <p className="mt-3 nx-t-body nx-body-ink">
             The published pricing comparison lists Custom Domain Connection from Grow onward. Buying or renewing a domain name, DNS changes and third-party setup/provider costs may be separate. Confirm the complete scope and charge before connecting a domain.

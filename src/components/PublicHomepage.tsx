@@ -1,3 +1,4 @@
+import { BOOKING_COMMISSION_DISCLOSURE, WebsiteIncluded, VerifiedCustomerStories } from './nexora-landing/CommercialFacts';
 import { HoverCard } from "./nexora-pricing/table/FeatureInfoTooltip";
 import React, { useEffect } from 'react';
 import { ArrowRight, Check, Globe2, LayoutGrid, MessageCircle, Mic2, Smartphone } from 'lucide-react';
@@ -205,6 +206,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 <a href="/pricing#entry-free" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'free_details', placement: 'homepage_offer_labels', destination: '/pricing#entry-free' })}>Free Forever</a>
                 <a href="/pricing#entry-trial" className="rounded-full border nx-border nx-surface px-3 py-2 nx-t-small font-semibold nx-ink" onClick={() => trackNexoraMarketingEvent('homepage_cta_click', { cta_id: 'trial_details', placement: 'homepage_offer_labels', destination: '/pricing#entry-trial' })}>14-Day Standard Trial</a>
               </div>
+              <p className="mt-3 nx-t-small nx-muted">{BOOKING_COMMISSION_DISCLOSURE}</p>
               <p className="mt-3 nx-t-small nx-muted">Free Forever is separate from the one-time 14-day Standard Trial and the free salon website offer. Eligible salons can try Standard for ₹0. No card is required and there is no automatic charge. Standard usage limits apply.</p>
               <a
                 data-nexora-whatsapp-cta="hero"
@@ -389,6 +391,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </section>
 
+        <WebsiteIncluded />
+        <VerifiedCustomerStories />
         {/* 7 · Partner rewards and the Jaipur salon awards — one recognition band. */}
         <section id="jaipur-awards" aria-labelledby="jaipur-awards-title" className="nx-section nx-surface-deep">
           <div className="mx-auto grid max-w-[1280px] gap-6 px-4 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:px-8">
@@ -398,8 +402,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 Your growth deserves recognition.
               </h2>
               <p className="mt-3 max-w-xl nx-t-body nx-on-dark-muted">
-                Earn NEXORA partner rewards, register for the fixed 90-day Jaipur salon competition and read verified
-                competitor report cards.
+                Explore conditional NEXORA partner rewards and programme eligibility. No award or customer achievement is claimed.
               </p>
               <a href="/partner-rewards" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_partner_rewards', placement: 'homepage_awards', destination: '/partner-rewards' })} className="nx-home-btn nx-home-btn--secondary mt-5">
                 Explore Partner Rewards &amp; Recognition <ArrowRight size={15} aria-hidden="true" />
